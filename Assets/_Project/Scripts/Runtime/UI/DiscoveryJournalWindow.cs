@@ -83,6 +83,7 @@ namespace DMI.Xenoarch.UI
             _body = new VisualElement(); _body.style.flexGrow = 1; _body.style.flexDirection = FlexDirection.Row; _body.style.marginTop = 10; _body.style.minHeight = 0;
             win.Add(_body);
             _veil.Add(win); root.Add(_veil);
+            XenoarchUI.SetBackground(_veil, "UI/Backgrounds/bg_journal");
             UIState.SetOpen(Panel, true);
             _prevTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;
@@ -92,6 +93,7 @@ namespace DMI.Xenoarch.UI
         void Close()
         {
             bool was = _veil != null;
+            if (was) XenoarchUI.ClearBackground(_veil);
             _veil?.RemoveFromHierarchy(); _veil = null; _body = null; _tabHost = null;
             UIState.SetOpen(Panel, false);
             if (was && Time.timeScale == 0f && !UIState.IsOpen(Panels.Pause)) Time.timeScale = _prevTimeScale;

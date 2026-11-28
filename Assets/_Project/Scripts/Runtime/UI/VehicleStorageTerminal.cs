@@ -9,6 +9,7 @@ namespace DMI.Xenoarch.UI
     public sealed class VehicleStorageTerminal : TerminalWindow
     {
         protected override string PanelId => "terminal.vehicle-storage";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_vehicle_storage";
         InventoryModel _hold;
         string _title = "Vehicle storage";
 

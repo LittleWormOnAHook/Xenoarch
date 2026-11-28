@@ -75,6 +75,9 @@
 
 /* ---------- Terminals (Phase 1B) ---------- */
 .xa-term-root { align-items: center; justify-content: center; background-color: var(--xa-backdrop); }
+.xa-term-bg-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-background-scale-mode: scale-and-crop; }
+.xa-term-veil { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(24, 6, 9, 0.42); }
+.xa-term-veil--soft { background-color: rgba(24, 6, 9, 0.18); }
 .xa-term {
     /* Scales with the screen (PanelSettings: scale-with-screen, 1920x1080 reference); centred by .xa-term-root (full-screen); always fits: max 94% x 92% of the screen, contents scroll inside. */
     width: 88%; height: 88%; min-width: 1000px; min-height: 600px; max-width: 94%; max-height: 92%; padding: 22px 26px; background-color: var(--xa-panel-a);

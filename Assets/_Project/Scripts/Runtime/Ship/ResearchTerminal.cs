@@ -14,6 +14,7 @@ namespace DMI.Xenoarch.Ship
     public sealed class ResearchTerminal : TerminalWindow
     {
         protected override string PanelId => "terminal.research";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_research";
         string _selected, _message;
         float _nextRefresh;
 

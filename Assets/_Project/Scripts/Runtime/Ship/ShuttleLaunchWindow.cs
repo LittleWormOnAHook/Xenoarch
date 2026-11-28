@@ -13,6 +13,7 @@ namespace DMI.Xenoarch.Ship
     public sealed class ShuttleLaunchWindow : TerminalWindow
     {
         protected override string PanelId => "terminal.shuttle";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_shuttle";
         string _selected = "";
         string _message;
 

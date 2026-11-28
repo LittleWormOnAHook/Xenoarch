@@ -284,7 +284,7 @@ namespace DMI.Xenoarch.UI
             else MUI.L(foot, "");
             MUI.Legend(foot, ("Click", "Select"), ("Double-click", saveMode ? "Save" : "Load"));
             Button(p, "Back", back);
-            return p;
+            return Backdrop(p, "bg_save_load");
         }
 
         public static VisualElement Settings(Action back)
@@ -302,7 +302,19 @@ namespace DMI.Xenoarch.UI
             Toggle(p, "VSync", GameSettings.VSync, v => GameSettings.VSync = v);
             foreach (var c in p.Children()) { c.style.color = XenoarchPalette.Text; c.style.marginTop = 6; }
             Button(p, "Back", back);
-            return p;
+            return Backdrop(p, "bg_settings");
+        }
+
+        /// <summary>Full-screen themed backdrop behind a centred menu panel (settings / save-load).</summary>
+        static VisualElement Backdrop(VisualElement content, string background)
+        {
+            var root = new VisualElement();
+            XenoarchUI.FillRoot(root);
+            root.style.alignItems = Align.Center;
+            root.style.justifyContent = Justify.Center;
+            XenoarchUI.SetBackground(root, "UI/Backgrounds/" + background);
+            root.Add(content);
+            return root;
         }
 
         static void Toggle(VisualElement p, string label, bool value, Action<bool> set)

@@ -16,6 +16,7 @@ namespace DMI.Xenoarch.Ship
     public sealed class RefinerTerminal : TerminalWindow
     {
         protected override string PanelId => "terminal.refiner";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_refiner";
         string _message;
         float _nextRefresh;
         string _selectedId;

@@ -60,5 +60,66 @@ namespace DMI.Xenoarch.UI
         {
             if (e != null) e.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
+    
+        const string BgLayerName = "xa-term-bg-layer";
+        const string VeilName = "xa-term-veil";
+        static readonly System.Collections.Generic.Dictionary<VisualElement, Texture2D> LoadedBackgrounds = new System.Collections.Generic.Dictionary<VisualElement, Texture2D>();
+
+        /// <summary>Full-screen themed background + veil as the first children of <paramref name="root"/>.
+        /// Loads Resources/UI/Backgrounds/&lt;name&gt; (or an explicit resource path). Unload with
+        /// <see cref="ClearBackground"/> when the window closes; also unloads if the root leaves the panel.</summary>
+        public static void SetBackground(VisualElement root, string resource, bool softVeil = false)
+        {
+            if (root == null || string.IsNullOrEmpty(resource)) return;
+            if (resource.IndexOf('/') < 0) resource = "UI/Backgrounds/" + resource;
+            var tex = Resources.Load<Texture2D>(resource);
+            if (tex == null) { Debug.LogWarning($"[Xenoarch] UI: background Resources/{resource} not found"); return; }
+
+            if (!root.ClassListContains("xa-term-bg"))
+            {
+                root.AddToClassList("xa-term-bg");
+                root.RegisterCallback<DetachFromPanelEvent>(OnBackgroundRootDetached);
+            }
+
+            var layer = root.Q<VisualElement>(BgLayerName);
+            if (layer == null)
+            {
+                layer = new VisualElement { name = BgLayerName, pickingMode = PickingMode.Ignore };
+                layer.AddToClassList("xa-term-bg-layer");
+                root.Insert(0, layer);
+            }
+            else if (root.IndexOf(layer) > 0) layer.PlaceBehind(root[0]);
+
+            var veil = root.Q<VisualElement>(VeilName);
+            if (veil == null)
+            {
+                veil = new VisualElement { name = VeilName, pickingMode = PickingMode.Ignore };
+                veil.AddToClassList("xa-term-veil");
+                root.Insert(1, veil);
+            }
+            else if (root.IndexOf(veil) != 1) { veil.RemoveFromHierarchy(); root.Insert(1, veil); }
+            if (softVeil) veil.AddToClassList("xa-term-veil--soft");
+            else veil.RemoveFromClassList("xa-term-veil--soft");
+
+            if (LoadedBackgrounds.TryGetValue(root, out var prev) && prev != null && prev != tex)
+            {
+                layer.style.backgroundImage = StyleKeyword.None;
+                Resources.UnloadAsset(prev);
+            }
+            LoadedBackgrounds[root] = tex;
+            layer.style.backgroundImage = new StyleBackground(tex);
+        }
+
+        public static void ClearBackground(VisualElement root)
+        {
+            if (root == null) return;
+            if (!LoadedBackgrounds.TryGetValue(root, out var tex)) return;
+            LoadedBackgrounds.Remove(root);
+            var layer = root.Q<VisualElement>(BgLayerName);
+            if (layer != null) layer.style.backgroundImage = StyleKeyword.None;
+            if (tex != null) Resources.UnloadAsset(tex);
+        }
+
+        static void OnBackgroundRootDetached(DetachFromPanelEvent ev) => ClearBackground(ev.currentTarget as VisualElement);
     }
 }

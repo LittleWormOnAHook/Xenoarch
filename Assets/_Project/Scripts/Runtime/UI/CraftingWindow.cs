@@ -19,6 +19,7 @@ namespace DMI.Xenoarch.UI
     public sealed class CraftingWindow : TerminalWindow
     {
         protected override string PanelId => "crafting.tree";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_crafting";
         public const float NodeW = 230f, NodeH = 74f, ColW = 276f, RowH = 90f, HeadH = 30f;
 
         static readonly (CraftBranch branch, string label, string glyph)[] BranchTabs =

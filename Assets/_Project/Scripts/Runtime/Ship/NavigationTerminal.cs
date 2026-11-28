@@ -14,6 +14,7 @@ namespace DMI.Xenoarch.Ship
     public sealed partial class NavigationTerminal : TerminalWindow
     {
         protected override string PanelId => "terminal.navigation";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_navigation";
         string _selectedId;
         string _message;
         bool _galaxy;

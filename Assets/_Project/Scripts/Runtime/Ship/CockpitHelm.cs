@@ -26,6 +26,7 @@ namespace DMI.Xenoarch.Ship
         ShipFtlSequence _seq;
         string _message;
         protected override string PanelId => "terminal.cockpit_console";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_cockpit";
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
         public bool Busy => _seq != null && _seq.Running;
 

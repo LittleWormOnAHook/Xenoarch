@@ -65,6 +65,7 @@ namespace DMI.Xenoarch.UI
             _body = new VisualElement(); _body.style.flexGrow = 1; _body.style.flexDirection = FlexDirection.Row; _body.style.marginTop = 10;
             win.Add(_body);
             _veil.Add(win); root.Add(_veil);
+            XenoarchUI.SetBackground(_veil, "UI/Backgrounds/bg_dig_site_map");
             UIState.SetOpen(Panel, true);   // frees the cursor and blocks player input
             _prevTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;              // gameplay paused while the map is open
@@ -74,6 +75,7 @@ namespace DMI.Xenoarch.UI
         void Close()
         {
             bool wasOpen = _veil != null;
+            if (wasOpen) XenoarchUI.ClearBackground(_veil);
             _veil?.RemoveFromHierarchy(); _veil = null; _body = null; _surface = null; _info = null;
             UIState.SetOpen(Panel, false);
             if (wasOpen && Time.timeScale == 0f && !UIState.IsOpen(Panels.Pause)) Time.timeScale = _prevTimeScale;

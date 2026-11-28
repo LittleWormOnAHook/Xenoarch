@@ -59,6 +59,7 @@ namespace DMI.Xenoarch.UI
         void Close()
         {
             if (_veil == null) return;
+            XenoarchUI.ClearBackground(_veil);
             _veil.RemoveFromHierarchy(); _veil = null;
             _closedFrame = Time.frameCount;
             UIState.SetOpen(Panel, false);
@@ -85,6 +86,7 @@ namespace DMI.Xenoarch.UI
         {
             if (_veil == null) return;
             _veil.Clear();
+            XenoarchUI.SetBackground(_veil, "UI/Backgrounds/bg_journal_reader");
             var s = XenoarchRuntime.Session;
             var e = JournalService.Find(_list[_index]);
             if (e == null) { Close(); return; }

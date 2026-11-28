@@ -27,6 +27,7 @@ namespace DMI.Xenoarch.UI
     public sealed class InventoryWindow : TerminalWindow
     {
         protected override string PanelId => "player.inventory";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_inventory";
         string _selItem; string _selRecipe; CraftCategory? _filter; string _message;
         int _closedFrame = -1; float _nextRefresh; bool _hooked;
         bool _confirmShuttle;

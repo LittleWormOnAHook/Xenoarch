@@ -15,6 +15,7 @@ namespace DMI.Xenoarch.UI
     public sealed class ArtifactPuzzleWindow : TerminalWindow
     {
         protected override string PanelId => "artifact.puzzle";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_artifact_puzzle";
         string _group, _sel, _drag, _message;
         VisualElement _ghost; Vector2 _dragStart; bool _dragMoved; int _dragPointer;
         readonly List<VisualElement> _slotEls = new List<VisualElement>();

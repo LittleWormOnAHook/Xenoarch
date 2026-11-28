@@ -62,6 +62,7 @@ namespace DMI.Xenoarch.UI
             var note = MUI.L(btns, "New Test All starts with everything unlocked, all tools and full resource stacks.", "xa-m-menu__note");
             MUI.L(root, "XENOARCH  ·  DARK MATTER INTERACTIVE", "xa-m-menu__version");
             var lg = MUI.Legend(root, ("Click", "Select"), ("Esc", "Back")); lg.style.position = Position.Absolute; lg.style.right = 48; lg.style.bottom = 30;
+            XenoarchUI.SetBackground(root, "UI/Backgrounds/bg_main_menu", softVeil: true);
             Swap(root);
         }
     }

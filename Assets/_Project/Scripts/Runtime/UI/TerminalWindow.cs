@@ -33,6 +33,8 @@ namespace DMI.Xenoarch.UI
         protected GameSession Session => XenoarchRuntime.Session;
         public bool IsOpen { get; private set; }
         protected abstract string PanelId { get; }
+        /// <summary>Resources path (or file name under UI/Backgrounds) for the window backdrop. Null means none.</summary>
+        protected virtual string BackgroundResource => null;
 
         UIDocument _doc;
         VisualElement _root;
@@ -54,6 +56,7 @@ namespace DMI.Xenoarch.UI
             _openedAt = Time.unscaledTime;
             _title.text = terminalName.ToUpperInvariant();
             XenoarchUI.Show(_root, true);
+            XenoarchUI.SetBackground(_root, BackgroundResource);
             UIState.SetOpen(PanelId, true);
             UISound.Play(UISoundEvent.TerminalPowerOn);
             OnOpened();
@@ -64,6 +67,7 @@ namespace DMI.Xenoarch.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            XenoarchUI.ClearBackground(_root);
             XenoarchUI.Show(_root, false);
             UIState.SetOpen(PanelId, false);
             UISound.Play(UISoundEvent.WindowClose);

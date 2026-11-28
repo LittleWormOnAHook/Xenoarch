@@ -22,6 +22,7 @@ namespace DMI.Xenoarch.Ship
         public float lidSeconds = 0.35f;
 
         protected override string PanelId => "terminal.storage";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_storage";
         void Reset() => terminalName = "Ship Storage";
 
         Vector3 _closedPos; Quaternion _closedRot; Vector3 _hingeLocal, _axisLocal; bool _lidReady;

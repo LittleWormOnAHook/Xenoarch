@@ -30,6 +30,7 @@ namespace DMI.Xenoarch.Ship
         readonly List<(VisualElement e, PickingMode m)> _picking = new List<(VisualElement, PickingMode)>();
 
         protected override string PanelId => "terminal.screen_view";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_cockpit";
         public override float GetPriority(in InteractionContext c) => -1f; // never an E target
 
         public void Show(RenderTexture rt, string title, Vector3[] worldCorners, Camera cam)

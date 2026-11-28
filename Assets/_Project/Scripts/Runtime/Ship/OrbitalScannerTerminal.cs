@@ -17,6 +17,7 @@ namespace DMI.Xenoarch.Ship
     {
         public float passSeconds = 2.5f;
         protected override string PanelId => "terminal.orbital_scanner";
+        protected override string BackgroundResource => "UI/Backgrounds/bg_orbital_scanner";
 
         float _scanT = -1f;
         VisualElement _fill;

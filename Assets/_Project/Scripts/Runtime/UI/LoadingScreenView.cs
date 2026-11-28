@@ -14,6 +14,7 @@ namespace DMI.Xenoarch.UI
     {
         public const string BrandTitle = "Adventure of a Lifetime";
 
+        const string ResBack = "UI/Backgrounds/bg_loading";
         const string ResMilky = "UI/Loading/Loading_MilkyWay";
         const string ResGalaxy = "UI/Loading/Loading_Galaxy";
         const string ResLimb = "UI/Loading/Loading_PlanetLimb";
@@ -55,6 +56,8 @@ namespace DMI.Xenoarch.UI
             _root.style.backgroundColor = Color.black;
             _root.style.overflow = Overflow.Hidden;
 
+            // Faint ship/FTL plate under every other loading effect (star map, streaks, planets, chrome).
+            AddBackground(_root, ResBack, "xa-loading-back", 0.12f, Cover);
             AddBackground(_root, ResMilky, "xa-loading-mw", 0.72f, Cover);
 
             var galaxy = AddBackground(_root, ResGalaxy, "xa-loading-galaxy", 1f, Contain);

@@ -1,5 +1,11 @@
 # Xenoarch Changelog
 
+## 2026-11-28 - Window backgrounds (v2) plus a faint loading-screen back plate (UNTESTED in Play)
+
+- **Themed backgrounds** on every game window except the HUD, tool wheel, rover HUD, pause menu (the live world stays visible), overflow/context menus, and the item inspector (it docks over the inventory, so a full-screen plate would cover it). 2K (2560×1440) textures in `Resources/UI/Backgrounds`, imported BC7 / ASTC High Quality, no mipmaps. A shared `XenoarchUI.SetBackground` helper adds a scale-and-crop layer and a crimson veil (`.xa-term-bg-layer`, `.xa-term-veil`); `TerminalWindow` loads on open and unloads on close via `BackgroundResource`. Settings and save/load use the same helper (including when opened from the pause menu). The main menu uses a softer veil so the desert still reads.
+- **Loading screen:** `bg_loading` is the bottom-most layer, under the existing star map, FTL streaks, planets, limb and chrome, at 12% opacity. Existing loading art and elements are unchanged.
+- Checks: compile, M4 / M3 / M1 and the strict galaxy compare should still pass. Not Play-tested: contrast of each window, open/close hitch and memory after close, and how faint the loading plate reads under the star map.
+
 ## 2026-11-28 - Phase 2 M4: crafting tree window and requirement-gate wiring (UNTESTED in Play)
 
 - **Crafting tree window** (`UI/CraftingWindow.cs`, opens with K, runtime-added by `XenoarchRuntime`, no scene edit): branch tabs (Q/E cycle), node tree with Painter2D edges, node marks (DONE / READY / LOCKED / LATER), detail panel with requirement rows, Craft (Enter), Buy components (`ComponentTrader`) and Pin (P, max 2). Hidden nodes show "?" and their unlock hint. Built from the existing `xa-term` / `xa-m-*` classes plus new `xa-craft__*` classes and glyphs in `Xenoarch.uss`.

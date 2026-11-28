@@ -19,6 +19,7 @@ namespace DMI.Xenoarch.Economy
     {
         public VendorDefinition vendor;
         protected override string PanelId => "vendor." + (vendor != null ? vendor.Id : "none");
+        protected override string BackgroundResource => "UI/Backgrounds/bg_vendor";
         string _message;
 
         public override string GetPrompt(in DMI.Xenoarch.Interaction.InteractionContext c) => $"Trade: {terminalName}";
