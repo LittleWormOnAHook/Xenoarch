@@ -39,15 +39,25 @@ namespace DMI.Xenoarch.Materials
             int made = 0, nearSites = 0;
             var bodyMats = new List<MaterialDefinition>();
             float mult = Mathf.Max(0f, session.Config.resourceNodeMultiplier);
+            // Phase 2 M3: generated planets take their surface materials from their material table (independent
+            // "materials" stream); their node ids carry the body id because generated planets can share one scene.
+            // Authored bodies (Moon, Mars) are unchanged: MaterialDefinition.bodies, same ids and placement.
+            var table = DMI.Xenoarch.Galaxy.ProceduralGalaxy.IsGenerated(body.Id)
+                ? GeneratedMaterialTable.For(session.Config, body.Id, session.Config.galaxy.seed) : null;
             foreach (var item in session.Config.itemRegistry.Entries)
             {
-                if (!(item is MaterialDefinition m) || m.refined || !m.bodies.Contains(body.Id)) continue;
+                if (!(item is MaterialDefinition m) || m.refined) continue;
+                int count;
+                if (table != null) { count = table.NodeCount(m.Id); if (count <= 0) continue; }
+                else { if (m.bodies == null || !m.bodies.Contains(body.Id)) continue; count = Mathf.RoundToInt(m.nodesPerScene * mult); }
                 bodyMats.Add(m);
-                int count = Mathf.RoundToInt(m.nodesPerScene * mult);
+                var fields = table != null ? table.FieldsFor(m.Id) : null;
                 for (int i = 0; i < count; i++)
                 {
-                    string id = $"node.{scene.name}.{m.Id}.{i}";
-                    if (!Place(id, i, ctx, out var pos)) continue;
+                    string id = table != null ? $"node.{body.Id}.{m.Id}.{i}" : $"node.{scene.name}.{m.Id}.{i}";
+                    Vector3 pos;
+                    bool ok = fields != null && fields.Count > 0 ? PlaceInField(id, i, fields, ctx, out pos) : Place(id, i, ctx, out pos);
+                    if (!ok) continue;
                     ctx.placed.Add(pos);
                     var rng = new System.Random(StableHash(id) ^ 0x5bd1);
                     int units = rng.Next(m.unitsPerNode.x, Mathf.Max(m.unitsPerNode.x, m.unitsPerNode.y) + 1);
@@ -142,6 +152,39 @@ namespace DMI.Xenoarch.Materials
             }
             pos = default;
             return false;
+        }
+
+        /// <summary>Phase 2 M3: a spot inside one of a generated planet's node fields (by index), same ground rules as
+        /// <see cref="Place"/>; falls back to the normal placer when the field has no clear ground.</summary>
+        static bool PlaceInField(string id, int index, List<GeneratedMaterialTable.Field> fields, PlaceCtx c, out Vector3 pos)
+        {
+            var f = fields[index % fields.Count];
+            var rng = new System.Random(StableHash(id) ^ 0x3f1e);
+            for (int tries = 0; tries < 24; tries++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float r = f.radius * Mathf.Sqrt((float)rng.NextDouble());
+                var p = new Vector3(f.centre.x + Mathf.Cos(a) * r, 0f, f.centre.y + Mathf.Sin(a) * r);
+                bool clear = true;
+                foreach (var s in c.sites) { var d = s.position - p; d.y = 0f; if (d.magnitude < s.radius + 4f) { clear = false; break; } }
+                if (clear) foreach (var z in c.zones) { var d = z.transform.position - p; d.y = 0f; if (d.magnitude < z.footprint + 4f) { clear = false; break; } }
+                if (clear) foreach (var q in c.placed) { var d = q - p; d.y = 0f; if (d.sqrMagnitude < NodeSpacing * NodeSpacing) { clear = false; break; } }
+                if (!clear) continue;
+                if (c.terrain != null && c.terrain.terrainData != null)
+                {
+                    var tp = c.terrain.transform.position; var size = c.terrain.terrainData.size;
+                    float u = (p.x - tp.x) / size.x, v = (p.z - tp.z) / size.z;
+                    if (u < 0.01f || v < 0.01f || u > 0.99f || v > 0.99f) continue;
+                    if (Vector3.Angle(c.terrain.terrainData.GetInterpolatedNormal(u, v), Vector3.up) > MaxNodeSlope) continue;
+                }
+                var h = ExcavationSite.TerrainHeight(p);
+                if (h.HasValue) p.y = h.Value;
+                else if (Physics.Raycast(p + Vector3.up * 300f, Vector3.down, out var hit, 600f, ~0, QueryTriggerInteraction.Ignore)) p.y = hit.point.y;
+                else continue;
+                pos = p;
+                return true;
+            }
+            return Place(id, index, c, out pos);
         }
 
         const float SiteNodeSpacing = 5f;

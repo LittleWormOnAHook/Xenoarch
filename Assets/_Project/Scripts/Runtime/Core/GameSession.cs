@@ -188,7 +188,12 @@ namespace DMI.Xenoarch.Core
             Notifications = new NotificationService(Log);
             Objectives = new ObjectiveService(Discovery, this, Saves);
             Objectives.Advanced += (id, title) => Notifications.Post(NoticeKind.Objective, "objective:" + id, "Objective: " + title, id != null && id.StartsWith("done:") ? 5f : 0f);
+
+            // Phase 2 M3: orbital resource survey (profiles derived from materials/strata data; records in survey.records).
+            Survey = new DMI.Xenoarch.Materials.ResourceSurveyService(config, Exploration, items, Saves) { Clock = () => PlaySeconds };
         }
+
+        public DMI.Xenoarch.Materials.ResourceSurveyService Survey { get; private set; }
 
         public DMI.Xenoarch.Economy.EconomyService Economy { get; private set; }
         public ObjectiveService Objectives { get; private set; }
