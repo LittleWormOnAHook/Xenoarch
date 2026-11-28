@@ -176,13 +176,16 @@ namespace DMI.Xenoarch.Materials
             return true;
         }
 
+        /// <summary>Phase 2 M4 refiner-speed upgrade: multiplier on new job durations (null / 1 = unchanged).</summary>
+        public Func<float> RefineTimeScale;
+
         public bool StartRefine(RefineRecipe r, out string reason) => StartRefine(r, 1, out reason);
 
         public bool StartRefine(RefineRecipe r, int batches, out string reason)
         {
             if (!CanRefine(r, batches, out reason)) return false;
             foreach (var i in r.inputs) Pool.Remove(i.itemId, i.count * batches);
-            State.jobs.Add(new RefinerJob { recipeId = r.Id, elapsed = 0f, duration = r.seconds * batches, batches = batches, uid = NextJobUid() });
+            State.jobs.Add(new RefinerJob { recipeId = r.Id, elapsed = 0f, duration = r.seconds * batches * Mathf.Clamp(RefineTimeScale != null ? RefineTimeScale() : 1f, 0.1f, 1f), batches = batches, uid = NextJobUid() });
             Changed?.Invoke();
             return true;
         }

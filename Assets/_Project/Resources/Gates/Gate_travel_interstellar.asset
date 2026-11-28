@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed0a75bf252d425da5d0567c4dff98d0, type: 3}
+  m_Name: Gate_travel_interstellar
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Core.GateDefinition
+  id: gate.travel.interstellar
+  action: Jump to another star system
+  hint: Navigation drive required: fit the decoded navigation core at the research lab
+  anyOf: 0
+  requirements:
+  - kind: 1
+    id: tech.navdrive
+    amount: 1
+    label: 

@@ -28,3 +28,12 @@ MonoBehaviour:
   craftSeconds: 6
   station: 1
   unlockFact: 
+  discoverResources:
+  - material.platinoid_ore
+  discoverCount: 0
+  craftLevel: 3
+  prerequisiteRecipes:
+  - craft.circuit
+  requiredFacts: []
+  creditCost: 0
+  xp: 0

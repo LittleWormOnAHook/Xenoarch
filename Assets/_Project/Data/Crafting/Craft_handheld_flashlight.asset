@@ -27,3 +27,11 @@ MonoBehaviour:
   craftSeconds: 3
   station: 0
   unlockFact: 
+  discoverResources: []
+  discoverCount: 0
+  craftLevel: 0
+  prerequisiteRecipes:
+  - craft.wiring
+  requiredFacts: []
+  creditCost: 0
+  xp: 0

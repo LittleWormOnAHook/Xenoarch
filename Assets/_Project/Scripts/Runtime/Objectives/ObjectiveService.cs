@@ -26,6 +26,9 @@ namespace DMI.Xenoarch.Objectives
         bool _prime = true;
 
         public ObjectiveState State { get; private set; } = new ObjectiveState();
+        /// <summary>Phase 2 M4: extra side objectives built live by other systems (pinned crafting requirements). They are
+        /// listed right after the main objective, so a pin shows on the HUD before older sides.</summary>
+        public Func<IEnumerable<ObjectiveView>> ExtraSides;
         public event Action Changed;
         /// <summary>(id, title) when a tracked line or node completes for the first time this save.</summary>
         public event Action<string, string> Advanced;
@@ -224,6 +227,11 @@ namespace DMI.Xenoarch.Objectives
                     CollectChain(chain.Id, null, list, ref main);
             }
             if (main != null) list.Insert(0, main);
+            if (ExtraSides != null)
+            {
+                int at = main != null ? 1 : 0;
+                foreach (var extra in ExtraSides()) if (extra != null) list.Insert(at++, extra);
+            }
 
             if (_discovery != null)
             {

@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d799ebf045304cf47ab127bbfc99b2fa, type: 3}
+  m_Name: Craft_ship_shielding
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Crafting.CraftRecipe
+  id: craft.ship_shielding
+  displayName: Hull Shielding
+  description: Survives debris fields and radiation belts (coming in a later update).
+  category: 3
+  ingredients:
+  - itemId: item.component.alloy_plate
+    count: 10
+  - itemId: material.alloy_ingot
+    count: 6
+  outputItemId: 
+  outputAmount: 1
+  upgradeId: ship.shielding
+  upgradeLevel: 1
+  craftSeconds: 14
+  station: 1
+  unlockFact: 
+  discoverResources: []
+  discoverCount: 0
+  craftLevel: 5
+  prerequisiteRecipes:
+  - craft.heat_shield
+  requiredFacts: []
+  creditCost: 3000
+  xp: 0

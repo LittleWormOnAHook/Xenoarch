@@ -75,6 +75,9 @@ namespace DMI.Xenoarch.Core
                 foreach (var r in session.Crafting.Recipes)
                     if (r != null && !string.IsNullOrEmpty(r.unlockFact))
                         discovery.Publish(r.unlockFact);
+            // Phase 2 M4: every resource found and max crafting level, so the whole crafting tree is open.
+            session.ResourceDiscovery?.MarkAll();
+            session.CraftProgress?.UnlockAll();
 
             var unlocks = session.Economy != null && session.Economy.Settings != null ? session.Economy.Settings.rankUnlocks : null;
             if (unlocks != null)

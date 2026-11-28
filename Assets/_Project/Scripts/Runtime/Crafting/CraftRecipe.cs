@@ -29,6 +29,23 @@ namespace DMI.Xenoarch.Crafting
         public CraftStation station = CraftStation.Anywhere;
         [Tooltip("Discovery fact that unlocks this recipe (empty = known from the start).")] public string unlockFact;
 
+        // ---- Phase 2 M4: crafting tree, discovery unlocks and extra costs (all optional; defaults keep old behaviour).
+        [Header("Tree / unlock (Phase 2 M4)")]
+        [Tooltip("Resources (material ids) that reveal this node once found (collected or surveyed). Until then it shows as '?'.")]
+        public List<string> discoverResources = new List<string>();
+        [Tooltip("How many of discoverResources must be found (0 = all of them).")] [Min(0)] public int discoverCount;
+        [Tooltip("Crafting level needed (0 or 1 = none).")] [Min(0)] public int craftLevel;
+        [Tooltip("Parent nodes in the tree: recipe ids that must have been crafted (or their upgrade installed) first.")]
+        public List<string> prerequisiteRecipes = new List<string>();
+        [Tooltip("Discovery / tech facts that must be known (shown as requirements, unlike unlockFact which hides the node).")]
+        public List<string> requiredFacts = new List<string>();
+        [Tooltip("Credits paid when the craft completes (0 = none).")] [Min(0)] public int creditCost;
+        [Tooltip("Crafting XP for a completed craft (0 = automatic from the recipe size).")] [Min(0)] public int xp;
+
+        /// <summary>Resources needed to reveal the node.</summary>
+        public int DiscoverNeeded => discoverResources == null || discoverResources.Count == 0 ? 0 : (discoverCount <= 0 ? discoverResources.Count : System.Math.Min(discoverCount, discoverResources.Count));
+        public int Xp => xp > 0 ? xp : 10 + 5 * (ingredients != null ? ingredients.Count : 0) + 10 * upgradeLevel;
+
         public bool IsUpgrade => !string.IsNullOrEmpty(upgradeId) && upgradeLevel > 0;
         public string Title => string.IsNullOrEmpty(displayName) ? Id : displayName;
     }

@@ -58,12 +58,13 @@ namespace DMI.Xenoarch.Vehicles
             var p = _profile != null ? _profile : RoverPhysicsProfile.LoadOrDefault();
             _profile = p;
             mass = p.mass;
-            acceleration = p.acceleration;
-            brakeDecel = p.brakeDecel;
-            maxSpeed = p.MaxSpeedMs;
-            boostSpeed = p.BoostSpeedMs;
-            boostSeconds = p.boostSeconds;
-            boostRechargeSeconds = p.boostRechargeSeconds;
+            var up = UpgradeMods();   // M4 crafting upgrades: runtime multipliers only, the profile asset is never written
+            acceleration = p.acceleration * up.acceleration;
+            brakeDecel = p.brakeDecel * up.braking;
+            maxSpeed = p.MaxSpeedMs * up.topSpeed;
+            boostSpeed = p.BoostSpeedMs * up.topSpeed;
+            boostSeconds = p.boostSeconds + up.boostSeconds;
+            boostRechargeSeconds = p.boostRechargeSeconds * up.boostRecharge;
             maxSteer = p.maxSteer;
             highSpeedSteer = p.highSpeedSteer;
             suspension = p.EffTravel;
@@ -86,8 +87,18 @@ namespace DMI.Xenoarch.Vehicles
             ApplyCom();
         }
 
+        static DMI.Xenoarch.Crafting.RoverModifiers UpgradeMods()
+        {
+            var s = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+            return s != null ? DMI.Xenoarch.Crafting.UpgradeEffects.Rover(s.UpgradeLevel) : DMI.Xenoarch.Crafting.RoverModifiers.Identity;
+        }
+
+        void OnUpgradesChanged() { if (Live && isActiveAndEnabled) ApplyProfile(); }
+
         void SubscribeProfileChanges()
         {
+            DMI.Xenoarch.Crafting.UpgradeEffects.Changed -= OnUpgradesChanged;
+            DMI.Xenoarch.Crafting.UpgradeEffects.Changed += OnUpgradesChanged;
 #if UNITY_EDITOR
             RoverPhysicsProfile.Changed -= OnProfileChanged;
             RoverPhysicsProfile.Changed += OnProfileChanged;
@@ -96,6 +107,7 @@ namespace DMI.Xenoarch.Vehicles
 
         void UnsubscribeProfileChanges()
         {
+            DMI.Xenoarch.Crafting.UpgradeEffects.Changed -= OnUpgradesChanged;
 #if UNITY_EDITOR
             RoverPhysicsProfile.Changed -= OnProfileChanged;
 #endif
@@ -204,8 +216,9 @@ namespace DMI.Xenoarch.Vehicles
             if (p == null) return;
             int n = Mathf.Max(1, WheelCount());
             float sprung = mass / n;
-            float spring = p.EffSpring > 0f ? p.EffSpring : sprung * 90f;
-            float damper = p.EffDamper(sprung);
+            float susp = UpgradeMods().suspension;   // M4 suspension upgrade; targetPosition is left as authored
+            float spring = (p.EffSpring > 0f ? p.EffSpring : sprung * 90f) * susp;
+            float damper = p.EffDamper(sprung) * susp;
             float tgt = p.SpringTarget(sprung, PlanetGravity());
             foreach (var w in wheels)
             {
@@ -223,16 +236,17 @@ namespace DMI.Xenoarch.Vehicles
         {
             var p = _profile;
             if (p == null) { ApplyHandling(); return; }
+            float grip = UpgradeMods().grip;   // M4 tire upgrade
             if (_rb != null) { _rb.mass = mass; _rb.angularDamping = p != null ? p.angularDamping : 2.2f; _rb.maxAngularVelocity = 3f; ApplyPitchInertia(); }
             foreach (var w in wheels)
             {
                 if (w == null || w.collider == null) continue;
                 var side = w.collider.sidewaysFriction;
-                side.stiffness = p.sidewaysStiffness; side.extremumSlip = 0.4f; side.asymptoteSlip = 0.8f;
+                side.stiffness = p.sidewaysStiffness * grip; side.extremumSlip = 0.4f; side.asymptoteSlip = 0.8f;
                 side.extremumValue = 1f; side.asymptoteValue = 0.75f;
                 w.collider.sidewaysFriction = side;
                 var fw = w.collider.forwardFriction;
-                fw.stiffness = p.forwardStiffness; fw.extremumSlip = 0.4f; fw.asymptoteSlip = 0.8f;
+                fw.stiffness = p.forwardStiffness * grip; fw.extremumSlip = 0.4f; fw.asymptoteSlip = 0.8f;
                 fw.extremumValue = 1f; fw.asymptoteValue = 0.75f;
                 w.collider.forwardFriction = fw;
             }

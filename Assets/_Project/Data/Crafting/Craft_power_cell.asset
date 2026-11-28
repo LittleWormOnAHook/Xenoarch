@@ -30,3 +30,13 @@ MonoBehaviour:
   craftSeconds: 3
   station: 1
   unlockFact: 
+  discoverResources:
+  - material.copper_sulfide
+  - material.nickel_iron_ore
+  discoverCount: 2
+  craftLevel: 0
+  prerequisiteRecipes:
+  - craft.wiring
+  requiredFacts: []
+  creditCost: 0
+  xp: 0

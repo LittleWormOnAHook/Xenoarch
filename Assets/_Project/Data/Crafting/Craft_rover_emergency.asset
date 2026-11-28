@@ -28,3 +28,11 @@ MonoBehaviour:
   craftSeconds: 6
   station: 1
   unlockFact: 
+  discoverResources: []
+  discoverCount: 0
+  craftLevel: 2
+  prerequisiteRecipes:
+  - craft.sensor_array
+  requiredFacts: []
+  creditCost: 0
+  xp: 0

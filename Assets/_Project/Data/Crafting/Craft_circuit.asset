@@ -28,3 +28,12 @@ MonoBehaviour:
   craftSeconds: 4
   station: 1
   unlockFact: 
+  discoverResources:
+  - material.auriferous_quartz
+  discoverCount: 0
+  craftLevel: 2
+  prerequisiteRecipes:
+  - craft.wiring
+  requiredFacts: []
+  creditCost: 0
+  xp: 0

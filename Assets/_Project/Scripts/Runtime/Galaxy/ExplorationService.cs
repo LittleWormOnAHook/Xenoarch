@@ -275,15 +275,20 @@ namespace DMI.Xenoarch.Galaxy
             return d;
         }
 
+        /// <summary>Phase 2 M4: fuel multiplier from upgrades (arg: interstellar). 1 = no upgrade (nav computer, FTL efficiency).</summary>
+        public System.Func<bool, float> FuelCostScale;
+
         public float FuelCost(CelestialBodyDefinition to)
         {
             var from = CurrentBody;
             if (to == null || from == to) return 0f;
-            if (IsInterstellar(to)) return Mathf.Round(DistanceLy(to) * (ShipDefinition != null ? ShipDefinition.fuelPerLy : 3f) * 10f) / 10f;
+            if (IsInterstellar(to)) return Mathf.Round(DistanceLy(to) * (ShipDefinition != null ? ShipDefinition.fuelPerLy : 3f) * Scale(true) * 10f) / 10f;
             float perAU = ShipDefinition != null ? ShipDefinition.fuelPerAU : 10f;
             float min = ShipDefinition != null ? ShipDefinition.minimumHopFuel : 1f;
-            return Mathf.Max(min, Mathf.Round(DistanceAU(from, to) * perAU * 10f) / 10f);
+            return Mathf.Max(min, Mathf.Round(DistanceAU(from, to) * perAU * Scale(false) * 10f) / 10f);
         }
+
+        float Scale(bool interstellar) => FuelCostScale != null ? Mathf.Clamp(FuelCostScale(interstellar), 0.1f, 1f) : 1f;
 
         public bool CanTravel(CelestialBodyDefinition to, out string reason)
         {

@@ -200,6 +200,77 @@ namespace DMI.Xenoarch.Core
                     : lvl == DMI.Xenoarch.Materials.SurveyLevel.Surveyed ? "resource abundance recorded" : "surface sampled";
                 Notifications.Post(NoticeKind.Discovery, "survey:" + bodyId + ":" + (int)lvl, $"Survey: {n}, {what}", lvl == DMI.Xenoarch.Materials.SurveyLevel.Sampled ? 0f : 5f);
             };
+
+            // Phase 2 M4: upgrades (new ids in upgrades.levels), found resources (materials.discovered), crafting tree
+            // progress (crafting.progress) and the generic requirement gates (Resources/Gates).
+            Upgrades = new DMI.Xenoarch.Crafting.UpgradeStore(Saves);
+            ResourceDiscovery = new DMI.Xenoarch.Materials.ResourceDiscoveryService(items, Stock, Survey, Saves) { Clock = () => PlaySeconds };
+            CraftProgress = new DMI.Xenoarch.Crafting.CraftingProgress(Crafting, Saves);
+            Gates = new RequirementGateService(this);
+            Crafting.ResourceFound = id => ResourceDiscovery.IsFound(id);
+            Crafting.Credits = () => Economy.Credits;
+            Crafting.SpendCredits = (amount, recipeId) => Economy.CanAfford(amount) && Economy.Spend(amount, "craft", null, recipeId, 1);
+            Crafting.RefundCredits = (amount, recipeId) => Economy.Earn(amount, "craft.refund", null, recipeId);
+            Crafting.FactLabel = RequirementGateService.FactLabel;
+            Exploration.FuelCostScale = interstellar => 1f - (interstellar
+                ? UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.FtlEfficiency) * DMI.Xenoarch.Crafting.UpgradeCatalog.FtlFuelSavingPerLevel
+                : UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.NavComputer) * DMI.Xenoarch.Crafting.UpgradeCatalog.NavFuelSavingPerLevel);
+            if (Materials != null) Materials.RefineTimeScale = () => DMI.Xenoarch.Crafting.UpgradeEffects.RefineTimeScale(UpgradeLevel);
+            Upgrades.Changed += DMI.Xenoarch.Crafting.UpgradeEffects.RaiseChanged;   // rover re-applies its modifiers
+            Objectives.ExtraSides = PinnedObjectiveViews;
+            CraftProgress.Changed += () => Objectives.Evaluate(false);
+            ResourceDiscovery.Changed += () => Objectives.Evaluate(false);
+            Economy.Changed += () => { if (CraftProgress.State.pinned.Count > 0) Objectives.Evaluate(false); };
+            ResourceDiscovery.Found += (id, how) =>
+            {
+                string name = Items.TryGetItem(id, out var d) && d != null ? d.DisplayNameOrId : id;
+                Notifications.Post(NoticeKind.Discovery, "resource:" + id, $"New resource {(how == DMI.Xenoarch.Materials.ResourceFoundHow.Surveyed ? "surveyed" : "collected")}: {name}", 0f);
+                AnnounceRevealedRecipes(true);
+            };
+            CraftProgress.LevelUp += lvl => Notifications.Post(NoticeKind.System, "craftlevel:" + lvl, $"Crafting level {lvl} reached", 0f);
+            Saves.Loaded += _ => AnnounceRevealedRecipes(false);
+            AnnounceRevealedRecipes(false);
+        }
+
+        public DMI.Xenoarch.Crafting.UpgradeStore Upgrades { get; private set; }
+        public DMI.Xenoarch.Materials.ResourceDiscoveryService ResourceDiscovery { get; private set; }
+        public DMI.Xenoarch.Crafting.CraftingProgress CraftProgress { get; private set; }
+        public RequirementGateService Gates { get; private set; }
+
+        readonly System.Collections.Generic.HashSet<string> _revealedRecipes = new System.Collections.Generic.HashSet<string>();
+
+        /// <summary>Recipes whose discovery requirement became met get a (log-only) "Recipe discovered" entry. Without
+        /// <paramref name="announce"/> (load / new game) the current set is only recorded.</summary>
+        void AnnounceRevealedRecipes(bool announce)
+        {
+            if (Crafting == null) return;
+            if (!announce) _revealedRecipes.Clear();
+            foreach (var r in Crafting.Recipes)
+            {
+                if (r == null || r.DiscoverNeeded == 0 || !Crafting.Revealed(r) || !_revealedRecipes.Add(r.Id)) continue;
+                if (announce && !Saves.Applying) Notifications.Post(NoticeKind.Discovery, "recipe:" + r.Id, "Recipe discovered: " + r.Title, 0f);
+            }
+        }
+
+        /// <summary>Phase 2 M4: pinned recipes as side objectives (one line per requirement, read live).</summary>
+        System.Collections.Generic.IEnumerable<ObjectiveView> PinnedObjectiveViews()
+        {
+            if (CraftProgress == null || Crafting == null) yield break;
+            foreach (var id in CraftProgress.State.pinned.ToArray())
+            {
+                var r = Crafting.Find(id);
+                if (r == null) continue;
+                var v = new ObjectiveView { id = "pin:" + id, title = (r.IsUpgrade ? "Upgrade: " : "Craft: ") + r.Title, subtitle = "Pinned crafting requirements", kind = ObjectiveKind.Side, open = true };
+                bool all = true;
+                foreach (var q in Crafting.Requirements(r))
+                {
+                    if (!q.met) all = false;
+                    v.lines.Add(new ObjectiveLineView { id = $"pin:{id}:{q.kind}:{q.id}", label = q.text, complete = q.met, prompt = q.met ? null : q.text });
+                }
+                v.lines.Add(new ObjectiveLineView { id = $"pin:{id}:craft", label = r.IsUpgrade ? "Install it at the workshop" : "Craft it", complete = false,
+                    prompt = all ? (r.station == DMI.Xenoarch.Crafting.CraftStation.Ship ? "Everything is ready: craft it at the ship's workshop." : "Everything is ready: craft it.") : null });
+                yield return v;
+            }
         }
 
         public DMI.Xenoarch.Materials.ResourceSurveyService Survey { get; private set; }
@@ -267,7 +338,7 @@ namespace DMI.Xenoarch.Core
             UpgradeEmergencyRover => Exploration.Ship.emergencyRoverLevel,
             UpgradeRoverFuelTank => Exploration.Ship.roverFuelTankLevel,
             UpgradeRoverFuelEfficiency => Exploration.Ship.roverFuelEfficiencyLevel,
-            _ => 0,
+            _ => Upgrades != null ? Upgrades.Level(id) : 0,
         };
 
         public bool EmergencyShuttleUnlocked => UpgradeLevel(UpgradeEmergencyShuttle) > 0;
@@ -286,7 +357,7 @@ namespace DMI.Xenoarch.Core
             UpgradeEmergencyRover => 1,
             UpgradeRoverFuelTank => DMI.Xenoarch.Vehicles.RoverPhysicsProfile.LoadOrDefault().FuelTankMaxLevel,
             UpgradeRoverFuelEfficiency => DMI.Xenoarch.Vehicles.RoverPhysicsProfile.LoadOrDefault().FuelEfficiencyMaxLevel,
-            _ => 0,
+            _ => Upgrades != null ? Upgrades.Max(id) : 0,
         };
 
         /// <summary>Raises an upgrade one level (crafting / future trading). False at max or unknown.</summary>
@@ -314,7 +385,7 @@ namespace DMI.Xenoarch.Core
                     return true;
                 case UpgradeRoverFuelEfficiency: s.roverFuelEfficiencyLevel++; return true;
             }
-            return false;
+            return Upgrades != null && Upgrades.Raise(id); // Phase 2 M4 ids (nav, FTL, modules)
         }
 
         /// <summary>Resets every section and grants the starting kit. Does not load a scene.</summary>
@@ -327,6 +398,9 @@ namespace DMI.Xenoarch.Core
             Location = new PlayerLocationState { sceneName = Config.firstGameplayScene, spawnId = Config.firstSpawnId };
             ApplyDevLoadout();
             GrantStarterVehicles();
+            CraftProgress?.BackFill();
+            ResourceDiscovery?.Rescan(false);
+            AnnounceRevealedRecipes(false);
         }
 
         /// <summary>t187u: every expedition owns one Grasshopper rover (item.vehicle.grasshopper). Granted once per save

@@ -129,6 +129,27 @@ namespace DMI.Xenoarch.Objectives
             NoticeKind.Objective => "ui-missions", NoticeKind.Note => "ui-journal", NoticeKind.Message => "ship-comms", _ => "ui-info",
         };
 
+        readonly Dictionary<string, float> _hintAt = new Dictionary<string, float>();
+        /// <summary>Seconds before the same hint can pop again.</summary>
+        public const float HintCooldown = 3f;
+
+        /// <summary>Phase 2 M4 requirement hint ("Heat Shield Module required"): toast only, no Captain's Log entry,
+        /// same key at most once per <see cref="HintCooldown"/>. False when suppressed.</summary>
+        public bool Hint(string key, string text, float toastSeconds = 4f)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            key = string.IsNullOrEmpty(key) ? text : key;
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            if (_hintAt.TryGetValue(key, out var t) && now - t < HintCooldown) return false;
+            _hintAt[key] = now;
+            Toast.Show(text, toastSeconds, "Requirement", "ui-alert");
+            HintShown?.Invoke(key, text);
+            return true;
+        }
+
+        /// <summary>(key, text) for every hint shown (tests, future HUD).</summary>
+        public event Action<string, string> HintShown;
+
         /// <summary>Player-authored Captain's Log note. No toast. False if the same text is already in the log.</summary>
         public bool AddNote(string text) => _log != null && _log.Add(NoticeKind.Note, null, text, true);
     }
