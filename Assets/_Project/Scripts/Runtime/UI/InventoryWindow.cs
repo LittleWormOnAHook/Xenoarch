@@ -270,7 +270,7 @@ namespace DMI.Xenoarch.UI
                     if (m.reagentValue > 0) Text(mid, $"Lab reagent: {m.reagentValue} per item");
                     var uses = s.Materials.Recipes.Where(r => r.inputs.Any(i => i.itemId == m.Id)).Select(r => r.displayName).ToList();
                     if (uses.Count > 0) Text(mid, $"Refiner: {string.Join(", ", uses)}");
-                    var crafts = s.Crafting.Recipes.Where(r => s.Crafting.Known(r) && r.ingredients.Any(i => i.itemId == m.Id)).Select(r => r.Title).ToList();
+                    var crafts = s.Crafting.Recipes.Where(r => s.Crafting.Revealed(r) && r.ingredients.Any(i => i.itemId == m.Id)).Select(r => r.Title).ToList();
                     if (crafts.Count > 0) Text(mid, $"Crafting: {string.Join(", ", crafts)}");
                 }
             }
@@ -279,6 +279,7 @@ namespace DMI.Xenoarch.UI
             var right = ScrollCol(body, 2);
             var c = s.Crafting;
             Text(right, "CRAFTING", "xa-term__h");
+            Btn(right, "Open the crafting tree  [K]", () => { Close(); FindAnyObjectByType<CraftingWindow>()?.Open(); });   // M4: branches, levels, unlocks, pins
             var tabs = new VisualElement(); tabs.style.flexDirection = FlexDirection.Row; tabs.style.flexWrap = Wrap.Wrap; right.Add(tabs);
             void Tab(string label, CraftCategory? cat)
             {
@@ -287,7 +288,7 @@ namespace DMI.Xenoarch.UI
                 if (_filter == cat) b.AddToClassList("xa-term__row--sel");
             }
             Tab("All", null);
-            foreach (CraftCategory cat in System.Enum.GetValues(typeof(CraftCategory))) if (c.Recipes.Any(r => r.category == cat && c.Known(r))) Tab(cat.ToString(), cat);
+            foreach (CraftCategory cat in System.Enum.GetValues(typeof(CraftCategory))) if (c.Recipes.Any(r => r.category == cat && c.Revealed(r))) Tab(cat.ToString(), cat);
 
             if (c.Busy)
             {
@@ -295,7 +296,7 @@ namespace DMI.Xenoarch.UI
                 Bar(right, c.Progress01);
                 Btn(right, "Cancel", () => { c.Cancel(); Refresh(); }).AddToClassList("xa-term__btn--ghost");
             }
-            foreach (var r in c.Recipes.Where(r => c.Known(r) && (_filter == null || r.category == _filter)))
+            foreach (var r in c.Recipes.Where(r => c.Revealed(r) && (_filter == null || r.category == _filter)))
             {
                 var why = c.MissingReason(r);
                 var id = r.Id;
@@ -436,7 +437,7 @@ namespace DMI.Xenoarch.UI
         {
             var refine = s.Materials.Recipes.FirstOrDefault(rr => rr.outputs.Any(o => o.itemId == itemId));
             if (refine != null) return $"Refiner: {refine.displayName}";
-            var craft = s.Crafting.Recipes.FirstOrDefault(cr => cr.outputItemId == itemId && s.Crafting.Known(cr));
+            var craft = s.Crafting.Recipes.FirstOrDefault(cr => cr.outputItemId == itemId && s.Crafting.Revealed(cr));
             if (craft != null) return $"craft: {craft.Title}";
             return s.Materials.Name(itemId) != itemId ? "dig it at a site" : null;
         }

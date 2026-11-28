@@ -19,6 +19,7 @@ namespace DMI.Xenoarch.Ship
         {
             var x = XenoarchRuntime.Session?.Exploration;
             if (x == null || body == null || Running) return false;
+            if (landing && !station && BodyGates.LandingBlock(XenoarchRuntime.Session, body) != null) return false;   // hint toast already shown
             var def = x.ShipDefinition;
             float secs = landing ? (def != null ? def.landingSeconds : 8f) : (def != null ? def.takeoffSeconds : 5f);
             secs = Mathf.Max(0.5f, secs);

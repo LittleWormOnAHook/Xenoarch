@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -136,14 +137,16 @@ namespace DMI.Xenoarch.Ship
             else Text(right, $"Fuel cost {cost:0.#}"); // distance from the ship is in the info above
             if (!can) Text(right, why, "xa-term__warn");
             bool plotted = x.Ship.plottedBodyId == sel.Id;
+            bool gated = !can && !plotted && BodyGates.TravelBlock(Session, sel, x.IsInterstellar(sel), false) != null;   // clickable: shows the requirement hint
             if (plotted) Text(right, "Course plotted. Engage the drive at the cockpit helm.", "xa-term__good");
             Btn(right, plotted ? "Clear course" : (x.IsInterstellar(sel) ? $"Plot jump: {sel.displayName}" : "Plot course"), () =>
             {
                 if (plotted) { x.ClearCourse(); _message = null; }
+                else if (gated) { BodyGates.TravelBlock(Session, sel, x.IsInterstellar(sel), true); return; }
                 else if (x.PlotCourse(sel, out var r)) _message = $"Course to {sel.displayName} plotted. Go to the cockpit helm.";
                 else _message = r;
                 Refresh();
-            }, can || plotted);
+            }, can || plotted || gated);
         }
 
         /// <summary>Right-panel details for the selected body / system: title, info lines and description in a

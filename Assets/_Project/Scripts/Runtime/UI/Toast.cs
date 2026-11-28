@@ -54,6 +54,7 @@ namespace DMI.Xenoarch.UI
             if (_prev != null) _prev.AddToClassList("xa-m-toast--old");
 
             var card = new VisualElement { pickingMode = PickingMode.Ignore }; card.AddToClassList("xa-m-toast");
+            if (kind == "Requirement") card.AddToClassList("xa-m-toast--req");   // M4: orange edge for requirement hints
             card.Add(XenoarchIcons.Glyph(glyph, "xa-m-toast__icon"));
             var col = new VisualElement { pickingMode = PickingMode.Ignore }; col.style.flexGrow = 1; col.style.flexShrink = 1;
             if (!string.IsNullOrEmpty(kind)) MUI.L(col, kind.ToUpperInvariant(), "xa-m-toast__kind");

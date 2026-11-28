@@ -79,6 +79,8 @@ namespace DMI.Xenoarch.Vehicles
             if (!OnPlanetSurface(out why)) return false;
             if (_rover != null) { why = "A rover is already deployed."; return false; }
             var s = XenoarchRuntime.Session;
+            var gate = s != null ? BodyGates.RoverBlock(s, s.Exploration.CurrentBody, false) : null;
+            if (gate != null) { why = gate; return false; }
             if (s == null || s.Inventory.Count(vd.Id) <= 0) { why = "Must be in your backpack."; return false; }
             var p = FindAnyObjectByType<FirstPersonController>();
             if (p == null || p.Seated) { why = "Stand on the ground first."; return false; }

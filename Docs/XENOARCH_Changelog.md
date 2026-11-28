@@ -1,5 +1,14 @@
 # Xenoarch Changelog
 
+## 2026-11-28 - Phase 2 M4: crafting tree window and requirement-gate wiring (UNTESTED in Play)
+
+- **Crafting tree window** (`UI/CraftingWindow.cs`, opens with K, runtime-added by `XenoarchRuntime`, no scene edit): branch tabs (Q/E cycle), node tree with Painter2D edges, node marks (DONE / READY / LOCKED / LATER), detail panel with requirement rows, Craft (Enter), Buy components (`ComponentTrader`) and Pin (P, max 2). Hidden nodes show "?" and their unlock hint. Built from the existing `xa-term` / `xa-m-*` classes plus new `xa-craft__*` classes and glyphs in `Xenoarch.uss`.
+- **Inventory:** recipe list only shows revealed recipes; new "Open the crafting tree [K]" button.
+- **Gate wiring** (`Core/BodyGates.cs`: body id -> `gate.land.<seg>` / `gate.eva.<seg>` by convention; unknown gates pass): `ExplorationService.TravelBlock` hook (set in `GameSession`) feeds `CanTravel`; the nav terminal plot button stays clickable when only a gate blocks it, and the click shows the hint toast. Landing (`ShipLanding.Begin`), shuttle / disembark (`ShipTravel`) and rover deploy (`RoverDirector.CanDeploy`) check their gates and show a "Requirement" toast (orange edge, `Toast.cs`). Interstellar jumps without the nav drive now report "Navigation drive required..." (the gate runs before the old FTL-range messages).
+- **Data fixes:** unquoted `: ` in `Craft_rover_tires_2` description and `Gate_travel_interstellar` hint made Unity read the text truncated or empty; both are quoted now. The M4 check gains a "no YAML-truncated text" check and gate call-site checks.
+- **Deviations from the mockups:** Q/E instead of Tab (Tab closes terminal windows), no toast sub-line, text badges instead of icons for node marks, pinned objectives use the existing side-objective list without a star, Enceladus walk-out is unmapped (no gate asset).
+- Checks: compile clean, M4 check 68/0, M3 50/0, M1 82/0, strict galaxy compare PASS. NOT Play-tested: window layout, clicks, scrolling, tree edges, K/Q/E/P/Enter, toast look, plot-click toast, landing / shuttle / rover blocks, inventory button and filter, pinned objectives in the HUD.
+
 ## 2026-11-28 - Phase 2 M4: crafting tree, discovery unlocks, upgrades, requirement gates - data and logic layer (UNTESTED in Play; UI awaiting mockup approval)
 
 - **Crafting tree** (`Crafting/CraftingTree.cs`, `CraftingProgress.cs`): 79 recipes in branches Suit (12), Rover (20), Ship (9, incl. 4 placeholders), Dig tools (15), Scanners (6), Navigation (7), Components (6), Refining (3). Each node is Hidden ("?" + unlock hint, e.g. "Find 3 more resources · crafting level 3"), Locked, Needs materials, Ready or Done. Crafting XP per craft (default 10 + 5/ingredient + 10/upgrade level), levels 1-5 at 0/40/120/260/480 XP. New save key `crafting.progress` (XP, crafted list, up to 2 pins). Older saves: installed upgrades are back-filled as crafted.

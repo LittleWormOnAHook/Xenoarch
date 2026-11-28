@@ -102,6 +102,8 @@ namespace DMI.Xenoarch.EditorTools
                 for (int l = 1; l <= u.storedMax; l++)
                     if (!recipes.Any(r => r.upgradeId == u.id && r.upgradeLevel == l)) bad.Add($"{u.id} level {l} has no recipe");
             Check(bad.Count == 0, "Every stored upgrade level has a recipe" + (bad.Count > 0 ? ": " + string.Join("; ", bad.Take(8)) : ""));
+            Check(recipes.All(r => !string.IsNullOrEmpty(r.displayName) && !string.IsNullOrEmpty(r.description)) && s.Gates.Gates.All(gt => !string.IsNullOrEmpty(gt.hint) && !string.IsNullOrEmpty(gt.action)),
+                "Recipe names / descriptions and gate hints are all filled in (no YAML-truncated text)");
             bool cyc = false;
             var state = new Dictionary<string, int>();
             bool Visit(CraftRecipe r) { if (state.TryGetValue(r.Id, out var v)) return v == 1; state[r.Id] = 1; foreach (var p in c.Parents(r)) if (Visit(p)) return true; state[r.Id] = 2; return false; }
@@ -228,6 +230,24 @@ namespace DMI.Xenoarch.EditorTools
             Check(!s.Gates.Check("gate.travel.outer_sol").passed && !s.Gates.Check("gate.rover.cryo").passed, "Outer Sol and cryo rover gates closed without their upgrades");
             var rec = s.Gates.CheckRecipe(c.Find("craft.ship_drive_2"));
             Check(!rec.passed && !string.IsNullOrEmpty(rec.hint), $"Locked recipe shows what unlocks it: \"{rec.hint}\"");
+
+            // ---------------------------------------------------------------- gate wiring (call sites)
+            Section("Gates at the call sites (landing, plotting, rover)");
+            var g = config.galaxy; var ioB = g.FindBody("body.sol.io"); var euB = g.FindBody("body.sol.europa"); var jupB = g.FindBody("body.sol.jupiter"); var marsB = g.FindBody(mars);
+            Check(ioB != null && euB != null && jupB != null, "Io, Europa and Jupiter exist");
+            string shownHint = null; s.Notifications.HintShown += (k, t) => shownHint = t;
+            Check(BodyGates.LandingBlock(s, ioB, false) == "Heat-resistant suit II and radiation shielding II required", $"Io landing (heat shield installed): walk-out gate blocks: \"{BodyGates.LandingBlock(s, ioB, false)}\"");
+            Check(BodyGates.LandingBlock(s, euB, false) != null && BodyGates.LandingBlock(s, marsB, false) == null, "Europa walk-out blocked, Mars open");
+            Check(BodyGates.TravelBlock(s, jupB, false, false) == "Outer-system drive upgrade required" && BodyGates.TravelBlock(s, marsB, false, false) == null, "Plotting to Jupiter needs the outer-system drive, Mars doesn't");
+            string why; bool canJ = s.Exploration.CanTravel(jupB, out why);
+            Check(!canJ && why == "Outer-system drive upgrade required", $"ExplorationService.CanTravel carries the hint: \"{why}\"");
+            var jumpHint = BodyGates.TravelBlock(s, jupB, true, false);
+            Check(jumpHint != null && jumpHint.StartsWith("Navigation drive required"), $"Interstellar jump needs the navigation drive: \"{jumpHint}\" (navdrive fact {s.Discovery.Has(ProceduralGalaxy.NavDriveFact)}, gate {(s.Gates.Find("gate.travel.interstellar") != null)})");
+            Check(BodyGates.RoverBlock(s, euB, false) == "Rover heater required" && BodyGates.RoverBlock(s, marsB, false) == null, "Rover on Europa needs the heater, Mars doesn't");
+            shownHint = null; BodyGates.TravelBlock(s, jupB, false, true);
+            Check(shownHint == "Outer-system drive upgrade required", "show:true pops the hint toast");
+            s.Upgrades.Raise(UpgradeCatalog.OuterDrive); s.Upgrades.Raise(UpgradeCatalog.RoverHeater);
+            Check(BodyGates.TravelBlock(s, jupB, false, false) == null && BodyGates.RoverBlock(s, euB, false) == null, "Outer drive and heater open their gates");
 
             // ---------------------------------------------------------------- component trader
             Section("Trader components");

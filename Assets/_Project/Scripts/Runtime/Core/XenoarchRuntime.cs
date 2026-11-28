@@ -75,6 +75,7 @@ namespace DMI.Xenoarch.Core
             gameObject.AddComponent<DMI.Xenoarch.UI.CompassHud>();            // t408s1998
             gameObject.AddComponent<DMI.Xenoarch.UI.ScannerEdgeArrows>();     // t408s1998
             gameObject.AddComponent<DMI.Xenoarch.UI.InventoryWindow>();
+            gameObject.AddComponent<DMI.Xenoarch.UI.CraftingWindow>();   // Phase 2 M4 crafting tree (K)
             gameObject.AddComponent<DMI.Xenoarch.Materials.MaterialsDirector>();
             gameObject.AddComponent<DMI.Xenoarch.UI.PauseMenu>();
             gameObject.AddComponent<DMI.Xenoarch.Excavation.DigSiteFlags>();

@@ -215,6 +215,7 @@ namespace DMI.Xenoarch.Core
             Exploration.FuelCostScale = interstellar => 1f - (interstellar
                 ? UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.FtlEfficiency) * DMI.Xenoarch.Crafting.UpgradeCatalog.FtlFuelSavingPerLevel
                 : UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.NavComputer) * DMI.Xenoarch.Crafting.UpgradeCatalog.NavFuelSavingPerLevel);
+            Exploration.TravelBlock = to => BodyGates.TravelBlock(this, to, Exploration.IsInterstellar(to), false);
             if (Materials != null) Materials.RefineTimeScale = () => DMI.Xenoarch.Crafting.UpgradeEffects.RefineTimeScale(UpgradeLevel);
             Upgrades.Changed += DMI.Xenoarch.Crafting.UpgradeEffects.RaiseChanged;   // rover re-applies its modifiers
             Objectives.ExtraSides = PinnedObjectiveViews;

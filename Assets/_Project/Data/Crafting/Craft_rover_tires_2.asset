@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Crafting.CraftRecipe
   id: craft.rover_tires_2
   displayName: Regolith Tires
-  description: Low-pressure tires: +30% rover grip.
+  description: 'Low-pressure tires: +30% rover grip.'
   category: 3
   ingredients:
   - itemId: item.component.alloy_plate

@@ -290,12 +290,17 @@ namespace DMI.Xenoarch.Galaxy
 
         float Scale(bool interstellar) => FuelCostScale != null ? Mathf.Clamp(FuelCostScale(interstellar), 0.1f, 1f) : 1f;
 
+        /// <summary>Phase 2 M4: requirement-gate hint for a destination (outer-system drive, navigation drive), null = open. Set by GameSession.</summary>
+        public System.Func<CelestialBodyDefinition, string> TravelBlock;
+
         public bool CanTravel(CelestialBodyDefinition to, out string reason)
         {
             reason = null;
             if (to == null) { reason = "No destination"; return false; }
             if (to.Id == Ship.currentBodyId) { reason = "Already here"; return false; }
             if (to.kind == CelestialKind.Star) { reason = "Too close to the star"; return false; }
+            var gateHint = TravelBlock != null ? TravelBlock(to) : null;
+            if (gateHint != null) { reason = gateHint; return false; }
             var sys = Galaxy != null ? Galaxy.SystemOf(to.Id) : null;
             bool interstellar = IsInterstellar(to);
             if (interstellar)

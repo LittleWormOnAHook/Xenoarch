@@ -28,6 +28,8 @@ namespace DMI.Xenoarch.Galaxy
             if (x == null || rt == null) { reason = "No session"; return false; }
             var body = x.CurrentBody;
             if (!UsesShuttle(body)) { reason = body == null ? "Nothing in range" : "No surveyed landing zone"; return false; }
+            var gate = BodyGates.LandingBlock(XenoarchRuntime.Session, body);   // Io heat shield, EVA suits
+            if (gate != null) { reason = gate; return false; }
             x.Ship.shuttleSiteId = siteId ?? "";
             x.Body(body.Id).visited = true;
             XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id); // shuttle descents do not set Ship.landed: record the landing explicitly
@@ -62,6 +64,8 @@ namespace DMI.Xenoarch.Galaxy
             if (x == null || rt == null) { reason = "No session"; return false; }
             var body = x.CurrentBody;
             if (body == null || !body.HasLanding) { reason = "No surveyed landing zone"; return false; }
+            var gate = BodyGates.LandingBlock(XenoarchRuntime.Session, body);
+            if (gate != null) { reason = gate; return false; }
             bool station = body.kind == CelestialKind.Station;
             x.SetLanded(!station, station);
             var bd = x.Body(body.Id); bd.visited = true;

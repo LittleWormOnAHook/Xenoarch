@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Core.GateDefinition
   id: gate.travel.interstellar
   action: Jump to another star system
-  hint: Navigation drive required: fit the decoded navigation core at the research lab
+  hint: 'Navigation drive required: fit the decoded navigation core at the research lab'
   anyOf: 0
   requirements:
   - kind: 1
