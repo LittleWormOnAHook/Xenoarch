@@ -86,8 +86,10 @@ namespace DMI.Xenoarch.Vehicles
         float _pitch, _roll, _speed, _vy; int _grounded; string _hud = "";
         public static string CsvPath => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Logs", "xenoarch_rover_inclinometer.csv");
 
+        /// <summary>Set by the dev launch: results go to the report file, not the console.</summary>
+        public static bool Quiet;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Active = null; ForceEnabled = false; ShowHud = false; _w = null; _headerDone = false; _rows = 0; }
+        static void ResetStatics() { Quiet = false; Active = null; ForceEnabled = false; ShowHud = false; _w = null; _headerDone = false; _rows = 0; }
 
         void Awake() { _rover = GetComponent<RoverVehicle>(); Active = this; }
         void OnDestroy() { if (Active == this) Active = null; if (_w != null) { try { _w.Flush(); } catch { } } }
@@ -96,7 +98,7 @@ namespace DMI.Xenoarch.Vehicles
         {
             if (_phase != null) EndPhase();
             _phase = new Stats { name = name, startT = Time.time };
-            Debug.Log($"[RoverDiag] begin phase {name}");
+            if (!Quiet) Debug.Log($"[RoverDiag] begin phase {name}");
         }
 
         public Stats EndPhase()
@@ -107,7 +109,7 @@ namespace DMI.Xenoarch.Vehicles
             s.endedSleeping = _rb != null && _rb.IsSleeping();
             _done.Add(s);
             s.contacts = ContactsSummary(); ClearContacts();
-            Debug.Log("[RoverDiag] " + s.Line());
+            if (!Quiet) Debug.Log("[RoverDiag] " + s.Line());
             return s;
         }
 
@@ -245,7 +247,7 @@ namespace DMI.Xenoarch.Vehicles
             if (t >= _nextSummary)
             {
                 _nextSummary = t + 2f;
-                Debug.Log($"[RoverDiag] t={t:0.0} phase={ph} pitch={pitch:0.00} roll={roll:0.00} pitchRate={pitchRate:0.0} vy={vel.y:0.00} speed={speed:0.00} wheels={grounded}/{_rover.wheels.Count} {lifted}");
+                if (!Quiet) Debug.Log($"[RoverDiag] t={t:0.0} phase={ph} pitch={pitch:0.00} roll={roll:0.00} pitchRate={pitchRate:0.0} vy={vel.y:0.00} speed={speed:0.00} wheels={grounded}/{_rover.wheels.Count} {lifted}");
             }
         }
 

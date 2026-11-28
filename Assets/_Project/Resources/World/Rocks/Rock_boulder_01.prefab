@@ -529,7 +529,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5670054106033800546}
-  - component: {fileID: 6697712225833824243}
   m_Layer: 0
   m_Name: Rock_boulder_01
   m_TagString: Untagged
@@ -553,26 +552,3 @@ Transform:
   - {fileID: 1676091260324113202}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!205 &6697712225833824243
-LODGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8941310798929041186}
-  serializedVersion: 3
-  m_LocalReferencePoint: {x: -0.000000014901161, y: 0.27417752, z: 0}
-  m_Size: 1.0000002
-  m_FadeMode: 0
-  m_AnimateCrossFading: 0
-  m_LastLODIsBillboard: 0
-  m_LODs:
-  - screenRelativeHeight: 0.012
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 2950292152151560200}
-    - renderer: {fileID: 2145417806503842667}
-    - renderer: {fileID: 885331408241951571}
-    - renderer: {fileID: 1544677552912505610}
-  m_Enabled: 1
-  m_GlobalIlluminationLOD: 0

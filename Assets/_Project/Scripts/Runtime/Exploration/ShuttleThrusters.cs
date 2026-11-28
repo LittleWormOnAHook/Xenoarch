@@ -68,7 +68,31 @@ namespace DMI.Xenoarch.Exploration
             foreach (var nozzle in Nozzles())
                 foreach (var ps in nozzle.GetComponentsInChildren<ParticleSystem>(true)) if (!list.Contains(ps)) list.Add(ps);
             _systems = list.ToArray();
+            foreach (var ps in _systems) if (ps != null) NormaliseVelocityModes(ps);
             Style();
+        }
+
+        /// <summary>The vendor nozzle systems mix curve modes on velocityOverLifetime (X/Y/Z or orbital), which Unity reports every
+        /// time they play ("Particle Velocity curves must all be in the same mode"). Runtime instance only: make each set TwoConstants.</summary>
+        static void NormaliseVelocityModes(ParticleSystem ps)
+        {
+            var v = ps.velocityOverLifetime;
+            if (!v.enabled) return;
+            v.x = Two(v.x); v.y = Two(v.y); v.z = Two(v.z);
+            v.orbitalX = Two(v.orbitalX); v.orbitalY = Two(v.orbitalY); v.orbitalZ = Two(v.orbitalZ);
+            v.radial = Two(v.radial);
+            v.speedModifier = Two(v.speedModifier);
+        }
+
+        static ParticleSystem.MinMaxCurve Two(ParticleSystem.MinMaxCurve c)
+        {
+            switch (c.mode)
+            {
+                case ParticleSystemCurveMode.TwoConstants: return c;
+                case ParticleSystemCurveMode.Constant: return new ParticleSystem.MinMaxCurve(c.constant, c.constant);
+                case ParticleSystemCurveMode.Curve: { float k = c.curveMultiplier * c.curve.Evaluate(0.5f); return new ParticleSystem.MinMaxCurve(k, k); }
+                default: { float lo = c.curveMultiplier * c.curveMin.Evaluate(0.5f), hi = c.curveMultiplier * c.curveMax.Evaluate(0.5f); return new ParticleSystem.MinMaxCurve(lo, hi); }
+            }
         }
 
         void Style()

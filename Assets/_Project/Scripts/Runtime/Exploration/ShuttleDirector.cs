@@ -305,13 +305,22 @@ namespace DMI.Xenoarch.Exploration
 
         /// <summary>Rest the lowest visible gear (or hull) renderer on the highest ground under the craft, measured from
         /// world renderer bounds after activation (the old mesh-bounds estimate taken while inactive could be badly off).</summary>
+        /// <summary>Hull geometry only: the afterburner plume (particle/trail/line renderers, or anything under an "Afterburner"
+        /// nozzle) has bounds that reach ~27 m below the craft while the thrusters run, which lifted the shuttle off the ground.</summary>
+        static bool IsHullRenderer(Renderer r)
+        {
+            if (r == null) return false;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return false;
+            for (var t = r.transform; t != null; t = t.parent) if (t.name == "Afterburner") return false;
+            return true;
+        }
         void GroundByBounds(Transform holder, LandingZonePicker.HeightFn height)
         {
             if (holder == null) return;
             if (!holder.gameObject.activeInHierarchy) { GroundOnGear(holder, height); return; }
             float minY = float.PositiveInfinity;
-            foreach (var g in _gears) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled) minY = Mathf.Min(minY, r.bounds.min.y);
-            if (float.IsInfinity(minY)) foreach (var r in holder.GetComponentsInChildren<Renderer>()) if (r.enabled) minY = Mathf.Min(minY, r.bounds.min.y);
+            foreach (var g in _gears) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled && IsHullRenderer(r)) minY = Mathf.Min(minY, r.bounds.min.y);
+            if (float.IsInfinity(minY)) foreach (var r in holder.GetComponentsInChildren<Renderer>()) if (r.enabled && IsHullRenderer(r)) minY = Mathf.Min(minY, r.bounds.min.y);
             if (float.IsInfinity(minY)) { GroundOnGear(holder, height); return; }
             var p = holder.position; float ground = float.NegativeInfinity;
             if (height(p.x, p.z, out float gy, out _)) ground = gy;
@@ -420,6 +429,11 @@ namespace DMI.Xenoarch.Exploration
                 if (rb != null) rb.interpolation = RigidbodyInterpolation.None; // parked: nothing to interpolate, no one-frame pull-back
                 holder.position = ground;
                 GroundByBounds(holder, WorldHeight(holder));
+                if (Mathf.Abs(holder.position.y - ground.y) > 2f)   // the caller already grounded `ground`; a big shift here means a bad bounds read
+                {
+                    Debug.LogWarning($"[ShuttleDiag] touchdown snap guard: GroundByBounds moved Y {ground.y:F1} -> {holder.position.y:F1}; restoring");
+                    holder.position = ground;
+                }
                 if (rb != null) { rb.position = holder.position; rb.rotation = holder.rotation; }
                 Physics.SyncTransforms();
                 Debug.Log($"[ShuttleDiag] descend done pos={holder.position:F1} reason={reason}");

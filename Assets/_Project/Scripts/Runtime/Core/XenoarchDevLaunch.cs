@@ -43,6 +43,7 @@ namespace DMI.Xenoarch.Core
                 if (parts[0].Trim() == "wheelMass") { float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _wheelMass); Say("variant: wheelMass -> " + _wheelMass); continue; }
                 if (parts[0].Trim() == "resetWheels") { _resetWheels = parts[1].Trim() == "1"; Say("variant: resetWheels -> " + _resetWheels); continue; }
                 var fi = typeof(RoverPhysicsProfile).GetField(parts[0].Trim());
+                if (fi != null && fi.FieldType == typeof(bool)) { bool bv = parts[1].Trim() == "1" || parts[1].Trim().ToLowerInvariant() == "true"; Say($"variant: {parts[0].Trim()} {fi.GetValue(clone)} -> {bv}"); fi.SetValue(clone, bv); continue; }
                 if (fi == null || fi.FieldType != typeof(float) || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v)) { Say("variant: ignored '" + kv + "'"); continue; }
                 Say($"variant: {parts[0].Trim()} {fi.GetValue(clone)} -> {v}");
                 fi.SetValue(clone, v);
@@ -113,15 +114,23 @@ namespace DMI.Xenoarch.Core
                 i++;
             }
             Say($"lowest wheel-collider bottom (suspension at attachment height) y={lowestWheel:0.00}");
+            int airborne = 0;
             foreach (var w in _rover.wheels)
             {
                 if (w == null || w.collider == null) continue;
                 var wc = w.collider;
                 bool g = wc.GetGroundHit(out var hit);
+                if (!g) { airborne++; continue; }   // nothing to measure (would be NaN): counted in the summary below
                 wc.GetWorldPose(out var wp, out _);
                 var ls = wc.transform.lossyScale;
-                Say($"wheelhit front={w.front} grounded={g} lossyScale={ls:F3} localScale={wc.transform.localScale:F3} centerY={wp.y:0.00} attachY={wc.transform.position.y:0.00} hitCollider='{(g && hit.collider != null ? hit.collider.name + "/" + hit.collider.GetType().Name : "-")}' hitY={(g ? hit.point.y : float.NaN):0.00} centerMinusHit={(g ? wp.y - hit.point.y : float.NaN):0.00} force={(g ? hit.force : 0f):0}");
+                float visBottom = float.NaN, trueBottom = float.NaN, terrH = float.NaN;
+                { var vr = w.visual != null ? w.visual.GetComponentInChildren<Renderer>() : null; if (vr != null) visBottom = vr.bounds.min.y;
+                  var mf = w.visual != null ? w.visual.GetComponentInChildren<MeshFilter>() : null;
+                  if (mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable) { float lo = float.MaxValue; var m2w = mf.transform.localToWorldMatrix; foreach (var v in mf.sharedMesh.vertices) lo = Mathf.Min(lo, m2w.MultiplyPoint3x4(v).y); trueBottom = lo; }
+                  var tr = Terrain.activeTerrain; if (tr != null) terrH = tr.SampleHeight(wc.transform.position) + tr.transform.position.y; }
+                Say($"wheelhit visualBottomMinusHit={(g ? visBottom - hit.point.y : float.NaN):0.000} meshVertexBottomMinusHit={(g ? trueBottom - hit.point.y : float.NaN):0.000} terrainHeightfieldMinusHit={(g ? terrH - hit.point.y : float.NaN):0.000} front={w.front} grounded={g} lossyScale={ls:F3} localScale={wc.transform.localScale:F3} centerY={wp.y:0.00} attachY={wc.transform.position.y:0.00} hitCollider='{(g && hit.collider != null ? hit.collider.name + "/" + hit.collider.GetType().Name : "-")}' hitY={(g ? hit.point.y : float.NaN):0.00} centerMinusHit={(g ? wp.y - hit.point.y : float.NaN):0.00} force={(g ? hit.force : 0f):0}");
             }
+            if (airborne > 0) Say($"{airborne} wheel(s) not grounded at this moment; no hit measured for them");
             if (_rover.chassis != null) { var cb = _rover.chassis.bounds; Say($"chassis box enabled={_rover.chassis.enabled} minY={cb.min.y:0.00} maxY={cb.max.y:0.00} size={cb.size:F2}"); }
             var cols = new List<Collider>();
             foreach (var c in _rover.GetComponentsInChildren<Collider>(false)) if (!(c is WheelCollider) && !c.isTrigger && c.enabled) cols.Add(c);
@@ -137,6 +146,8 @@ namespace DMI.Xenoarch.Core
             var go = new GameObject("[XenoarchDevLaunch]");
             DontDestroyOnLoad(go);
             var d = go.AddComponent<XenoarchDevLaunch>();
+            d._prevRunInBackground = Application.runInBackground;
+            Application.runInBackground = true;   // the Editor must keep ticking when Anthony is on another window
             string variant = "";
             int bar = cfg.IndexOf('|'); if (bar >= 0) { variant = cfg.Substring(bar + 1); cfg = cfg.Substring(0, bar); }
             string mode = cfg, body = "";
@@ -144,9 +155,10 @@ namespace DMI.Xenoarch.Core
             d._variant = variant;
             d.StartCoroutine(d.Run(mode, body));
         }
+        bool _prevRunInBackground;
+        void OnDestroy() { Application.runInBackground = _prevRunInBackground; }
         void Say(string s)
         {
-            Debug.Log("[DevLaunch] " + s);
             _report.AppendLine(System.DateTime.Now.ToString("HH:mm:ss") + " " + s);
         }
 
@@ -158,6 +170,7 @@ namespace DMI.Xenoarch.Core
         void Stop(string why)
         {
             Say("STOP: " + why);
+            Debug.Log("[DevLaunch] " + why + " (full report: Logs/xenoarch_rover_test.txt, CSV: Logs/xenoarch_rover_inclinometer.csv)");   // the only console line besides the start line
             RoverDevInput.Clear();
             RoverVehicle.DiagProfileOverride = null;
             Flush();
@@ -167,6 +180,8 @@ namespace DMI.Xenoarch.Core
         IEnumerator Run(string mode, string bodyId)
         {
             bool test = mode == "rovertest";
+            RoverInclinometer.Quiet = true;   // the report file has the numbers; keep the console clean
+            Debug.Log($"[DevLaunch] {mode} started (Run In Background on); results go to Logs/xenoarch_rover_test.txt");
             Say($"mode={mode} body='{bodyId}' variant='{_variant}'");
             // 1. runtime up, menu showing (nothing is clicked: we call the game flow directly)
             float t0 = Time.realtimeSinceStartup;
@@ -178,7 +193,16 @@ namespace DMI.Xenoarch.Core
             RoverInclinometer.ForceEnabled = true;
 
             // 2. straight to the surface
-            if (!rt.DevStartOnPlanet(bodyId, out var info)) { Stop("DevStartOnPlanet failed: " + info); yield break; }
+            string info = ""; bool started = false;
+            for (int attempt = 0; attempt < 12 && !started; attempt++)   // the menu scene can still be chaining a load right after Busy first reads false
+            {
+                yield return new WaitForSecondsRealtime(1.5f);
+                while (SceneLoader.Busy) yield return null;
+                yield return new WaitForSecondsRealtime(0.5f);
+                if (SceneLoader.Busy) continue;   // another load chained right after the first one finished: wait again instead of tripping the loader's "busy" warning
+                started = rt.DevStartOnPlanet(bodyId, out info);
+            }
+            if (!started) { Stop("DevStartOnPlanet failed: " + info); yield break; }
             Say("start: " + info);
             string scene = XenoarchRuntime.Session.Location.sceneName;
             t0 = Time.realtimeSinceStartup;
@@ -241,6 +265,17 @@ namespace DMI.Xenoarch.Core
             yield return Phase("turn_left", 4f, 1f, -1f, false, null);
             yield return Phase("stop", 8f, -1f, 0f, false, () => Mathf.Abs(Speed()) < 0.4f);
             yield return Phase("park", 2f, 0f, 0f, true, null);
+            // Shuttle recall: it must come all the way down (thrusters cut at touchdown, gap to the terrain ~0).
+            var sd = DMI.Xenoarch.Exploration.ShuttleDirector.Instance;
+            if (sd != null && sd.CallEmergency(out var smsg))
+            {
+                yield return new WaitForSeconds(12f);
+                var sh = sd.Shuttle;
+                float minY = float.MaxValue; if (sh != null) foreach (var col in sh.GetComponentsInChildren<Collider>()) if (col.enabled && !col.isTrigger) minY = Mathf.Min(minY, col.bounds.min.y);
+                var tr2 = Terrain.activeTerrain; float gy = sh != null && tr2 != null ? tr2.SampleHeight(sh.transform.position) + tr2.transform.position.y : float.NaN;
+                Say($"shuttle recall: {smsg} | landed y={(sh != null ? sh.transform.position.y : float.NaN):0.00}, lowest collider y={minY:0.00}, terrain y={gy:0.00}, gap={(minY - gy):0.00} m");
+            }
+            else Say("shuttle recall: not available (" + (sd == null ? "no ShuttleDirector" : "call refused") + ")");
             Finish();
         }
 

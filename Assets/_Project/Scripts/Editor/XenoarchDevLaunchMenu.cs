@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -15,7 +15,13 @@ namespace DMI.Xenoarch.EditorTools
         const string Trigger = "Temp/xenoarch_devlaunch.trigger";
         const string Key = "Xenoarch.DevLaunch";
 
-        static XenoarchDevLaunchMenu() => EditorApplication.update += Poll;
+        static XenoarchDevLaunchMenu() { EditorApplication.update += Poll; EditorApplication.update += KeepTicking; }
+
+        /// <summary>While a dev launch is playing, keep the player loop updating even if the Editor window is unfocused.</summary>
+        static void KeepTicking()
+        {
+            if (EditorApplication.isPlaying && !EditorApplication.isPaused && GameObject.Find("[XenoarchDevLaunch]") != null) EditorApplication.QueuePlayerLoopUpdate();
+        }
 
         [MenuItem("Xenoarch/Dev/Planet + Rover (skip menus and ship)")]
         static void Planet() => Start("planet");

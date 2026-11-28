@@ -197,7 +197,7 @@ namespace DMI.Xenoarch.World
             go.transform.localScale = Vector3.one * sz * (0.85f + (float)rng.NextDouble() * 0.3f);
             Tint(go, c.cfg.tint);
             if (!k.collider) foreach (var col in go.GetComponentsInChildren<Collider>()) DestroyImmediate(col);
-            var lod = go.GetComponent<LODGroup>();
+            var lod = go.GetComponentInChildren<LODGroup>();   // boulder: the real 4-level group is on the "Mesh" child
             if (lod != null) { var l = lod.GetLODs(); if (l.Length > 0) { l[l.Length - 1].screenRelativeTransitionHeight = Mathf.Min(k.cullScreenSize, l.Length > 1 ? l[l.Length - 2].screenRelativeTransitionHeight * 0.9f : 1f); lod.SetLODs(l); lod.RecalculateBounds(); } }
             c.placed.Add(new Vector4(x, z, rad));
             c.perClass[Mathf.Clamp(cls, 0, c.perClass.Length - 1)]++;

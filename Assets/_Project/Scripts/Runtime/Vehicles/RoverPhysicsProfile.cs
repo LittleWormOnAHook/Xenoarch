@@ -130,6 +130,8 @@ namespace DMI.Xenoarch.Vehicles
         [Header("Wheels")]
         [Tooltip("Scale of the wheel meshes and wheel colliders (1 = authored size). The wheel centre stays where it was authored.")]
         [Range(0.5f, 2.5f)] public float wheelScale = 1.5f;
+        [Tooltip("Metres the tyres sit lower / press into the ground (-1..1). Shrinks the wheel collider radius by this much while the visual tyre keeps its size, so the whole rover rides lower and the tyre visibly touches the terrain. Positive = lower, negative = higher.")]
+        [Range(-1f, 1f)] public float wheelGroundOffset = 0f;
 
         public float EffSpring => softSuspension ? Mathf.Max(1000f, softSpring) : spring;
         public float EffTravel => softSuspension ? Mathf.Max(0.05f, softTravel) : travel;

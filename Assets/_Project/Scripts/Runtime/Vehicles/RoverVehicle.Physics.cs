@@ -34,6 +34,8 @@ namespace DMI.Xenoarch.Vehicles
             public Quaternion pivotRestLocal;
             public Transform wheel;          // visual wheel
             public Quaternion wheelRestLocal;
+            public Vector3 wheelRestLocalPos;
+            public Vector3 tyreCentreLocal;   // true tyre centre in the wheel mesh's local space
             public float spin;
         }
 
@@ -64,7 +66,7 @@ namespace DMI.Xenoarch.Vehicles
             boostRechargeSeconds = p.boostRechargeSeconds;
             maxSteer = p.maxSteer;
             highSpeedSteer = p.highSpeedSteer;
-            suspension = p.travel;
+            suspension = p.EffTravel;
             p.DistanceForZoom(_zoomStep, out chaseDistance, out chaseHeight);
             if (_rb != null)
             {
@@ -73,12 +75,13 @@ namespace DMI.Xenoarch.Vehicles
                 ApplyPitchInertia();
                 _rb.maxAngularVelocity = 3f;
             }
+            ApplyWheelScale();
+            AlignWheelCollidersToVisuals();   // radius comes from the (scaled) visual, so torque below uses the final radius
             float r = AverageWorldRadius();
             int n = Mathf.Max(1, WheelCount());
             _motorTorque = mass * acceleration * r / n;
             _brakeTorque = mass * brakeDecel * r / n;
             ApplyHandlingFromProfile();
-            AlignWheelCollidersToVisuals();
             ApplySuspensionSprings();
             ApplyCom();
         }
@@ -134,21 +137,58 @@ namespace DMI.Xenoarch.Vehicles
             return Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z), 1e-4f);
         }
 
+        /// <summary>World bounds of the actual tyre vertices. Renderer.bounds is the mesh's authored box, which on this wheel reaches ~0.3 m below the tread
+        /// (that made the collider too big and the tyres hover). Falls back to Renderer.bounds when the mesh is not readable.</summary>
+        static Bounds TightBounds(Renderer r)
+        {
+            var mf = r != null ? r.GetComponent<MeshFilter>() : null;
+            var mesh = mf != null ? mf.sharedMesh : null;
+            if (mesh == null || !mesh.isReadable) return r != null ? r.bounds : new Bounds();
+            var m = mf.transform.localToWorldMatrix; var vs = mesh.vertices;
+            if (vs.Length == 0) return r.bounds;
+            var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue); var hi = -lo;
+            for (int i = 0; i < vs.Length; i++) { var v = m.MultiplyPoint3x4(vs[i]); lo = Vector3.Min(lo, v); hi = Vector3.Max(hi, v); }
+            var b = new Bounds(); b.SetMinMax(lo, hi); return b;
+        }
+
+        float _wheelScaleApplied = 1f;
+        /// <summary>Scales each wheel mesh about its own centre (the axle stays where it was authored); the collider radius is then read from the scaled mesh.</summary>
+        void ApplyWheelScale()
+        {
+            float want = _profile != null ? Mathf.Max(0.1f, _profile.wheelScale) : 1f;
+            float ratio = want / _wheelScaleApplied;
+            if (Mathf.Abs(ratio - 1f) < 1e-4f) return;
+            foreach (var w in wheels)
+            {
+                if (w == null || w.visual == null) continue;
+                var rs = w.visual.GetComponentsInChildren<Renderer>();
+                if (rs.Length == 0) continue;
+                var b = TightBounds(rs[0]); for (int i = 1; i < rs.Length; i++) b.Encapsulate(TightBounds(rs[i]));
+                var centre = b.center;
+                w.visual.localScale *= ratio;
+                w.visual.position = centre + (w.visual.position - centre) * ratio;
+            }
+            _wheelScaleApplied = want;
+            _pivotsBound = false;   // rest local positions changed
+            Physics.SyncTransforms();
+        }
+
         void AlignWheelCollidersToVisuals()
         {
             var p = _profile;
-            float travel = p != null ? p.travel : suspension;
-            float target = p != null ? p.targetPosition : 0.5f;
+            float travel = p != null ? p.EffTravel : suspension;
+            float target = p != null ? p.RestFraction : 0.5f;
             foreach (var w in wheels)
             {
                 if (w == null || w.collider == null) continue;
                 var vis = w.visual;
                 if (vis == null) continue;
                 var rend = vis.GetComponentInChildren<Renderer>();
-                var b = rend != null ? rend.bounds : new Bounds(vis.position, Vector3.one * 0.4f);
+                var b = rend != null ? TightBounds(rend) : new Bounds(vis.position, Vector3.one * 0.4f);
                 float worldR = Mathf.Max(0.08f, b.extents.y);
                 float sc = ScaleOf(w.collider);
-                w.collider.radius = worldR / sc;
+                float groundOff = p != null ? Mathf.Clamp(p.wheelGroundOffset, -1f, 1f) : 0f;
+                w.collider.radius = Mathf.Max(0.05f, worldR - groundOff) / sc;   // smaller collider = rover (and the visual tyre) rides lower by groundOff
                 w.collider.suspensionDistance = travel / sc;
                 w.collider.forceAppPointDistance = (p != null ? p.forceAppPointDistance : 0f) / sc;
                 w.collider.mass = 25f;
@@ -164,8 +204,9 @@ namespace DMI.Xenoarch.Vehicles
             if (p == null) return;
             int n = Mathf.Max(1, WheelCount());
             float sprung = mass / n;
-            float spring = p.spring > 0f ? p.spring : sprung * 90f;
-            float damper = p.damper > 0f ? p.damper : 0.4f * 2f * Mathf.Sqrt(spring * sprung);
+            float spring = p.EffSpring > 0f ? p.EffSpring : sprung * 90f;
+            float damper = p.EffDamper(sprung);
+            float tgt = p.SpringTarget(sprung, PlanetGravity());
             foreach (var w in wheels)
             {
                 if (w == null || w.collider == null) continue;
@@ -173,7 +214,7 @@ namespace DMI.Xenoarch.Vehicles
                 {
                     spring = spring,
                     damper = damper,
-                    targetPosition = Mathf.Clamp01(p.targetPosition)
+                    targetPosition = tgt
                 };
             }
         }
@@ -208,7 +249,8 @@ namespace DMI.Xenoarch.Vehicles
             foreach (var w in wheels)
             {
                 if (w == null || w.visual == null) continue;
-                var c = new Corner { slot = w, wheel = w.visual, wheelRestLocal = w.visual.localRotation };
+                var rr = w.visual.GetComponentInChildren<Renderer>();
+                var c = new Corner { slot = w, wheel = w.visual, tyreCentreLocal = rr != null ? w.visual.InverseTransformPoint(TightBounds(rr).center) : Vector3.zero, wheelRestLocal = w.visual.localRotation, wheelRestLocalPos = w.visual.localPosition };
                 Transform t = w.visual;
                 while (t != null && t != transform)
                 {
@@ -318,8 +360,8 @@ namespace DMI.Xenoarch.Vehicles
         public void SnapToGround()
         {
             if (wheels == null || wheels.Count == 0) return;
-            float travel = _profile != null ? _profile.travel : suspension;
-            float target = _profile != null ? _profile.targetPosition : 0.45f;
+            float travel = _profile != null ? _profile.EffTravel : suspension;
+            float target = _profile != null ? _profile.RestFraction : 0.45f;
             // At rest the contact is roughly radius + travel * (1 - target) below the attachment,
             // which we aligned so the visual centre sits at travel * target below the attachment.
             float sum = 0f; int n = 0;
@@ -339,7 +381,8 @@ namespace DMI.Xenoarch.Vehicles
                 if (!ok) continue;
                 float worldR = WorldRadius(w.collider);
                 float wantContactY = hit.point.y;
-                Vector3 wheelPos = vis != null ? vis.position : w.collider.transform.position;
+                // Rest centre of the wheel = the collider attach point minus the rest extension (NOT vis.position: the mesh pivot is not the wheel centre).
+                Vector3 wheelPos = w.collider.transform.position - Vector3.up * (travel * target);
                 // Desired visual-centre height at rest: ground + radius (wheel sitting on terrain).
                 float wantCentreY = wantContactY + worldR;
                 sum += wantCentreY - wheelPos.y;
@@ -473,6 +516,7 @@ namespace DMI.Xenoarch.Vehicles
                 var wc = c.slot.collider;
                 wc.GetWorldPose(out var posePos, out var poseRot);
 
+                c.wheel.localPosition = c.wheelRestLocalPos;   // undo last frame's tyre-to-pose correction before the arm is swung
                 // Rotate the authored setup pivot so the wheel tracks the collider, without moving the pivot.
                 if (c.pivot != null)
                 {
@@ -489,6 +533,14 @@ namespace DMI.Xenoarch.Vehicles
                         ang = Mathf.Clamp(ang, -35f, 35f);
                         c.pivot.rotation = Quaternion.AngleAxis(ang, axis) * c.pivot.rotation;
                     }
+                }
+
+                // The arm only swings on an arc; put the tyre exactly on the collider pose so there is never a gap to the ground.
+                if (c.pivot != null)
+                {
+                    var cur = c.wheel.TransformPoint(c.tyreCentreLocal);
+                    var resid = posePos - cur;
+                    if (resid.sqrMagnitude < 0.25f * 0.25f) c.wheel.position += resid;
                 }
 
                 // Spin and (front) steer on the wheel mesh itself, around its own axle — not RotateAround of bounds (wobble).
@@ -578,7 +630,7 @@ namespace DMI.Xenoarch.Vehicles
             foreach (var w in wheels)
             {
                 if (w == null || w.collider == null) continue;
-                float y = w.collider.transform.position.y - WorldRadius(w.collider) - (_profile != null ? _profile.travel * (1f - _profile.targetPosition) : suspension * 0.5f);
+                float y = w.collider.transform.position.y - WorldRadius(w.collider) - (_profile != null ? _profile.EffTravel * (1f - _profile.RestFraction) : suspension * 0.5f);
                 if (y < low) low = y;
             }
             return low == float.MaxValue ? 0f : transform.position.y - low;
