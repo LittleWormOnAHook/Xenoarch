@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DMI.Xenoarch.Weather
@@ -341,7 +341,8 @@ namespace DMI.Xenoarch.Weather
                 var sh = _ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.9f; sh.rotation = new Vector3(-90f, 0f, 0f); sh.radiusThickness = 0.3f;
                 var vol = _ps.velocityOverLifetime; vol.enabled = true; vol.space = ParticleSystemSimulationSpace.Local;
                 vol.y = new ParticleSystem.MinMaxCurve(5f, 8f); vol.orbitalY = new ParticleSystem.MinMaxCurve(3.5f, 5f);
-                vol.x = 0f; vol.z = 0f;
+                vol.x = new ParticleSystem.MinMaxCurve(0f, 0f); vol.z = new ParticleSystem.MinMaxCurve(0f, 0f);   // t426u: all velocity and orbital curves share TwoConstants mode
+                vol.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f); vol.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
                 var sol = _ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(1f, 2.6f)));
                 var col = _ps.colorOverLifetime; col.enabled = true;
                 var g = new Gradient();
