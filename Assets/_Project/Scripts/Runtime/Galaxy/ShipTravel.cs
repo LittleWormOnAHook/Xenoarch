@@ -30,6 +30,7 @@ namespace DMI.Xenoarch.Galaxy
             if (!UsesShuttle(body)) { reason = body == null ? "Nothing in range" : "No surveyed landing zone"; return false; }
             x.Ship.shuttleSiteId = siteId ?? "";
             x.Body(body.Id).visited = true;
+            XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id); // shuttle descents do not set Ship.landed: record the landing explicitly
             var site = string.IsNullOrEmpty(siteId) ? null : x.SiteDef(siteId);
             var st = site != null ? x.Site(site.Id) : null;
             string where = site == null ? "base landing zone" : st != null && st.revealLevel >= (int)SiteRevealLevel.Pinpointed ? site.displayName : st != null && st.revealLevel <= 0 ? "selected landing zone" : "orbital signature";
@@ -64,6 +65,7 @@ namespace DMI.Xenoarch.Galaxy
             bool station = body.kind == CelestialKind.Station;
             x.SetLanded(!station, station);
             var bd = x.Body(body.Id); bd.visited = true;
+            if (!station) XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
             Scenes.SceneLoader.NextTitle = station ? $"Docking: {body.displayName}" : $"Landing: {body.displayName}";
             return rt.Travel(body.sceneName, string.IsNullOrEmpty(body.arrivalSpawnId) ? PlayerSpawnIds.Default : body.arrivalSpawnId);
         }

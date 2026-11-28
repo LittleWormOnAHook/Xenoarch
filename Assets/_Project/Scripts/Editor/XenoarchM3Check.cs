@@ -167,7 +167,7 @@ namespace DMI.Xenoarch.EditorTools
             }
             else structDiff = -1;
             Info($"Strict galaxy snapshot compare: {(snap ? "PASS" : "FAIL")} ({strictDiff} line(s) differ, see Logs/xenoarch_galaxy_compare.txt)");
-            Check(structDiff == 0, $"Galaxy snapshot structure vs committed baseline: ids, seeds, types, x/z positions, sites and pool unchanged ({structDiff} structural diff(s))");
+            Check(snap, $"Galaxy snapshot strict compare vs committed baseline (re-recorded with the M3 wiring): ids, seeds, types, positions, heights, sites and pool unchanged ({strictDiff} differing line(s), {structDiff} structural)");
             // The snapshot tool rebuilt the galaxy: profiles must not change because of that either.
             ResourceProfiles.ClearCache(); GeneratedMaterialTable.ClearCache();
             var s2 = new GameSession(config, reg, new MemorySaveStorage());
@@ -197,6 +197,7 @@ namespace DMI.Xenoarch.EditorTools
             var vis = sv.VisibleRegions(Moon); var shapes = sv.Overlay(Moon);
             Check(sv.Level(Moon) == SurveyLevel.Mapped && shapes.Count == vis.Count, $"Second pass: Mapped; overlay shapes = visible regions ({shapes.Count})");
             Check(recorded == 3, $"Recorded raised once per new level ({recorded}/3)");
+            Check(s.Log.HasId($"survey:{Moon}:3") && s.Log.HasId($"survey:{Moon}:2") && s.Log.HasId($"survey:{Moon}:1"), "Each new level is posted through NotificationService (deduped Captain's Log entries survey:<body>:<level>)");
             x.Body(Moon).orbitalScanPasses = 0; sv.Sync(Moon);
             Check(sv.Level(Moon) == SurveyLevel.Mapped, "A record never goes down");
             var mp = sv.Profile(Moon);
@@ -216,6 +217,18 @@ namespace DMI.Xenoarch.EditorTools
             Check(he == null || he.cells[1] == "-", "Helium-3 (Moon only) shows '-' for Mars");
             foreach (var r in rows) Info($"{r.name}: {string.Join(" | ", r.cells)}");
 
+            // ---------------------------------------------------------------- overlay presentation data
+            Section("Overlay data used by the scanner map (Moon, Mapped)");
+            var all = sv.Overlay(Moon); var ghosts = sv.GhostOverlay(Moon);
+            Check(all.Count > 0 && all.All(sh => sh.itemIds != null && sh.tints != null && sh.itemIds.Count == sh.tints.Count && sh.itemIds.Count > 0 && !sh.ghost), $"Overlay shapes carry matching material ids and tints ({all.Count} shape(s))");
+            Check(ghosts.All(sh => sh.ghost) && all.Count + ghosts.Count <= sv.Profile(Moon).regions.Count, $"Out-of-coverage regions are ghosts without detail ({ghosts.Count} ghost(s))");
+            var strataOnly = sv.Overlay(Moon, ResourceSurveyService.StrataFilter);
+            Check(strataOnly.All(sh => sh.kind == ResourceRegionKind.DigSiteStrata), $"Strata filter yields only strata regions ({strataOnly.Count})");
+            Check(sv.ShowOverlay, "Overlay is shown by default");
+            sv.ShowOverlay = false; var offState = JsonUtility.ToJson(sv.State); sv.ShowOverlay = true;
+            Check(offState.Contains("\"hideOverlay\":true") && sv.ShowOverlay, "Overlay toggle is part of the survey state (persisted)");
+            Check(all.All(sh => !string.IsNullOrEmpty(sv.RegionTitle(sv.Profile(Moon).regions.First(r => r.id == sh.regionId)))), "Every visible region has a player-facing title");
+
             // ---------------------------------------------------------------- save / load
             Section("Save/load of survey.records (no migration: CurrentVersion stays " + SaveService.CurrentVersion + ")");
             Check(SaveService.CurrentVersion == 1, "SaveService.CurrentVersion unchanged (1)");
@@ -223,7 +236,9 @@ namespace DMI.Xenoarch.EditorTools
             Check(s.Saves.Save("m3"), "Save");
             s.StartNewGame();
             Check(sv.Level(Mars) == SurveyLevel.None && sv.Level(Moon) <= SurveyLevel.Sampled && sv.State.compare.Count == 0, $"New Game clears records and pins ({sv.State.records.Count} start record(s) from a landed start)");
+            int recordedBeforeLoad = recorded;
             for (int i = 0; i < 2; i++) { Check(s.Saves.TryRead("m3", out var f, out var err), $"Read (pass {i + 1}) {err}"); s.Saves.Apply(f); }
+            Check(recorded == recordedBeforeLoad && !s.Saves.Applying, $"Loading a save raises no survey records / toasts (SaveService.Applying suppresses them; {recorded - recordedBeforeLoad} raised)");
             Check(sv.State.records.Count == recCount && sv.Level(Moon) == SurveyLevel.Mapped && sv.Level(Mars) == SurveyLevel.Surveyed && sv.State.compare.SequenceEqual(pins),
                 $"Records ({sv.State.records.Count}/{recCount}), levels and pins [{string.Join(", ", sv.State.compare)}] restored");
 
@@ -236,6 +251,12 @@ namespace DMI.Xenoarch.EditorTools
                 $"Save without survey.records: back-filled from orbital passes ({sv.State.records.Count} record(s), times unknown), no pins");
             var before = JsonUtility.ToJson(sv.State); s.Saves.Apply(old);
             Check(JsonUtility.ToJson(sv.State) == before, "Back-fill is idempotent");
+
+            // Shuttle descents never set Ship.landed: ShipTravel calls NoteLanded, which must record Sampled on its own.
+            sv.State.records.Clear(); x.Ship.landed = false; x.Ship.docked = false; x.Ship.currentBodyId = Moon; x.Body(Moon).orbitalScanPasses = 0;
+            int rc = recorded;
+            Check(sv.Level(Moon) == SurveyLevel.None && sv.NoteLanded(Moon) && sv.Level(Moon) == SurveyLevel.Sampled && recorded == rc + 1, "NoteLanded records Sampled without Ship.landed (shuttle descent)");
+            Check(!sv.NoteLanded(Moon) && recorded == rc + 1, "NoteLanded is idempotent (no second Recorded)");
         }
     }
 }

@@ -191,6 +191,15 @@ namespace DMI.Xenoarch.Core
 
             // Phase 2 M3: orbital resource survey (profiles derived from materials/strata data; records in survey.records).
             Survey = new DMI.Xenoarch.Materials.ResourceSurveyService(config, Exploration, items, Saves) { Clock = () => PlaySeconds };
+            // Phase 2 M3: survey records go through the notification system (deduped Captain's Log entry; Sampled is log-only).
+            Survey.Recorded += (bodyId, lvl) =>
+            {
+                var sb = Exploration.Galaxy != null ? Exploration.Galaxy.FindBody(bodyId) : null;
+                string n = sb != null ? sb.displayName : bodyId;
+                string what = lvl == DMI.Xenoarch.Materials.SurveyLevel.Mapped ? "resource regions mapped"
+                    : lvl == DMI.Xenoarch.Materials.SurveyLevel.Surveyed ? "resource abundance recorded" : "surface sampled";
+                Notifications.Post(NoticeKind.Discovery, "survey:" + bodyId + ":" + (int)lvl, $"Survey: {n}, {what}", lvl == DMI.Xenoarch.Materials.SurveyLevel.Sampled ? 0f : 5f);
+            };
         }
 
         public DMI.Xenoarch.Materials.ResourceSurveyService Survey { get; private set; }

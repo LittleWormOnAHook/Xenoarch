@@ -37,6 +37,8 @@ namespace DMI.Xenoarch.Materials
         public List<SurveyRecord> records = new List<SurveyRecord>();
         /// <summary>Bodies pinned for the Nav compare view (max <see cref="ResourceSurveyService.MaxCompare"/>).</summary>
         public List<string> compare = new List<string>();
+        /// <summary>True = resource regions are hidden on the orbital scanner map (default false = shown). Older saves: shown.</summary>
+        public bool hideOverlay;
     }
 
     /// <summary>One material across the compared bodies (null cell text = not surveyed there).</summary>
@@ -58,6 +60,11 @@ namespace DMI.Xenoarch.Materials
         public float richness;
         public Color tint;
         public string label;
+        /// <summary>Every material of the region (filtered to one when a filter is set) and its tint, in order.</summary>
+        public List<string> itemIds;
+        public List<Color> tints;
+        /// <summary>Known to exist but outside orbital scan coverage (drawn dashed, no detail).</summary>
+        public bool ghost;
     }
 
     /// <summary>
@@ -77,13 +84,17 @@ namespace DMI.Xenoarch.Materials
         public event Action<string, SurveyLevel> Recorded;
         public Func<float> Clock;
 
+        /// <summary>Overlay filter value meaning "dig-site strata only".</summary>
+        public const string StrataFilter = "@strata";
+
+        readonly SaveService _saves;
         readonly Core.XenoarchConfig _cfg;
         readonly ExplorationService _x;
         readonly Items.IItemLookup _items;
 
         public ResourceSurveyService(Core.XenoarchConfig cfg, ExplorationService exploration, Items.IItemLookup items, SaveService saves)
         {
-            _cfg = cfg; _x = exploration; _items = items;
+            _cfg = cfg; _x = exploration; _items = items; _saves = saves;
             saves?.Register(new JsonStateSection<SurveyState>(Key, 30, () => State, s =>
             {
                 State = s ?? new SurveyState();
@@ -126,9 +137,14 @@ namespace DMI.Xenoarch.Materials
         public SurveyLevel Level(string bodyId) { var r = Record(bodyId); return r != null ? r.Level : SurveyLevel.None; }
 
         /// <summary>Raises the record to the derived level (never lowers it). Returns true when it went up.</summary>
-        public bool Sync(string bodyId, bool announce = true)
+        public bool Sync(string bodyId, bool announce = true) => Raise(bodyId, DerivedLevel(bodyId), announce);
+
+        /// <summary>The player set foot on a body (shuttle descent or landing): at least Sampled. Idempotent.</summary>
+        public bool NoteLanded(string bodyId) => Raise(bodyId, SurveyLevel.Sampled, true);
+
+        bool Raise(string bodyId, SurveyLevel lvl, bool announce)
         {
-            var lvl = DerivedLevel(bodyId);
+            if (announce && _saves != null && _saves.Applying) announce = false; // no toasts for state restored by a load
             if (lvl == SurveyLevel.None) return false;
             var p = Profile(bodyId);
             if (p == null || p.entries.Count == 0) return false; // nothing to survey (star, station, gas giant)
@@ -163,43 +179,96 @@ namespace DMI.Xenoarch.Materials
         /// <summary>Regions visible to the player: Mapped level and inside orbital scan coverage of the map centre.</summary>
         public List<ResourceRegion> VisibleRegions(string bodyId)
         {
-            var list = new List<ResourceRegion>();
-            if (Level(bodyId) < SurveyLevel.Mapped) return list;
+            Split(bodyId, out var inside, out _);
+            return inside;
+        }
+
+        /// <summary>Regions of a Mapped body that exist but lie outside orbital scan coverage (no detail is given).</summary>
+        public List<ResourceRegion> OutsideCoverage(string bodyId)
+        {
+            Split(bodyId, out _, out var outside);
+            return outside;
+        }
+
+        void Split(string bodyId, out List<ResourceRegion> inside, out List<ResourceRegion> outside)
+        {
+            inside = new List<ResourceRegion>(); outside = new List<ResourceRegion>();
+            if (Level(bodyId) < SurveyLevel.Mapped) return;
             var p = Profile(bodyId);
             var b = _x.Galaxy.FindBody(bodyId);
-            if (p == null || b == null) return list;
+            if (p == null || b == null) return;
             float radius = _x.OrbitalScanRadius;
             bool hasCentre = b.surfaceMapRect.width > 1f;
             var centre = b.surfaceMapRect.center;
             foreach (var r in p.regions)
             {
-                if (hasCentre && (r.centre - centre).magnitude > radius + r.radius * 0.5f) continue;
                 if (r.kind == ResourceRegionKind.DigSiteStrata && !string.IsNullOrEmpty(r.siteId) && SiteReveal(r.siteId) <= 0) continue; // site not found yet
-                list.Add(r);
+                if (hasCentre && (r.centre - centre).magnitude > radius + r.radius * 0.5f) outside.Add(r);
+                else inside.Add(r);
             }
-            return list;
         }
 
-        /// <summary>Overlay shapes for a surface map, optionally filtered to one material.</summary>
+        /// <summary>Player-facing name of a region ("Base landing field", "Strata: Buried Spire"); never names an unfound site.</summary>
+        public string RegionTitle(ResourceRegion r)
+        {
+            if (r == null) return "";
+            if (r.kind == ResourceRegionKind.DigSiteStrata) return "Strata: " + SiteName(r.siteId);
+            if (r.id.Contains(".zone.base")) return "Base landing field";
+            int k = r.id.IndexOf(".zone.", StringComparison.Ordinal);
+            if (k >= 0) return "Landing field: " + SiteName(r.id.Substring(k + 6));
+            int f = r.id.LastIndexOf(".field.", StringComparison.Ordinal);
+            if (f >= 0 && int.TryParse(r.id.Substring(f + 7), out var n)) return "Surface field " + (n + 1);
+            return "Surface field";
+        }
+
+        string SiteName(string siteId)
+        {
+            var def = _x.SiteDef(siteId);
+            return def != null && SiteReveal(siteId) >= (int)SiteRevealLevel.Pinpointed ? def.displayName : "unresolved signature";
+        }
+
+        /// <summary>Overlay shapes for a surface map, optionally filtered to one material or <see cref="StrataFilter"/>.</summary>
         public List<ResourceOverlayShape> Overlay(string bodyId, string itemFilter = null)
         {
             var shapes = new List<ResourceOverlayShape>();
             foreach (var r in VisibleRegions(bodyId))
             {
-                if (!string.IsNullOrEmpty(itemFilter) && !r.itemIds.Contains(itemFilter)) continue;
-                string first = !string.IsNullOrEmpty(itemFilter) ? itemFilter : (r.itemIds.Count > 0 ? r.itemIds[0] : null);
-                var tint = Color.grey;
-                if (first != null && _items != null && _items.TryGetItem(first, out var d) && d is MaterialDefinition m) tint = m.tint;
-                var names = new List<string>();
-                foreach (var id in r.itemIds) names.Add(Name(id));
-                shapes.Add(new ResourceOverlayShape
-                {
-                    regionId = r.id, kind = r.kind, centre = r.centre, radius = r.radius, richness = r.richness, tint = tint,
-                    label = (r.kind == ResourceRegionKind.DigSiteStrata ? "Strata: " : "Surface: ") + string.Join(", ", names),
-                });
+                if (itemFilter == StrataFilter) { if (r.kind != ResourceRegionKind.DigSiteStrata) continue; }
+                else if (!string.IsNullOrEmpty(itemFilter) && !r.itemIds.Contains(itemFilter)) continue;
+                shapes.Add(Shape(r, itemFilter == StrataFilter ? null : itemFilter, false));
             }
             return shapes;
         }
+
+        /// <summary>Dashed placeholders for regions outside coverage.</summary>
+        public List<ResourceOverlayShape> GhostOverlay(string bodyId)
+        {
+            var shapes = new List<ResourceOverlayShape>();
+            foreach (var r in OutsideCoverage(bodyId)) shapes.Add(Shape(r, null, true));
+            return shapes;
+        }
+
+        ResourceOverlayShape Shape(ResourceRegion r, string itemFilter, bool ghost)
+        {
+            var ids = new List<string>(); var tints = new List<Color>(); var names = new List<string>();
+            foreach (var id in r.itemIds)
+            {
+                if (!string.IsNullOrEmpty(itemFilter) && id != itemFilter) continue;
+                var tint = Color.grey;
+                if (_items != null && _items.TryGetItem(id, out var d) && d is MaterialDefinition m) tint = m.tint;
+                ids.Add(id); tints.Add(tint); names.Add(Name(id));
+            }
+            return new ResourceOverlayShape
+            {
+                regionId = r.id, kind = r.kind, centre = r.centre, radius = r.radius, richness = r.richness,
+                tint = tints.Count > 0 ? tints[0] : Color.grey, itemIds = ids, tints = tints, ghost = ghost,
+                label = (r.kind == ResourceRegionKind.DigSiteStrata ? "Strata: " : "Surface: ") + string.Join(", ", names),
+            };
+        }
+
+        public bool ShowOverlay { get => !State.hideOverlay; set { if (State.hideOverlay == !value) return; State.hideOverlay = !value; Changed?.Invoke(); } }
+
+        public string ItemName(string id) => Name(id);
 
         // ------------------------------------------------------------------ compare (Nav)
         public bool IsPinned(string bodyId) => State.compare.Contains(bodyId);

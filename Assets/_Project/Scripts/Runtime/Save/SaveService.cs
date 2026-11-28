@@ -121,18 +121,27 @@ namespace DMI.Xenoarch.Save
         /// <summary>Applies a (migrated) save: every registered section is reset, then restored if present.</summary>
         public void Apply(SaveFile file)
         {
-            foreach (var s in Ordered())
+            Applying = true;
+            try
             {
-                try
+                foreach (var s in Ordered())
                 {
-                    s.ResetToNewGame();
-                    string json = file.Get(s.Key);
-                    if (!string.IsNullOrEmpty(json)) s.RestoreJson(json);
+                    try
+                    {
+                        s.ResetToNewGame();
+                        string json = file.Get(s.Key);
+                        if (!string.IsNullOrEmpty(json)) s.RestoreJson(json);
+                    }
+                    catch (Exception e) { Debug.LogError($"[Xenoarch] Restoring section '{s.Key}' failed: {e}"); }
                 }
-                catch (Exception e) { Debug.LogError($"[Xenoarch] Restoring section '{s.Key}' failed: {e}"); }
             }
+            finally { Applying = false; }
             Loaded?.Invoke(file.slot);
         }
+
+        /// <summary>True while <see cref="Apply"/> restores sections: systems that react to restored state (e.g. survey records,
+        /// toasts) must not announce anything then (sections restore in order, so related state may not be back yet).</summary>
+        public bool Applying { get; private set; }
 
         public void ResetAllToNewGame()
         {

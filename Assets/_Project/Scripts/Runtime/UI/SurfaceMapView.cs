@@ -40,6 +40,21 @@ namespace DMI.Xenoarch.UI
         public bool Interactive = true;
         /// <summary>Scan radius ring (world centre x/z, radius m); radius 0 = none.</summary>
         public Vector2 ScanCentre; public float ScanRadius;
+        /// <summary>Draw the scan ring dashed (resource overlay, t-M3) instead of solid.</summary>
+        public bool ScanDashed;
+
+        /// <summary>Resource-survey overlay circle (world x/z + metres). Pie slices = materials (surface field);
+        /// hatched gold ring = strata; ghost = dashed outline only (outside scan coverage).</summary>
+        public struct Region
+        {
+            public string id, label; public Vector2 world; public float radius, richness;
+            public bool hatched, ghost, selected; public Color[] slices;
+        }
+        public readonly List<Region> Regions = new List<Region>();
+        /// <summary>Left click on a region (when no marker is under the cursor).</summary>
+        public event Action<string> RegionClicked;
+        static readonly Color StrataGold = new Color(1f, 0.78f, 0.31f);
+        readonly List<Label> _regionLabels = new List<Label>();
         public event Action<string> Clicked;
         /// <summary>Right-click on empty map: world x/z under the cursor.</summary>
         public event Action<Vector2> Dropped;
@@ -164,6 +179,19 @@ namespace DMI.Xenoarch.UI
             }
             for (int i = li; i < _labels.Count; i++) _labels[i].style.display = DisplayStyle.None;
 
+            int ri = 0;
+            foreach (var rg in Regions)
+            {
+                if (!ShowLabels || string.IsNullOrEmpty(rg.label)) continue;
+                if (ri >= _regionLabels.Count) { var l = new Label { pickingMode = PickingMode.Ignore }; l.AddToClassList("xa-map-label"); l.AddToClassList("xa-map-label--region"); _regionLabels.Add(l); Add(l); }
+                var rl = _regionLabels[ri++]; var rp = ToPx(rg.world); float rr = Mathf.Max(rg.radius * MetresToPx, rg.hatched ? 9f : 14f);
+                rl.text = rg.label; rl.style.left = rp.x - 60f; rl.style.top = rp.y + rr + 2f; rl.style.width = 120f; rl.style.unityTextAlign = TextAnchor.UpperCenter;
+                rl.style.color = rg.ghost ? XenoarchPalette.A(XenoarchPalette.Text, 0.55f) : rg.hatched ? StrataGold : rg.selected ? XenoarchPalette.Highlight : XenoarchPalette.Text;
+                bool on = contentRect.width < 4f || (rp.x > -40f && rp.y > -24f && rp.x < contentRect.width + 80f && rp.y < contentRect.height + 24f);
+                rl.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            for (int i = ri; i < _regionLabels.Count; i++) _regionLabels[i].style.display = DisplayStyle.None;
+
             int ii = 0;
             foreach (var m in Markers)
             {
@@ -208,6 +236,7 @@ namespace DMI.Xenoarch.UI
             {
                 int h = 17 + (int)contentRect.width * 31 + (State != null ? State.zoom.GetHashCode() * 13 + State.pan.GetHashCode() : 0);
                 foreach (var m in Markers) if (Glyph(m.kind) != null) h = h * 31 + m.kind.GetHashCode() * 7 + m.world.GetHashCode();
+                foreach (var rg in Regions) h = h * 31 + rg.world.GetHashCode() + (rg.selected ? 1 : 0);
                 return h;
             }
         }
@@ -243,9 +272,11 @@ namespace DMI.Xenoarch.UI
             if (ScanRadius > 0.5f)
             {
                 p.strokeColor = XenoarchPalette.A(XenoarchPalette.Highlight, 0.55f); p.lineWidth = 1.5f;
-                p.BeginPath(); p.Arc(ToPx(ScanCentre), ScanRadius * MetresToPx, 0f, 360f); p.Stroke();
+                if (ScanDashed) DashedCircle(p, ToPx(ScanCentre), ScanRadius * MetresToPx);
+                else { p.BeginPath(); p.Arc(ToPx(ScanCentre), ScanRadius * MetresToPx, 0f, 360f); p.Stroke(); }
                 p.fillColor = XenoarchPalette.A(XenoarchPalette.Highlight, 0.06f); p.BeginPath(); p.Arc(ToPx(ScanCentre), ScanRadius * MetresToPx, 0f, 360f); p.Fill();
             }
+            foreach (var rg in Regions) DrawRegion(p, rg);
             foreach (var m in Markers)
             {
                 var c = ToPx(m.world);
@@ -283,6 +314,75 @@ namespace DMI.Xenoarch.UI
             p.lineWidth = 1f;
             // Callers that only repaint after changing markers: move the glyph elements on the next frame.
             if (!_relayoutQueued && IconSignature() != _iconSig) { _relayoutQueued = true; schedule.Execute(() => { _relayoutQueued = false; Relayout(); }); }
+        }
+
+        float RegionPx(Region rg) => Mathf.Max(rg.radius * MetresToPx, rg.hatched ? 9f : 14f);
+
+        static void DashedCircle(Painter2D p, Vector2 c, float r)
+        {
+            for (float a = 0f; a < 360f; a += 12f) { p.BeginPath(); p.Arc(c, r, a, a + 6f); p.Stroke(); }
+        }
+
+        void DrawRegion(Painter2D p, Region rg)
+        {
+            var c = ToPx(rg.world); float rad = RegionPx(rg);
+            if (c.x < -rad || c.y < -rad || c.x > contentRect.width + rad || c.y > contentRect.height + rad) return;
+            if (rg.ghost)
+            {
+                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.35f); p.lineWidth = 1f;
+                DashedCircle(p, c, rad);
+                return;
+            }
+            float alpha = Mathf.Lerp(0.32f, 0.55f, Mathf.Clamp01(rg.richness));
+            if (rg.hatched)
+            {
+                p.fillColor = XenoarchPalette.A(StrataGold, 0.10f); p.BeginPath(); p.Arc(c, rad, 0f, 360f); p.Fill();
+                p.strokeColor = XenoarchPalette.A(StrataGold, 0.6f); p.lineWidth = 1.2f;
+                const float k = 0.70710678f;
+                for (float d = -rad + 3f; d < rad; d += 5f)
+                {
+                    float h = Mathf.Sqrt(Mathf.Max(0f, rad * rad - d * d));
+                    var mid = c + new Vector2(k, k) * d; var dir = new Vector2(k, -k);
+                    p.BeginPath(); p.MoveTo(mid - dir * h); p.LineTo(mid + dir * h); p.Stroke();
+                }
+                p.strokeColor = XenoarchPalette.A(StrataGold, 0.9f); p.lineWidth = 1.2f;
+                p.BeginPath(); p.Arc(c, rad, 0f, 360f); p.Stroke();
+            }
+            else
+            {
+                int n = rg.slices != null ? Mathf.Max(1, rg.slices.Length) : 1;
+                for (int i = 0; i < n; i++)
+                {
+                    var col = rg.slices != null && rg.slices.Length > 0 ? rg.slices[i] : XenoarchPalette.Text;
+                    p.fillColor = XenoarchPalette.A(col, alpha);
+                    p.BeginPath();
+                    if (n > 1) p.MoveTo(c);
+                    p.Arc(c, rad, -90f + i * 360f / n, -90f + (i + 1) * 360f / n);
+                    if (n > 1) p.ClosePath();
+                    p.Fill();
+                }
+                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.45f); p.lineWidth = 1f;
+                p.BeginPath(); p.Arc(c, rad, 0f, 360f); p.Stroke();
+            }
+            if (rg.selected)
+            {
+                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Highlight, 0.35f); p.lineWidth = 5f;
+                p.BeginPath(); p.Arc(c, rad + 2f, 0f, 360f); p.Stroke();
+                p.strokeColor = XenoarchPalette.Highlight; p.lineWidth = 2f;
+                p.BeginPath(); p.Arc(c, rad, 0f, 360f); p.Stroke();
+            }
+        }
+
+        string HitRegion(Vector2 pos)
+        {
+            string best = null; float bestR = float.MaxValue;
+            foreach (var rg in Regions)
+            {
+                if (rg.ghost || string.IsNullOrEmpty(rg.id)) continue;
+                float rad = RegionPx(rg);
+                if ((ToPx(rg.world) - pos).magnitude <= rad && rad < bestR) { bestR = rad; best = rg.id; }
+            }
+            return best;
         }
 
         void Tick()
@@ -361,6 +461,7 @@ namespace DMI.Xenoarch.UI
                 return;
             }
             if (wasDrag || e.button != 0) return;
+            if (best == null && RegionClicked != null) { var rid = HitRegion(pos); if (rid != null) { RegionClicked(rid); return; } }
             Clicked?.Invoke(best);
         }
 

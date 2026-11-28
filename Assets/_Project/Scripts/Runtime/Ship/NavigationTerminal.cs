@@ -10,7 +10,7 @@ namespace DMI.Xenoarch.Ship
     /// Ship navigation: system map + body list (discovery state), destination details, fuel cost, Travel (orbit
     /// change) and Land/Dock (leave the ship into the body's scene). Data: GalaxyDefinition + ExplorationService.
     /// </summary>
-    public sealed class NavigationTerminal : TerminalWindow
+    public sealed partial class NavigationTerminal : TerminalWindow
     {
         protected override string PanelId => "terminal.navigation";
         string _selectedId;
@@ -38,6 +38,8 @@ namespace DMI.Xenoarch.Ship
             Status.text = $"{ShipTravel.LocationText(x)}   |   Fuel {x.Ship.fuel:0.#} / {x.Ship.fuelCapacity:0}" + (course != null ? $"   |   Course: {course.displayName}" : "");
             if (sys == null) { Text(body, "No star system data (run Xenoarch > Setup > 7. Phase 1B assets).", "xa-term__warn"); return; }
             if (_galaxy && !x.GalaxyMapUnlocked) _galaxy = false;
+            if (Hint != null) Hint.text = _survey ? SurveyHint : DefaultHint;
+            if (_survey) { BuildSurvey(body, x); return; }
             if (_galaxy) { BuildGalaxy(body, x, cur); return; }
 
             // --- left: list
@@ -261,9 +263,10 @@ namespace DMI.Xenoarch.Ship
         void MapHeader(VisualElement col, ExplorationService x, bool galaxy)
         {
             var row = new VisualElement(); row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; col.Add(row);
-            var sysBtn = Btn(row, "System map", () => { _galaxy = false; Refresh(); }, galaxy);
+            var sysBtn = Btn(row, "System map", () => { _galaxy = false; _survey = false; Refresh(); }, galaxy);
             sysBtn.style.minWidth = 130; sysBtn.style.marginRight = 6;
-            if (x.GalaxyMapUnlocked) { var g = Btn(row, "Galaxy map", () => { _galaxy = true; Refresh(); }, !galaxy); g.style.minWidth = 130; g.style.marginRight = 6; }
+            if (x.GalaxyMapUnlocked) { var g = Btn(row, "Galaxy map", () => { _galaxy = true; _survey = false; Refresh(); }, !galaxy); g.style.minWidth = 130; g.style.marginRight = 6; }
+            if (Session.Survey != null) { var sv = Btn(row, "Resource survey", () => { _survey = true; _galaxy = false; Refresh(); }); sv.style.minWidth = 150; sv.style.marginRight = 6; }
             var reset = Btn(row, "Reset view", () => { (galaxy ? _galView : _sysView).Reset(); if (galaxy) _galView.pitch = 50f; Refresh(); }); reset.style.minWidth = 120;
             Text(col, "LMB drag: rotate (all axes; near the edge rolls)   Q E / Shift+LMB: roll   RMB / MMB drag: pan   Ctrl+RMB: depth   Wheel: zoom at cursor   Click: select   Double-click: focus   R: reset", "xa-term__dim");
         }
