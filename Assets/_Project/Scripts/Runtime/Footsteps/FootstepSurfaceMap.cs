@@ -29,7 +29,7 @@ namespace DMI.Xenoarch.Footsteps
             [Range(0f, 1.2f)] public float printSize = 0.35f;
             [Range(0f, 1f)] public float printOpacity = 0.6f;
             [Tooltip("Normal-map strength used to fake print depth. Mapped into the URP Decal Normal Blend.")]
-            [Range(0f, 4f)] public float printNormalStrength = 1f;
+            [Range(0f, 8f)] public float printNormalStrength = 1f;
             [Tooltip("Seconds a print stays before fading out.")]
             [Range(0.5f, 180f)] public float printLifetime = 20f;
             [Tooltip("Extra volume when walking slowly through soft soil (sand, dust, snow).")]
@@ -50,6 +50,15 @@ namespace DMI.Xenoarch.Footsteps
         {
             public string surface = "Metal";
             public LayerMask layers;
+        }
+
+        [Serializable]
+        public sealed class SoftnessRule
+        {
+            [Tooltip("Case-insensitive 'name contains' keywords, matched against the surface id then the terrain layer name.")]
+            public string[] keywords = Array.Empty<string>();
+            [Tooltip("0 = hard (rock/metal), 1 = firm soil, 2+ = soft dust, sand or regolith.")]
+            [Range(0f, 4f)] public float softness = 1f;
         }
 
         public List<Surface> surfaces = new List<Surface>();
@@ -75,6 +84,37 @@ namespace DMI.Xenoarch.Footsteps
         public Texture2D printNormalLeft;
         public Texture2D printNormalRight;
 
+        [Header("Footprint Placement")]
+        [Tooltip("Lift the projector this many metres along the surface normal so the print sits on the visual mesh.")]
+        [Range(0.001f, 0.25f)] public float printSurfaceOffset = 0.02f;
+        [Tooltip("How far the projector volume reaches into the ground (m). Deep enough for Digger meshes and shader displacement.")]
+        [Range(0.05f, 2.5f)] public float printProjectDepth = 0.5f;
+
+        [Header("Footprint Color")]
+        [Tooltip("Darken the sampled terrain color by this fraction (0.18 = 18% darker).")]
+        [Range(0f, 0.9f)] public float printTintDarken = 0.18f;
+        [Tooltip("Used when no terrain or renderer color can be sampled.")]
+        public Color printTintFallback = new Color(0.45f, 0.4f, 0.35f, 1f);
+
+        [Header("Footprint Normal / Soft Ground")]
+        [Tooltip("Global multiplier on every surface's printNormalStrength.")]
+        [Range(0.1f, 5f)] public float printNormalMul = 1.6f;
+        [Tooltip("Normal_Blend = saturate(strength / this). Lower makes the default look deeper.")]
+        [Range(0.5f, 8f)] public float printNormalBlendScale = 2.2f;
+        [Tooltip("Extra normal strength on soft/dusty ground: strength *= 1 + softness * this.")]
+        [Range(0f, 4f)] public float softNormalBoost = 0.45f;
+        [Tooltip("Extra print size on soft/dusty ground: size *= 1 + softness * this.")]
+        [Range(0f, 2f)] public float softSizeBoost = 0.12f;
+        [Tooltip("Extra print lifetime on soft/dusty ground: life *= 1 + softness * this.")]
+        [Range(0f, 3f)] public float softLifeBoost = 0.2f;
+        [Tooltip("Used when a surface or layer matches no softness rule.")]
+        [Range(0f, 4f)] public float defaultSoftness = 0.35f;
+        [Tooltip("Keyword rules that set softness. First match wins; try the surface id, then the terrain layer name.")]
+        public List<SoftnessRule> softnessRules = new List<SoftnessRule>();
+
+        [SerializeField, HideInInspector] int printTuneVersion;
+        const int CurrentPrintTuneVersion = 1;
+
         static FootstepSurfaceMap _live;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -94,6 +134,8 @@ namespace DMI.Xenoarch.Footsteps
                 return _live;
             }
         }
+
+        void OnEnable() => EnsureDefaults();
 
         public Surface Get(string id)
         {
@@ -122,6 +164,68 @@ namespace DMI.Xenoarch.Footsteps
                 }
             }
             return null;
+        }
+
+        public float GetSoftness(string surfaceId, string layerName)
+        {
+            float s;
+            if (TrySoftness(surfaceId, out s)) return s;
+            if (TrySoftness(layerName, out s)) return s;
+            return defaultSoftness;
+        }
+
+        public void ApplyPrintTune(Surface surface, float softness,
+            out float size, out float opacity, out float life, out float normalStrength, out float normalBlend)
+        {
+            if (surface == null)
+            {
+                size = 0.3f;
+                opacity = 0.4f;
+                life = 18f;
+                normalStrength = 1f;
+                normalBlend = 0.5f;
+                return;
+            }
+            softness = Mathf.Clamp(softness, 0f, 4f);
+            float nMul = 1f + softness * softNormalBoost;
+            float sMul = 1f + softness * softSizeBoost;
+            float lMul = 1f + softness * softLifeBoost;
+            size = Mathf.Clamp(surface.printSize * sMul, 0.05f, 1.8f);
+            opacity = Mathf.Clamp01(surface.printOpacity);
+            life = Mathf.Max(0.5f, surface.printLifetime * lMul);
+            normalStrength = Mathf.Max(0f, surface.printNormalStrength * printNormalMul * nMul);
+            float scale = Mathf.Max(0.01f, printNormalBlendScale);
+            normalBlend = Mathf.Clamp01(normalStrength / scale);
+        }
+
+        public Color DarkenTint(Color sampled)
+        {
+            float d = Mathf.Clamp01(printTintDarken);
+            var c = sampled * (1f - d);
+            c.a = 1f;
+            return c;
+        }
+
+        bool TrySoftness(string name, out float softness)
+        {
+            softness = 0f;
+            if (string.IsNullOrEmpty(name) || softnessRules == null) return false;
+            for (int i = 0; i < softnessRules.Count; i++)
+            {
+                var keys = softnessRules[i].keywords;
+                if (keys == null) continue;
+                for (int k = 0; k < keys.Length; k++)
+                {
+                    var key = keys[k];
+                    if (string.IsNullOrEmpty(key)) continue;
+                    if (name.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        softness = softnessRules[i].softness;
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         public void EnsureDefaults()
@@ -290,12 +394,45 @@ namespace DMI.Xenoarch.Footsteps
             if (tagRules == null) tagRules = new List<Rule>();
             if (layerRules == null) layerRules = new List<LayerRule>();
 
+            if (printTuneVersion < CurrentPrintTuneVersion)
+            {
+                printSurfaceOffset = 0.02f;
+                printProjectDepth = 0.5f;
+                printTintDarken = 0.18f;
+                printTintFallback = new Color(0.45f, 0.4f, 0.35f, 1f);
+                printNormalMul = 1.6f;
+                printNormalBlendScale = 2.2f;
+                softNormalBoost = 0.45f;
+                softSizeBoost = 0.12f;
+                softLifeBoost = 0.2f;
+                defaultSoftness = 0.35f;
+                printTuneVersion = CurrentPrintTuneVersion;
+            }
+
+            if (softnessRules == null || softnessRules.Count == 0)
+            {
+                softnessRules = new List<SoftnessRule>
+                {
+                    RS(2.2f, "MoonRegolith", "moon_regolith", "moon_soil", "moon soil"),
+                    RS(1.8f, "Dust", "dust", "ash", "fines", "mars_regolith", "mars_soil"),
+                    RS(1.6f, "Sand", "sand", "dune", "desert"),
+                    RS(1.4f, "Snow", "snow", "powder"),
+                    RS(1.2f, "Mud", "mud", "silt", "clay"),
+                    RS(0.5f, "Dirt", "dirt", "loam", "soil", "gravel", "path", "trail", "strata"),
+                    RS(0f, "Rock", "Ice", "Basalt", "Metal", "Wood", "Water",
+                        "rock", "ice", "basalt", "metal", "wood", "water", "stone", "bedrock"),
+                };
+            }
+
             LoadClipsIfEmpty();
             LoadPrintsIfEmpty();
         }
 
         static Rule R(string surface, params string[] keywords) =>
             new Rule { surface = surface, keywords = keywords };
+
+        static SoftnessRule RS(float softness, params string[] keywords) =>
+            new SoftnessRule { softness = softness, keywords = keywords };
 
         void EnsureSurface(string id, Action<Surface> setup)
         {

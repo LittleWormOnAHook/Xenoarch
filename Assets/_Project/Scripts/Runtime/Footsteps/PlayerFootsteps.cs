@@ -63,6 +63,10 @@ namespace DMI.Xenoarch.Footsteps
         Terrain _cachedTerrain;
         int _cachedMapX = int.MinValue, _cachedMapZ = int.MinValue;
         string _cachedLayerName = "";
+        Color _cachedTint = Color.white;
+        bool _cachedColorValid;
+        string _lastLayerName = "";
+        readonly RaycastHit[] _hits = new RaycastHit[16];
 
         public void OnFootstep() => StepFromController(true);
         public void OnFootstepLeft() => Plant(_lf, _lb, true);
@@ -186,14 +190,63 @@ namespace DMI.Xenoarch.Footsteps
         bool Ground(Vector3 origin, out RaycastHit hit)
         {
             var start = origin + Vector3.up * 0.6f;
-            if (Physics.Raycast(start, Vector3.down, out hit, 2.0f, groundLayers, QueryTriggerInteraction.Ignore))
+            return ClosestGround(start, Vector3.down, 2.4f, out hit);
+        }
+
+        // Tight along-normal ray to snap the print to the visible mesh (Digger or Terrain) and skip the player.
+        bool Refine(Vector3 point, Vector3 normal, out RaycastHit hit)
+        {
+            if (normal.sqrMagnitude < 0.01f) normal = Vector3.up;
+            else normal.Normalize();
+            var start = point + normal * 0.3f;
+            return ClosestGround(start, -normal, 0.9f, out hit);
+        }
+
+        bool ClosestGround(Vector3 start, Vector3 dir, float dist, out RaycastHit hit)
+        {
+            int n = Physics.RaycastNonAlloc(start, dir, _hits, dist, groundLayers, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            int bestI = -1;
+            for (int i = 0; i < n; i++)
+            {
+                var col = _hits[i].collider;
+                if (col == null || IsPlayerCollider(col)) continue;
+                if (_hits[i].distance < best)
+                {
+                    best = _hits[i].distance;
+                    bestI = i;
+                }
+            }
+            if (bestI >= 0)
+            {
+                hit = _hits[bestI];
                 return true;
+            }
             hit = default;
+            return false;
+        }
+
+        bool IsPlayerCollider(Collider col)
+        {
+            var t = col.transform;
+            if (t == transform || t.IsChildOf(transform)) return true;
+            if (_fpc != null)
+            {
+                var root = _fpc.transform;
+                if (t == root || t.IsChildOf(root)) return true;
+            }
             return false;
         }
 
         void Step(Vector3 point, Vector3 normal, RaycastHit hit, bool left, float speed)
         {
+            if (Refine(point, normal, out var refined))
+            {
+                point = refined.point;
+                normal = refined.normal;
+                hit = refined;
+            }
+
             var surf = Resolve(point, hit, out string id);
             LastSurface = id;
             StepCount++;
@@ -211,7 +264,9 @@ namespace DMI.Xenoarch.Footsteps
                 var fwd = _fpc != null && _fpc.PlanarVelocity.sqrMagnitude > 0.05f
                     ? _fpc.PlanarVelocity
                     : transform.forward;
-                _prints.Stamp(point, normal, fwd, left, surf, map);
+                float softness = map != null ? map.GetSoftness(surf.id, _lastLayerName) : 0.35f;
+                Color tint = map != null ? map.DarkenTint(SampleGroundColor(point, hit)) : Color.white;
+                _prints.Stamp(point, normal, fwd, left, surf, map, tint, softness);
             }
         }
 
@@ -239,6 +294,7 @@ namespace DMI.Xenoarch.Footsteps
         FootstepSurfaceMap.Surface Resolve(Vector3 pos, RaycastHit hit, out string id)
         {
             id = "none";
+            _lastLayerName = "";
             if (map == null) return null;
 
             var col = hit.collider;
@@ -257,6 +313,7 @@ namespace DMI.Xenoarch.Footsteps
             if (terrain != null && terrain.terrainData != null && (col is TerrainCollider || diggerLike || col == null))
             {
                 string layerName = DominantLayerName(terrain, pos);
+                _lastLayerName = layerName;
                 string sid = FootstepSurfaceMap.Match(map.terrainLayerRules, layerName);
                 var surf = map.Get(sid ?? map.terrainDefault);
                 id = surf != null ? surf.id : (sid ?? map.terrainDefault);
@@ -293,6 +350,7 @@ namespace DMI.Xenoarch.Footsteps
                     if (nearby != null && nearby.terrainData != null)
                     {
                         string layerName = DominantLayerName(nearby, pos);
+                        _lastLayerName = layerName;
                         sid = FootstepSurfaceMap.Match(map.terrainLayerRules, layerName) ?? map.terrainDefault;
                     }
                 }
@@ -306,6 +364,32 @@ namespace DMI.Xenoarch.Footsteps
             var fallback = map.Get(map.meshDefault);
             id = fallback != null ? fallback.id : map.meshDefault;
             LogIfChanged(id, "", null);
+            return fallback;
+        }
+
+        Color SampleGroundColor(Vector3 pos, RaycastHit hit)
+        {
+            var fallback = map != null ? map.printTintFallback : new Color(0.45f, 0.4f, 0.35f, 1f);
+            var col = hit.collider;
+            Terrain terrain = null;
+            if (col != null)
+            {
+                var tc = col as TerrainCollider;
+                if (tc != null) terrain = tc.GetComponent<Terrain>();
+                if (terrain == null) terrain = col.GetComponentInParent<Terrain>();
+            }
+            if (terrain == null) terrain = TerrainAt(pos);
+            if (terrain != null && terrain.terrainData != null)
+            {
+                DominantLayerName(terrain, pos);
+                if (_cachedColorValid) return _cachedTint;
+                return TerrainColorSampler.FromAlphamap(terrain, _splat, fallback);
+            }
+            if (col != null)
+            {
+                var r = col.GetComponentInParent<Renderer>();
+                if (r != null) return TerrainColorSampler.FromRenderer(r, fallback);
+            }
             return fallback;
         }
 
@@ -389,6 +473,9 @@ namespace DMI.Xenoarch.Footsteps
                     name += " " + layers[best].diffuseTexture.name;
             }
 
+            var fallback = map != null ? map.printTintFallback : new Color(0.45f, 0.4f, 0.35f, 1f);
+            _cachedTint = TerrainColorSampler.FromAlphamap(t, _splat, fallback);
+            _cachedColorValid = true;
             _cachedTerrain = t;
             _cachedMapX = mapX;
             _cachedMapZ = mapZ;
