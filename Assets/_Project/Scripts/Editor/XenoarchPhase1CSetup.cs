@@ -356,7 +356,7 @@ namespace DMI.Xenoarch.EditorTools
                 ("material.iron_ore", "Iron Ore", "Iron-rich rock. Smelt into alloy ingots (upgrades, Phase 1D).", false, 0f, 0, new Color(0.45f, 0.28f, 0.2f), new[] { Moon }, 3, 2, 3, 5),
                 ("material.mineral_salts", "Mineral Salts", "Perchlorate-rich salts. The lab can use them directly (1 reagent each) or refine them with ice.", false, 0f, 1, new Color(0.92f, 0.82f, 0.8f), new[] { Mars }, 3, 2, 4, 4),
                 ("material.methane_frost", "Methane Frost", "Frozen methane. Burns straight in the ship's engines (4 fuel each).", false, 4f, 0, new Color(0.35f, 0.75f, 0.7f), new[] { Mars }, 3, 2, 3, 6),
-                (FuelCell, "Fuel Cell", "Refined fuel. 25 units of ship fuel each.", true, 25f, 0, new Color(1f, 0.7f, 0.2f), new string[0], 0, 0, 0, 40),
+                (FuelCell, "Fuel Cell", "Refined fuel. 25 units of ship or rover fuel each.", true, 25f, 0, new Color(1f, 0.7f, 0.2f), new string[0], 0, 0, 0, 40),
                 (LabReagent, "Lab Reagent", "Refined chemistry for the research lab (1 reagent unit each).", true, 0f, 1, new Color(0.5f, 0.9f, 0.6f), new string[0], 0, 0, 0, 15),
                 ("material.alloy_ingot", "Alloy Ingot", "Smelted alloy for ship and tool upgrades (Phase 1D).", true, 0f, 0, new Color(0.7f, 0.72f, 0.78f), new string[0], 0, 0, 0, 30),
             };

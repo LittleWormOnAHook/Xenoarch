@@ -229,7 +229,44 @@ namespace DMI.Xenoarch.UI
                 }
                 if (d is MaterialDefinition m)
                 {
-                    if (m.fuelValue > 0f) Text(mid, $"Ship fuel: {m.fuelValue:0.#} per item (Refiner: Refuel)");
+                    if (m.fuelValue > 0f)
+                    {
+                        Text(mid, $"Ship or rover fuel: {m.fuelValue:0.#} per item (Refiner: Refuel ship; inventory: Refuel Rover near the rover)");
+                        var rover = RoverDirector.Instance;
+                        if (rover != null)
+                        {
+                            bool near = rover.PlayerCanReachForRefuel(out var reachWhy);
+                            bool full = rover.Fuel >= rover.FuelCapacity - 0.01f;
+                            int nFuel = inv.Count(m.Id);
+                            string oneLabel = !near ? $"Refuel Rover\n{reachWhy}"
+                                : full ? "Refuel Rover (tank full)"
+                                : nFuel <= 0 ? "Refuel Rover (none carried)"
+                                : $"Refuel Rover (+{m.fuelValue:0.#})";
+                            Btn(mid, oneLabel, () =>
+                            {
+                                rover.RefuelFromInventory(m.Id, 1, out var msg);
+                                Toast.Show(msg);
+                                Refresh();
+                            }, near && !full && nFuel > 0);
+
+                            float room = Mathf.Max(0f, rover.FuelCapacity - rover.Fuel);
+                            int need = Mathf.Max(1, Mathf.CeilToInt((room / m.fuelValue) - 0.001f));
+                            int fillN = Mathf.Min(nFuel, need);
+                            string fillLabel = !near ? $"Fill rover\n{reachWhy}"
+                                : full ? "Fill rover (tank full)"
+                                : nFuel <= 0 ? "Fill rover (none carried)"
+                                : $"Fill rover ({fillN} cell{(fillN == 1 ? "" : "s")})";
+                            Btn(mid, fillLabel, () =>
+                            {
+                                rover.RefuelFromInventory(m.Id, int.MaxValue, out var msg);
+                                Toast.Show(msg);
+                                Refresh();
+                            }, near && !full && nFuel > 0);
+
+                            if (rover.Current != null)
+                                Text(mid, $"Rover tank: {rover.Fuel:0.#} / {rover.FuelCapacity:0}", "xa-term__dim");
+                        }
+                    }
                     if (m.reagentValue > 0) Text(mid, $"Lab reagent: {m.reagentValue} per item");
                     var uses = s.Materials.Recipes.Where(r => r.inputs.Any(i => i.itemId == m.Id)).Select(r => r.displayName).ToList();
                     if (uses.Count > 0) Text(mid, $"Refiner: {string.Join(", ", uses)}");

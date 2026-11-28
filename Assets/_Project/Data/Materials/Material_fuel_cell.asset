@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Materials.MaterialDefinition
   id: material.fuel_cell
   displayName: Fuel Cell
-  description: Refined fuel. 25 units of ship fuel each.
+  description: Refined fuel. 25 units of ship or rover fuel each.
   icon: {fileID: 21300000, guid: 47dc5ef2943ea2e78eb64e1c04819e0a, type: 3}
   category: 3
   maxStack: 250

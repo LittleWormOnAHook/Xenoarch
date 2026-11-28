@@ -3,6 +3,7 @@ using DMI.Xenoarch.Economy;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.Items;
+using DMI.Xenoarch.Materials;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Save;
 using UnityEngine;
@@ -112,6 +113,9 @@ namespace DMI.Xenoarch.Vehicles
 
         [Tooltip("Seconds between Emergency Rover Call uses.")]
         public float emergencyCooldown = 45f;
+        [Tooltip("How close (metres) the player must be to refuel the rover from a Fuel Cell while on foot. Ignored when driving. Wide range is allowed.")]
+        [Min(0.5f)]
+        public float fuelCellRange = 6f;
         float _emergencyReadyAt;
 
         public float EmergencyCooldownRemaining => Mathf.Max(0f, _emergencyReadyAt - Time.unscaledTime);
@@ -261,6 +265,48 @@ namespace DMI.Xenoarch.Vehicles
             var s = XenoarchRuntime.Session;
             if (s == null || s.Materials == null) return 0f;
             return s.Materials.RefuelCustom(AddFuel);
+        }
+
+        /// <summary>True when the player is driving the deployed rover, or on foot within <see cref="fuelCellRange"/> of it.</summary>
+        public bool PlayerCanReachForRefuel(out string why)
+        {
+            why = null;
+            if (_rover == null) { why = "No rover is deployed."; return false; }
+            if (_rover.Occupied) return true;
+            var p = FindAnyObjectByType<FirstPersonController>();
+            if (p == null) { why = "Can't find your position."; return false; }
+            float dist = Vector3.Distance(p.transform.position, _rover.transform.position);
+            if (dist > fuelCellRange)
+            {
+                why = $"Move closer to the rover ({dist:0} m).";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Spends up to <paramref name="maxCells"/> fuel items from the backpack (then hotbar) into the rover tank. Amount per cell is the item's fuelValue. Clamped to <see cref="FuelCapacity"/>.</summary>
+        public bool RefuelFromInventory(string itemId, int maxCells, out string message)
+        {
+            message = null;
+            if (!PlayerCanReachForRefuel(out message)) return false;
+            var s = XenoarchRuntime.Session;
+            if (s == null || s.Inventory == null || s.Items == null) { message = "No session."; return false; }
+            if (!s.Items.TryGetItem(itemId, out var d) || d is not MaterialDefinition m || m.fuelValue <= 0f)
+            { message = "That isn't rover fuel."; return false; }
+            float room = Mathf.Max(0f, FuelCapacity - _fuel);
+            if (room < 0.01f) { message = "Rover tank is full."; return false; }
+            int have = s.Inventory.Count(itemId);
+            if (have <= 0) { message = "No Fuel Cells in your backpack."; return false; }
+            int need = Mathf.Max(1, Mathf.CeilToInt((room / m.fuelValue) - 0.001f));
+            int use = Mathf.Min(Mathf.Max(0, maxCells), have, need);
+            if (use <= 0) { message = "Rover tank is full."; return false; }
+            int taken = s.Inventory.Remove(itemId, use);
+            if (taken <= 0) { message = "Couldn't take a Fuel Cell."; return false; }
+            float added = AddFuel(taken * m.fuelValue);
+            message = taken == 1
+                ? $"Rover refuelled {added:0.#} units."
+                : $"Rover refuelled {added:0.#} units ({taken} Fuel Cells).";
+            return true;
         }
 
         void Update()
