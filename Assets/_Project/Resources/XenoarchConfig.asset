@@ -84,6 +84,12 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 28c852594d8bb8146841c54b3d7cfb58, type: 2}
   - {fileID: 11400000, guid: 8fcb8fb54965447aa1848cc7aa12a3fe, type: 2}
   - {fileID: 11400000, guid: 66b6bfa22bad47fb9ba18e5edf8d2fb5, type: 2}
+  - {fileID: 11400000, guid: a7c4e81b2f6d4a1e9c3b5d8f0a1e2b3c, type: 2}
+  - {fileID: 11400000, guid: b8d5f92c3e7e4b2f0d4c6e9a1b2f3c4d, type: 2}
+  - {fileID: 11400000, guid: c9e6a03d4f8f5c3a1e5d7f0b2c3a4d5e, type: 2}
+  - {fileID: 11400000, guid: d0f7b14e50906d4b2f6e8a1c3d4b5e6f, type: 2}
+  - {fileID: 11400000, guid: e1a8c25f61a17e5c3a7f9b2d4e5c6f70, type: 2}
+  - {fileID: 11400000, guid: f2b9d36072b28f6d4b8a0c3e5f6d7081, type: 2}
   defaultEnvironment: {fileID: 11400000, guid: 5fac926dabbf55d4a95db386765f0917, type: 2}
   defaultSpaceSkybox: {fileID: 2100000, guid: 8ba5043e1a9251278cb647dc04d2b025, type: 2}
   preferOrbitViews: 1

@@ -237,7 +237,8 @@ namespace DMI.Xenoarch.Core
 
         public const string UpgradeHold = "ship.hold", UpgradeHandheldScanner = "scanner.handheld", UpgradeOrbitalScanner = "scanner.orbital",
             UpgradeDepthProbe = DMI.Xenoarch.Excavation.DepthProbeDefinition.UpgradeId,
-            UpgradeEmergencyShuttle = "shuttle.emergency", UpgradeEmergencyRover = "rover.emergency";
+            UpgradeEmergencyShuttle = "shuttle.emergency", UpgradeEmergencyRover = "rover.emergency",
+            UpgradeRoverFuelTank = "rover.fuel_tank", UpgradeRoverFuelEfficiency = "rover.fuel_efficiency";
 
         public int UpgradeLevel(string id) => id switch
         {
@@ -250,6 +251,8 @@ namespace DMI.Xenoarch.Core
             DMI.Xenoarch.Excavation.SonicTools.UpgradeBurster => Exploration.Ship.sonicBursterLevel,
             UpgradeEmergencyShuttle => Exploration.Ship.emergencyShuttleLevel,
             UpgradeEmergencyRover => Exploration.Ship.emergencyRoverLevel,
+            UpgradeRoverFuelTank => Exploration.Ship.roverFuelTankLevel,
+            UpgradeRoverFuelEfficiency => Exploration.Ship.roverFuelEfficiencyLevel,
             _ => 0,
         };
 
@@ -267,6 +270,8 @@ namespace DMI.Xenoarch.Core
             DMI.Xenoarch.Excavation.SonicTools.UpgradeExcavator or DMI.Xenoarch.Excavation.SonicTools.UpgradeBrush or DMI.Xenoarch.Excavation.SonicTools.UpgradeBurster => 3,
             UpgradeEmergencyShuttle => 1,
             UpgradeEmergencyRover => 1,
+            UpgradeRoverFuelTank => DMI.Xenoarch.Vehicles.RoverPhysicsProfile.LoadOrDefault().FuelTankMaxLevel,
+            UpgradeRoverFuelEfficiency => DMI.Xenoarch.Vehicles.RoverPhysicsProfile.LoadOrDefault().FuelEfficiencyMaxLevel,
             _ => 0,
         };
 
@@ -289,6 +294,11 @@ namespace DMI.Xenoarch.Core
                 case DMI.Xenoarch.Excavation.SonicTools.UpgradeBurster: s.sonicBursterLevel++; return true;
                 case UpgradeEmergencyShuttle: s.emergencyShuttleLevel++; return true;
                 case UpgradeEmergencyRover: s.emergencyRoverLevel++; return true;
+                case UpgradeRoverFuelTank:
+                    s.roverFuelTankLevel++;
+                    DMI.Xenoarch.Vehicles.RoverDirector.Instance?.ClampFuelToCapacity();
+                    return true;
+                case UpgradeRoverFuelEfficiency: s.roverFuelEfficiencyLevel++; return true;
             }
             return false;
         }

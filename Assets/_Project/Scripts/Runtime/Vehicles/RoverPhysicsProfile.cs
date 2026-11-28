@@ -86,6 +86,67 @@ namespace DMI.Xenoarch.Vehicles
         public float chaseHeightMid = 4.8f;
         public float chaseHeightFar = 6.8f;
 
+        [Header("Fuel")]
+        [Tooltip("Tank capacity in fuel units.")]
+        [Range(1f, 10000f)] public float tankCapacity = 50f;
+        [Tooltip("Fuel units spent per second at full throttle (before boost and efficiency upgrades).")]
+        [Range(0f, 10f)] public float fuelPerSecond = 0.12f;
+        [Tooltip("Extra fuel units spent per metre travelled.")]
+        [Range(0f, 1f)] public float fuelPerMetre = 0.008f;
+        [Tooltip("Fuel use multiplier while boosting.")]
+        [Range(0.1f, 20f)] public float boostFuelMul = 2.5f;
+        [Tooltip("Fuel units spent per second while driving and idling (0 = no idle burn).")]
+        [Range(0f, 10f)] public float idleFuelPerSecond = 0f;
+
+        [Header("Fuel upgrades (index = upgrade level; 0 is the stock rover)")]
+        [Tooltip("Tank capacity multiplier at each Fuel Tank upgrade level (level 0 = stock).")]
+        public float[] tankCapacityMulByLevel = { 1f, 1.25f, 1.5f, 2f };
+        [Tooltip("Fuel burn multiplier at each Fuel Efficiency upgrade level (level 0 = stock). Lower is better.")]
+        public float[] fuelBurnMulByLevel = { 1f, 0.85f, 0.70f, 0.55f };
+
+        public static float PickMul(float[] byLevel, int level, float fallback = 1f)
+        {
+            if (byLevel == null || byLevel.Length == 0) return fallback;
+            return byLevel[Mathf.Clamp(level, 0, byLevel.Length - 1)];
+        }
+
+        public int FuelTankMaxLevel => tankCapacityMulByLevel != null ? Mathf.Max(0, tankCapacityMulByLevel.Length - 1) : 0;
+        public int FuelEfficiencyMaxLevel => fuelBurnMulByLevel != null ? Mathf.Max(0, fuelBurnMulByLevel.Length - 1) : 0;
+
+        public float TankCapacityAt(int tankLevel) => Mathf.Max(1f, tankCapacity) * PickMul(tankCapacityMulByLevel, tankLevel, 1f);
+
+        [Header("Soft independent suspension (t424u) - when ON it replaces spring/damper/travel/targetPosition above, which stay as the stock values")]
+        [Tooltip("ON = use the soft values below. OFF = use the stock spring / damper / travel / targetPosition fields.")]
+        public bool softSuspension = true;
+        [Tooltip("Spring rate per wheel (N/m). Stock is 200000.")]
+        public float softSpring = 90000f;
+        [Tooltip("Damping ratio (1 = critical, no overshoot). The damper is derived: ratio * 2 * sqrt(spring * sprung mass per wheel). 0.8-1.0 = no oscillation.")]
+        public float softDampingRatio = 0.9f;
+        [Tooltip("Suspension travel in world metres. Stock is 0.28.")]
+        public float softTravel = 0.5f;
+        [Tooltip("Where the rover sits in the travel at rest under planet gravity (0 = fully compressed, 1 = fully extended). 0.5 = equal bump and droop travel; the spring target is derived from the load so this holds on any planet.")]
+        [Range(0.2f, 0.8f)] public float softRestPosition = 0.5f;
+
+        [Header("Wheels")]
+        [Tooltip("Scale of the wheel meshes and wheel colliders (1 = authored size). The wheel centre stays where it was authored.")]
+        [Range(0.5f, 2.5f)] public float wheelScale = 1.5f;
+
+        public float EffSpring => softSuspension ? Mathf.Max(1000f, softSpring) : spring;
+        public float EffTravel => softSuspension ? Mathf.Max(0.05f, softTravel) : travel;
+        /// <summary>Fraction of travel (extension) at which the wheel centre sits at rest, i.e. where the authored wheel pose is.</summary>
+        public float RestFraction => softSuspension ? Mathf.Clamp01(softRestPosition) : targetPosition;
+        /// <summary>JointSpring.targetPosition: shifted so the static load puts the wheel at <see cref="RestFraction"/>.</summary>
+        public float SpringTarget(float sprungKg, float gravity)
+        {
+            if (!softSuspension) return Mathf.Clamp01(targetPosition);
+            float load = sprungKg * gravity * (1f + Mathf.Max(0f, extraDownforceG));
+            return Mathf.Clamp01(RestFraction + load / (EffSpring * EffTravel));
+        }
+        public float EffDamper(float sprungKg)
+        {
+            if (softSuspension) return Mathf.Max(0f, softDampingRatio) * 2f * Mathf.Sqrt(EffSpring * Mathf.Max(1f, sprungKg));
+            return damper > 0f ? damper : 0.4f * 2f * Mathf.Sqrt(spring * Mathf.Max(1f, sprungKg));
+        }
         public float MaxSpeedMs => maxSpeedKph / 3.6f;
         public float BoostSpeedMs => boostSpeedKph / 3.6f;
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Ship;
@@ -36,9 +37,9 @@ namespace DMI.Xenoarch.Vehicles
         [Tooltip("Boost top speed (m/s); 100 km/h, Shift, short-term.")] public float boostSpeed = 27.7778f;
         [Tooltip("Seconds of continuous boost from a full meter.")] public float boostSeconds = 3.5f;
         [Tooltip("Seconds to recharge an empty boost meter while not boosting.")] public float boostRechargeSeconds = 7f;
-        [Tooltip("Fuel units spent per second at full throttle (before boost multiplier).")] public float fuelPerSecond = 0.12f;
-        [Tooltip("Extra fuel units spent per metre travelled.")] public float fuelPerMetre = 0.008f;
-        [Tooltip("Fuel use multiplier while boosting.")] public float boostFuelMul = 2.5f;
+        [Tooltip("Fallback fuel use per second at full throttle if the physics profile is missing.")] public float fuelPerSecond = 0.12f;
+        [Tooltip("Fallback extra fuel per metre if the physics profile is missing.")] public float fuelPerMetre = 0.008f;
+        [Tooltip("Fallback boost fuel multiplier if the physics profile is missing.")] public float boostFuelMul = 2.5f;
         public float maxSteer = 30f;
         public float highSpeedSteer = 8f;
         public float suspension = 0.2f;
@@ -692,7 +693,7 @@ namespace DMI.Xenoarch.Vehicles
 
             ClampPlanarSpeed(limit);
             var planar = _rb.linearVelocity; planar.y = 0f;
-            float use = (Mathf.Abs(throttle) * fuelPerSecond + planar.magnitude * fuelPerMetre) * (boosting ? boostFuelMul : 1f) * dt;
+            float use = ComputeFuelUse(throttle, planar.magnitude, boosting, dt);
             if (use > 0f && dir != null) dir.SpendFuel(use);
             float fuel01 = dir != null ? dir.Fuel01 : 0f;
             if (dir != null && dir.Fuel <= 0.01f)
@@ -704,6 +705,19 @@ namespace DMI.Xenoarch.Vehicles
                 if (!_warnedLow) { _warnedLow = true; Toast.Show("Rover fuel low.", 3.5f); }
             }
             else { _warnedLow = false; _warnedEmpty = false; }
+        }
+
+        float ComputeFuelUse(float throttle, float speedMs, bool boosting, float dt)
+        {
+            var p = _profile != null ? _profile : RoverPhysicsProfile.LoadOrDefault();
+            int lvl = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.UpgradeLevel(GameSession.UpgradeRoverFuelEfficiency) : 0;
+            float fps = p != null ? p.fuelPerSecond : fuelPerSecond;
+            float fpm = p != null ? p.fuelPerMetre : fuelPerMetre;
+            float bmul = p != null ? p.boostFuelMul : boostFuelMul;
+            float idle = p != null ? p.idleFuelPerSecond : 0f;
+            float eff = RoverPhysicsProfile.PickMul(p != null ? p.fuelBurnMulByLevel : null, lvl, 1f);
+            return (Mathf.Max(0f, idle) + Mathf.Abs(throttle) * Mathf.Max(0f, fps) + speedMs * Mathf.Max(0f, fpm))
+                * (boosting ? Mathf.Max(0f, bmul) : 1f) * Mathf.Max(0f, eff) * dt;
         }
 
         void LateUpdate()

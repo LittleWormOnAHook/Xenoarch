@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Economy;
 using DMI.Xenoarch.Items;
 using UnityEditor;
@@ -75,6 +76,25 @@ namespace DMI.Xenoarch.EditorTools
                 };
                 EditorUtility.SetDirty(eq);
                 log.AppendLine("added 4 upgrades to Vendor_equipment_supplier");
+            }
+            // Rover fuel upgrades: append if missing so hand-tuned stock/prices are kept.
+            if (eq != null)
+            {
+                if (eq.upgrades == null) eq.upgrades = new List<VendorUpgrade>();
+                int added = 0;
+                void Ensure(string id, string label, int[] prices, int rank)
+                {
+                    if (eq.upgrades.Exists(u => u != null && u.upgradeId == id)) return;
+                    eq.upgrades.Add(new VendorUpgrade { upgradeId = id, label = label, priceByLevel = prices, minRank = rank });
+                    added++;
+                }
+                Ensure(GameSession.UpgradeRoverFuelTank, "Rover fuel tank", new[] { 700, 1400, 2800 }, 0);
+                Ensure(GameSession.UpgradeRoverFuelEfficiency, "Rover fuel efficiency", new[] { 800, 1600, 3200 }, 1);
+                if (added > 0)
+                {
+                    EditorUtility.SetDirty(eq);
+                    log.AppendLine($"added {added} rover fuel upgrades to Vendor_equipment_supplier");
+                }
             }
             AlienTech(log);
             Chamber(log);

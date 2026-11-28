@@ -454,6 +454,18 @@ namespace DMI.Xenoarch.UI
                     return $"Orbital scan radius {DMI.Xenoarch.Galaxy.ScannerStats.Pick(ship.orbitalScanRadiusByLevel, from, 400f):0} -> {DMI.Xenoarch.Galaxy.ScannerStats.Pick(ship.orbitalScanRadiusByLevel, to, 400f):0} m";
                 case GameSession.UpgradeHold when ship != null && ship.holdSlotsByLevel != null && ship.holdSlotsByLevel.Length > 0:
                     return $"Crate slots {ship.holdSlotsByLevel[Mathf.Clamp(from, 0, ship.holdSlotsByLevel.Length - 1)]} -> {ship.holdSlotsByLevel[Mathf.Clamp(to, 0, ship.holdSlotsByLevel.Length - 1)]}";
+                case GameSession.UpgradeRoverFuelTank:
+                {
+                    var p = RoverPhysicsProfile.LoadOrDefault();
+                    return $"Rover tank {p.TankCapacityAt(from):0.#} -> {p.TankCapacityAt(to):0.#} units";
+                }
+                case GameSession.UpgradeRoverFuelEfficiency:
+                {
+                    var p = RoverPhysicsProfile.LoadOrDefault();
+                    float b0 = RoverPhysicsProfile.PickMul(p.fuelBurnMulByLevel, from, 1f);
+                    float b1 = RoverPhysicsProfile.PickMul(p.fuelBurnMulByLevel, to, 1f);
+                    return $"Rover fuel burn {b0:P0} -> {b1:P0} of stock";
+                }
             }
             return null;
         }

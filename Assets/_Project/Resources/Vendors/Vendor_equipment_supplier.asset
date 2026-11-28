@@ -88,4 +88,12 @@ MonoBehaviour:
     label: Depth probe
     priceByLevel: bc02000078050000
     minRank: 2
+  - upgradeId: rover.fuel_tank
+    label: Rover fuel tank
+    priceByLevel: bc02000078050000f00a0000
+    minRank: 0
+  - upgradeId: rover.fuel_efficiency
+    label: Rover fuel efficiency
+    priceByLevel: 2003000040060000800c0000
+    minRank: 1
   fuelPricePerUnit: 0

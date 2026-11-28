@@ -150,6 +150,12 @@ namespace DMI.Xenoarch.EditorTools
                 ("craft.orbital_3", "Orbital Scanner Range III", "Orbital scan radius 1000 to 1500 m.", CraftCategory.Upgrades, new[] { (SensorArr, 3), (Platinum, 2) }, null, 0, GameSession.UpgradeOrbitalScanner, 3, 12f, CraftStation.Ship),
                 ("craft.shuttle_emergency", "Emergency Shuttle Beacon", "Unlocks Emergency Shuttle Call in the inventory, to land the shuttle on valid ground near you.", CraftCategory.Upgrades, new[] { (Circuit, 1), (Wiring, 2) }, null, 0, GameSession.UpgradeEmergencyShuttle, 1, 6f, CraftStation.Ship),
                 ("craft.rover_emergency", "Emergency Rover Beacon", "Unlocks Emergency Rover Call in the inventory and the tool wheel, so a deployed rover can drive itself to you.", CraftCategory.Upgrades, new[] { (Circuit, 1), (SensorArr, 1) }, null, 0, GameSession.UpgradeEmergencyRover, 1, 6f, CraftStation.Ship),
+                ("craft.rover_tank_1", "Rover Fuel Tank I", "Expand the rover fuel tank by 25% over stock.", CraftCategory.Upgrades, new[] { (Plate, 4), (Wiring, 1) }, null, 0, GameSession.UpgradeRoverFuelTank, 1, 6f, CraftStation.Ship),
+                ("craft.rover_tank_2", "Rover Fuel Tank II", "Expand the rover fuel tank by 50% over stock.", CraftCategory.Upgrades, new[] { (Plate, 6), (Nickel, 2), (Circuit, 1) }, null, 0, GameSession.UpgradeRoverFuelTank, 2, 8f, CraftStation.Ship),
+                ("craft.rover_tank_3", "Rover Fuel Tank III", "Double the rover fuel tank over stock.", CraftCategory.Upgrades, new[] { (Plate, 8), (Circuit, 2), (Platinum, 1) }, null, 0, GameSession.UpgradeRoverFuelTank, 3, 10f, CraftStation.Ship),
+                ("craft.rover_efficiency_1", "Rover Fuel Efficiency I", "Cut rover fuel burn by 15%.", CraftCategory.Upgrades, new[] { (Wiring, 2), (Circuit, 1) }, null, 0, GameSession.UpgradeRoverFuelEfficiency, 1, 5f, CraftStation.Ship),
+                ("craft.rover_efficiency_2", "Rover Fuel Efficiency II", "Cut rover fuel burn by 30%.", CraftCategory.Upgrades, new[] { (Circuit, 2), (Gold, 1) }, null, 0, GameSession.UpgradeRoverFuelEfficiency, 2, 6f, CraftStation.Ship),
+                ("craft.rover_efficiency_3", "Rover Fuel Efficiency III", "Cut rover fuel burn by 45%.", CraftCategory.Upgrades, new[] { (SensorArr, 1), (Circuit, 2), (Platinum, 1) }, null, 0, GameSession.UpgradeRoverFuelEfficiency, 3, 8f, CraftStation.Ship),
             };
             var crafts = new List<CraftRecipe>();
             foreach (var d in cr)

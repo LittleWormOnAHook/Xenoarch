@@ -33,6 +33,10 @@ namespace DMI.Xenoarch.Core
             foreach (var id in upgradeIds)
                 while (session.ApplyUpgrade(id)) { }
 
+            // Tank upgrades raise capacity after the rover section already reset to a full stock tank.
+            var rover = DMI.Xenoarch.Vehicles.RoverDirector.Instance;
+            if (rover != null) rover.FillToCapacity();
+
             UnlockTravelAndRecipes(session);
             InstallAvailableTech(session);
             session.GrantStarterVehicles();

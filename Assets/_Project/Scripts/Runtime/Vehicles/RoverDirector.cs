@@ -25,7 +25,17 @@ namespace DMI.Xenoarch.Vehicles
 
         public const string SaveKey = "rover";
         public const float DefaultTank = 50f;
-        public float FuelCapacity => DefaultTank;
+        public float FuelCapacity
+        {
+            get
+            {
+                var p = RoverPhysicsProfile.LoadOrDefault();
+                int lvl = 0;
+                var session = XenoarchRuntime.Session;
+                if (session != null) lvl = session.UpgradeLevel(GameSession.UpgradeRoverFuelTank);
+                return p != null ? p.TankCapacityAt(lvl) : DefaultTank;
+            }
+        }
         /// <summary>Credits per rover fuel unit; matches Vendor_refuelling (4 cr).</summary>
         public const float DefaultFuelPricePerUnit = 4f;
 
@@ -43,8 +53,8 @@ namespace DMI.Xenoarch.Vehicles
             var saves = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Saves : null;
             saves?.Register(new JsonStateSection<RoverState>(SaveKey, 22,
                 () => new RoverState { fuel = _fuel },
-                s => { _fuel = s != null && s.fuel >= 0f ? Mathf.Clamp(s.fuel, 0f, DefaultTank) : DefaultTank; },
-                () => new RoverState { fuel = DefaultTank }));
+                s => { _fuel = s != null && s.fuel >= 0f ? Mathf.Clamp(s.fuel, 0f, FuelCapacity) : FuelCapacity; },
+                () => new RoverState { fuel = FuelCapacity }));
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -222,9 +232,16 @@ namespace DMI.Xenoarch.Vehicles
 
         public void SpendFuel(float units) => _fuel = Mathf.Max(0f, _fuel - Mathf.Max(0f, units));
 
+        /// <summary>Clamps stored fuel to the current (upgraded) tank capacity.</summary>
+        public void ClampFuelToCapacity() => _fuel = Mathf.Clamp(_fuel, 0f, FuelCapacity);
+
+        /// <summary>Fills the tank to the current (upgraded) capacity without spending items or credits.</summary>
+        public void FillToCapacity() => _fuel = FuelCapacity;
+
         /// <summary>Adds fuel up to the cap; returns the amount actually accepted.</summary>
         public float AddFuel(float units)
         {
+            ClampFuelToCapacity();
             float room = Mathf.Max(0f, FuelCapacity - _fuel);
             float a = Mathf.Min(room, Mathf.Max(0f, units));
             _fuel += a;
