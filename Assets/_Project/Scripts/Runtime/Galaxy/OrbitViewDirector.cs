@@ -16,6 +16,8 @@ namespace DMI.Xenoarch.Galaxy
     {
         public static OrbitViewDirector Instance { get; private set; }
         GameObject _root;
+        /// <summary>The "[Orbit View]" root in the ship scene, or null (cached reference; no hierarchy search).</summary>
+        public static GameObject Root => Instance != null ? Instance._root : null;
         Transform _planet;
         OrbitViewDefinition _def;
         static Mesh _sphere;

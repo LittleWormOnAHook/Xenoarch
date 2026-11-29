@@ -171,8 +171,7 @@ namespace DMI.Xenoarch.Player
             // Re-collect every frame so a held tool spawned after Awake is shown or hidden with the arms.
             if (_arms != null)
             {
-                _renderers.Clear();
-                foreach (var r in _arms.GetComponentsInChildren<Renderer>(true)) if (r != null) _renderers.Add(r);
+                _arms.GetComponentsInChildren(true, _renderers);   // fills (and clears) the list without allocating
             }
             foreach (var r in _renderers) if (r != null) r.enabled = anyUp;
 

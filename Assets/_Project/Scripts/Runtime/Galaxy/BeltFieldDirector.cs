@@ -1,4 +1,5 @@
-﻿using DMI.Xenoarch.Core;
+﻿using System.Collections.Generic;
+using DMI.Xenoarch.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -118,9 +119,28 @@ namespace DMI.Xenoarch.Galaxy
 
         static readonly Matrix4x4[] Chunk = new Matrix4x4[1023];
 
+        // The profile's rock material (vendor, gitignored) ships with GPU instancing off, and RenderMeshInstanced
+        // throws without it. Draw with a runtime copy that has instancing on; the asset itself is never touched.
+        static readonly Dictionary<Material, Material> s_instanced = new Dictionary<Material, Material>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => s_instanced.Clear();
+
+        static Material InstancingMaterial(Material src)
+        {
+            if (src == null || !SystemInfo.supportsInstancing) return null;
+            if (src.enableInstancing) return src;
+            if (s_instanced.TryGetValue(src, out var m) && m != null) return m;
+            m = new Material(src) { name = src.name + " (instanced, runtime)", hideFlags = HideFlags.DontSave, enableInstancing = true };
+            s_instanced[src] = m;
+            return m;
+        }
+
         void Draw(BeltFieldProfile.Lod lod, Matrix4x4[] local, int n, Vector3 origin)
         {
-            var rp = new RenderParams(lod.material)
+            var mat = InstancingMaterial(lod.material);
+            if (mat == null) return;
+            var rp = new RenderParams(mat)
             {
                 shadowCastingMode = lod.shadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
                 receiveShadows = lod.shadows,

@@ -22,6 +22,11 @@ namespace DMI.Xenoarch.SpaceFlight
         public GameObject sourcePrefab;
         public Transform instanceRoot;
 
+        SpaceAnchor _anchor;
+        /// <summary>The station's SpaceAnchor (same GameObject): its true double-precision position. The transform is
+        /// impostor-placed (pulled in and scaled down) beyond the impostor distance, so never measure from it far out.</summary>
+        public SpaceAnchor Anchor => _anchor != null ? _anchor : (_anchor = GetComponent<SpaceAnchor>());
+
         public bool CanLand => landingPads.Count > 0;
         public bool CanDock => ports.Count > 0;
 

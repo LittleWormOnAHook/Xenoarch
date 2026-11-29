@@ -30,7 +30,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Hide the space view while ShipFtlSequence plays its spool/jump/drop (the old effects run unchanged).")]
             public bool hideDuringFtlSequence = true;
             [Tooltip("Write [Space] lines to the console when the space scene is built or the origin shifts.")]
-            public bool verboseLog = true;
+            public bool verboseLog = false;
         }
 
         [Serializable]

@@ -17,7 +17,7 @@ MonoBehaviour:
     spaceViewWhileParked: 0
     spaceLayer: 30
     hideDuringFtlSequence: 1
-    verboseLog: 1
+    verboseLog: 0
   ion:
     maxSpeed: 250
     acceleration: 60

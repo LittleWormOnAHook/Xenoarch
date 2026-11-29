@@ -30,7 +30,14 @@ namespace DMI.Xenoarch.SpaceFlight
         const string ZoomPref = "xa.space.zoomStep";
 
         public bool Controlling { get; private set; }
-        public static bool ThirdPerson { get => PlayerPrefs.GetInt(ThirdPersonPref, 0) == 1; set { PlayerPrefs.SetInt(ThirdPersonPref, value ? 1 : 0); PlayerPrefs.Save(); } }
+        static int s_thirdPerson = -1;   // cached PlayerPrefs value (-1 = not read yet)
+        public static bool ThirdPerson
+        {
+            get { if (s_thirdPerson < 0) s_thirdPerson = PlayerPrefs.GetInt(ThirdPersonPref, 0) == 1 ? 1 : 0; return s_thirdPerson == 1; }
+            set { s_thirdPerson = value ? 1 : 0; PlayerPrefs.SetInt(ThirdPersonPref, s_thirdPerson); PlayerPrefs.Save(); }
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => s_thirdPerson = -1;
 
         /// <summary>World-frame velocity (m/s) in system space.</summary>
         public Vector3 Velocity { get; private set; }
@@ -499,6 +506,8 @@ namespace DMI.Xenoarch.SpaceFlight
             SublightToggled?.Invoke(false);
         }
 
+        const float StationAheadDot = 0.7f;
+
         /// <summary>Drop out early enough that the log ramp-down ends at the drop radius (no overshoot).</summary>
         void CheckSublightDrop(SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s, ExplorationService x)
         {
@@ -522,10 +531,13 @@ namespace DMI.Xenoarch.SpaceFlight
             void Dock(SpaceDockPoints dk)
             {
                 if (dk == null || !SublightEngaged) return;
-                var ap = o.ToSpace(dk.transform.position);
+                // True position from the anchor: the transform is impostor-placed (a station 2,000 km out sits ~68 km away).
+                var an = dk.Anchor;
+                var ap = an != null ? an.position : o.ToSpace(dk.transform.position);
                 var off = ap - pos;
                 double dist = off.Magnitude, dropR = System.Math.Max(sub.stationDropDistance, s.docking.popupRange);
-                if (Vector3.Dot(fwd, off.Normalized.ToVector3()) <= 0.2f || dist - stop > dropR) return;
+                if (dist - stop > dropR) return;
+                if (dist > dropR && Vector3.Dot(fwd, off.Normalized.ToVector3()) <= StationAheadDot) return;   // only what's ahead (~45°), unless already inside the drop radius
                 DropSublight($"Sublight: dropping out near {dk.displayName}.");
             }
             foreach (var dk in b.Stations) Dock(dk);
@@ -564,8 +576,24 @@ namespace DMI.Xenoarch.SpaceFlight
             Key.LeftAlt => "Alt", Key.Space => "Space", Key.None => "-", _ => key.ToString()
         };
 
+        // P4: the prompt line is rebuilt at most ~10x a second (plus immediately on a mode / target change), not every frame.
+        float _promptAt; int _promptKey = int.MinValue; string _promptText;
+        const float PromptInterval = 0.1f;
+
         /// <summary>Existing HUD prompt line (no new HUD; the flight HUD is F7 and needs mockups first).</summary>
         void UpdatePrompt(bool third)
+        {
+            var tg = D != null ? D.Targeting : null;
+            int pkey = (third ? 1 : 0) | (AutopilotActive ? 2 : 0) | (SublightEngaged ? 4 : 0) | (SublightLevel > 0f ? 8 : 0) | (Boost > 0.05f ? 16 : 0)
+                       | ((tg != null ? tg.StateStamp : 0) << 5);
+            if (pkey == _promptKey && Time.unscaledTime < _promptAt && _promptText != null
+                && ReferenceEquals(InteractionPromptHud.IdlePrompt, _promptText) && InteractionPromptHud.ForceIdlePrompt) return;
+            _promptKey = pkey; _promptAt = Time.unscaledTime + PromptInterval;
+            BuildPrompt(third);
+            _promptText = InteractionPromptHud.IdlePrompt;
+        }
+
+        void BuildPrompt(bool third)
         {
             var k = S.keys;
             string speed = SublightLevel > 0f

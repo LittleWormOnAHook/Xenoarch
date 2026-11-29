@@ -47,7 +47,22 @@ namespace DMI.Xenoarch.SpaceFlight
         public IReadOnlyList<SpaceTarget> Candidates => _cands;
 
         readonly List<SpaceTarget> _cands = new List<SpaceTarget>();
+        // B3: targets are kept by (type, id) and reused across rebuilds, so a lock / dwell in progress survives them.
+        readonly Dictionary<(SpaceTarget.Type, string), SpaceTarget> _byKey = new Dictionary<(SpaceTarget.Type, string), SpaceTarget>();
+        readonly HashSet<SpaceTarget> _live = new HashSet<SpaceTarget>();
+        readonly List<(SpaceTarget.Type, string)> _drop = new List<(SpaceTarget.Type, string)>();
+        int _signature;
         SpaceSystemBuilder _builtFor; string _builtSystem; float _rebuildAt;
+
+        /// <summary>Bumps whenever Hovered / Locked / TaggedLocal change (lets the prompt line skip rebuilding text).</summary>
+        public int StateStamp { get; private set; }
+        SpaceTarget _seenHovered, _seenLocked, _seenTagged;
+        void StampState()
+        {
+            if (_seenHovered == Hovered && _seenLocked == Locked && _seenTagged == TaggedLocal) return;
+            _seenHovered = Hovered; _seenLocked = Locked; _seenTagged = TaggedLocal;
+            StateStamp = (StateStamp + 1) & 0xFFFFF;
+        }
         SpaceTarget _dwellTarget; float _dwell;
         ParticleSystem _stars; ParticleSystem.Particle[] _starBuf = new ParticleSystem.Particle[0];
         Material _starMat;
@@ -61,9 +76,10 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance; var s = S;
             var b = d != null ? d.Builder : null;
-            if (b == null || d.Origin == null || s == null) { _cands.Clear(); _builtFor = null; Hovered = Locked = null; LockProgress = 0f; return; }
+            if (b == null || d.Origin == null || s == null) { _cands.Clear(); _byKey.Clear(); _live.Clear(); _builtFor = null; Hovered = Locked = null; LockProgress = 0f; StampState(); return; }
             var x = X;
-            if (b != _builtFor || (x != null && x.Ship.currentSystemId != _builtSystem) || Time.unscaledTime >= _rebuildAt) Rebuild(b, x, s);
+            if (b != _builtFor || (x != null && x.Ship.currentSystemId != _builtSystem)) Rebuild(b, x, s, true);
+            else if (Time.unscaledTime >= _rebuildAt) Rebuild(b, x, s, false);   // periodic: only rebuilds when the content signature changed
 
             var p = d.Pilot;
             var rig = d.CameraRig;
@@ -71,7 +87,7 @@ namespace DMI.Xenoarch.SpaceFlight
             DrawStars(cam, s);
 
             bool flying = p != null && p.Controlling;
-            if (!flying) { Hovered = null; LockProgress = 0f; _dwellTarget = null; return; }
+            if (!flying) { Hovered = null; LockProgress = 0f; _dwellTarget = null; StampState(); return; }
 
             // Aim: nose in the cockpit, view direction in the chase camera.
             var aim = rig != null && rig.ThirdPerson && cam != null ? cam.transform.forward : d.ShipRotation * Vector3.forward;
@@ -89,7 +105,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             Hovered = best;
 
-            if (Locked != null && (!_cands.Contains(Locked) || Locked.angle > t.lockBreakConeDeg)) Locked = null;
+            if (Locked != null && (!_live.Contains(Locked) || Locked.angle > t.lockBreakConeDeg)) Locked = null;
             if (best != null && best != Locked && (Locked == null || Locked.angle > t.lockConeDeg))
             {
                 if (best == _dwellTarget) _dwell += Time.deltaTime; else { _dwellTarget = best; _dwell = 0f; }
@@ -100,6 +116,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             var kb = Keyboard.current;
             if (kb != null && s.keys.tagTarget != Key.None && kb[s.keys.tagTarget].wasPressedThisFrame && !p.AutopilotActive) ToggleTag(Locked ?? Hovered);
+            StampState();
         }
 
         bool Measure(SpaceTarget c, SpaceFlightDirector d, Vector3 aim)
@@ -118,22 +135,55 @@ namespace DMI.Xenoarch.SpaceFlight
             return true;
         }
 
-        void Rebuild(SpaceSystemBuilder b, ExplorationService x, SpaceFlightSettings s)
+        /// <summary>Cheap fingerprint of what the candidate list is built from; the periodic check rebuilds only on change.</summary>
+        int Signature(SpaceSystemBuilder b, ExplorationService x, SpaceFlightSettings s)
         {
-            _builtFor = b; _builtSystem = x != null ? x.Ship.currentSystemId : null; _rebuildAt = Time.unscaledTime + 2f;
-            var keepLocked = Locked != null ? Locked.id : null; var keepTag = TaggedLocal != null ? TaggedLocal.id : null;
-            _cands.Clear();
+            unchecked
+            {
+                int h = b.GetInstanceID();
+                h = h * 31 + b.Bodies.Count; h = h * 31 + b.Stations.Count; h = h * 31 + b.LandableDocks.Count; h = h * 31 + b.AsteroidFields.Count;
+                h = h * 31 + (s.targeting.showStarPoints ? 1 : 0);
+                var galaxy = x != null ? x.Galaxy : null; var here = x != null ? x.CurrentSystem : null;
+                h = h * 31 + (here != null && here.Id != null ? here.Id.GetHashCode() : 0);
+                if (galaxy != null && here != null && s.targeting.showStarPoints)
+                    foreach (var sys in galaxy.AllSystems)
+                    {
+                        if (sys == null || sys == here || !x.IsSystemKnown(sys)) continue;
+                        h = h * 31 + (sys.Id != null ? sys.Id.GetHashCode() : 0);
+                        h = h * 3 + (x.IsNavSystemUnlocked(sys.Id) ? 1 : 0);
+                    }
+                return h;
+            }
+        }
+
+        SpaceTarget Upsert(SpaceTarget.Type type, string id)
+        {
+            var key = (type, id ?? "");
+            if (!_byKey.TryGetValue(key, out var t)) { t = new SpaceTarget { type = type, id = id }; _byKey[key] = t; }
+            if (_live.Add(t)) _cands.Add(t);
+            return t;
+        }
+
+        void Rebuild(SpaceSystemBuilder b, ExplorationService x, SpaceFlightSettings s, bool force)
+        {
+            _rebuildAt = Time.unscaledTime + 2f;
+            int sig = Signature(b, x, s);
+            if (!force && sig == _signature && b == _builtFor) return;
+            _signature = sig;
+            _builtFor = b; _builtSystem = x != null ? x.Ship.currentSystemId : null;
+            _cands.Clear(); _live.Clear();
             var galaxy = x != null ? x.Galaxy : null;
             foreach (var kv in b.Bodies)
             {
                 if (kv.Value == null) continue;
                 var def = galaxy != null ? galaxy.FindBody(kv.Key) : null;
                 if (def != null && def.kind == CelestialKind.Star) continue;
-                _cands.Add(new SpaceTarget { type = SpaceTarget.Type.Body, id = kv.Key, name = def != null ? def.displayName : kv.Value.displayName, anchor = kv.Value, body = def });
+                var t = Upsert(SpaceTarget.Type.Body, kv.Key);
+                t.name = def != null ? def.displayName : kv.Value.displayName; t.anchor = kv.Value; t.body = def;
             }
-            foreach (var dk in b.Stations) if (dk != null) _cands.Add(new SpaceTarget { type = SpaceTarget.Type.Station, id = dk.stationId, name = dk.displayName, anchor = dk.GetComponent<SpaceAnchor>(), dock = dk });
-            foreach (var dk in b.LandableDocks) if (dk != null) _cands.Add(new SpaceTarget { type = SpaceTarget.Type.LandableAsteroid, id = dk.stationId, name = dk.displayName, anchor = dk.GetComponent<SpaceAnchor>(), dock = dk });
-            foreach (var a in b.AsteroidFields) if (a != null) _cands.Add(new SpaceTarget { type = SpaceTarget.Type.AsteroidField, id = a.id, name = a.displayName, anchor = a });
+            foreach (var dk in b.Stations) if (dk != null) { var t = Upsert(SpaceTarget.Type.Station, dk.stationId); t.name = dk.displayName; t.anchor = dk.Anchor; t.dock = dk; }
+            foreach (var dk in b.LandableDocks) if (dk != null) { var t = Upsert(SpaceTarget.Type.LandableAsteroid, dk.stationId); t.name = dk.displayName; t.anchor = dk.Anchor; t.dock = dk; }
+            foreach (var a in b.AsteroidFields) if (a != null) { var t = Upsert(SpaceTarget.Type.AsteroidField, a.id); t.name = a.displayName; t.anchor = a; }
 
             var here = x != null ? x.CurrentSystem : null;
             if (galaxy != null && here != null && s.targeting.showStarPoints)
@@ -142,10 +192,21 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (sys == null || sys == here || !x.IsSystemKnown(sys)) continue;
                     var dir = sys.galacticPosition - here.galacticPosition;
                     if (dir.sqrMagnitude < 1e-6f) continue;
-                    _cands.Add(new SpaceTarget { type = SpaceTarget.Type.System, id = sys.Id, name = sys.displayName, system = sys, direction = dir.normalized, systemUnlocked = x.IsNavSystemUnlocked(sys.Id) });
+                    var t = Upsert(SpaceTarget.Type.System, sys.Id);
+                    t.name = sys.displayName; t.system = sys; t.direction = dir.normalized; t.systemUnlocked = x.IsNavSystemUnlocked(sys.Id);
                 }
-            Locked = keepLocked != null ? _cands.Find(c => c.id == keepLocked) : null;
-            TaggedLocal = keepTag != null ? _cands.Find(c => c.id == keepTag) : null;
+
+            // Forget targets that are gone (same objects otherwise, so Locked / TaggedLocal / dwell carry over untouched).
+            if (_byKey.Count != _live.Count)
+            {
+                _drop.Clear();
+                foreach (var kv in _byKey) if (!_live.Contains(kv.Value)) _drop.Add(kv.Key);
+                foreach (var k in _drop) _byKey.Remove(k);
+            }
+            if (Locked != null && !_live.Contains(Locked)) Locked = null;
+            if (TaggedLocal != null && !_live.Contains(TaggedLocal)) TaggedLocal = null;
+            if (Hovered != null && !_live.Contains(Hovered)) Hovered = null;
+            if (_dwellTarget != null && !_live.Contains(_dwellTarget)) { _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }
         }
 
         // ---------------------------------------------------------------- star points

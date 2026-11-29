@@ -126,14 +126,14 @@ namespace DMI.Xenoarch.SpaceFlight
             }
 
             bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling));
-            bool want = s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence);
+            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence);
 
             if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
             if (!SpaceViewShown || x.Ship.currentSystemId != _builtSystemId) ShowSpaceView();
             else if (!x.Ship.hasSpacePose && x.Ship.currentBodyId != _parkedBodyId) Park();
 
             // The orbit-view planet sphere (interior scene) would double up with the real planet: hide it while shown.
-            var ov = GameObject.Find("[Orbit View]");
+            var ov = OrbitViewDirector.Root;   // cached reference (was a per-frame GameObject.Find)
             if (ov != null && ov.activeSelf) { ov.SetActive(false); _hiddenOrbitView = ov; }
         }
 
