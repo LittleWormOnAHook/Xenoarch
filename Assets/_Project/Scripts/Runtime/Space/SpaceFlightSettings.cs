@@ -249,6 +249,11 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Apparent size of a star point (degrees). Locked target x1.6, tagged x1.4.")] [Range(0.02f, 5f)] public float starPointSizeDeg = 0.35f;
             [Tooltip("Star point colour multiplier.")] [Range(0f, 8f)] public float starPointBrightness = 1.5f;
             [Tooltip("Locked systems (no nav data): grey and dimmed by this.")] [Range(0f, 1f)] public float lockedStarDim = 0.45f;
+            [Header("Target HUD (F4 visuals, approved mockup F4_target_popup_mockup)")]
+            [Tooltip("Lock brackets + ring, target popup, tag diamond, edge arrows, LOCKED brackets, landing-site markers. Off = the interim prompt-line text.")] public bool showTargetHud = true;
+            [Tooltip("Landing-site markers show on a landable body within this many body radii.")] [Range(1f, 50f)] public float landingMarkerRadii = 8f;
+            [Range(0, 12)] public int maxLandingMarkers = 6;
+            [Tooltip("Grey LOCKED brackets on star points of systems without nav data (max shown).")] [Range(0, 16)] public int maxLockedBrackets = 6;
         }
 
         [Serializable]

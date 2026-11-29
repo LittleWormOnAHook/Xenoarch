@@ -283,6 +283,10 @@ namespace DMI.Xenoarch.EditorTools
                     float sz = SpaceTargeting.StarPointSize(100000f, 1f);
                     T(Mathf.Abs(sz - 1745.3f) < 1f, $"F4 star point size: 1 deg at 100 km = {sz:0.#} m");
                     T(SpaceTargeting.FormatDistance(500, dflt) == "500 m" && SpaceTargeting.FormatDistance(dflt.scale.metersPerAU * 2.5, dflt) == "2.50 AU", "F4 distance format: m / km / AU");
+                    T(tg.showTargetHud && tg.landingMarkerRadii > 1f && tg.maxLandingMarkers > 0 && tg.maxLockedBrackets > 0, "F4 visuals: target HUD on by default, landing markers / LOCKED brackets enabled");
+                    T(SpaceTargeting.FormatEta(42f) == "42 s" && SpaceTargeting.FormatEta(600f) == "10 min" && SpaceTargeting.FormatEta(-1f) == "-", "F4 popup ETA format: s / min / n.a.");
+                    T(typeof(SpaceTargetHud).GetCustomAttributes(typeof(DefaultExecutionOrder), false).Length == 1, "F4 target HUD runs after targeting (execution order)");
+                    log.AppendLine($"  F4 target HUD: {(s.targeting.showTargetHud ? "on" : "off")}, landing markers within {s.targeting.landingMarkerRadii:0.#} radii (max {s.targeting.maxLandingMarkers}), LOCKED brackets max {s.targeting.maxLockedBrackets}");
                     log.AppendLine($"  F4 star points: {(s.targeting.showStarPoints ? "on" : "off")}, size {s.targeting.starPointSizeDeg:0.##} deg, brightness {s.targeting.starPointBrightness:0.#}");
                 }
                 UnityEngine.Object.DestroyImmediate(dflt);

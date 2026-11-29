@@ -55,6 +55,7 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceThrusterAudio>();
             Docking = gameObject.AddComponent<SpaceDocking>();
             Targeting = gameObject.AddComponent<SpaceTargeting>();
+            gameObject.AddComponent<SpaceTargetHud>();   // F4 visuals
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

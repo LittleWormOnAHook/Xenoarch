@@ -311,11 +311,15 @@ namespace DMI.Xenoarch.SpaceFlight
             return $"{m / s.scale.metersPerAU:0.00} AU";
         }
 
+        /// <summary>F4 visuals: set by <see cref="SpaceTargetHud"/> while it draws the popup / brackets / tag marker, so the
+        /// prompt line drops the interim lock text (the Land / Dock prompt stays on the line).</summary>
+        public static bool HudActive;
+
         /// <summary>Prompt-line fragment: lock progress, the locked target's popup facts and the tag hint; else the tag.</summary>
         public string PromptFragment()
         {
             var s = S; var x = X;
-            if (s == null) return null;
+            if (s == null || HudActive) return null;
             string key = s.keys.tagTarget == Key.None ? null : s.keys.tagTarget.ToString();
             if (Locked != null) return Popup(Locked, s, x, key);
             if (Hovered != null && LockProgress > 0f) return $"LOCKING {Hovered.name} {LockProgress * 100f:0}%";
@@ -389,6 +393,100 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             if (key != null) parts.Add(tagged ? $"{key}: untag" : $"{key}: tag");
             return string.Join(" · ", parts);
+        }
+
+        // ---------------------------------------------------------------- F4 visuals helpers (SpaceTargetHud)
+
+        public enum Reach { None, InRange, Sublight, Locked, OutOfReach }
+
+        /// <summary>The tagged destination as a candidate: the tagged station / asteroid, else the plotted body (or its
+        /// system's star point when the plotted body is in another system).</summary>
+        public SpaceTarget TaggedTarget()
+        {
+            if (TaggedLocal != null) return TaggedLocal;
+            var x = X; var pb = x != null ? x.PlottedBody : null;
+            if (pb == null) return null;
+            foreach (var c in _cands) if (c.type == SpaceTarget.Type.Body && c.body == pb) return c;
+            var sys = x.Galaxy != null ? x.Galaxy.SystemOf(pb.Id) : null;
+            if (sys != null) foreach (var c in _cands) if (c.type == SpaceTarget.Type.System && c.system == sys) return c;
+            return null;
+        }
+
+        public bool IsTagged(SpaceTarget c)
+        {
+            if (c == null) return false;
+            if (c == TaggedLocal) return true;
+            var x = X; var pb = x != null ? x.PlottedBody : null;
+            if (pb == null) return false;
+            if (c.type == SpaceTarget.Type.Body) return c.body == pb;
+            if (c.type == SpaceTarget.Type.System) return x.Galaxy != null && x.Galaxy.SystemOf(pb.Id) == c.system;
+            return false;
+        }
+
+        /// <summary>Reach chip (the F6 route colours): InRange = FTL / dock now, Sublight = gold route, Locked = no nav
+        /// data, OutOfReach = blocked (reason).</summary>
+        public Reach ReachOf(SpaceTarget c, out string reason)
+        {
+            reason = null;
+            var x = X; var d = SpaceFlightDirector.Instance;
+            if (c == null) return Reach.None;
+            switch (c.type)
+            {
+                case SpaceTarget.Type.System:
+                {
+                    if (!c.systemUnlocked) { reason = "no nav data"; return Reach.Locked; }
+                    var arr = ProceduralGalaxy.ArrivalBody(c.system);
+                    if (x == null || arr == null) { reason = "no destination data"; return Reach.OutOfReach; }
+                    return x.CanTravel(arr, out reason) ? Reach.InRange : Reach.OutOfReach;
+                }
+                case SpaceTarget.Type.Body:
+                    if (x != null && c.body != null && x.CanTravel(c.body, out reason)) return Reach.InRange;
+                    return Reach.Sublight;   // same system: the gold route is always open
+                default:
+                {
+                    var dk = d != null ? d.Docking : null;
+                    if (dk != null && dk.Candidate.kind != SpaceDocking.TargetKind.None && c.dock != null && dk.Candidate.dock == c.dock) return Reach.InRange;
+                    return Reach.Sublight;
+                }
+            }
+        }
+
+        /// <summary>True when the Land / Dock prompt (G) currently points at this target.</summary>
+        public bool CanLandOrDockNow(SpaceTarget c)
+        {
+            var d = SpaceFlightDirector.Instance; var dk = d != null ? d.Docking : null;
+            if (dk == null || c == null) return false;
+            var k = dk.Candidate;
+            if (k.kind == SpaceDocking.TargetKind.None) return false;
+            return (c.dock != null && k.dock == c.dock) || (c.body != null && k.body == c.body) || (c.anchor != null && k.anchor == c.anchor);
+        }
+
+        /// <summary>Sublight ETA (s) to an in-system target: the live one while cruising there, else the gold-route estimate
+        /// (bodies: FTL jump time x the sublight multiplier; stations / asteroids: distance at cruise speed). -1 = n/a.</summary>
+        public float EtaSeconds(SpaceTarget c)
+        {
+            var s = S; var d = SpaceFlightDirector.Instance;
+            if (c == null || s == null || d == null || c.type == SpaceTarget.Type.System || c.distance <= 1.0) return -1f;
+            var p = d.Pilot;
+            if (p != null && p.SublightEngaged && p.SublightTargetName == c.name && p.SublightEta >= 0f) return p.SublightEta;
+            double cruise = System.Math.Max(s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60.0, s.ion.maxSpeed * 2.0);
+            if (c.type == SpaceTarget.Type.Body)
+            {
+                float au = (float)(c.distance / System.Math.Max(1.0, s.scale.metersPerAU));
+                var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
+                float jump = ftl != null ? ftl.JumpSecondsFor(au) : Mathf.Lerp(5f, 15f, Mathf.Clamp01(au / 30f));
+                double v = System.Math.Max(SpaceFlightMath.SublightCruiseSpeed(c.distance, jump, d.SublightMultiplier), s.ion.maxSpeed * 2.0);
+                return (float)(c.distance / System.Math.Max(1.0, v));
+            }
+            return (float)(c.distance / System.Math.Max(1.0, cruise));
+        }
+
+        public static string FormatEta(float sec)
+        {
+            if (sec < 0f) return "-";
+            if (sec < 90f) return $"{sec:0} s";
+            if (sec < 5400f) return $"{sec / 60f:0} min";
+            return $"{sec / 3600f:0.#} h";
         }
     }
 }
