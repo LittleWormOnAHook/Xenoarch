@@ -22,7 +22,7 @@ namespace DMI.Xenoarch.EditorTools
     static class XenoarchSpaceSetup
     {
         const string SettingsFolder = "Assets/_Project/Resources/Space";
-        const string SettingsPath = SettingsFolder + "/SpaceFlightSettings.asset";
+        internal const string SettingsPath = SettingsFolder + "/SpaceFlightSettings.asset";
         const string StationsFolder = "Assets/_Project/Prefabs/Space Stations";
         const string AsteroidFolder = "Assets/_Creepy_Cat/_3D Scifi Kit Vol 3/Prefabs/Props/_Update 1.10-Spaceship Infinity_R3/_Space_Stuff";
         const string LandableRock = "Assets/_Project/Resources/World/Rocks/Rock_boulder_01.prefab";
@@ -42,6 +42,7 @@ namespace DMI.Xenoarch.EditorTools
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
             if (File.Exists(SetupTrigger)) { File.Delete(SetupTrigger); Setup(); }
             if (File.Exists(CheckTrigger)) { File.Delete(CheckTrigger); Check(); }
+            if (File.Exists(XenoarchStationDockPrep.Trigger)) { File.Delete(XenoarchStationDockPrep.Trigger); XenoarchStationDockPrep.Run(); }
         }
 
         [MenuItem("Tools/Xenoarch/Space/Setup (settings asset + content lists)")]
@@ -161,6 +162,12 @@ namespace DMI.Xenoarch.EditorTools
                     log.AppendLine($"    {p.name}: pads {names.Count(n => SpaceFlightMath.IsLandingPad(n, s))}, ports {names.Count(n => SpaceFlightMath.IsDockPort(n, s))}, " +
                                    $"spawns {names.Count(n => SpaceFlightMath.IsPlayerSpawn(n, s))}, airlocks {names.Count(n => SpaceFlightMath.IsAirlock(n, s))}, " +
                                    $"cameras {p.GetComponentsInChildren<Camera>(true).Length}, rigidbodies {p.GetComponentsInChildren<Rigidbody>(true).Length}");
+                    bool full = names.Any(n => SpaceFlightMath.IsLandingPad(n, s)) && names.Any(n => SpaceFlightMath.IsDockPort(n, s)) &&
+                                names.Any(n => SpaceFlightMath.IsPlayerSpawn(n, s)) && names.Any(n => SpaceFlightMath.IsAirlock(n, s));
+                    T(full, $"station {p.name}: pad + port + PlayerSpawn + airlock (else the runtime visit fallback fills in)");
+                    foreach (var t in p.GetComponentsInChildren<Transform>(true))
+                        if (SpaceFlightMath.IsAirlock(t.name, s) || SpaceFlightMath.IsDockPort(t.name, s) || SpaceFlightMath.IsPlayerSpawn(t.name, s))
+                            log.AppendLine($"      {t.name} at local {p.transform.InverseTransformPoint(t.position)}");
                 }
                 log.AppendLine($"  asteroid pieces: {s.asteroids.asteroidPrefabs.Count(p => p != null)}, landable rock: {(s.asteroids.landableAsteroidPrefab != null ? s.asteroids.landableAsteroidPrefab.name : "none")}, 3P ship: {(s.cameras.thirdPersonShipPrefab != null ? s.cameras.thirdPersonShipPrefab.name : "none")}");
                 T(string.IsNullOrEmpty(LayerMask.LayerToName(s.general.spaceLayer)), $"space layer {s.general.spaceLayer} is unnamed (unused)");

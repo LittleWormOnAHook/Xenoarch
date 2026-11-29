@@ -135,6 +135,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (!SpaceFlightMath.IsAirlock(t.name, s)) continue;
                 if (t.GetComponentInChildren<Collider>() == null) t.gameObject.AddComponent<BoxCollider>();
+                if (t.GetComponentInChildren<Renderer>() == null) AddMarker(t, new Color(0.25f, 0.8f, 1f));   // runtime copy only: a glowing panel so the airlock is visible
                 t.gameObject.AddComponent<StationAirlockInteractable>().Init(this, StationAirlockInteractable.Action.EnterStation);
                 airlocks++;
             }
@@ -150,6 +151,23 @@ namespace DMI.Xenoarch.SpaceFlight
             Toast.Show($"Out on the pad at {_stationName}. {(airlocks > 0 ? "Use the station airlock" : "Use the airlock beside the pad")} to go in, or Return to Ship.", 6f);
             if (s.general.verboseLog) Debug.Log($"[Space] F3 station visit: {_stationName} (layer {layer}, airlocks {airlocks}, spawn {(_spawnCopy != null ? _spawnCopy.name : "none → pad")})");
             return true;
+        }
+
+        static void AddMarker(Transform t, Color color)
+        {
+            var m = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            m.name = "Airlock Marker";
+            Object.Destroy(m.GetComponent<Collider>());
+            m.layer = t.gameObject.layer;
+            m.transform.SetParent(t, false);
+            m.transform.localPosition = Vector3.zero;
+            m.transform.localRotation = Quaternion.identity;
+            m.transform.localScale = new Vector3(1.4f, 2.4f, 0.12f);
+            var r = m.GetComponent<Renderer>();
+            var mpb = new MaterialPropertyBlock();
+            mpb.SetColor("_BaseColor", color); mpb.SetColor("_Color", color);
+            mpb.SetColor("_EmissionColor", color * 1.5f);
+            r.SetPropertyBlock(mpb);
         }
 
         void MakeConsole(string label, Vector3 pos, Vector3 facing, Color color, int layer, StationAirlockInteractable.Action action)
