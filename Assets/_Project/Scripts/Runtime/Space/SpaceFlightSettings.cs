@@ -242,6 +242,13 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.1f, 90f)] public float lockBreakConeDeg = 8f;
             [Range(0f, 10f)] public float lockDwellSeconds = 0.6f;
             [Tooltip("Max lock distance for in-system objects (AU).")] [Range(0.001f, 10000f)] public float maxLockDistanceAU = 100f;
+            [Tooltip("Aim preference (deg) for the tagged destination when several targets sit in the cone.")] [Range(0f, 10f)] public float taggedBiasDeg = 1f;
+            [Tooltip("Aim preference (deg) for in-system objects over star points behind them.")] [Range(0f, 10f)] public float inSystemBiasDeg = 0.5f;
+            [Header("Star points (F4)")]
+            [Tooltip("Show known systems as points in the sky (one particle system, sky distance).")] public bool showStarPoints = true;
+            [Tooltip("Apparent size of a star point (degrees). Locked target x1.6, tagged x1.4.")] [Range(0.02f, 5f)] public float starPointSizeDeg = 0.35f;
+            [Tooltip("Star point colour multiplier.")] [Range(0f, 8f)] public float starPointBrightness = 1.5f;
+            [Tooltip("Locked systems (no nav data): grey and dimmed by this.")] [Range(0f, 1f)] public float lockedStarDim = 0.45f;
         }
 
         [Serializable]

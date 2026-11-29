@@ -276,6 +276,14 @@ namespace DMI.Xenoarch.EditorTools
                     SpaceFlightMath.PadLandPose(new Vector3(0f, 10f, 0f), Vector3.up, Vector3.forward, 8f, 1.5f, out var lp, out var lr);
                     T(Vector3.Distance(lp, new Vector3(0f, 19.5f, 0f)) < 0.01f && Vector3.Dot(lr * Vector3.up, Vector3.up) > 0.99f, "F3 pad landing: belly 1.5 m above the pad, upright, heading kept");
                     T(dflt.docking.orbitPromptRadii > 1f && dflt.docking.popupRange > 0f && dflt.sublight.accelSeconds >= 0f, "F3 docking / sublight settings present");
+                    // F4: targeting + tag.
+                    var tg = dflt.targeting;
+                    T(dflt.keys.tagTarget == UnityEngine.InputSystem.Key.T && !fly.Contains(dflt.keys.tagTarget) && dflt.keys.tagTarget != dflt.keys.landOrDock, "F4 keys: T tags the locked target, free of flight keys and G");
+                    T(tg.lockConeDeg > 0f && tg.lockBreakConeDeg > tg.lockConeDeg && tg.lockDwellSeconds >= 0f, $"F4 lock cone {tg.lockConeDeg:0.#} deg, break {tg.lockBreakConeDeg:0.#} deg, dwell {tg.lockDwellSeconds:0.##} s (defaults)");
+                    float sz = SpaceTargeting.StarPointSize(100000f, 1f);
+                    T(Mathf.Abs(sz - 1745.3f) < 1f, $"F4 star point size: 1 deg at 100 km = {sz:0.#} m");
+                    T(SpaceTargeting.FormatDistance(500, dflt) == "500 m" && SpaceTargeting.FormatDistance(dflt.scale.metersPerAU * 2.5, dflt) == "2.50 AU", "F4 distance format: m / km / AU");
+                    log.AppendLine($"  F4 star points: {(s.targeting.showStarPoints ? "on" : "off")}, size {s.targeting.starPointSizeDeg:0.##} deg, brightness {s.targeting.starPointBrightness:0.#}");
                 }
                 UnityEngine.Object.DestroyImmediate(dflt);
                 UnityEngine.Object.DestroyImmediate(d);

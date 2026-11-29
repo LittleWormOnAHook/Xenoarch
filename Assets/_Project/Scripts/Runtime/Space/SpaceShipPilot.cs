@@ -61,6 +61,16 @@ namespace DMI.Xenoarch.SpaceFlight
         public bool AutopilotActive { get; private set; }
         float _subCharge, _subRamp, _subCruise, _fuelAcc;
         string _subIgnoreId, _subTargetId;
+        bool _subTargetLocal;   // F4: tagged station / asteroid instead of a plotted body
+
+        bool TrySubTarget(out SpaceVector3d p, out float r)
+        {
+            p = SpaceVector3d.Zero; r = 0f;
+            var d = D;
+            if (d == null || _subTargetId == null) return false;
+            if (_subTargetLocal) return d.Targeting != null && d.Targeting.TryGetTaggedLocal(out p, out r, out _);
+            return d.Builder != null && d.Builder.TryGetBodyPosition(_subTargetId, out p, out r);
+        }
         public event Action<bool> SublightToggled;
         float _boostKeyTime, _subKeyTime;
 
@@ -284,7 +294,7 @@ namespace DMI.Xenoarch.SpaceFlight
             rot = rot * Quaternion.Euler(-AngularVelocity.x * dt, AngularVelocity.y * dt, AngularVelocity.z * dt);
             // Gold route: ease the nose toward the plotted body while the pilot isn't steering.
             if (SublightEngaged && sub.autoAlignDegPerSec > 0f && _subTargetId != null && turnIn.sqrMagnitude < 0.0004f &&
-                d.Builder.TryGetBodyPosition(_subTargetId, out var tgt, out _))
+                TrySubTarget(out var tgt, out _))
             {
                 var dir = (tgt - o.Focus).Normalized.ToVector3();
                 if (dir.sqrMagnitude > 0.5f) rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), sub.autoAlignDegPerSec * dt);
@@ -439,15 +449,21 @@ namespace DMI.Xenoarch.SpaceFlight
             if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
             var o = d.Origin;
             // Gold route: a body plotted in this system sets the cruise so the trip takes FTL time × the sublight multiplier.
-            _subTargetId = null; SublightTargetName = null; SublightEta = -1f;
+            _subTargetId = null; _subTargetLocal = false; SublightTargetName = null; SublightEta = -1f;
             var plotted = x != null ? x.PlottedBody : null;
             double dist = 0;
-            if (plotted != null && d.Builder.TryGetBodyPosition(plotted.Id, out var tp, out float tr))
+            if (d.Targeting != null && d.Targeting.TryGetTaggedLocal(out var lp, out float lr, out var ln))
+            {
+                // F4: a tagged station / asteroid wins; it has no FTL time, so cruise at the default sublight speed.
+                dist = System.Math.Max(0.0, SpaceVector3d.Distance(lp, o.Focus) - System.Math.Max(lr, s.sublight.stationDropDistance));
+                _subTargetId = d.Targeting.TaggedLocal.id; _subTargetLocal = true; SublightTargetName = ln;
+            }
+            else if (plotted != null && d.Builder.TryGetBodyPosition(plotted.Id, out var tp, out float tr))
             {
                 dist = System.Math.Max(0.0, SpaceVector3d.Distance(tp, o.Focus) - tr * s.sublight.dropRadiusBodyRadii);
                 _subTargetId = plotted.Id; SublightTargetName = plotted.displayName;
             }
-            if (_subTargetId != null && dist > 1.0)
+            if (_subTargetId != null && !_subTargetLocal && dist > 1.0)
             {
                 float au = (float)(dist / System.Math.Max(1.0, s.scale.metersPerAU));
                 var ftl = ShipFtlSequence.Active;
@@ -457,6 +473,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             else _subCruise = s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60f;
             _subCruise = Mathf.Max(_subCruise, s.ion.maxSpeed * 2f);
+            if (_subTargetLocal && dist > 1.0) SublightEta = (float)(dist / System.Math.Max(1.0, _subCruise));
             // Bodies we are already inside the drop radius of don't drop us until we've left them.
             _subIgnoreId = null;
             foreach (var kv in d.Builder.Bodies)
@@ -513,7 +530,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             foreach (var dk in b.Stations) Dock(dk);
             foreach (var dk in b.LandableDocks) Dock(dk);
-            if (SublightEngaged && _subTargetId != null && b.TryGetBodyPosition(_subTargetId, out var tp, out float tr))
+            if (SublightEngaged && _subTargetId != null && TrySubTarget(out var tp, out float tr))
                 SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, pos) - tr * sub.dropRadiusBodyRadii) / System.Math.Max(1.0, SublightSpeed));
         }
 
@@ -562,6 +579,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 InteractionPromptHud.ForceIdlePrompt = true;
                 return;
             }
+            var tgtFrag = D != null && D.Targeting != null ? D.Targeting.PromptFragment() : null;   // F4 interim popup
+            if (!string.IsNullOrEmpty(tgtFrag)) speed = $"{speed}  ·  {tgtFrag}";
             if (!string.IsNullOrEmpty(land)) speed = $"{speed}  ·  {land}";
             string shift = k.boost == k.sublight
                 ? $"{KeyName(k.boost)}: tap sublight / hold boost"

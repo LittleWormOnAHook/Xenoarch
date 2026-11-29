@@ -54,7 +54,11 @@ namespace DMI.Xenoarch.SpaceFlight
             Pilot = gameObject.AddComponent<SpaceShipPilot>();
             gameObject.AddComponent<SpaceThrusterAudio>();
             Docking = gameObject.AddComponent<SpaceDocking>();
+            Targeting = gameObject.AddComponent<SpaceTargeting>();
         }
+
+        /// <summary>F4: star points, aim soft-lock, tag (T).</summary>
+        public SpaceTargeting Targeting { get; private set; }
 
         /// <summary>F2: ion flight and the 1P / 3P cameras.</summary>
         public SpaceShipPilot Pilot { get; private set; }
