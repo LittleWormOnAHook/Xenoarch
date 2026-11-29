@@ -264,8 +264,9 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             else { Hide(_bracket); _lockLabel.style.display = DisplayStyle.None; }
 
-            // Popup beside the locked target (clamped on screen).
-            if (locked != null && bOn) UpdatePopup(tg, locked, s, bpos, W, H);
+            // Popup beside the locked target (clamped on screen). Hidden while the Survey Suite plate is showing
+            // the same lock, so the two target cards do not stack.
+            if (locked != null && bOn && !SpaceFlightHud.OwnsTargetPlate) UpdatePopup(tg, locked, s, bpos, W, H);
             else { _popup.style.display = DisplayStyle.None; _popupFor = null; }
 
             // Tag diamond / edge arrows.

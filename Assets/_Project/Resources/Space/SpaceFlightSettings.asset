@@ -84,7 +84,7 @@ MonoBehaviour:
     - 230
     - 360
     thirdPersonStartStep: 1
-    thirdPersonHeight: 0.25
+    thirdPersonHeight: 0.14
     thirdPersonLag: 0.15
     thirdPersonFov: 65
     sublightFovKick: 12
@@ -239,8 +239,11 @@ MonoBehaviour:
     revealRadiusLy: 8
     revealEverySeconds: 60
   hud:
+    showFlightHud: 1
     scale: 1
     opacity: 0.9
+    flightHudArcScale: 1
+    flightHudPlateScale: 1
     showShields: 1
     primary: {r: 0.41, g: 0.87, b: 0.84, a: 1}
     warn: {r: 1, g: 0.75, b: 0.2, a: 1}

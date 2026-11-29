@@ -1,0 +1,920 @@
+using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.UI;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>
+    /// Survey Suite flight HUD (approved mockup F_flight_hud_mockup.png + sublight variant, t521u–t523u).
+    /// UI Toolkit + Painter2D in the shared HUD style (XenoarchPalette, every element PickingMode.Ignore).
+    /// Shown in both the 1P cockpit and the 3P chase view while the player has the controls — the cockpit has no
+    /// instrument-cluster screens that already show this data. The top-centre survey plate is the target readout, so
+    /// <see cref="SpaceTargetHud"/> hides its beside-target lock popup while this plate is up (brackets, tag diamond,
+    /// edge arrows and the Land/Dock banner stay).
+    ///
+    /// Live data: speed / throttle / boost / sublight from <see cref="SpaceShipPilot"/>; heading from the ship pose;
+    /// fuel from <see cref="ShipState"/>; shields from ship.shieldDamage vs <see cref="SpaceFlightSettings.ShieldSettings.capacity"/>;
+    /// target name, range, type and landable from <see cref="SpaceTargeting"/> / <see cref="SpaceTargetHud"/> sources.
+    ///
+    /// PLACEHOLDER: hull integrity and the ION / SUB / SCAN / SHD power segments have no game systems yet. Values come
+    /// from <see cref="FlightHudPlaceholders"/> and must be replaced when those systems exist.
+    /// </summary>
+    [DefaultExecutionOrder(225)]
+    public sealed class SpaceFlightHud : MonoBehaviour
+    {
+        /// <summary>True while this HUD is actually drawn this frame.</summary>
+        public static bool Visible { get; private set; }
+        /// <summary>True while the top-centre survey plate is showing the locked / tagged target, so the F4 lock popup stays off.</summary>
+        public static bool OwnsTargetPlate { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Visible = false; OwnsTargetPlate = false; }
+
+        const float RefW = HudLayout.RefWidth, RefH = HudLayout.RefHeight;
+
+        UIDocument _doc;
+        VisualElement _root, _headingVe, _plate, _waveVe, _reticleVe, _arcVe, _leftPlate, _leftBars, _rightPlate, _rightDial;
+        Label _headingLab, _kickLab, _nameLab, _metaLab, _traceLab, _markLab;
+        Label _speedLab, _unitLab, _modeLab, _thrLab, _ionLab, _subLab, _scanLab, _shdLab;
+        Label _shieldName, _shieldVal, _hullName, _hullVal, _fuelTitle, _fuelVal, _spoolTitle, _spoolVal, _spoolState, _watermark;
+        bool _built;
+
+        readonly Frame _frame = new Frame();
+        float _waveAt, _arcAt, _platesAt;
+        int _headingShown = int.MinValue;
+        string _speedShown, _unitShown, _modeShown, _thrShown, _nameShown, _metaShown, _kickShown, _fuelShown, _spoolShown, _spoolStateShown;
+
+        void Start()
+        {
+            var go = new GameObject("[Space Flight HUD]");
+            go.transform.SetParent(transform, false);
+            _doc = go.AddComponent<UIDocument>();
+            _doc.panelSettings = XenoarchUI.LoadPanelSettings();
+            _doc.sortingOrder = 17;   // under SpaceTargetHud (18): lock brackets and the Land/Dock banner draw on top
+        }
+
+        void OnDisable() { Visible = false; OwnsTargetPlate = false; }
+
+        static VisualElement E() => new VisualElement { pickingMode = PickingMode.Ignore };
+
+        static Label L(float size, Color col, bool bold = true, TextAnchor align = TextAnchor.UpperLeft)
+        {
+            var l = new Label { pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size; l.style.color = col;
+            l.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+            l.style.unityTextAlign = align;
+            l.style.paddingLeft = l.style.paddingRight = l.style.paddingTop = l.style.paddingBottom = 0;
+            l.style.marginLeft = l.style.marginRight = l.style.marginTop = l.style.marginBottom = 0;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.85f) };
+            l.pickingMode = PickingMode.Ignore;
+            return l;
+        }
+
+        static void Round(VisualElement e, float r)
+        {
+            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
+        }
+
+        static void Border(VisualElement e, float w, Color c)
+        {
+            e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = w;
+            e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
+        }
+
+        void Build()
+        {
+            var r = _doc != null ? _doc.rootVisualElement : null;
+            if (r == null) return;
+            XenoarchUI.FillRoot(r); r.pickingMode = PickingMode.Ignore;
+            _root = E();
+            _root.style.position = Position.Absolute;
+            _root.style.left = 0; _root.style.top = 0; _root.style.right = 0; _root.style.bottom = 0;
+            r.Add(_root);
+
+            _headingVe = E();
+            _headingVe.style.position = Position.Absolute;
+            _headingVe.generateVisualContent += PaintHeading;
+            _root.Add(_headingVe);
+            _headingLab = L(14f, XenoarchPalette.Primary, true, TextAnchor.MiddleCenter);
+            _headingLab.style.position = Position.Absolute;
+            _root.Add(_headingLab);
+
+            _plate = E();
+            _plate.style.position = Position.Absolute;
+            _plate.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.82f);
+            Border(_plate, 2f, XenoarchPalette.A(XenoarchPalette.Frame, 0.75f));
+            Round(_plate, 10f);
+            _plate.generateVisualContent += PaintPlateChrome;
+            _root.Add(_plate);
+
+            _kickLab = L(12f, XenoarchPalette.Highlight, true, TextAnchor.MiddleCenter);
+            _kickLab.style.position = Position.Absolute;
+            _nameLab = L(26f, XenoarchPalette.Primary, true, TextAnchor.MiddleCenter);
+            _nameLab.style.position = Position.Absolute;
+            _metaLab = L(13f, XenoarchPalette.Text, false, TextAnchor.MiddleCenter);
+            _metaLab.style.position = Position.Absolute;
+            _plate.Add(_kickLab); _plate.Add(_nameLab); _plate.Add(_metaLab);
+
+            _waveVe = E();
+            _waveVe.style.position = Position.Absolute;
+            _waveVe.style.backgroundColor = XenoarchPalette.A(new Color(14f / 255f, 4f / 255f, 6f / 255f), 0.7f);
+            Round(_waveVe, 4f);
+            _waveVe.generateVisualContent += PaintWave;
+            _plate.Add(_waveVe);
+            _traceLab = L(11f, XenoarchPalette.Secondary, false, TextAnchor.MiddleCenter);
+            _traceLab.style.position = Position.Absolute;
+            _traceLab.text = "RESIDUE TRACE";
+            _plate.Add(_traceLab);
+
+            _reticleVe = E();
+            _reticleVe.style.position = Position.Absolute;
+            _reticleVe.generateVisualContent += PaintReticle;
+            _root.Add(_reticleVe);
+            _markLab = L(11f, XenoarchPalette.Secondary, false);
+            _markLab.style.position = Position.Absolute;
+            _markLab.text = "MARK";
+            _root.Add(_markLab);
+
+            _arcVe = E();
+            _arcVe.style.position = Position.Absolute;
+            _arcVe.generateVisualContent += PaintArc;
+            _root.Add(_arcVe);
+
+            _speedLab = L(54f, XenoarchPalette.Primary, true, TextAnchor.MiddleCenter);
+            _unitLab = L(16f, XenoarchPalette.Text, false, TextAnchor.MiddleCenter);
+            _modeLab = L(13f, XenoarchPalette.Highlight, true, TextAnchor.MiddleCenter);
+            _thrLab = L(13f, XenoarchPalette.Secondary, false, TextAnchor.MiddleCenter);
+            _ionLab = L(12f, XenoarchPalette.Text, true, TextAnchor.MiddleCenter);
+            _subLab = L(12f, XenoarchPalette.Text, true, TextAnchor.MiddleCenter);
+            _scanLab = L(12f, XenoarchPalette.Text, true, TextAnchor.MiddleCenter);
+            _shdLab = L(12f, XenoarchPalette.Text, true, TextAnchor.MiddleCenter);
+            _ionLab.text = "ION"; _subLab.text = "SUB"; _scanLab.text = "SCAN"; _shdLab.text = "SHD";
+            foreach (var lab in new[] { _speedLab, _unitLab, _modeLab, _thrLab, _ionLab, _subLab, _scanLab, _shdLab })
+            {
+                lab.style.position = Position.Absolute;
+                _root.Add(lab);
+            }
+
+            _leftPlate = MakePlate();
+            _leftBars = E();
+            _leftBars.style.position = Position.Absolute;
+            _leftBars.generateVisualContent += PaintStrata;
+            _leftPlate.Add(_leftBars);
+            var leftTitle = L(12f, XenoarchPalette.Primary, true);
+            leftTitle.text = "INTEGRITY  ·  STRATA";
+            leftTitle.style.position = Position.Absolute;
+            leftTitle.style.left = 16f; leftTitle.style.top = 10f;
+            _leftPlate.Add(leftTitle);
+            _shieldName = L(12f, XenoarchPalette.Text, true); _shieldName.text = "SHIELD";
+            _shieldVal = L(13f, XenoarchPalette.Highlight, true, TextAnchor.MiddleRight);
+            _hullName = L(12f, XenoarchPalette.Text, true); _hullName.text = "HULL";
+            _hullVal = L(13f, XenoarchPalette.Primary, true, TextAnchor.MiddleRight);
+            foreach (var lab in new[] { _shieldName, _shieldVal, _hullName, _hullVal })
+            { lab.style.position = Position.Absolute; _leftPlate.Add(lab); }
+            _root.Add(_leftPlate);
+
+            _rightPlate = MakePlate();
+            _rightDial = E();
+            _rightDial.style.position = Position.Absolute;
+            _rightDial.generateVisualContent += PaintReserves;
+            _rightPlate.Add(_rightDial);
+            var rightTitle = L(12f, XenoarchPalette.Primary, true);
+            rightTitle.text = "RESERVES  ·  SPOOL";
+            rightTitle.style.position = Position.Absolute;
+            rightTitle.style.left = 16f; rightTitle.style.top = 10f;
+            _rightPlate.Add(rightTitle);
+            _fuelTitle = L(12f, XenoarchPalette.Text, true); _fuelTitle.text = "FUEL";
+            _fuelVal = L(13f, XenoarchPalette.Highlight, true);
+            _spoolTitle = L(12f, XenoarchPalette.Text, true); _spoolTitle.text = "SUBLIGHT";
+            _spoolVal = L(13f, XenoarchPalette.Secondary, true);
+            _spoolState = L(12f, XenoarchPalette.Secondary, true, TextAnchor.MiddleCenter);
+            foreach (var lab in new[] { _fuelTitle, _fuelVal, _spoolTitle, _spoolVal, _spoolState })
+            { lab.style.position = Position.Absolute; _rightPlate.Add(lab); }
+            _root.Add(_rightPlate);
+
+            _watermark = L(13f, XenoarchPalette.A(XenoarchPalette.Primary, 0.35f), false, TextAnchor.MiddleCenter);
+            _watermark.text = "XENOARCH   ·   SURVEY SUITE";
+            _watermark.style.position = Position.Absolute;
+            _root.Add(_watermark);
+
+            _built = true;
+        }
+
+        VisualElement MakePlate()
+        {
+            var e = E();
+            e.style.position = Position.Absolute;
+            e.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.75f);
+            Round(e, 8f);
+            e.generateVisualContent += PaintCornerBrackets;
+            return e;
+        }
+
+        // ---------------------------------------------------------------- painters
+
+        void PaintHeading(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float w = rc.width, h = rc.height;
+            if (w < 8f || h < 8f) return;
+            float cx = w * 0.5f, cy = h * 0.62f, half = w * 0.5f - 8f;
+            var f = _frame;
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.55f);
+            p.lineWidth = 1f;
+            p.BeginPath(); p.MoveTo(new Vector2(cx - half, cy)); p.LineTo(new Vector2(cx + half, cy)); p.Stroke();
+
+            float window = 35f;
+            float bearing = f.heading;
+            for (int deg = Mathf.FloorToInt(bearing - window); deg <= Mathf.CeilToInt(bearing + window); deg++)
+            {
+                float wrap = Mathf.Repeat(deg, 360f);
+                float off = (deg - bearing) / window;
+                float x = cx + off * half;
+                bool major = Mathf.Abs(wrap % 10f) < 0.01f || wrap % 10f > 9.99f;
+                p.strokeColor = major ? XenoarchPalette.A(XenoarchPalette.Primary, 0.8f) : XenoarchPalette.A(XenoarchPalette.Secondary, 0.45f);
+                p.lineWidth = 1f;
+                float tick = major ? 10f : 5f;
+                p.BeginPath(); p.MoveTo(new Vector2(x, cy)); p.LineTo(new Vector2(x, cy + tick)); p.Stroke();
+            }
+            // caret
+            p.fillColor = XenoarchPalette.Primary;
+            p.BeginPath();
+            p.MoveTo(new Vector2(cx, cy - 2f));
+            p.LineTo(new Vector2(cx - 6f, cy - 12f));
+            p.LineTo(new Vector2(cx + 6f, cy - 12f));
+            p.ClosePath(); p.Fill();
+        }
+
+        void PaintPlateChrome(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float w = rc.width;
+            // hash ticks along the inner top edge
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Primary, 0.65f);
+            p.lineWidth = 1f;
+            for (int i = 0; i <= 16; i++)
+            {
+                float x = 24f + i * (w - 48f) / 16f;
+                float ln = i % 4 == 0 ? 7f : 3f;
+                p.BeginPath(); p.MoveTo(new Vector2(x, 8f)); p.LineTo(new Vector2(x, 8f + ln)); p.Stroke();
+            }
+            // small pediment
+            float cx = w * 0.5f;
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.85f);
+            p.lineWidth = 2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(cx - 36f, 0f));
+            p.LineTo(new Vector2(cx - 16f, -8f));
+            p.LineTo(new Vector2(cx + 16f, -8f));
+            p.LineTo(new Vector2(cx + 36f, 0f));
+            p.Stroke();
+        }
+
+        void PaintWave(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float w = rc.width, h = rc.height;
+            if (w < 8f || h < 8f) return;
+            var f = _frame;
+            var col = f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Highlight;
+            p.strokeColor = col;
+            p.lineWidth = 2f;
+            p.lineJoin = LineJoin.Round;
+            p.lineCap = LineCap.Round;
+            float mid = h * 0.5f, amp = h * 0.5f - 4f;
+            float t0 = Time.unscaledTime * 1.6f;
+            int n = 90;
+            p.BeginPath();
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (n - 1f);
+                float sig = Mathf.Sin((t * 9.5f + t0) * Mathf.PI) * 0.55f;
+                sig += Mathf.Sin((t * 23f + t0 * 1.7f + 0.4f) * Mathf.PI) * 0.22f;
+                float pingAt = Mathf.Repeat(t0 * 0.15f, 1f);
+                if (t > pingAt && t < pingAt + 0.1f)
+                    sig += Mathf.Sin((t - pingAt) / 0.1f * Mathf.PI) * 0.8f;
+                sig *= 0.35f + 0.65f * f.signal;
+                float x = 8f + t * (w - 16f);
+                float y = mid - sig * amp;
+                if (i == 0) p.MoveTo(new Vector2(x, y));
+                else p.LineTo(new Vector2(x, y));
+            }
+            p.Stroke();
+        }
+
+        void PaintReticle(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float cx = rc.width * 0.5f, cy = rc.height * 0.5f;
+            var col = _frame.sublight ? XenoarchPalette.Primary : XenoarchPalette.Highlight;
+            // outer dashed hash ring
+            p.strokeColor = XenoarchPalette.A(col, 0.35f);
+            p.lineWidth = 1f;
+            const int dashes = 12;
+            float r0 = 78f;
+            for (int i = 0; i < dashes; i++)
+            {
+                float a0 = i * (360f / dashes) - 8f;
+                p.BeginPath(); p.Arc(new Vector2(cx, cy), r0, a0, a0 + 16f); p.Stroke();
+            }
+            // mid survey ring, 4 cardinal cuts
+            p.strokeColor = XenoarchPalette.A(col, 0.85f);
+            p.lineWidth = 2f;
+            float r1 = 52f;
+            for (int i = 0; i < 4; i++)
+            {
+                float a0 = 20f + i * 90f;
+                p.BeginPath(); p.Arc(new Vector2(cx, cy), r1, a0, a0 + 50f); p.Stroke();
+            }
+            // inner diamond
+            p.strokeColor = XenoarchPalette.A(col, 0.9f);
+            p.lineWidth = 1.5f;
+            float ds = 16f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(cx, cy - ds)); p.LineTo(new Vector2(cx + ds, cy));
+            p.LineTo(new Vector2(cx, cy + ds)); p.LineTo(new Vector2(cx - ds, cy));
+            p.ClosePath(); p.Stroke();
+            // micro cross
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.8f);
+            p.lineWidth = 1f;
+            p.BeginPath(); p.MoveTo(new Vector2(cx - 6f, cy)); p.LineTo(new Vector2(cx + 6f, cy)); p.Stroke();
+            p.BeginPath(); p.MoveTo(new Vector2(cx, cy - 6f)); p.LineTo(new Vector2(cx, cy + 6f)); p.Stroke();
+            // carved corner ticks
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Primary, 0.8f);
+            p.lineWidth = 2f;
+            float gap = 60f, arm = 10f;
+            void Tick(float dx, float dy)
+            {
+                float x = cx + dx * gap, y = cy + dy * gap;
+                p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x - dx * arm, y)); p.Stroke();
+                p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x, y - dy * arm)); p.Stroke();
+            }
+            Tick(-1, -1); Tick(1, -1); Tick(1, 1); Tick(-1, 1);
+        }
+
+        void PaintArc(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            var f = _frame;
+            // Local coordinates match the mockup: arc centre sits below the element, peak is the top of this ve.
+            float cx = rc.width * 0.5f;
+            // The element is laid out so its bottom is the screen bottom; the arc centre in panel space is y=1168,
+            // element top is ~720, so local cy = 1168 - top.
+            float cy = f.arcLocalCy, sc = f.arcScale > 0.1f ? f.arcScale : 1f;
+            float rO = 390f * sc, rI = 366f * sc, rT = 348f * sc, rP = 310f * sc;
+            // Unity Painter2D: 0 = east, -90 = up (same convention as SpaceTargetHud's dwell ring).
+            const float midA = -90f, span = 124f;
+            float a0 = midA - span * 0.5f, a1 = midA + span * 0.5f;
+
+            void Arc(float r, float width, Color col, float from, float to)
+            {
+                if (to - from < 0.2f) return;
+                p.strokeColor = col; p.lineWidth = width; p.lineCap = LineCap.Butt;
+                p.BeginPath(); p.Arc(new Vector2(cx, cy), r, from, to); p.Stroke();
+            }
+
+            Arc(rO, 10f, XenoarchPalette.A(XenoarchPalette.Frame, 0.3f), a0, a1);
+            Arc(rO, 8f, XenoarchPalette.A(XenoarchPalette.Panel, 0.65f), a0, a1);
+            Arc(rT, 4f, XenoarchPalette.A(XenoarchPalette.PanelDark, 0.65f), a0, a1);
+            float speedA = a0 + span * Mathf.Clamp01(f.speed01);
+            float thrA = a0 + span * Mathf.Clamp01(f.throttle01);
+            Arc(rO, 8f, XenoarchPalette.Primary, a0, speedA);
+            Arc(rT, 4f, f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Highlight, a0, thrA);
+
+            // glyph ticks
+            for (int i = 0; i <= 20; i++)
+            {
+                float t = i / 20f;
+                float ang = (a0 + span * t) * Mathf.Deg2Rad;
+                // Painter2D angles: 0 east, CCW in a Y-down panel means we still use cos/sin with Unity's convention
+                // (cos=x, sin=y with Y down if angles match Arc). SpaceTargetHud doesn't plot ticks this way; we
+                // convert the same way Arc does: x = cx + r*cos(θ), y = cy + r*sin(θ) with θ from east, Y down,
+                // clockwise-positive if -90 is up. If -90 is up in Y-down, θ is clockwise from east:
+                // x = cx + r*cos(θ), y = cy + r*sin(θ) with θ in radians, sin(-90°)=-1 → y = cy - r. Yes (up is smaller y).
+                float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
+                bool major = i % 5 == 0;
+                float r1 = rO + 4f, r2 = rO + (major ? 16f : 8f);
+                p.strokeColor = major ? XenoarchPalette.A(XenoarchPalette.Primary, 0.8f) : XenoarchPalette.A(XenoarchPalette.Secondary, 0.5f);
+                p.lineWidth = major ? 2f : 1f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(cx + r1 * ca, cy + r1 * sa));
+                p.LineTo(new Vector2(cx + r2 * ca, cy + r2 * sa));
+                p.Stroke();
+            }
+
+            // needle
+            float nAng = (a0 + span * Mathf.Clamp01(f.speed01)) * Mathf.Deg2Rad;
+            float nx = cx + (rI - 4f) * Mathf.Cos(nAng), ny = cy + (rI - 4f) * Mathf.Sin(nAng);
+            p.fillColor = XenoarchPalette.Primary;
+            p.BeginPath(); p.Arc(new Vector2(nx, ny), 5f, 0f, 360f); p.Fill();
+
+            // power segments (PLACEHOLDER values)
+            const float pSpan = 18f, pGap = 8f;
+            float total = 4f * pSpan + 3f * pGap;
+            float pStart = midA - total * 0.5f;
+            float[] vals = { f.powerIon, f.powerSub, f.powerScan, f.powerShd };
+            Color[] cols = { XenoarchPalette.Primary, XenoarchPalette.Primary, XenoarchPalette.Highlight, XenoarchPalette.Highlight };
+            float rPw = rP, thick = 20f;
+            for (int i = 0; i < 4; i++)
+            {
+                float s0 = pStart + i * (pSpan + pGap), s1 = s0 + pSpan;
+                Arc(rPw, thick, XenoarchPalette.A(XenoarchPalette.Panel, 0.8f), s0, s1);
+                Arc(rPw, thick, XenoarchPalette.A(cols[i], 0.95f), s0, s0 + pSpan * Mathf.Clamp01(vals[i]));
+                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.6f);
+                p.lineWidth = 1f;
+                p.BeginPath(); p.Arc(new Vector2(cx, cy), rPw - 11f, s0, s1); p.Stroke();
+            }
+        }
+
+        void PaintStrata(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            var f = _frame;
+            void Bar(float y, float fill, Color col, bool show)
+            {
+                float x = 0f, w = rc.width, h = 22f;
+                p.fillColor = XenoarchPalette.A(XenoarchPalette.PanelDark, 0.9f);
+                p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
+                p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Fill();
+                if (show)
+                {
+                    const int layers = 4;
+                    float fw = w * Mathf.Clamp01(fill);
+                    float slice = h / layers;
+                    for (int i = 0; i < layers; i++)
+                    {
+                        float shade = 1f - i * 0.12f + (i % 2 == 0 ? 0.04f : -0.03f);
+                        var c = new Color(Mathf.Clamp01(col.r * shade), Mathf.Clamp01(col.g * shade), Mathf.Clamp01(col.b * shade), 0.92f);
+                        float inset = (i % 3) * 4f;
+                        float y0 = y + i * slice, ww = Mathf.Max(8f, fw - inset);
+                        p.fillColor = c;
+                        p.BeginPath(); p.MoveTo(new Vector2(x, y0)); p.LineTo(new Vector2(x + ww, y0));
+                        p.LineTo(new Vector2(x + ww, y0 + slice)); p.LineTo(new Vector2(x, y0 + slice)); p.ClosePath(); p.Fill();
+                    }
+                }
+                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.55f);
+                p.lineWidth = 1f;
+                p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
+                p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Stroke();
+            }
+            Bar(0f, f.shield01, XenoarchPalette.Highlight, f.showShields);
+            Bar(60f, f.hull01, XenoarchPalette.Primary, true);
+        }
+
+        void PaintReserves(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var f = _frame;
+            // fuel vial
+            float vx = 24f, vy = 42f, vw = 36f, vh = 100f;
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.8f);
+            p.lineWidth = 2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(vx, vy + 6f));
+            p.LineTo(new Vector2(vx, vy + vh - 6f));
+            p.Arc(new Vector2(vx + 6f, vy + vh - 6f), 6f, 180f, 270f);
+            p.LineTo(new Vector2(vx + vw - 6f, vy + vh));
+            p.Arc(new Vector2(vx + vw - 6f, vy + vh - 6f), 6f, 270f, 360f);
+            p.LineTo(new Vector2(vx + vw, vy + 6f));
+            p.Arc(new Vector2(vx + vw - 6f, vy + 6f), 6f, 0f, 90f);
+            p.LineTo(new Vector2(vx + 6f, vy));
+            p.Arc(new Vector2(vx + 6f, vy + 6f), 6f, 90f, 180f);
+            p.ClosePath(); p.Stroke();
+            float fillH = (vh - 6f) * Mathf.Clamp01(f.fuel01);
+            if (fillH > 1f)
+            {
+                p.fillColor = XenoarchPalette.A(XenoarchPalette.Highlight, 0.8f);
+                float top = vy + vh - 3f - fillH;
+                p.BeginPath();
+                p.MoveTo(new Vector2(vx + 3f, top));
+                p.LineTo(new Vector2(vx + vw - 3f, top));
+                p.LineTo(new Vector2(vx + vw - 3f, vy + vh - 3f));
+                p.LineTo(new Vector2(vx + 3f, vy + vh - 3f));
+                p.ClosePath(); p.Fill();
+            }
+
+            // sublight spool ring
+            float sx = 230f, sy = 92f, sr = 40f;
+            var col = f.sublight || f.spool01 > 0.05f ? XenoarchPalette.Primary : XenoarchPalette.Secondary;
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.65f);
+            p.lineWidth = 2f;
+            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr, 0f, 360f); p.Stroke();
+            p.strokeColor = col; p.lineWidth = 5f; p.lineCap = LineCap.Butt;
+            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr - 6f, -90f, -90f + 360f * Mathf.Clamp01(f.spool01)); p.Stroke();
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.4f); p.lineWidth = 1f;
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 90f * Mathf.Deg2Rad;
+                p.BeginPath();
+                p.MoveTo(new Vector2(sx + (sr - 14f) * Mathf.Cos(a), sy + (sr - 14f) * Mathf.Sin(a)));
+                p.LineTo(new Vector2(sx + (sr - 8f) * Mathf.Cos(a), sy + (sr - 8f) * Mathf.Sin(a)));
+                p.Stroke();
+            }
+        }
+
+        void PaintCornerBrackets(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float w = rc.width, h = rc.height, arm = 14f, m = 1f;
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.8f);
+            p.lineWidth = 2f;
+            void Corner(float x, float y, float dx, float dy)
+            {
+                p.BeginPath(); p.MoveTo(new Vector2(x + dx * arm, y)); p.LineTo(new Vector2(x, y)); p.LineTo(new Vector2(x, y + dy * arm)); p.Stroke();
+            }
+            Corner(m, m, 1, 1); Corner(w - m, m, -1, 1); Corner(m, h - m, 1, -1); Corner(w - m, h - m, -1, -1);
+        }
+
+        // ---------------------------------------------------------------- update
+
+        void LateUpdate()
+        {
+            if (_doc == null) return;
+            if (_built && (_root == null || _root.panel == null)) { _built = false; _root?.RemoveFromHierarchy(); }
+            if (!_built) Build();
+            if (!_built) return;
+
+            var d = SpaceFlightDirector.Instance;
+            var s = SpaceFlightSettings.Active;
+            var cam = d != null && d.CameraRig != null ? d.CameraRig.SpaceCamera : null;
+            bool flying = d != null && d.Pilot != null && d.Pilot.Controlling && cam != null && cam.isActiveAndEnabled && !UIState.BlocksGameplay;
+            bool show = flying && s != null && s.hud.showFlightHud;
+            Visible = show;
+            if (!show)
+            {
+                OwnsTargetPlate = false;
+                XenoarchUI.Show(_root, false);
+                return;
+            }
+            XenoarchUI.Show(_root, true);
+            _root.style.opacity = Mathf.Clamp01(s.hud.opacity);
+
+            float W = _root.resolvedStyle.width, H = _root.resolvedStyle.height;
+            if (!(W > 100f) || !(H > 100f)) { W = RefW; H = RefH; }
+            float sx = W / RefW, sy = H / RefH;
+            float scale = Mathf.Max(0.5f, s.hud.scale);
+            float arcS = scale * Mathf.Max(0.5f, s.hud.flightHudArcScale);
+            float plateS = scale * Mathf.Max(0.5f, s.hud.flightHudPlateScale);
+
+            Gather(d, s);
+            Layout(W, H, sx, sy, scale, arcS, plateS);
+            RefreshLabels();
+
+            OwnsTargetPlate = _frame.hasTarget;
+            _plate.style.display = _frame.hasTarget ? DisplayStyle.Flex : DisplayStyle.None;
+
+            if (Time.unscaledTime >= _waveAt) { _waveAt = Time.unscaledTime + 0.05f; _waveVe.MarkDirtyRepaint(); _rightDial.MarkDirtyRepaint(); }
+            if (Time.unscaledTime >= _arcAt) { _arcAt = Time.unscaledTime + 0.03f; _arcVe.MarkDirtyRepaint(); _headingVe.MarkDirtyRepaint(); }
+            if (Time.unscaledTime >= _platesAt) { _platesAt = Time.unscaledTime + 0.1f; _leftBars.MarkDirtyRepaint(); }
+        }
+
+        void Gather(SpaceFlightDirector d, SpaceFlightSettings s)
+        {
+            var p = d.Pilot;
+            var tg = d.Targeting;
+            var x = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
+            var f = _frame;
+            f.sublight = p.SublightEngaged || p.SublightLevel > 0.02f;
+            f.heading = Heading(d);
+            float ionMax = Mathf.Max(1f, s.ion.maxSpeed);
+            float fwd = Mathf.Abs(p.SublightSpeed > 1f ? p.SublightSpeed : p.ForwardSpeed);
+            if (p.SublightSpeed <= 1f) fwd = Mathf.Max(fwd, p.Speed);
+            f.speedMps = p.SublightEngaged || p.SublightSpeed > 1f ? p.SublightSpeed : p.ForwardSpeed;
+            f.speed01 = f.sublight ? Mathf.Clamp01(Mathf.Max(p.SublightLevel, p.SublightSpeed > 1f ? 0.5f : 0f)) : Mathf.Clamp01(Mathf.Abs(f.speedMps) / ionMax);
+            f.throttle01 = Mathf.Clamp01(Mathf.Abs(p.Thrust.z) * (p.Boost > 0.05f ? 1f : 1f));
+            if (p.Boost > 0.05f) f.throttle01 = Mathf.Max(f.throttle01, p.Boost);
+            f.boost = p.Boost;
+
+            // PLACEHOLDER power allocation — no system exists yet.
+            if (f.sublight)
+            {
+                f.powerIon = FlightHudPlaceholders.PowerIonSublight;
+                f.powerSub = FlightHudPlaceholders.PowerSubSublight;
+                f.powerScan = FlightHudPlaceholders.PowerScanSublight;
+                f.powerShd = FlightHudPlaceholders.PowerShdSublight;
+            }
+            else
+            {
+                f.powerIon = FlightHudPlaceholders.PowerIon;
+                f.powerSub = FlightHudPlaceholders.PowerSub;
+                f.powerScan = FlightHudPlaceholders.PowerScan;
+                f.powerShd = FlightHudPlaceholders.PowerShd;
+            }
+
+            f.showShields = s.hud.showShields;
+            float cap = Mathf.Max(0.001f, s.shields.capacity);
+            float dmg = x != null ? Mathf.Max(0f, x.Ship.shieldDamage) : 0f;
+            f.shield01 = f.showShields ? Mathf.Clamp01(1f - dmg / cap) : 0f;
+            f.hull01 = FlightHudPlaceholders.Hull01;   // PLACEHOLDER: no hull-HP stat
+            if (x != null)
+            {
+                float tank = Mathf.Max(0.001f, x.Ship.fuelCapacity);
+                f.fuel01 = Mathf.Clamp01(x.Ship.fuel / tank);
+                f.fuel = x.Ship.fuel;
+                f.fuelCap = x.Ship.fuelCapacity;
+            }
+            else { f.fuel01 = 0f; f.fuel = 0f; f.fuelCap = 0f; }
+            f.spool01 = Mathf.Clamp01(p.SublightCharge);
+            if (p.SublightEngaged && p.SublightLevel > f.spool01) f.spool01 = Mathf.Clamp01(p.SublightLevel);
+
+            // Target plate: locked, else tagged destination. Same sources as SpaceTargetHud.
+            var target = tg != null ? (tg.Locked ?? tg.TaggedTarget()) : null;
+            f.hasTarget = target != null;
+            f.target = target;
+            f.signal = 0f;
+            if (target != null)
+            {
+                float maxM = s.targeting.maxLockDistanceAU * Mathf.Max(1f, s.scale.metersPerAU);
+                float closeness = maxM > 1f && target.type != SpaceTarget.Type.System
+                    ? Mathf.Clamp01(1f - (float)(target.distance / maxM))
+                    : 0.7f;
+                f.signal = Mathf.Clamp01(0.45f + 0.4f * closeness + (x != null ? x.Ship.scannerLevel * 0.03f : 0f));
+                if (tg != null && tg.Locked == target) f.signal = Mathf.Max(f.signal, 0.7f);
+            }
+            f.arcScale = 1f; // paint uses baked mockup radii; element itself is scaled in Layout
+        }
+
+        static float Heading(SpaceFlightDirector d)
+        {
+            var q = d.Origin != null ? d.Origin.FocusRotation : Quaternion.identity;
+            var fwd = q * Vector3.forward;
+            float yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+            return Mathf.Repeat(yaw, 360f);
+        }
+
+        void Layout(float W, float H, float sx, float sy, float scale, float arcS, float plateS)
+        {
+            var f = _frame;
+            // Heading tape at the top centre.
+            float headW = 720f * scale * sx, headH = 70f * scale * sy;
+            _headingVe.style.left = (W - headW) * 0.5f;
+            _headingVe.style.top = 8f * sy;
+            _headingVe.style.width = headW;
+            _headingVe.style.height = headH;
+            _headingLab.style.left = (W - 280f * scale * sx) * 0.5f;
+            _headingLab.style.top = 10f * sy;
+            _headingLab.style.width = 280f * scale * sx;
+            _headingLab.style.height = 20f * scale * sy;
+            _headingLab.style.fontSize = 14f * scale;
+
+            // Target plate
+            float pw = 580f * scale * sx, ph = 154f * scale * sy;
+            _plate.style.left = (W - pw) * 0.5f;
+            _plate.style.top = 86f * sy;
+            _plate.style.width = pw;
+            _plate.style.height = ph;
+            _kickLab.style.left = 0; _kickLab.style.right = 0; _kickLab.style.top = 14f * scale; _kickLab.style.height = 16f * scale;
+            _kickLab.style.fontSize = 12f * scale;
+            _nameLab.style.left = 0; _nameLab.style.right = 0; _nameLab.style.top = 32f * scale; _nameLab.style.height = 30f * scale;
+            _nameLab.style.fontSize = 26f * scale;
+            _metaLab.style.left = 0; _metaLab.style.right = 0; _metaLab.style.top = 62f * scale; _metaLab.style.height = 18f * scale;
+            _metaLab.style.fontSize = 13f * scale;
+            _waveVe.style.left = 16f * scale; _waveVe.style.right = 16f * scale;
+            _waveVe.style.top = 86f * scale; _waveVe.style.bottom = 22f * scale;
+            _traceLab.style.left = 0; _traceLab.style.right = 0; _traceLab.style.bottom = 4f * scale; _traceLab.style.height = 16f * scale;
+            _traceLab.style.fontSize = 11f * scale;
+
+            // Reticle at screen centre (the aim point in both 1P and 3P).
+            const float reticle = 168f;
+            _reticleVe.style.left = (W - reticle) * 0.5f;
+            _reticleVe.style.top = (H - reticle) * 0.5f;
+            _reticleVe.style.width = reticle;
+            _reticleVe.style.height = reticle;
+            _reticleVe.style.scale = new Scale(new Vector2(scale, scale));
+            _reticleVe.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+            _markLab.style.left = W * 0.5f + 88f * scale;
+            _markLab.style.top = H * 0.5f - 8f * scale;
+            _markLab.style.fontSize = 11f * scale;
+
+            // Bottom sensor arc. Element covers the lower half; arc centre is at panel y=1168 (below the screen).
+            float arcTop = 700f * sy;
+            _arcVe.style.left = 0; _arcVe.style.right = 0;
+            _arcVe.style.top = arcTop;
+            _arcVe.style.bottom = 0;
+            _arcVe.style.scale = new Scale(Vector2.one);
+            f.arcLocalCy = 1168f * sy - arcTop;
+            f.arcScale = arcS;
+
+            // Speed / mode labels under the arc peak (mockup y=928).
+            float labW = 360f * arcS * sx;
+            _speedLab.style.left = (W - labW) * 0.5f;
+            _speedLab.style.top = 928f * sy;
+            _speedLab.style.width = labW; _speedLab.style.height = 56f * arcS * sy;
+            _speedLab.style.fontSize = 54f * arcS;
+            _unitLab.style.left = (W - labW) * 0.5f; _unitLab.style.top = 980f * sy;
+            _unitLab.style.width = labW; _unitLab.style.height = 18f * arcS * sy;
+            _unitLab.style.fontSize = 16f * arcS;
+            _modeLab.style.left = (W - labW) * 0.5f; _modeLab.style.top = 998f * sy;
+            _modeLab.style.width = labW; _modeLab.style.height = 16f * arcS * sy;
+            _modeLab.style.fontSize = 13f * arcS;
+            _thrLab.style.left = (W - labW) * 0.5f; _thrLab.style.top = 1014f * sy;
+            _thrLab.style.width = labW; _thrLab.style.height = 16f * arcS * sy;
+            _thrLab.style.fontSize = 13f * arcS;
+
+            PlacePowerLabel(_ionLab, 0, W, H, sy, arcS, arcTop);
+            PlacePowerLabel(_subLab, 1, W, H, sy, arcS, arcTop);
+            PlacePowerLabel(_scanLab, 2, W, H, sy, arcS, arcTop);
+            PlacePowerLabel(_shdLab, 3, W, H, sy, arcS, arcTop);
+
+            // Corner plates
+            float plW = 300f * plateS * sx, plH = 168f * plateS * sy;
+            _leftPlate.style.left = 56f * sx;
+            _leftPlate.style.top = 820f * sy;
+            _leftPlate.style.width = plW; _leftPlate.style.height = plH;
+            _rightPlate.style.left = W - 56f * sx - plW;
+            _rightPlate.style.top = 820f * sy;
+            _rightPlate.style.width = plW; _rightPlate.style.height = plH;
+
+            _shieldName.style.left = 16f * plateS; _shieldName.style.top = 36f * plateS;
+            _shieldVal.style.right = 16f * plateS; _shieldVal.style.top = 36f * plateS; _shieldVal.style.width = 48f * plateS;
+            _hullName.style.left = 16f * plateS; _hullName.style.top = 96f * plateS;
+            _hullVal.style.right = 16f * plateS; _hullVal.style.top = 96f * plateS; _hullVal.style.width = 48f * plateS;
+            _leftBars.style.left = 16f * plateS; _leftBars.style.right = 16f * plateS;
+            _leftBars.style.top = 54f * plateS; _leftBars.style.height = 82f * plateS;
+
+            _rightDial.style.left = 0; _rightDial.style.right = 0; _rightDial.style.top = 0; _rightDial.style.bottom = 0;
+            _rightDial.style.scale = new Scale(new Vector2(plateS, plateS));
+            _rightDial.style.transformOrigin = new TransformOrigin(0, 0);
+            _fuelTitle.style.left = 72f * plateS; _fuelTitle.style.top = 50f * plateS;
+            _fuelVal.style.left = 72f * plateS; _fuelVal.style.top = 68f * plateS;
+            _spoolTitle.style.left = 160f * plateS; _spoolTitle.style.top = 30f * plateS;
+            _spoolVal.style.left = 160f * plateS; _spoolVal.style.top = 46f * plateS;
+            _spoolState.style.left = 190f * plateS; _spoolState.style.top = 136f * plateS; _spoolState.style.width = 80f * plateS;
+
+            _watermark.style.left = (W - 400f * scale * sx) * 0.5f;
+            _watermark.style.top = 1048f * sy;
+            _watermark.style.width = 400f * scale * sx;
+            _watermark.style.fontSize = 13f * scale;
+        }
+
+        void PlacePowerLabel(Label lab, int index, float W, float H, float sy, float arcS, float arcTop)
+        {
+            // Same geometry as PaintArc power segments, then put the label under the lowest point.
+            const float midA = -90f, pSpan = 18f, pGap = 8f;
+            float total = 4f * pSpan + 3f * pGap;
+            float s0 = midA - total * 0.5f + index * (pSpan + pGap);
+            float r = 310f * arcS, thick = 20f * arcS;
+            float cx = W * 0.5f, cy = 1168f * sy;
+            float maxY = -9999f, accX = 0f; int n = 0;
+            for (int k = 0; k <= 2; k++)
+            {
+                float a = (s0 + pSpan * (k * 0.5f)) * Mathf.Deg2Rad;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float x1 = cx + r * ca, y1 = cy + r * sa;
+                float x2 = cx + (r - thick * 0.5f) * ca, y2 = cy + (r - thick * 0.5f) * sa;
+                accX += x1 + x2; n += 2;
+                if (y1 > maxY) maxY = y1;
+                if (y2 > maxY) maxY = y2;
+            }
+            float lw = 64f * arcS;
+            lab.style.left = accX / n - lw * 0.5f;
+            lab.style.top = maxY + 5f * arcS;
+            lab.style.width = lw; lab.style.height = 16f * arcS;
+            lab.style.fontSize = 12f * arcS;
+        }
+
+        void RefreshLabels()
+        {
+            var f = _frame;
+            int hd = Mathf.RoundToInt(f.heading);
+            if (hd != _headingShown)
+            {
+                _headingShown = hd;
+                _headingLab.text = $"{f.heading:000.00}°  SURVEY";
+            }
+
+            FormatSpeed(f.speedMps, f.sublight, out string speed, out string unit);
+            if (speed != _speedShown) { _speedShown = speed; _speedLab.text = speed; }
+            if (unit != _unitShown) { _unitShown = unit; _unitLab.text = unit; }
+            string mode = f.sublight
+                ? (f.spool01 >= 0.99f && Mathf.Abs(f.speedMps) > 1f ? "SUBLIGHT CRUISE" : "SUBLIGHT SPOOL")
+                : (f.boost > 0.05f ? "ION BOOST" : "ION CRUISE");
+            if (mode != _modeShown)
+            {
+                _modeShown = mode;
+                _modeLab.text = mode;
+                _modeLab.style.color = f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Highlight;
+            }
+            string thr = $"THR  {Mathf.RoundToInt(f.throttle01 * 100f)}%";
+            if (thr != _thrShown) { _thrShown = thr; _thrLab.text = thr; }
+
+            _ionLab.style.color = f.powerIon > 0.3f ? XenoarchPalette.Text : XenoarchPalette.Secondary;
+            _subLab.style.color = f.powerSub > 0.3f ? XenoarchPalette.Text : XenoarchPalette.Secondary;
+            _scanLab.style.color = f.powerScan > 0.3f ? XenoarchPalette.Text : XenoarchPalette.Secondary;
+            _shdLab.style.color = f.powerShd > 0.3f ? XenoarchPalette.Text : XenoarchPalette.Secondary;
+
+            if (f.hasTarget && f.target != null)
+            {
+                string kick = f.sublight && !string.IsNullOrEmpty(SpaceFlightDirector.Instance.Pilot.SublightTargetName)
+                    ? "SIGNAL LOCK  ·  GOLD ROUTE"
+                    : "SIGNAL LOCK  ·  ARTIFACT RESONANCE";
+                if (kick != _kickShown) { _kickShown = kick; _kickLab.text = kick; }
+                string name = f.target.name != null ? f.target.name.ToUpperInvariant() : "";
+                if (f.sublight && SpaceFlightDirector.Instance.Pilot.SublightTargetName != null
+                    && string.Equals(SpaceFlightDirector.Instance.Pilot.SublightTargetName, f.target.name, System.StringComparison.OrdinalIgnoreCase))
+                    name = name + "  ·  GOLD ROUTE";
+                if (name != _nameShown) { _nameShown = name; _nameLab.text = name; }
+                string meta = TargetMeta(f.target, SpaceFlightSettings.Active, f.signal);
+                if (meta != _metaShown) { _metaShown = meta; _metaLab.text = meta; }
+                _traceLab.text = $"RESIDUE TRACE  {1.8f + f.signal * 4.2f:0.0} Hz";
+            }
+
+            _shieldVal.text = f.showShields ? Mathf.RoundToInt(f.shield01 * 100f).ToString() : "—";
+            _hullVal.text = Mathf.RoundToInt(f.hull01 * 100f).ToString();
+            _shieldName.style.display = f.showShields ? DisplayStyle.Flex : DisplayStyle.None;
+            _shieldVal.style.display = f.showShields ? DisplayStyle.Flex : DisplayStyle.None;
+
+            string fuel = $"{Mathf.RoundToInt(f.fuel01 * 100f)}%   {f.fuel:0} / {f.fuelCap:0}";
+            if (fuel != _fuelShown) { _fuelShown = fuel; _fuelVal.text = fuel; }
+            string spool = $"{Mathf.RoundToInt(f.spool01 * 100f)}%";
+            if (spool != _spoolShown) { _spoolShown = spool; _spoolVal.text = spool; }
+            string st = f.sublight ? (f.spool01 >= 0.99f ? "CRUISE" : "SPOOLING") : "STANDBY";
+            if (st != _spoolStateShown)
+            {
+                _spoolStateShown = st;
+                _spoolState.text = st;
+                var col = f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Secondary;
+                _spoolVal.style.color = col; _spoolState.style.color = col;
+            }
+        }
+
+        static void FormatSpeed(float mps, bool sublight, out string speed, out string unit)
+        {
+            float a = Mathf.Abs(mps);
+            if (a >= 10000f) { speed = $"{a / 1000f:0.0}k"; unit = sublight ? "m/s  ·  FTL" : "m/s"; }
+            else if (a >= 1000f) { speed = $"{a / 1000f:0.0}k"; unit = "m/s"; }
+            else { speed = $"{a:0}"; unit = "m/s"; }
+            if (mps < -0.5f) speed = "−" + speed;
+        }
+
+        static string TargetMeta(SpaceTarget c, SpaceFlightSettings s, float signal)
+        {
+            string kind = c.type switch
+            {
+                SpaceTarget.Type.Body => "BODY",
+                SpaceTarget.Type.Station => "STATION",
+                SpaceTarget.Type.LandableAsteroid => "ASTEROID",
+                SpaceTarget.Type.AsteroidField => "FIELD",
+                SpaceTarget.Type.System => "SYSTEM",
+                _ => "TARGET"
+            };
+            if (c.type == SpaceTarget.Type.Body && c.body != null && !string.IsNullOrEmpty(c.body.displayName))
+            {
+                // Keep the generic kind; landing is called out separately.
+            }
+            string range;
+            if (c.type == SpaceTarget.Type.System)
+            {
+                var x = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
+                var pb = x != null ? x.PlottedBody : null;
+                range = pb != null && x != null ? $"{x.DistanceLy(pb):0.00} ly" : "—";
+            }
+            else range = SpaceTargeting.FormatDistance(c.distance, s);
+
+            bool landable = c.type == SpaceTarget.Type.Station || c.type == SpaceTarget.Type.LandableAsteroid
+                            || (c.type == SpaceTarget.Type.Body && c.body != null && c.body.HasLanding);
+            string land = landable ? "LANDABLE" : (c.type == SpaceTarget.Type.Body ? "ORBIT" : "");
+            string sig = $"SIG {Mathf.RoundToInt(signal * 100f)}%";
+            return string.IsNullOrEmpty(land) ? $"{kind}   {range}   {sig}" : $"{kind}   {range}   {land}   {sig}";
+        }
+
+        sealed class Frame
+        {
+            public float heading, speedMps, speed01, throttle01, boost;
+            public bool sublight, hasTarget, showShields;
+            public float powerIon, powerSub, powerScan, powerShd;
+            public float shield01, hull01, fuel01, fuel, fuelCap, spool01, signal;
+            public float arcLocalCy, arcScale;
+            public SpaceTarget target;
+        }
+    }
+
+    /// <summary>
+    /// PLACEHOLDER values for flight-HUD elements that have no game system yet.
+    /// Hull HP does not exist; ION / SUB / SCAN / SHD power allocation does not exist.
+    /// Replace these with a real provider when those systems are added. The two columns are
+    /// the ion-cruise display and the sublight-engaged display (still placeholders, not a real allocator).
+    /// </summary>
+    public static class FlightHudPlaceholders
+    {
+        public const float Hull01 = 0.96f;
+        public const float PowerIon = 0.85f;
+        public const float PowerSub = 0.15f;
+        public const float PowerScan = 0.55f;
+        public const float PowerShd = 0.70f;
+        public const float PowerIonSublight = 0.20f;
+        public const float PowerSubSublight = 1.00f;
+        public const float PowerScanSublight = 0.40f;
+        public const float PowerShdSublight = 0.60f;
+    }
+}

@@ -122,7 +122,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("3P chase zoom steps (m behind the ship), cycled with the mouse wheel. 3-4 steps. Mark_1_StandMode is ~88 m long (radius ~59 m); the camera never goes closer than 1.3 x the ship radius.")]
             public float[] thirdPersonZoomSteps = { 95f, 150f, 230f, 360f };
             [Tooltip("Starting zoom step index.")] [Range(0, 7)] public int thirdPersonStartStep = 1;
-            [Tooltip("Chase camera height as a share of the distance.")] [Range(0f, 2f)] public float thirdPersonHeight = 0.25f;
+            [Tooltip("Chase camera height as a share of the distance. Lower sits the camera flatter and the ship higher in frame.")] [Range(0f, 2f)] public float thirdPersonHeight = 0.14f;
             [Tooltip("Chase lag (s).")] [Range(0f, 3f)] public float thirdPersonLag = 0.15f;
             [Range(20f, 150f)] public float thirdPersonFov = 65f;
             [Tooltip("Extra FOV at full sublight cruise.")] [Range(0f, 60f)] public float sublightFovKick = 12f;
@@ -369,10 +369,18 @@ namespace DMI.Xenoarch.SpaceFlight
             public float[] lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
         }
 
+        [Serializable]
         public sealed class HudSettings
         {
-            [Tooltip("F7 (mockups first). Values reserved so the layout can be tuned in one place.")] [Range(0.5f, 2.5f)] public float scale = 1f;
+            [Tooltip("Show the Survey Suite flight HUD while at the helm (1P cockpit and 3P chase).")]
+            public bool showFlightHud = true;
+            [Tooltip("Overall size of the flight HUD (1 = the approved mockup at 1920×1080).")]
+            [Range(0.5f, 2.5f)] public float scale = 1f;
             [Range(0f, 1f)] public float opacity = 0.9f;
+            [Tooltip("Extra size for the bottom sensor arc and speed readout.")]
+            [Range(0.5f, 2f)] public float flightHudArcScale = 1f;
+            [Tooltip("Extra size for the corner instrument plates (integrity / reserves).")]
+            [Range(0.5f, 2f)] public float flightHudPlateScale = 1f;
             public bool showShields = true;
             public Color primary = new Color(0.41f, 0.87f, 0.84f);
             public Color warn = new Color(1f, 0.75f, 0.2f);

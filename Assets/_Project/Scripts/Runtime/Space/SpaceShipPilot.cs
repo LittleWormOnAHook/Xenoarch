@@ -60,6 +60,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public float SublightSpeed { get; private set; }
         /// <summary>0..1: spool charge then speed ramp (for FX / audio / FOV).</summary>
         public float SublightLevel { get; private set; }
+        /// <summary>0..1 sublight spool charge (0 when disengaged). Exposed for the Survey Suite HUD.</summary>
+        public float SublightCharge => _subCharge;
         /// <summary>Plotted in-system body the current sublight run is heading for (gold route), else null.</summary>
         public string SublightTargetName { get; private set; }
         /// <summary>Seconds left on a gold route at cruise (estimate), else -1.</summary>
@@ -443,7 +445,8 @@ namespace DMI.Xenoarch.SpaceFlight
             _camRot = _camInit ? Quaternion.Slerp(_camRot, desired, kLag) : desired;
             var pivot = shipPos + shipRot * d.Builder.ShipModelCenter;
             var camPos = pivot + _camRot * new Vector3(0f, _zoomDistance * cam.thirdPersonHeight, -_zoomDistance);
-            var lookRot = Quaternion.LookRotation(pivot + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.5f) - camPos, shipRot * Vector3.up);
+                        // Look-at sits close to the ship (0.2 of the height offset) so the hull sits a bit higher in frame.
+            var lookRot = Quaternion.LookRotation(pivot + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.2f) - camPos, shipRot * Vector3.up);
 
             float speedK = s.ion.maxSpeed > 0f ? Mathf.Clamp01(Speed / s.ion.maxSpeed) : 0f;
             float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Mathf.Max(0f, Boost - SublightLevel) + s.sublight.fovKick * SublightLevel;
@@ -584,7 +587,7 @@ namespace DMI.Xenoarch.SpaceFlight
         float _promptAt; int _promptKey = int.MinValue; string _promptText;
         const float PromptInterval = 0.1f;
 
-        /// <summary>Existing HUD prompt line (no new HUD; the flight HUD is F7 and needs mockups first).</summary>
+        /// <summary>Existing HUD prompt line. Hidden while the Survey Suite flight HUD is up, so the two do not overlap.</summary>
         void UpdatePrompt(bool third)
         {
             var tg = D != null ? D.Targeting : null;
@@ -600,6 +603,13 @@ namespace DMI.Xenoarch.SpaceFlight
         void BuildPrompt(bool third)
         {
             var k = S.keys;
+            // Speed, target and Land/Dock live on the Survey Suite HUD / target banner while it is up.
+            if (SpaceFlightHud.Visible)
+            {
+                InteractionPromptHud.IdlePrompt = null;
+                InteractionPromptHud.ForceIdlePrompt = false;
+                return;
+            }
             string speed = SublightLevel > 0f
                 ? $"SUBLIGHT {(SublightSpeed > 0f ? FormatSpeed(SublightSpeed) : "SPOOLING")}{(SublightTargetName != null ? $"  → {SublightTargetName}{(SublightEta >= 0f ? $" {SublightEta:0} s" : "")}" : "")}"
                 : $"ION {Mathf.Abs(ForwardSpeed):0} m/s{(Boost > 0.05f ? "  BOOST" : "")}";
