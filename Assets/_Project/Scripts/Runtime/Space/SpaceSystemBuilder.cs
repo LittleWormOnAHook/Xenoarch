@@ -29,7 +29,7 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly Dictionary<string, SpaceVector3d> _pos = new Dictionary<string, SpaceVector3d>();
         readonly Dictionary<string, (CelestialBodyDefinition parent, double radius, double angle0, double periodSec)> _orbits =
             new Dictionary<string, (CelestialBodyDefinition, double, double, double)>();
-        static Mesh _sphereMesh;
+        static Mesh _sphereMesh; // unused; planets use SpacePlanetMesh (kept so existing serialized refs are harmless)
         static Shader _lit, _unlit;
         int _layer;
 
@@ -235,21 +235,18 @@ namespace DMI.Xenoarch.SpaceFlight
 
         GameObject MakeSphere(string name, Material mat, float diameter, Transform parent)
         {
-            if (_sphereMesh == null)
-            {
-                var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                _sphereMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
-                Destroy(tmp);
-            }
+            var s = SpaceFlightSettings.Active;
+            int res = s != null && s.planetMesh != null ? s.planetMesh.resolution : 72;
             var go = new GameObject(name);
             go.layer = _layer;
             go.transform.SetParent(parent, false);
             go.transform.localScale = Vector3.one * diameter;
-            go.AddComponent<MeshFilter>().sharedMesh = _sphereMesh;
+            go.AddComponent<MeshFilter>().sharedMesh = SpacePlanetMesh.Get(res);
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
+            go.AddComponent<SpacePlanetLod>();
             return go;
         }
 

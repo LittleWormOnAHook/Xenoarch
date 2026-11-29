@@ -26,7 +26,7 @@ namespace DMI.Xenoarch.UI
             }
         }
 
-        /// <summary>Space flight (F2): the pilot has the ship's controls. Seat stand-up (E / Space) and world interaction pause so W/S/A/D/Q/E/Space fly the ship.</summary>
+        /// <summary>Space flight (F2): the pilot has the ship's controls. Seat stand-up (E / Space) and world interaction pause so W/S/A/D/Q/E/Z/X/Space fly the ship.</summary>
         public static bool FlightInputCaptured;
 
         public static bool BlocksGameplay => Open.Count > 0;

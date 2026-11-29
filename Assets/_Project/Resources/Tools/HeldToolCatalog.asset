@@ -23,7 +23,7 @@ MonoBehaviour:
   - itemId: item.tool.handheld_scanner
     mkFrom: 1
     mkThrough: 0
-    prefab: {fileID: 919132149155446097, guid: 4e3f1d7ea95ff2344887e29b13e71fc7, type: 3}
+    prefab: {fileID: 7357941444012488594, guid: 4e3f1d7ea95ff2344887e29b13e71fc7, type: 3}
     slotPosition: {x: 0.025, y: 0.008, z: 0.035}
     slotEuler: {x: 0, y: 90, z: 90}
     slotScale: {x: 1, y: 1, z: 1}

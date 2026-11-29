@@ -15,9 +15,12 @@ namespace DMI.Xenoarch.SpaceFlight
     ///  - gold diamond on the tagged destination with distance + ETA (or ly for systems);
     ///  - edge arrows when the tagged (gold) or locked (teal) target is off screen;
     ///  - grey LOCKED brackets on star points of known systems without nav data;
-    ///  - landing-site markers (base landing + revealed sites) on the nearest landable body.
+    ///  - landing-site markers (base landing + revealed sites) on the nearest landable body;
+    ///  - centered Land / Dock banner (Press [G] to Dock / Land) when a pad, port or body is in range, hidden during
+    ///    auto-approach; a dimmer hint if the only blocker is sublight still engaged or winding down.
     /// Shown only while flying (controls taken) with the space view up and no window open. Projection uses the space
-    /// camera, so it matches both the cockpit and the chase view.
+    /// camera, so it matches both the cockpit and the chase view. The Land / Dock banner also shows when the rest of
+    /// the target HUD is turned off.
     /// </summary>
     [DefaultExecutionOrder(230)]
     public sealed class SpaceTargetHud : MonoBehaviour
@@ -32,8 +35,9 @@ namespace DMI.Xenoarch.SpaceFlight
 
         Painted _bracket, _diamond, _arrowTag, _arrowLock;
         Label _lockLabel;
-        VisualElement _popup, _chip, _rule;
-        Label _title, _sub, _chipLabel, _hints;
+        VisualElement _popup, _chip, _rule, _dockBanner;
+        Label _title, _sub, _chipLabel, _hints, _dockBannerLabel;
+        bool _dockBannerDim;
         readonly Label[] _rowKey = new Label[4], _rowVal = new Label[4];
         readonly List<Painted> _lockedPool = new List<Painted>();
         readonly List<Painted> _markerPool = new List<Painted>();
@@ -131,6 +135,21 @@ namespace DMI.Xenoarch.SpaceFlight
             _popup.Add(_rule);
             _hints = L(14f, XenoarchPalette.Primary); _popup.Add(_hints);
             _root.Add(_popup);
+
+            _dockBanner = E();
+            var ds = _dockBanner.style;
+            ds.position = Position.Absolute; ds.display = DisplayStyle.None;
+            ds.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.86f);
+            ds.borderLeftWidth = ds.borderRightWidth = ds.borderTopWidth = ds.borderBottomWidth = 2f;
+            var dbc = XenoarchPalette.A(Teal, 0.8f);
+            ds.borderLeftColor = ds.borderRightColor = ds.borderTopColor = ds.borderBottomColor = dbc;
+            ds.borderTopLeftRadius = ds.borderTopRightRadius = ds.borderBottomLeftRadius = ds.borderBottomRightRadius = 8f;
+            ds.paddingLeft = ds.paddingRight = 22f; ds.paddingTop = 12f; ds.paddingBottom = 12f;
+            _dockBannerLabel = L(22f, XenoarchPalette.Text);
+            _dockBannerLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _dockBannerLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _dockBanner.Add(_dockBannerLabel);
+            _root.Add(_dockBanner);
             _built = true;
         }
 
@@ -205,14 +224,26 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance; var s = SpaceFlightSettings.Active;
             var tg = d != null ? d.Targeting : null;
             var cam = d != null && d.CameraRig != null ? d.CameraRig.SpaceCamera : null;
-            bool show = s != null && s.targeting.showTargetHud && tg != null && cam != null && d.Builder != null && d.Pilot != null && d.Pilot.Controlling
-                        && !d.Pilot.AutopilotActive && !UIState.BlocksGameplay && cam.isActiveAndEnabled;
+            bool flying = d != null && d.Pilot != null && d.Pilot.Controlling && cam != null && cam.isActiveAndEnabled && !UIState.BlocksGameplay;
+            bool show = s != null && s.targeting.showTargetHud && tg != null && flying && d.Builder != null && !d.Pilot.AutopilotActive;
+            string dockText = flying && d.Docking != null ? d.Docking.HudPopupText(out _) : null;
+            bool banner = !string.IsNullOrEmpty(dockText);
             SpaceTargeting.HudActive = show;
-            XenoarchUI.Show(_root, show);
-            if (!show) return;
+            XenoarchUI.Show(_root, show || banner);
+            if (!(show || banner)) return;
 
             float W = _root.resolvedStyle.width, H = _root.resolvedStyle.height;
             if (!(W > 100f) || !(H > 100f)) { W = HudLayout.RefWidth; H = HudLayout.RefHeight; }
+            if (!show)
+            {
+                Hide(_bracket); _lockLabel.style.display = DisplayStyle.None;
+                _popup.style.display = DisplayStyle.None; _popupFor = null;
+                Hide(_diamond); Hide(_arrowTag); Hide(_arrowLock);
+                for (int i = 0; i < _lockedPool.Count; i++) Hide(_lockedPool[i]);
+                for (int i = 0; i < _markerPool.Count; i++) Hide(_markerPool[i]);
+                UpdateDockBanner(W, H);
+                return;
+            }
 
             var gold = s.hud.routeGold;
             var locked = tg.Locked; var hovered = tg.Hovered; var tagged = tg.TaggedTarget();
@@ -265,6 +296,49 @@ namespace DMI.Xenoarch.SpaceFlight
             // Landing-site markers on the nearest landable body.
             int mk = LandingMarkers(cam, tg, s, W, H);
             for (int i = mk; i < _markerPool.Count; i++) Hide(_markerPool[i]);
+
+            UpdateDockBanner(W, H);
+        }
+
+        void UpdateDockBanner(float W, float H)
+        {
+            var dk = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Docking : null;
+            bool dim = false;
+            string text = dk != null ? dk.HudPopupText(out dim) : null;
+            if (string.IsNullOrEmpty(text))
+            {
+                _dockBanner.style.display = DisplayStyle.None;
+                return;
+            }
+            _dockBannerLabel.text = text;
+            if (dim != _dockBannerDim || _dockBanner.style.display == DisplayStyle.None)
+            {
+                _dockBannerDim = dim;
+                if (dim)
+                {
+                    var edge = XenoarchPalette.A(XenoarchPalette.Secondary, 0.45f);
+                    _dockBanner.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.55f);
+                    _dockBanner.style.borderLeftColor = _dockBanner.style.borderRightColor = _dockBanner.style.borderTopColor = _dockBanner.style.borderBottomColor = edge;
+                    _dockBannerLabel.style.color = XenoarchPalette.SecondaryText;
+                    _dockBannerLabel.style.fontSize = 16f;
+                    _dockBannerLabel.style.unityFontStyleAndWeight = FontStyle.Normal;
+                }
+                else
+                {
+                    var edge = XenoarchPalette.A(Teal, 0.8f);
+                    _dockBanner.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.86f);
+                    _dockBanner.style.borderLeftColor = _dockBanner.style.borderRightColor = _dockBanner.style.borderTopColor = _dockBanner.style.borderBottomColor = edge;
+                    _dockBannerLabel.style.color = XenoarchPalette.Text;
+                    _dockBannerLabel.style.fontSize = 22f;
+                    _dockBannerLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+                }
+            }
+            _dockBanner.style.display = DisplayStyle.Flex;
+            float bw = _dockBanner.resolvedStyle.width, bh = _dockBanner.resolvedStyle.height;
+            if (!(bw > 10f)) bw = 560f;
+            if (!(bh > 8f)) bh = 52f;
+            _dockBanner.style.left = (W - bw) * 0.5f;
+            _dockBanner.style.top = H * 0.62f - bh * 0.5f;
         }
 
         string TagLabel(SpaceTargeting tg, SpaceTarget c, SpaceFlightSettings s)

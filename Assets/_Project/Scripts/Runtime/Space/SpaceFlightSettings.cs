@@ -40,12 +40,15 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Forward thrust acceleration (m/s²).")] [Range(0.1f, 10000f)] public float acceleration = 60f;
             [Tooltip("Reverse thrust as a share of forward thrust.")] [Range(0f, 2f)] public float reverseFraction = 0.6f;
             [Tooltip("Max reverse speed as a share of max speed.")] [Range(0f, 1f)] public float reverseMaxFraction = 0.4f;
-            [Tooltip("Q/E strafe acceleration (m/s²).")] [Range(0f, 10000f)] public float strafeAcceleration = 40f;
+            [Tooltip("Z/X strafe acceleration (m/s²).")] [Range(0f, 10000f)] public float strafeAcceleration = 40f;
             [Tooltip("Vertical (up/down) acceleration (m/s²).")] [Range(0f, 10000f)] public float verticalAcceleration = 40f;
             [Tooltip("A/D turn rate (deg/s).")] [Range(1f, 720f)] public float yawRate = 45f;
             [Tooltip("Pitch rate (deg/s): 3P mouse steering and the optional pitch keys.")] [Range(1f, 720f)] public float pitchRate = 35f;
-            [Tooltip("Roll rate (deg/s) for the optional roll keys.")] [Range(1f, 720f)] public float rollRate = 60f;
-            [Tooltip("Turn smoothing: seconds to reach the full turn rate.")] [Range(0f, 5f)] public float turnResponse = 0.25f;
+            [Tooltip("Max roll speed (deg/s). Q rolls left (counter-clockwise), E rolls right.")] [Range(1f, 720f)]
+            [UnityEngine.Serialization.FormerlySerializedAs("rollRate")]
+            public float rollSpeed = 60f;
+            [Tooltip("Roll acceleration and damping (deg/s²). Time to full roll is rollSpeed / this (0 = instant).")] [Range(0f, 10000f)] public float rollAcceleration = 240f;
+            [Tooltip("Turn smoothing: seconds to reach the full turn rate (pitch / yaw).")] [Range(0f, 5f)] public float turnResponse = 0.25f;
             [Tooltip("Thrust smoothing: seconds for the engines to spool to the input (0 = instant).")] [Range(0f, 3f)] public float thrustResponse = 0.18f;
             [Tooltip("Lateral / vertical top speed as a share of max speed.")] [Range(0f, 1f)] public float strafeMaxFraction = 0.5f;
             [Tooltip("Ships never get closer than this many body radii to a planet / moon / star centre (no crashes yet).")] [Range(1f, 10f)] public float bodyClearanceRadii = 1.02f;
@@ -158,14 +161,14 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key thrustReverse = Key.S;
             public Key turnLeft = Key.A;
             public Key turnRight = Key.D;
-            public Key strafeLeft = Key.Q;
-            public Key strafeRight = Key.E;
+            public Key strafeLeft = Key.Z;
+            public Key strafeRight = Key.X;
             public Key moveUp = Key.Space;
             public Key moveDown = Key.LeftCtrl;
             [Tooltip("Optional (None = unbound).")] public Key pitchUp = Key.None;
             public Key pitchDown = Key.None;
-            public Key rollLeft = Key.None;
-            public Key rollRight = Key.None;
+            [Tooltip("Q = roll left (counter-clockwise from the cockpit).")] public Key rollLeft = Key.Q;
+            [Tooltip("E = roll right (clockwise from the cockpit).")] public Key rollRight = Key.E;
             [Tooltip("HOLD = ion boost while held (kicks in once the press outlasts Sublight Tap Seconds when it shares a key with Sublight).")] public Key boost = Key.LeftShift;
             [Tooltip("TAP = toggle sublight (F3 flies it). A press longer than Sublight Tap Seconds is a hold and never toggles.")] public Key sublight = Key.LeftShift;
             [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.2f;
@@ -356,6 +359,16 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         [Serializable]
+        public sealed class PlanetMeshSettings
+        {
+            [Tooltip("Meridian count of the highest-detail planet/moon/star sphere. Unity's built-in sphere is 20 (the faceted look). Generated once and shared.")]
+            [Range(8, 256)] public int resolution = 72;
+            [Tooltip("Far-to-near LOD resolutions (meridians). Empty = auto fractions of Resolution. Generated once per value and shared.")]
+            public int[] lodResolutions = new[] { 16, 32, 48, 72 };
+            [Tooltip("Screen-height fractions (apparent body diameter / screen height) at which to step up to the next LOD.")]
+            public float[] lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
+        }
+
         public sealed class HudSettings
         {
             [Tooltip("F7 (mockups first). Values reserved so the layout can be tuned in one place.")] [Range(0.5f, 2.5f)] public float scale = 1f;
@@ -386,6 +399,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public ShieldSettings shields = new ShieldSettings();
         public RevealSettings reveal = new RevealSettings();
         public HudSettings hud = new HudSettings();
+        public PlanetMeshSettings planetMesh = new PlanetMeshSettings();
 
         static SpaceFlightSettings _active;
         /// <summary>The project asset, or built-in defaults when Setup has not been run.</summary>
@@ -406,6 +420,12 @@ namespace DMI.Xenoarch.SpaceFlight
             if (sublight.timeMultiplierBest > sublight.timeMultiplierBase) sublight.timeMultiplierBest = sublight.timeMultiplierBase;
             if (targeting.lockBreakConeDeg < targeting.lockConeDeg) targeting.lockBreakConeDeg = targeting.lockConeDeg;
             if (cameras.thirdPersonZoomSteps == null || cameras.thirdPersonZoomSteps.Length == 0) cameras.thirdPersonZoomSteps = new[] { 95f, 150f, 230f, 360f };
+            int hi = Mathf.Clamp(planetMesh.resolution, 8, 256);
+            planetMesh.resolution = hi;
+            if (planetMesh.lodResolutions == null || planetMesh.lodResolutions.Length == 0)
+                planetMesh.lodResolutions = new[] { Mathf.Max(8, hi / 4), Mathf.Max(8, hi / 2), Mathf.Max(8, (hi * 3) / 4), hi };
+            if (planetMesh.lodScreenHeights == null || planetMesh.lodScreenHeights.Length == 0)
+                planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
         }
     }
 }

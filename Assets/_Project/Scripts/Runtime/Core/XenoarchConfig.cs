@@ -50,6 +50,8 @@ namespace DMI.Xenoarch.Core
         public string firstSpawnId = PlayerSpawnIds.Default;
         [Min(1)] public int inventoryCapacity = 29;
         public List<StartingItem> startingItems = new List<StartingItem>();
+        [Tooltip("Spawned by SceneLoader when a surface scene has no XA_Player (Sol expansion excavations such as Io).")]
+        public GameObject playerPrefab;
         [Tooltip("DEV / TESTING ONLY: every dig tool (Sonic Excavator, Fine focus, Ultrasonic Brush, Sonic Burster, ...) and the handheld " +
                  "scanner are put in the inventory on New Game, Continue and Load if missing. Untick for release builds.")]
         public bool devTestingLoadout = true;

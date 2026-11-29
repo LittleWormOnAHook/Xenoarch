@@ -10,7 +10,8 @@ namespace DMI.Xenoarch.SpaceFlight
     /// <summary>
     /// F3 landing / docking. While flying on ion, finds the nearest LandingX pad or Port (stations, landable asteroids)
     /// within popup range, or a planet / moon / data station within orbitPromptRadii, and offers it on the existing
-    /// prompt line. Land / Dock key (G) starts a smooth automatic approach (hover point, then the final move):
+    /// prompt line plus a centered HUD popup (Press [G] to Dock / Land). Land / Dock key (G) starts a smooth automatic
+    /// approach (hover point, then the final move):
     ///  - Pad: belly down on the pad. Port: sideways, the chosen side of the ship against the port.
     ///  - Planet / moon: orbit capture (the ship now orbits it; the existing shuttle flow takes you down).
     ///  - Data stations (CelestialKind.Station, e.g. a trade hub with its own scene): orbit, then the existing
@@ -35,6 +36,10 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         public Target Candidate { get; private set; }
+        /// <summary>In-range target even when G is blocked (sublight still on / winding down). kind None if nothing nearby.</summary>
+        public Target Nearby { get; private set; }
+        /// <summary>True when <see cref="Nearby"/> is in range but G is blocked only because sublight is engaged or still slowing.</summary>
+        public bool SublightBlocking { get; private set; }
         /// <summary>Runtime station / asteroid the ship is sitting on (pad or port), else null.</summary>
         public SpaceDockPoints DockedStation { get; private set; }
         public Transform DockedPoint { get; private set; }
@@ -70,23 +75,42 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static string Dist(double m) => m >= 1.0e6 ? $"{m / 1000.0:0} km" : m >= 1000.0 ? $"{m / 1000.0:0.0} km" : $"{m:0} m";
         static string KeyName(Key k) => k == Key.None ? "-" : k.ToString();
+        static string Verb(TargetKind k) => k == TargetKind.Port || k == TargetKind.DataStation ? "Dock" : "Land";
+
+        /// <summary>Centered HUD text. null when nothing should show (no nearby target, or auto-approach running). dim = sublight is the only blocker.</summary>
+        public string HudPopupText(out bool dim)
+        {
+            dim = false;
+            if (_active) return null;
+            if (Candidate.kind != TargetKind.None)
+                return $"Press [{KeyName(S.keys.landOrDock)}] to {Verb(Candidate.kind)} — {Candidate.name}";
+            if (SublightBlocking && Nearby.kind != TargetKind.None)
+            {
+                dim = true;
+                return $"Drop out of sublight to {Verb(Nearby.kind)}";
+            }
+            return null;
+        }
 
         void Update()
         {
             var d = D; var s = S;
             if (d == null || s == null) return;
             var p = d.Pilot; var o = d.Origin; var b = d.Builder;
-            if (p == null || o == null || b == null) { Candidate = default; return; }
+            if (p == null || o == null || b == null) { Candidate = default; Nearby = default; SublightBlocking = false; return; }
 
-            if (_active) { Step(d, p, o, s); return; }
+            if (_active) { Candidate = default; Nearby = default; SublightBlocking = false; Step(d, p, o, s); return; }
 
             // Lost the docked station (system rebuilt, FTL, scene change) = no longer docked.
             if (DockedStation == null && DockedKind != TargetKind.None) ClearDocked();
 
-            Candidate = default;
-            bool canPick = p.Controlling && d.Mode == SpaceFlightMode.Flying && !p.SublightEngaged && p.SublightSpeed <= 0f && !ShipLanding.Running;
-            if (!canPick) return;
-            Candidate = Find(d, o, b, s);
+            Candidate = default; Nearby = default; SublightBlocking = false;
+            if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running) return;
+            var found = Find(d, o, b, s);
+            if (found.kind == TargetKind.None) return;
+            Nearby = found;
+            if (p.SublightEngaged || p.SublightSpeed > 0f) { SublightBlocking = true; return; }
+            Candidate = found;
             var kb = Keyboard.current;
             bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
             if (Candidate.kind != TargetKind.None && kb != null && !blocked && s.keys.landOrDock != Key.None && kb[s.keys.landOrDock].wasPressedThisFrame)
@@ -94,6 +118,25 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         // ---------------------------------------------------------------- candidate search
+
+        static bool HasRuntimeDocks(SpaceSystemBuilder b, string bodyId)
+        {
+            if (b == null || string.IsNullOrEmpty(bodyId)) return false;
+            bool In(System.Collections.Generic.List<SpaceDockPoints> list)
+            {
+                if (list == null) return false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var p = list[i];
+                    if (p == null) continue;
+                    if (p.stationId == bodyId) return true;
+                    var a = p.Anchor;
+                    if (a != null && a.id == bodyId) return true;
+                }
+                return false;
+            }
+            return In(b.Stations) || In(b.LandableDocks);
+        }
 
         Target Find(SpaceFlightDirector d, SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s)
         {
@@ -117,6 +160,15 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             Docks(b.Stations);
             Docks(b.LandableDocks);
+            if (best.kind == TargetKind.None)
+            {
+                // Sublight drops out ~6 km out; pads may sit outside popupRange. Still prefer LandingX / Port over a data scene.
+                float saved = s.docking.popupRange;
+                s.docking.popupRange = Mathf.Max(saved, Mathf.Max(20000f, s.sublight.stationDropDistance * 4f));
+                Docks(b.Stations);
+                Docks(b.LandableDocks);
+                s.docking.popupRange = saved;
+            }
             if (best.kind != TargetKind.None) return best;
 
             var x = XenoarchRuntime.Session?.Exploration;
@@ -124,6 +176,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var a = kv.Value;
                 if (a == null || a.kind != SpaceAnchor.Kind.Body || a.radius <= 0f) continue;
+                if (HasRuntimeDocks(b, a.id)) continue; // TradeHub etc: never load body.sceneName (TradeHub_Sol)
                 double dist = SpaceVector3d.Distance(a.position, ship);
                 if (dist > a.radius * s.docking.orbitPromptRadii) continue;
                 double surf = dist - a.radius;
@@ -293,7 +346,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ResetState()
         {
             if (_active && D != null && D.Pilot != null) D.Pilot.EndAutopilot();
-            _active = false; Candidate = default;
+            _active = false; Candidate = default; Nearby = default; SublightBlocking = false;
             ClearDocked();
         }
     }

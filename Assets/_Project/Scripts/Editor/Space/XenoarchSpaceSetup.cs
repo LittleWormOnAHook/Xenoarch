@@ -244,15 +244,15 @@ namespace DMI.Xenoarch.EditorTools
                 T(dflt.cameras.thirdPersonZoomSteps.Length >= 3 && dflt.cameras.thirdPersonZoomSteps.Length <= 4, "3P zoom has 3-4 steps (defaults)");
                 T(!dflt.cameras.firstPersonMouseSteer, "1P: mouse never steers (defaults)");
                 T(dflt.keys.thrustForward == UnityEngine.InputSystem.Key.W && dflt.keys.thrustReverse == UnityEngine.InputSystem.Key.S && dflt.keys.turnLeft == UnityEngine.InputSystem.Key.A &&
-                  dflt.keys.turnRight == UnityEngine.InputSystem.Key.D && dflt.keys.strafeLeft == UnityEngine.InputSystem.Key.Q && dflt.keys.strafeRight == UnityEngine.InputSystem.Key.E && dflt.keys.toggleView == UnityEngine.InputSystem.Key.V,
-                  "keys: W/S thrust, A/D turn, Q/E strafe, V view (defaults)");
+                  dflt.keys.turnRight == UnityEngine.InputSystem.Key.D && dflt.keys.rollLeft == UnityEngine.InputSystem.Key.Q && dflt.keys.rollRight == UnityEngine.InputSystem.Key.E && dflt.keys.strafeLeft == UnityEngine.InputSystem.Key.Z && dflt.keys.strafeRight == UnityEngine.InputSystem.Key.X && dflt.keys.toggleView == UnityEngine.InputSystem.Key.V,
+                  "keys: W/S thrust, A/D turn, Q/E roll, Z/X strafe, V view (defaults)");
                 T(Mathf.Approximately(dflt.ion.fuelPerMinute, 0f), "ion drive is free (defaults)");
                 {
                     var K = dflt.keys; var KK = UnityEngine.InputSystem.Key.LeftShift;
                     T(K.sublight == KK && K.boost == KK, "keys: Left Shift tap = sublight toggle, hold = boost (defaults)");
                     T(K.moveUp == UnityEngine.InputSystem.Key.Space && K.moveDown == UnityEngine.InputSystem.Key.LeftCtrl, "keys: Space up, Left Ctrl down (defaults)");
                     T(K.sublightTapSeconds > 0.1f && K.sublightTapSeconds <= 0.3f, $"sublight tap window ~0.2 s (defaults: {K.sublightTapSeconds:0.##} s)");
-                    var fly = new[] { K.thrustForward, K.thrustReverse, K.turnLeft, K.turnRight, K.strafeLeft, K.strafeRight, K.moveUp, K.moveDown, K.boost, K.toggleView, K.takeControls, K.cockpitFreeLook };
+                    var fly = new[] { K.thrustForward, K.thrustReverse, K.turnLeft, K.turnRight, K.rollLeft, K.rollRight, K.strafeLeft, K.strafeRight, K.moveUp, K.moveDown, K.boost, K.toggleView, K.takeControls, K.cockpitFreeLook };
                     T(fly.Where(x => x != UnityEngine.InputSystem.Key.None).GroupBy(x => x).All(g => g.Count() == 1 || g.Key == K.sublight), "flight keys don't collide (Shift shared by design)");
                     var PK = s.keys;
                     log.AppendLine($"  project asset keys: sublight {PK.sublight} (tap < {PK.sublightTapSeconds:0.##} s), boost {PK.boost} (hold), up {PK.moveUp}, down {PK.moveDown}, free look {PK.cockpitFreeLook}");

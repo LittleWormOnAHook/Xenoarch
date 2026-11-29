@@ -67,6 +67,26 @@ namespace DMI.Xenoarch.Galaxy
             var gate = BodyGates.LandingBlock(XenoarchRuntime.Session, body);
             if (gate != null) { reason = gate; return false; }
             bool station = body.kind == CelestialKind.Station;
+            var dir = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            if (dir != null && dir.Builder != null && station)
+            {
+                // Authored runtime stations (TradeHub, etc.) must use SpaceStationVisit, not body.sceneName.
+                var docks = dir.Builder.Stations;
+                if (docks != null)
+                {
+                    for (int i = 0; i < docks.Count; i++)
+                    {
+                        var p = docks[i];
+                        if (p == null) continue;
+                        var a = p.Anchor;
+                        if (p.stationId == body.Id || (a != null && a.id == body.Id))
+                        {
+                            reason = "Use the ship airlock to exit to the station";
+                            return false;
+                        }
+                    }
+                }
+            }
             x.SetLanded(!station, station);
             var bd = x.Body(body.Id); bd.visited = true;
             if (!station) XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);

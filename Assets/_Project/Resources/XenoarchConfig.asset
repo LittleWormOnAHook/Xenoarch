@@ -152,6 +152,7 @@ MonoBehaviour:
   basePostEnabled: 1
   firstGameplayScene: Ship_Starter
   firstSpawnId: default
+  playerPrefab: {fileID: 4439054525628738990, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
   inventoryCapacity: 29
   startingItems:
   - item: {fileID: 11400000, guid: 320668b74695aef49a837cdbbf1f205d, type: 2}

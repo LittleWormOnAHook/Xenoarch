@@ -12,7 +12,7 @@ namespace DMI.Xenoarch.SpaceFlight
     /// F2: ion flight and the two flight cameras.
     /// Seated in a cockpit chair, press R (keys.takeControls) to take the controls; R again hands them back (the ship
     /// holds position, flight assist brings it to rest). While flying:
-    ///  W/S forward / reverse thrust, A/D turn (yaw), Q/E strafe, Space/Ctrl up/down, optional pitch/roll keys.
+    ///  W/S forward / reverse thrust, A/D turn (yaw), Q/E roll, Z/X strafe, Space/Ctrl up/down, optional pitch keys.
     ///  Left Shift: TAP toggles sublight (F3 flies it), HOLD = ion boost (forward, smooth ramp, multiplier in settings).
     ///  V toggles 1P cockpit ⇄ 3P chase (remembered). Mouse up / down pitches the nose (smoothed, eases out when the
     ///  mouse stops). 1P: mouse left / right still looks around the cockpit (no RMB steering); hold C to look up / down
@@ -46,7 +46,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public float ForwardSpeed { get; private set; }
         /// <summary>Smoothed thrust per local axis (x strafe, y vertical, z forward), -1..1.</summary>
         public Vector3 Thrust { get; private set; }
-        /// <summary>Angular velocity (deg/s): x pitch (+ up), y yaw (+ right), z roll (+ left).</summary>
+        /// <summary>Angular velocity (deg/s): x pitch (+ up), y yaw (+ right), z roll (+ right, clockwise from the cockpit).</summary>
         public Vector3 AngularVelocity { get; private set; }
         /// <summary>Smoothed boost level 0..1 (ion boost).</summary>
         public float Boost { get; private set; }
@@ -149,6 +149,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (D.Builder != null) D.Builder.ShowShipModel(false);
             }
             InteractionPromptHud.IdlePrompt = null;
+            DMI.Xenoarch.Player.FirstPersonController.RestoreAfterFlight();
             if (S.general.verboseLog) Debug.Log("[Space] Pilot left the controls");
         }
 
@@ -195,7 +196,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var k = s.keys;
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
-                turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollRight, k.rollLeft));
+                turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollLeft, k.rollRight));
                 // Left Shift by default: TAP (released within sublightTapSeconds) toggles sublight, HOLD boosts while held.
                 // Once a press outlasts the tap window it is a hold, so releasing it can never toggle sublight.
                 float tap = k.sublightTapSeconds;
@@ -291,9 +292,12 @@ namespace DMI.Xenoarch.SpaceFlight
             // ---- spool thrust / turn (smooth, AAA feel)
             float kT = ion.thrustResponse > 0f ? 1f - Mathf.Exp(-dt / ion.thrustResponse) : 1f;
             Thrust = Vector3.Lerp(Thrust, thrustIn, kT);
-            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, turnIn.z * ion.rollRate);
+            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, turnIn.z * ion.rollSpeed);
             float kR = ion.turnResponse > 0f ? 1f - Mathf.Exp(-dt / ion.turnResponse) : 1f;
-            AngularVelocity = Vector3.Lerp(AngularVelocity, targetAng, kR);
+            var ang = Vector3.Lerp(AngularVelocity, targetAng, kR);
+            float rollAccel = ion.rollAcceleration > 0f ? ion.rollAcceleration : 1e6f;
+            ang.z = Mathf.MoveTowards(AngularVelocity.z, targetAng.z, rollAccel * dt);
+            AngularVelocity = ang;
 
             if (AutopilotActive) return;   // SpaceDocking moves the ship (smooth approach)
 
@@ -613,7 +617,7 @@ namespace DMI.Xenoarch.SpaceFlight
             string shift = k.boost == k.sublight
                 ? $"{KeyName(k.boost)}: tap sublight / hold boost"
                 : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.boost)}: boost";
-            string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  Q/E strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
+            string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  {KeyName(k.rollLeft)}/{KeyName(k.rollRight)} roll  ·  {KeyName(k.strafeLeft)}/{KeyName(k.strafeRight)} strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
             InteractionPromptHud.IdlePrompt = third
                 ? $"{common}  ·  Hold RMB: steer  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
                 : $"{common}  ·  Hold {KeyName(k.cockpitFreeLook)}: look  ·  {k.toggleView}: chase view  ·  {k.takeControls}: leave controls";

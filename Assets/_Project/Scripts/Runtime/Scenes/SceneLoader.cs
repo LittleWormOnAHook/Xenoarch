@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -275,10 +276,34 @@ namespace DMI.Xenoarch.Scenes
         /// <summary>Frame of the last <see cref="PlacePlayer"/> (directors that must act after the player is placed).</summary>
         public static int PlacedFrame { get; private set; } = -1;
 
+        static IPlayerRig SpawnPlayerIfMissing()
+        {
+            var cfg = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Config : Resources.Load<XenoarchConfig>(XenoarchConfig.ResourcePath);
+            var prefab = cfg != null ? cfg.playerPrefab : null;
+            if (prefab == null)
+            {
+                Debug.LogError("[Xenoarch] Surface scene has no player and XenoarchConfig.playerPrefab is not set (Io and other Sol excavations).");
+                return null;
+            }
+            var inst = UnityEngine.Object.Instantiate(prefab);
+            inst.name = prefab.name;
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (inst.scene != scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(inst, scene);
+            var rig = inst.GetComponent<IPlayerRig>() ?? inst.GetComponentInChildren<IPlayerRig>(true);
+            if (rig == null)
+            {
+                Debug.LogError($"[Xenoarch] playerPrefab '{prefab.name}' has no IPlayerRig.");
+                UnityEngine.Object.Destroy(inst);
+                return null;
+            }
+            Debug.Log($"[Xenoarch] Spawned player prefab in {scene.name} (scene had no XA_Player).");
+            return rig;
+        }
+
         static void PlacePlayer(Arrival arrival)
         {
             PlacedFrame = Time.frameCount;
-            var rig = PlayerRigLocator.Find();
+            var rig = PlayerRigLocator.Find() ?? SpawnPlayerIfMissing();
             if (rig == null) return; // menus have no player
             if (arrival.usePose)
             {

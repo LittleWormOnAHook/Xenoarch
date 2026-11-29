@@ -1,3 +1,4 @@
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -151,7 +152,11 @@ namespace DMI.Xenoarch.Player
         /// pose with <see cref="SetSeatPose"/>, then calls <see cref="EnableSeatLook"/>.</summary>
         public void BeginSeat(Vector3 exitPosition)
         {
-            if (!Seated) SeatExitPosition = exitPosition;
+            if (!Seated)
+            {
+                SeatExitPosition = exitPosition;
+                SnapshotLocomotion();
+            }
             Seated = true; _seatLook = false;
             _planarVelocity = Vector3.zero; _verticalVelocity = 0f; IsSprinting = false;
             _cc.enabled = false;
@@ -195,6 +200,58 @@ namespace DMI.Xenoarch.Player
             if (head != null) { var lp = head.localPosition; lp.y = _standEyeY; head.localPosition = lp; }
             _cc.enabled = true;
             _planarVelocity = Vector3.zero; _verticalVelocity = 0f;
+            RestoreLocomotion();
+        }
+
+        Vector3 _savedScale = Vector3.one;
+        float _savedWalk, _savedSprint, _savedAccel, _savedGravity, _savedFov;
+        bool _haveLocomotionSnapshot;
+
+        void SnapshotLocomotion()
+        {
+            if (_haveLocomotionSnapshot) return;
+            _savedScale = transform.localScale;
+            _savedWalk = walkSpeed;
+            _savedSprint = sprintSpeed;
+            _savedAccel = acceleration;
+            _savedGravity = gravity;
+            _savedFov = ViewCamera != null ? ViewCamera.fieldOfView : 0f;
+            _haveLocomotionSnapshot = true;
+        }
+
+        void RestoreLocomotion()
+        {
+            if (Time.timeScale > 1f) Time.timeScale = 1f;
+            if (_haveLocomotionSnapshot)
+            {
+                transform.localScale = _savedScale;
+                walkSpeed = _savedWalk;
+                sprintSpeed = _savedSprint;
+                acceleration = _savedAccel;
+                gravity = _savedGravity;
+                if (ViewCamera != null && _savedFov > 1f) ViewCamera.fieldOfView = _savedFov;
+            }
+            var rt = XenoarchRuntime.Instance;
+            var env = rt != null ? rt.GetComponent<DMI.Xenoarch.Galaxy.EnvironmentDirector>() : null;
+            if (env != null && env.Current != null) gravity = env.Current.gravity;
+            _planarVelocity = Vector3.zero;
+            IsSprinting = false;
+            _haveLocomotionSnapshot = false;
+        }
+
+        /// <summary>Called when leaving the helm (even if still seated): undo flight side effects on timeScale / FOV / scale / speeds.</summary>
+        public static void RestoreAfterFlight()
+        {
+            if (Time.timeScale > 1f) Time.timeScale = 1f;
+            var rig = PlayerRigLocator.Find() as FirstPersonController;
+            if (rig == null) return;
+            if (!rig.Seated) rig.RestoreLocomotion();
+            else
+            {
+                // Still in the chair: restore only global / view leaks (FOV, timeScale), keep the seat snapshot for EndSeat.
+                if (rig.ViewCamera != null && rig._haveLocomotionSnapshot && rig._savedFov > 1f)
+                    rig.ViewCamera.fieldOfView = rig._savedFov;
+            }
         }
 
         void SeatedLook(float dt)

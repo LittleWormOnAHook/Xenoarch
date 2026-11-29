@@ -149,6 +149,7 @@ namespace DMI.Xenoarch.Ship
             audio.loop = true; audio.volume = 0f; audio.spatialBlend = 0f; audio.Play();
             var flash = BuildFlash(root);
             float baseFov = cam.fieldOfView;
+            _ftlCam = cam; _ftlBaseFov = baseFov; _ftlRig = rig;
 
             // Spool: turn to face the window, engines wind up.
             var startRot = rig.Root.rotation;
@@ -237,8 +238,34 @@ namespace DMI.Xenoarch.Ship
             Running = false;
             CurrentPhase = Phase.Idle;
             if (Active == this) Active = null;
+            _ftlCam = null; _ftlRig = null;
             var rt = XenoarchRuntime.Instance;
             if (rt != null && !string.IsNullOrEmpty(autosaveSlot)) rt.SaveGame(autosaveSlot);
+        }
+
+        Camera _ftlCam;
+        IPlayerRig _ftlRig;
+        float _ftlBaseFov;
+
+        void OnDisable() => AbortFtlSideEffects();
+
+        void AbortFtlSideEffects()
+        {
+            if (_ftlCam != null)
+            {
+                if (!CockpitFtlDisplays.ZoomBusy) _ftlCam.fieldOfView = _ftlBaseFov;
+                _ftlCam = null;
+            }
+            if (_ftlRig != null)
+            {
+                _ftlRig.SetInputEnabled(true);
+                _ftlRig = null;
+            }
+            DMI.Xenoarch.Galaxy.SunDirector.Hidden = false;
+            if (!Running) return;
+            Running = false;
+            CurrentPhase = Phase.Idle;
+            if (Active == this) Active = null;
         }
 
         ParticleSystem BuildStreaks(Transform parent, Vector3 eye, Vector3 dir, Material mat)

@@ -38,7 +38,11 @@ namespace DMI.Xenoarch.Ship
         bool _wasOpen;
 
         public bool IsOpen => _point > 0.5f;
-        public bool WantsOpen => !locked && powered && _inside.Count > 0;
+        public bool IsFullyOpen => _point >= 0.995f;
+        bool _forceOpen, _forceClose;
+        public void ForceOpen() { _forceOpen = true; _forceClose = false; }
+        public void ForceClose() { _forceOpen = false; _forceClose = true; }
+        public bool WantsOpen => !locked && powered && (_forceOpen || (!_forceClose && _inside.Count > 0));
 
         void Awake()
         {

@@ -27,7 +27,8 @@ MonoBehaviour:
     verticalAcceleration: 40
     yawRate: 45
     pitchRate: 35
-    rollRate: 60
+    rollSpeed: 60
+    rollAcceleration: 240
     turnResponse: 0.25
     thrustResponse: 0.18
     strafeMaxFraction: 0.5
@@ -115,14 +116,14 @@ MonoBehaviour:
     thrustReverse: 33
     turnLeft: 15
     turnRight: 18
-    strafeLeft: 31
-    strafeRight: 19
+    strafeLeft: 40
+    strafeRight: 38
     moveUp: 1
     moveDown: 55
     pitchUp: 0
     pitchDown: 0
-    rollLeft: 0
-    rollRight: 0
+    rollLeft: 31
+    rollRight: 19
     boost: 51
     sublight: 51
     sublightTapSeconds: 0.2
@@ -247,3 +248,14 @@ MonoBehaviour:
     routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
+  planetMesh:
+    resolution: 72
+    lodResolutions:
+    - 16
+    - 32
+    - 48
+    - 72
+    lodScreenHeights:
+    - 0.02
+    - 0.08
+    - 0.25

@@ -86,8 +86,14 @@ namespace DMI.Xenoarch.SpaceFlight
             var relUp = inst.InverseTransformDirection(point.up);
             var relFwd = inst.InverseTransformDirection(point.forward);
             copy.transform.SetParent(null, false);
+            // Walkable copy must be 1:1. The space instance is impostor-scaled when far; divide that factor back out.
             SceneManager.MoveGameObjectToScene(copy, _scene);
-            copy.transform.localScale = inst.lossyScale;
+            {
+                float k = 1f;
+                var anchor = inst.GetComponent<SpaceAnchor>() ?? inst.GetComponentInParent<SpaceAnchor>();
+                if (anchor != null && anchor.ImpostorFactor > 1e-5f) k = anchor.ImpostorFactor;
+                copy.transform.localScale = inst.lossyScale / k;
+            }
             copy.transform.rotation = inst.rotation;
             var upW = copy.transform.TransformDirection(relUp);
             var align = Quaternion.FromToRotation(upW, Vector3.up);
