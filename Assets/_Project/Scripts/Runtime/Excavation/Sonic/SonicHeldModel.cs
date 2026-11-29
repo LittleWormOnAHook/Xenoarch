@@ -4,10 +4,9 @@ using UnityEngine;
 namespace DMI.Xenoarch.Excavation
 {
     /// <summary>
-    /// First-person models for the Sonic Excavator and Ultrasonic Brush: dark gunmetal body, emissive emitter ring and
-    /// energy strip, and a "SonicMuzzle" transform the beam starts from. Built from primitives (no imported art); tool
-    /// space follows HeldToolMeshFactory (origin at the grip, +Z the working end, grip hangs along -Y). Placeholder look
-    /// until a modelled pass; the pose in the hand is unverified.
+    /// Procedural first-person fallback for sonic tools when no authored prefab is assigned on HeldToolCatalog.
+    /// Authored prefabs are preferred; <see cref="EnsureMuzzle"/> adds a SonicMuzzle tip on a spawned instance
+    /// (never on the prefab asset) so the beam still starts at the working end.
     /// </summary>
     public static class SonicHeldModel
     {
@@ -56,6 +55,47 @@ namespace DMI.Xenoarch.Excavation
             var align = root.AddComponent<HeldToolAlign>();
             align.ApplyPreset(HeldToolMeshFactory.ScannerId);   // pistol grip pose, same as the scanner
             return root;
+        }
+
+        /// <summary>
+        /// Adds a SonicMuzzle child at the farthest point along the instance's local +Z if one is not already present.
+        /// Safe to call on a spawned instance; does not write the prefab asset.
+        /// </summary>
+        public static void EnsureMuzzle(GameObject root)
+        {
+            if (root == null) return;
+            if (FindDeep(root.transform, "SonicMuzzle") != null) return;
+            Vector3 best = new Vector3(0f, 0f, 0.2f);
+            float maxZ = best.z;
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var b = mf.sharedMesh.bounds;
+                var ext = b.extents;
+                var c = b.center;
+                for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    var world = mf.transform.TransformPoint(c + new Vector3(ext.x * x, ext.y * y, ext.z * z));
+                    var local = root.transform.InverseTransformPoint(world);
+                    if (local.z > maxZ) { maxZ = local.z; best = local; }
+                }
+            }
+            Muzzle(root, best);
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var f = FindDeep(t.GetChild(i), name);
+                if (f != null) return f;
+            }
+            return null;
         }
 
         static void Muzzle(GameObject root, Vector3 pos)

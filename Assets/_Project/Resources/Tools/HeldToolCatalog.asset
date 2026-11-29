@@ -12,6 +12,56 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 127a6d8130081644a86ae7558a3754c3, type: 3}
   m_Name: HeldToolCatalog
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Player.HeldToolCatalog
+  entries:
+  - itemId: item.tool.depth_probe
+    mkFrom: 1
+    mkThrough: 0
+    prefab: {fileID: 6582504498335739616, guid: 764d8a903740aaa44a0832750eb2185a, type: 3}
+    slotPosition: {x: 0.028, y: 0.01, z: 0.038}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.handheld_scanner
+    mkFrom: 1
+    mkThrough: 0
+    prefab: {fileID: 919132149155446097, guid: 4e3f1d7ea95ff2344887e29b13e71fc7, type: 3}
+    slotPosition: {x: 0.025, y: 0.008, z: 0.035}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.excavation_shovel
+    mkFrom: 1
+    mkThrough: 1
+    prefab: {fileID: 585019123672506986, guid: dec252baf6338054bbae9d8dd6632064, type: 3}
+    slotPosition: {x: 0.025, y: 0.008, z: 0.035}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.excavation_shovel
+    mkFrom: 2
+    mkThrough: 0
+    prefab: {fileID: 7055737400261117961, guid: 3c02bfb6bb27c1c479de8356af0bdee7, type: 3}
+    slotPosition: {x: 0.025, y: 0.008, z: 0.035}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.powered_drill
+    mkFrom: 1
+    mkThrough: 0
+    prefab: {fileID: 8386166505083184440, guid: 329debf8c6b68da428ff22296ac3722d, type: 3}
+    slotPosition: {x: 0.025, y: 0.008, z: 0.035}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.brush
+    mkFrom: 1
+    mkThrough: 0
+    prefab: {fileID: 8151170966636871609, guid: 6f7ba9b15adc334428465fd440be4585, type: 3}
+    slotPosition: {x: 0.03, y: 0.012, z: 0.04}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
+  - itemId: item.tool.precision_tool
+    mkFrom: 1
+    mkThrough: 0
+    prefab: {fileID: 7911076858028601255, guid: e77feff760db7c641861faf04d512990, type: 3}
+    slotPosition: {x: 0.03, y: 0.012, z: 0.04}
+    slotEuler: {x: 0, y: 90, z: 90}
+    slotScale: {x: 1, y: 1, z: 1}
   probeWand: {fileID: 7638777003685028791, guid: fa0d4442c696c9e4bbf7c31cc07ccd88, type: 3}
   scannerPistol: {fileID: 5234928408390325484, guid: ea2274dacd3c49c4db6f20af434ce136, type: 3}
   entrenchingShovel: {fileID: 294743629333210105, guid: 79461e308edcf954d8476cc3c31c8bad, type: 3}
