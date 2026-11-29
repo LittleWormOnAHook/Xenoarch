@@ -20,7 +20,13 @@ namespace DMI.Xenoarch.EditorTools
         const string CatalogPath = "Assets/_Project/Resources/Weather/WeatherCatalog.asset";
 
         static double _startAt;
-        static XenoarchWeatherSetup() { _startAt = EditorApplication.timeSinceStartup + 3.0; EditorApplication.update += WaitAndRun; }
+        static XenoarchWeatherSetup()
+        {
+            // Startup cost (fix 5d): runs once per editor session, not on every domain reload; the menu item re-runs it.
+            if (SessionState.GetBool("xa.startup.weather", false)) return;
+            SessionState.SetBool("xa.startup.weather", true);
+            _startAt = EditorApplication.timeSinceStartup + 3.0; EditorApplication.update += WaitAndRun;
+        }
 
         // Retries until the Editor is idle (not compiling / importing / playing), then runs once per domain load.
         static void WaitAndRun()

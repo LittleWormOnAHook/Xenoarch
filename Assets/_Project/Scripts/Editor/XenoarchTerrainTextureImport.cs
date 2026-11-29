@@ -13,7 +13,13 @@ namespace DMI.Xenoarch.EditorTools
         const string Normal = "Assets/_Project/Data/Terrain/Terrain_Soil_Normal.png";
         static readonly string[] Layers = { "Assets/_Project/Data/Terrain/Mars_Soil.terrainlayer", "Assets/_Project/Data/Terrain/Moon_Soil.terrainlayer" };
 
-        static XenoarchTerrainTextureImport() => EditorApplication.delayCall += AssignNormals;
+        static XenoarchTerrainTextureImport()
+        {
+            // Startup cost (fix 5d): runs once per editor session, not on every domain reload; the menu item re-runs it.
+            if (SessionState.GetBool("xa.startup.terrainnormals", false)) return;
+            SessionState.SetBool("xa.startup.terrainnormals", true);
+            EditorApplication.delayCall += AssignNormals;
+        }
 
         void OnPreprocessTexture()
         {

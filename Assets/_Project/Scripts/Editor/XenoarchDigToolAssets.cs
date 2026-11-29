@@ -13,7 +13,13 @@ namespace DMI.Xenoarch.EditorTools
     {
         const string Folder = "Assets/_Project/Resources/Excavation/DigTools";
 
-        static XenoarchDigToolAssets() => EditorApplication.delayCall += Ensure;
+        static XenoarchDigToolAssets()
+        {
+            // Startup cost (fix 5d): runs once per editor session, not on every domain reload; the menu item re-runs it.
+            if (SessionState.GetBool("xa.startup.digtools", false)) return;
+            SessionState.SetBool("xa.startup.digtools", true);
+            EditorApplication.delayCall += Ensure;
+        }
 
         [MenuItem("Xenoarch/Excavation/Create Default Dig Tool Assets")]
         static void Ensure()

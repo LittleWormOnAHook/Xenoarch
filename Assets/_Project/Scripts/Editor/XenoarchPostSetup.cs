@@ -16,7 +16,13 @@ namespace DMI.Xenoarch.EditorTools
     {
         const string Path = "Assets/_Project/Data/Rendering/VP_Xenoarch_Base.asset";
         static int _tries;
-        static XenoarchPostSetup() { _tries = 0; EditorApplication.update += Tick; }
+        static XenoarchPostSetup()
+        {
+            // Startup cost (fix 5d): runs once per editor session, not on every domain reload; the menu item re-runs it.
+            if (SessionState.GetBool("xa.startup.postprofile", false)) return;
+            SessionState.SetBool("xa.startup.postprofile", true);
+            _tries = 0; EditorApplication.update += Tick;
+        }
 
         // Retry on editor ticks until the editor is idle (right after a domain reload it can still be compiling/importing).
         static void Tick()

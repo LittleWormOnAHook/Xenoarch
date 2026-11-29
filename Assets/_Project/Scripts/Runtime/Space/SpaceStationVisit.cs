@@ -67,6 +67,14 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var li in copy.GetComponentsInChildren<Light>(true)) li.cullingMask = 1 << layer;
             SpaceSystemBuilder.StripBehaviours(copy, SpaceSystemBuilder.StripScripts.Project);
             SpaceSystemBuilder.DisableLegacyInputScripts(copy);
+            // Fix 5b: prune far colliders while the copy is still inactive (no cooking for the ones we drop).
+            if (dk.visitPruneColliders)
+            {
+                var sc = inst.lossyScale;
+                float metersPerUnit = Mathf.Max(0.0001f, Mathf.Max(Mathf.Abs(sc.x), Mathf.Max(Mathf.Abs(sc.y), Mathf.Abs(sc.z))));
+                int removed = PruneColliders(copy, inst.InverseTransformPoint(point.position), s, metersPerUnit, out int kept);
+                if (s.general.verboseLog) Debug.Log($"[Space] station visit {dock.displayName}: colliders kept {kept}, pruned {removed}");
+            }
             foreach (var t in copy.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
             foreach (var rb in copy.GetComponentsInChildren<Rigidbody>(true)) { rb.isKinematic = true; rb.useGravity = false; }   // loose props stay put (P_Space_Base_01 has 27)
             foreach (var au in copy.GetComponentsInChildren<AudioSource>(true)) { au.playOnAwake = false; au.enabled = false; }
@@ -150,6 +158,82 @@ namespace DMI.Xenoarch.SpaceFlight
             Active = this;
             Toast.Show($"Out on the pad at {_stationName}. {(airlocks > 0 ? "Use the station airlock" : "Use the airlock beside the pad")} to go in, or Return to Ship.", 6f);
             if (s.general.verboseLog) Debug.Log($"[Space] F3 station visit: {_stationName} (layer {layer}, airlocks {airlocks}, spawn {(_spawnCopy != null ? _spawnCopy.name : "none → pad")})");
+            return true;
+        }
+
+        /// <summary>Keeps colliders near the pad (the docked point), ports, airlocks and PlayerSpawns, and along the straight
+        /// walk path pad → airlock → spawn; destroys the rest. All maths in the copy's local space (same frame as the space
+        /// copy, so <paramref name="padLocal"/> carries over); radii are converted with the final scale.</summary>
+        static int PruneColliders(GameObject copy, Vector3 padLocal, SpaceFlightSettings s, float metersPerUnit, out int kept)
+        {
+            var dk = s.docking;
+            var root = copy.transform;
+            var points = new System.Collections.Generic.List<Vector3> { padLocal };
+            var spawns = new System.Collections.Generic.List<Vector3>();
+            var locks = new System.Collections.Generic.List<Vector3>();
+            foreach (var t in copy.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name;
+                var lp = root.InverseTransformPoint(t.position);
+                if (SpaceFlightMath.IsLandingPad(n, s) || SpaceFlightMath.IsDockPort(n, s)) points.Add(lp);
+                else if (SpaceFlightMath.IsPlayerSpawn(n, s)) spawns.Add(lp);
+                if (SpaceFlightMath.IsAirlock(n, s)) locks.Add(lp);
+            }
+            points.AddRange(spawns); points.AddRange(locks);
+            var path = new System.Collections.Generic.List<(Vector3 a, Vector3 b)>();
+            foreach (var a in locks) { path.Add((padLocal, a)); foreach (var sp in spawns) path.Add((a, sp)); }
+            if (locks.Count == 0) foreach (var sp in spawns) path.Add((padLocal, sp));
+
+            float r = dk.visitKeepRadius / metersPerUnit, pr = dk.visitPathRadius / metersPerUnit;
+            float r2 = r * r, pr2 = pr * pr;
+            var w2l = root.worldToLocalMatrix;
+            int removed = 0; kept = 0;
+            foreach (var col in copy.GetComponentsInChildren<Collider>(true))
+            {
+                if (!LocalBounds(col, w2l, out var b)) { kept++; continue; }   // unknown shape (terrain, wheel): keep
+                bool keep = false;
+                foreach (var p in points) if (b.SqrDistance(p) <= r2) { keep = true; break; }
+                if (!keep)
+                    foreach (var seg in path)
+                    {
+                        float len = Vector3.Distance(seg.a, seg.b);
+                        int steps = Mathf.Clamp(Mathf.CeilToInt(len / Mathf.Max(0.001f, pr)), 1, 400);
+                        for (int i = 0; i <= steps && !keep; i++)
+                            if (b.SqrDistance(Vector3.Lerp(seg.a, seg.b, i / (float)steps)) <= pr2) keep = true;
+                        if (keep) break;
+                    }
+                if (keep) kept++;
+                else { Object.DestroyImmediate(col); removed++; }
+            }
+            return removed;
+        }
+
+        /// <summary>Axis-aligned bounds of a collider's shape in the copy's local space (works while inactive).</summary>
+        static bool LocalBounds(Collider col, Matrix4x4 w2l, out Bounds result)
+        {
+            result = default;
+            Bounds lb;
+            switch (col)
+            {
+                case BoxCollider bc: lb = new Bounds(bc.center, bc.size); break;
+                case SphereCollider sc: lb = new Bounds(sc.center, Vector3.one * sc.radius * 2f); break;
+                case CapsuleCollider cc:
+                {
+                    var size = Vector3.one * cc.radius * 2f;
+                    size[Mathf.Clamp(cc.direction, 0, 2)] = Mathf.Max(cc.height, cc.radius * 2f);
+                    lb = new Bounds(cc.center, size); break;
+                }
+                case MeshCollider mc when mc.sharedMesh != null: lb = mc.sharedMesh.bounds; break;
+                default: return false;
+            }
+            var m = w2l * col.transform.localToWorldMatrix;
+            var c = lb.center; var e = lb.extents;
+            bool first = true;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = m.MultiplyPoint3x4(c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z));
+                if (first) { result = new Bounds(corner, Vector3.zero); first = false; } else result.Encapsulate(corner);
+            }
             return true;
         }
 

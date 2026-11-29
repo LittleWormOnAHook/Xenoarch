@@ -272,6 +272,10 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Walkable station copy is built this far (m) from the ship interior, away from everything.")] public Vector3 visitOffset = new Vector3(5000f, 0f, 0f);
             [Tooltip("Layer for the walkable copy (lit by its own sun light only). Falls back to Default if the camera or player can't see / touch it.")] [Range(0, 31)] public int visitLayer = 29;
             [Range(0f, 10f)] public float visitSunIntensity = 1.2f;
+            [Tooltip("Fix 5b: on the walkable copy keep only colliders near the pad / ports / airlocks / PlayerSpawns and along the pad → airlock → spawn path (cuts Ptolemy's ~1,600 convex colliders). Off = keep every collider.")]
+            public bool visitPruneColliders = true;
+            [Tooltip("Keep colliders within this distance (m) of the pad, ports, airlocks and PlayerSpawns.")] [Range(5f, 2000f)] public float visitKeepRadius = 80f;
+            [Tooltip("Keep colliders within this distance (m) of the straight walk path pad → airlock → PlayerSpawn.")] [Range(2f, 500f)] public float visitPathRadius = 30f;
         }
 
         [Serializable]
@@ -285,6 +289,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Chance a station sells FTL fuel (Deuterium).")] [Range(0f, 1f)] public float fuelChance = 0.5f;
             [Tooltip("Chance a station hosts the Artifacts Guild of Xeno Archeology (AGXA).")] [Range(0f, 1f)] public float agxaChance = 0.25f;
             [Tooltip("Stations sit between two neighbouring orbits at this share of the way (min, max).")] public Vector2 betweenOrbitsT = new Vector2(0.3f, 0.7f);
+            [Header("Distance LODs (fix 5c, runtime LODGroup on the space copy only; prefabs untouched)")]
+            public bool lodEnabled = true;
+            [Tooltip("Full detail while the station covers at least this share of the screen height.")] [Range(0.001f, 0.5f)] public float lodFullDetailScreenHeight = 0.03f;
+            [Tooltip("Stand-in (largest parts only) down to this share of the screen height; smaller = culled.")] [Range(0.0001f, 0.1f)] public float lodStandInScreenHeight = 0.002f;
+            [Tooltip("Stand-in keeps this share of the station's renderers (largest first).")] [Range(0.01f, 1f)] public float lodStandInFraction = 0.1f;
+            [Range(1, 500)] public int lodStandInMax = 60;
         }
 
         [Serializable]

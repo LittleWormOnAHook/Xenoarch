@@ -408,8 +408,11 @@ namespace DMI.Xenoarch.SpaceFlight
             var prefab = list[rng.Next(list.Count)];
             if (prefab == null) return null;
             var a = NewAnchor(id, name, SpaceAnchor.Kind.Station, pos, 0f);
-            var inst = SpawnPrefab(prefab, a.transform, Vector3.zero, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), s.stations.stationScale);
+            // Fix 5a: the space copy is visual only (docking reads transforms; the space scene's physics isn't simulated),
+            // so colliders are stripped while the copy is still inactive: no convex cooking for Ptolemy's ~1,600 colliders.
+            var inst = SpawnPrefab(prefab, a.transform, Vector3.zero, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), s.stations.stationScale, stripColliders: true);
             a.radius = MeasureBounds(inst).extents.magnitude;
+            AddDistanceLods(inst, s.stations);
             var dock = a.gameObject.AddComponent<SpaceDockPoints>();
             dock.stationId = id; dock.displayName = name;
             dock.sourcePrefab = prefab; dock.instanceRoot = inst != null ? inst.transform : null;
@@ -422,6 +425,31 @@ namespace DMI.Xenoarch.SpaceFlight
             return dock;
         }
 
+        static readonly List<Renderer> s_lodRenderers = new List<Renderer>();
+
+        /// <summary>Fix 5c: runtime LODGroup on a station's space copy: LOD0 = everything, LOD1 = the largest renderers
+        /// only (a low stand-in with the station's own look), culled when it shrinks below a couple of pixels. Impostor
+        /// scaling shrinks size and distance together, so the screen-height thresholds hold at any range.</summary>
+        static void AddDistanceLods(GameObject inst, SpaceFlightSettings.StationSettings st)
+        {
+            if (inst == null || st == null || !st.lodEnabled) return;
+            if (inst.GetComponentInChildren<LODGroup>(true) != null) return;   // authored LODs win
+            inst.GetComponentsInChildren(false, s_lodRenderers);
+            var all = new List<Renderer>(s_lodRenderers.Count);
+            foreach (var r in s_lodRenderers) if (r is MeshRenderer || r is SkinnedMeshRenderer) all.Add(r);
+            s_lodRenderers.Clear();
+            if (all.Count < 2) return;
+            var big = new List<Renderer>(all);
+            big.Sort((x, y) => y.bounds.size.sqrMagnitude.CompareTo(x.bounds.size.sqrMagnitude));
+            int keep = Mathf.Clamp(Mathf.CeilToInt(all.Count * st.lodStandInFraction), 1, Mathf.Max(1, st.lodStandInMax));
+            if (keep < big.Count) big.RemoveRange(keep, big.Count - keep);
+            float full = Mathf.Max(st.lodFullDetailScreenHeight, st.lodStandInScreenHeight + 0.0001f);
+            var g = inst.AddComponent<LODGroup>();
+            g.fadeMode = LODFadeMode.None;
+            g.SetLODs(new[] { new LOD(full, all.ToArray()), new LOD(st.lodStandInScreenHeight, big.ToArray()) });
+            g.RecalculateBounds();
+        }
+
         SpaceAnchor MakeAsteroidField(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)
         {
             var ast = s.asteroids;
@@ -432,7 +460,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var prefab = ast.asteroidPrefabs[rng.Next(ast.asteroidPrefabs.Count)];
                 var off = RandomOffset(rng, ast.fieldRadius).ToVector3();
                 float k = Mathf.Lerp(ast.asteroidScale.x, ast.asteroidScale.y, Mathf.Pow((float)rng.NextDouble(), 2f));
-                SpawnPrefab(prefab, a.transform, off, RandomRotation(rng), k);
+                SpawnPrefab(prefab, a.transform, off, RandomRotation(rng), k, stripColliders: true);   // decoration only (fix 5a)
             }
             return a;
         }

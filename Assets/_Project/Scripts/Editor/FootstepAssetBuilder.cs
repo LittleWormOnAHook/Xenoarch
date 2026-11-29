@@ -17,6 +17,9 @@ namespace DMI.Xenoarch.EditorTools
 
         static FootstepAssetBuilder()
         {
+            // Startup cost (fix 5d): runs once per editor session, not on every domain reload; the menu item re-runs it.
+            if (SessionState.GetBool("xa.startup.footsteps", false)) return;
+            SessionState.SetBool("xa.startup.footsteps", true);
             EditorApplication.delayCall += Ensure;
         }
 
