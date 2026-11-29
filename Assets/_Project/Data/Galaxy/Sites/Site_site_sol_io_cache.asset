@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f7798dee2c64a39a4fd3f1e23129145, type: 3}
+  m_Name: Site_site_sol_io_cache
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition
+  id: site.sol.io.cache
+  displayName: Io Cache
+  bodyId: body.sol.io
+  sceneName: Io_Excavation_01
+  position: {x: 95.7054, y: 0, z: -12.221346}
+  radius: 3
+  depth: 1.2
+  difficulty: 1
+  orbitalPassesNeeded: 1
+  signalStrength: 0.7
+  seed: 39969
+  artifactTableId: 
+  description: 
+  cellSize: 0.25
+  style: {fileID: 11400000, guid: ffb25ef01128f1c48ba96237fe32df71, type: 2}
+  artifacts: []
+  gateFact: 
+  isSurveyCache: 0
+  landingHint: {x: 113.7054, y: 0, z: -4.221346}
+  hasLandingHint: 1

@@ -19,13 +19,24 @@ MonoBehaviour:
   orbitAU: 0.0045
   orbitPeriodDays: 3.55
   radiusKm: 1561
+  rotationPeriodHours: 85.2
   gravityG: 0.134
   environment: {fileID: 11400000, guid: 662b5bb5e5742854bb64aa533ec2b189, type: 2}
-  sceneName: 
+  sceneName: Europa_Excavation_01
   arrivalSpawnId: default
   discoveredByDefault: 1
   archaeologicalPotential: 0.45
   seed: 8361
-  mapColor: {r: 0.85, g: 0.82, b: 0.75, a: 1}
-  orbitSkybox: {fileID: 0}
+  mapColor: {r: 0.8, g: 0.88, b: 0.95, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
   description: Ice shell over a subsurface ocean.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 9.936476, z: -40}
+  hasBaseLanding: 1

@@ -65,6 +65,34 @@ MonoBehaviour:
     profile: {fileID: 11400000, guid: 8a71985d2fd8cd74bb7bbdc99fc9ffc2, type: 2}
   - bodyId: body.g95ce62f6.p1
     profile: {fileID: 11400000, guid: 636c1f884fa8e1b45bd123ba3144012c, type: 2}
+  - bodyId: body.sol.mercury
+    profile: {fileID: 11400000, guid: 4fb012fbc3f6972408af24edc547d82d, type: 2}
+  - bodyId: body.sol.venus
+    profile: {fileID: 11400000, guid: e58a73c95f26405498080afe3a2d4c03, type: 2}
+  - bodyId: body.sol.ceres
+    profile: {fileID: 11400000, guid: 4f04631a8e84b1b48ad375cfcade894b, type: 2}
+  - bodyId: body.sol.vesta
+    profile: {fileID: 11400000, guid: 792f7cede2c0bee4b93dba0976ea4d60, type: 2}
+  - bodyId: body.sol.psyche
+    profile: {fileID: 11400000, guid: d8791296c9c6a7045877f02a9b26d86d, type: 2}
+  - bodyId: body.sol.io
+    profile: {fileID: 11400000, guid: b6fe624b747635a428e00d1e4adce74f, type: 2}
+  - bodyId: body.sol.europa
+    profile: {fileID: 11400000, guid: 94426d887061fb940830160f877d0773, type: 2}
+  - bodyId: body.sol.ganymede
+    profile: {fileID: 11400000, guid: f2ad59847a0c03744810d6dc90b2cbfd, type: 2}
+  - bodyId: body.sol.callisto
+    profile: {fileID: 11400000, guid: c9d407b7771d0594488959d7c19f780f, type: 2}
+  - bodyId: body.sol.titan
+    profile: {fileID: 11400000, guid: 6f0bc46847899a94a9ea41e42a9581ea, type: 2}
+  - bodyId: body.sol.enceladus
+    profile: {fileID: 11400000, guid: 8e16d59c93de2f1488acf838bc9e0d93, type: 2}
+  - bodyId: body.sol.miranda
+    profile: {fileID: 11400000, guid: 85874fe7acb05764faaf08e9e7aadbf9, type: 2}
+  - bodyId: body.sol.triton
+    profile: {fileID: 11400000, guid: b82bc8f039bb7ad4a8c077c8020b7cd3, type: 2}
+  - bodyId: body.sol.pluto
+    profile: {fileID: 11400000, guid: b8de4d068c8ba3742ba5618adeb52630, type: 2}
   archetypeDefaults:
   - {fileID: 11400000, guid: fc9d9b28a42a52a43890f0157ed15ffd, type: 2}
   - {fileID: 11400000, guid: efe73b8185bca624a87fe523593706bd, type: 2}

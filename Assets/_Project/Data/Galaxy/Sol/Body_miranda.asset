@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 231f0a4ab68843c19b09ae27fc26806b, type: 3}
+  m_Name: Body_miranda
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.CelestialBodyDefinition
+  id: body.sol.miranda
+  displayName: Miranda
+  kind: 3
+  parentId: body.sol.uranus
+  orbitAU: 0.00087
+  orbitPeriodDays: 1.41
+  radiusKm: 236
+  rotationPeriodHours: 33.9
+  gravityG: 0.008
+  environment: {fileID: 11400000, guid: bf4b91d8e7f599142b0c52e48128ef9b, type: 2}
+  sceneName: Miranda_Excavation_01
+  arrivalSpawnId: default
+  discoveredByDefault: 1
+  archaeologicalPotential: 0.25
+  seed: 33771
+  mapColor: {r: 0.75, g: 0.78, b: 0.82, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
+  description: Chaotic terrain and enormous cliffs.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 52.912754, z: -40}
+  hasBaseLanding: 1

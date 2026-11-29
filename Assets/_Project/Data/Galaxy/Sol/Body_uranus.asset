@@ -19,6 +19,7 @@ MonoBehaviour:
   orbitAU: 19.2
   orbitPeriodDays: 30687
   radiusKm: 25362
+  rotationPeriodHours: 0
   gravityG: 0.89
   environment: {fileID: 11400000, guid: dae5847469d624746bd7e1e0b982df98, type: 2}
   sceneName: 
@@ -27,4 +28,15 @@ MonoBehaviour:
   archaeologicalPotential: 0
   seed: 80257
   mapColor: {r: 0.6, g: 0.85, b: 0.9, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
   description: Ice giant. Orbit only.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 0, z: 0}
+  hasBaseLanding: 0

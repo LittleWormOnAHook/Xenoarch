@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -521,6 +521,10 @@ namespace DMI.Xenoarch.EditorTools
             if (n > 0) EditorSceneManager.MarkSceneDirty(scene);
             return n;
         }
+
+        public static bool TrySetupDigger(UnityEngine.SceneManagement.Scene scene, StringBuilder log) => SetupDigger(scene, log);
+        public static void PlaceLandingZone(string siteId, string name, Vector3 pos, Vector3 forward) => PlaceZone(siteId, name, pos, forward);
+        public static void PersistBakedLayers(TerrainData data, string terrainPath) => PersistProceduralLayers(data, terrainPath);
 
         static void PlaceZone(string siteId, string name, Vector3 pos, Vector3 forward)
         {

@@ -83,6 +83,146 @@ MonoBehaviour:
     clusterRocks: {x: 4, y: 8}
     cliffSlope: 38
     clusterMaxSlope: 45
+  - bodyId: body.sol.mercury
+    count: 480
+    clusterShare: 0.35
+    tint: {r: 0.55, g: 0.52, b: 0.48, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 48
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.venus
+    count: 400
+    clusterShare: 0.35
+    tint: {r: 0.82, g: 0.7, b: 0.4, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 40
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.ceres
+    count: 360
+    clusterShare: 0.35
+    tint: {r: 0.82, g: 0.84, b: 0.86, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 36
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.vesta
+    count: 420
+    clusterShare: 0.35
+    tint: {r: 0.5, g: 0.45, b: 0.4, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 42
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.psyche
+    count: 380
+    clusterShare: 0.35
+    tint: {r: 0.55, g: 0.5, b: 0.48, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 38
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.io
+    count: 400
+    clusterShare: 0.35
+    tint: {r: 0.85, g: 0.7, b: 0.25, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 40
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.europa
+    count: 320
+    clusterShare: 0.35
+    tint: {r: 0.86, g: 0.9, b: 0.95, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 32
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.ganymede
+    count: 400
+    clusterShare: 0.35
+    tint: {r: 0.7, g: 0.72, b: 0.75, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 40
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.callisto
+    count: 460
+    clusterShare: 0.35
+    tint: {r: 0.55, g: 0.52, b: 0.5, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 46
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.titan
+    count: 300
+    clusterShare: 0.35
+    tint: {r: 0.78, g: 0.55, b: 0.28, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 30
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.enceladus
+    count: 280
+    clusterShare: 0.35
+    tint: {r: 0.92, g: 0.95, b: 0.98, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 28
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.miranda
+    count: 340
+    clusterShare: 0.35
+    tint: {r: 0.8, g: 0.82, b: 0.85, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 34
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.triton
+    count: 360
+    clusterShare: 0.35
+    tint: {r: 0.85, g: 0.7, b: 0.72, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 36
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
+  - bodyId: body.sol.pluto
+    count: 340
+    clusterShare: 0.35
+    tint: {r: 0.85, g: 0.8, b: 0.75, a: 1}
+    sizeMultiplier: 1
+    maxSlope: 32
+    slopeClusters: 34
+    clusterRocks: {x: 4, y: 8}
+    cliffSlope: 38
+    clusterMaxSlope: 45
   fallback:
     bodyId: '*'
     count: 380

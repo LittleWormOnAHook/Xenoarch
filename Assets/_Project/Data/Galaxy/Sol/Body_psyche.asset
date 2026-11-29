@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 231f0a4ab68843c19b09ae27fc26806b, type: 3}
+  m_Name: Body_psyche
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.CelestialBodyDefinition
+  id: body.sol.psyche
+  displayName: 16 Psyche
+  kind: 2
+  parentId: 
+  orbitAU: 2.92
+  orbitPeriodDays: 1826
+  radiusKm: 113
+  rotationPeriodHours: 4.2
+  gravityG: 0.04
+  environment: {fileID: 11400000, guid: 403e79012d5a2014b98c03d96eeb8f72, type: 2}
+  sceneName: Psyche_Excavation_01
+  arrivalSpawnId: default
+  discoveredByDefault: 1
+  archaeologicalPotential: 0.55
+  seed: 61833
+  mapColor: {r: 0.62, g: 0.55, b: 0.5, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: a01121a83277da848a2a5f4917888ed4, type: 2}
+  orbitView: {fileID: 0}
+  description: Metal-rich asteroid; abandoned works and an alien-tech mystery.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 23.051214, z: -40}
+  hasBaseLanding: 1

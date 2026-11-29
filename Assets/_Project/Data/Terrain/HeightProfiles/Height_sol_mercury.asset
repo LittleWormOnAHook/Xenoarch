@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8900df152243cf3498a96bf228fee6b2, type: 3}
+  m_Name: Height_sol_mercury
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.PlanetHeightProfile
+  bodyId: body.sol.mercury
+  description: Mercury landing region
+  shape: 12
+  heightmapResolution: 1025
+  relief: 70
+  frequency: 0.0032
+  octaves: 5
+  persistence: 0.5
+  lacunarity: 2.03
+  ridgeWeight: 0
+  warp: 0
+  terraceSteps: 0
+  cliffSharpness: 0
+  mesaCoverage: 0
+  canyonDepth: 0
+  craterDensity: 0.85
+  peakDensity: 0.15
+  rimHeight: 12
+  rimStart: 0.82
+  noiseOffset: {x: 1.6660001, y: 19.097}
+  seedOffset: 19098
+  flattenRadius: 22
+  flattenFalloff: 2.2
+  futureRockPrefabs: 1
+  futureVegetation: 0
+  futureSnowLayer: 0
+  futureGlacierSheets: 0
+  futureIcebergs: 0
+  futureSnowDrifts: 0

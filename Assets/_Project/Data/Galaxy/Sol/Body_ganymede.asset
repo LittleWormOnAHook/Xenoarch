@@ -19,12 +19,24 @@ MonoBehaviour:
   orbitAU: 0.0072
   orbitPeriodDays: 7.15
   radiusKm: 2634
+  rotationPeriodHours: 171.7
   gravityG: 0.146
   environment: {fileID: 11400000, guid: 662b5bb5e5742854bb64aa533ec2b189, type: 2}
-  sceneName: 
+  sceneName: Ganymede_Excavation_01
   arrivalSpawnId: default
   discoveredByDefault: 1
   archaeologicalPotential: 0.35
   seed: 71689
-  mapColor: {r: 0.65, g: 0.6, b: 0.55, a: 1}
-  description: Largest moon in the system.
+  mapColor: {r: 0.65, g: 0.68, b: 0.72, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
+  description: 'Largest moon: grooved dark terrain mixed with bright ice.'
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 0, z: 0}
+  hasBaseLanding: 0

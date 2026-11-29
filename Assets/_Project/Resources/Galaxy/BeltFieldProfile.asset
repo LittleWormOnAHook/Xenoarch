@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ba7fbdc5c07eee4da1e15e1efd9441a, type: 3}
+  m_Name: BeltFieldProfile
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.BeltFieldProfile
+  denseBodyIds:
+  - body.sol.asteroid_belt
+  sparseBodyIds:
+  - body.sol.ceres
+  - body.sol.vesta
+  - body.sol.psyche
+  lods:
+  - mesh: {fileID: 4300000, guid: 8ae10ecdf1290c945add9b0db0d5b0bb, type: 3}
+    material: {fileID: 2100000, guid: 5610f300e577cc34aab855d5e68f0a9c, type: 2}
+    count: 8
+    scale: {x: 14, y: 28}
+    shadows: 1
+  - mesh: {fileID: 4300000, guid: 4dbf08d3fa8aeb049b2deb097f18bc65, type: 3}
+    material: {fileID: 2100000, guid: 5610f300e577cc34aab855d5e68f0a9c, type: 2}
+    count: 40
+    scale: {x: 8, y: 18}
+    shadows: 1
+  - mesh: {fileID: 4300000, guid: c134378ff4e1c8a47ad9ac52738b1588, type: 3}
+    material: {fileID: 2100000, guid: 5610f300e577cc34aab855d5e68f0a9c, type: 2}
+    count: 120
+    scale: {x: 4, y: 10}
+    shadows: 0
+  - mesh: {fileID: 4300000, guid: 8c11560152a111749a0fd51161f11aa0, type: 3}
+    material: {fileID: 2100000, guid: 5610f300e577cc34aab855d5e68f0a9c, type: 2}
+    count: 200
+    scale: {x: 1.5, y: 5}
+    shadows: 0
+  innerRadius: 80
+  outerRadius: 420
+  sparseScale: 0.45
+  tumbleDegPerSec: 4
+  cap: 500

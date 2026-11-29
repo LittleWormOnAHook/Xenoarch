@@ -19,12 +19,24 @@ MonoBehaviour:
   orbitAU: 0.0028
   orbitPeriodDays: 1.77
   radiusKm: 1821
+  rotationPeriodHours: 42.5
   gravityG: 0.18
-  environment: {fileID: 11400000, guid: 662b5bb5e5742854bb64aa533ec2b189, type: 2}
-  sceneName: 
+  environment: {fileID: 11400000, guid: a724fa99e3edbf94ba5f4b41c644edf2, type: 2}
+  sceneName: Io_Excavation_01
   arrivalSpawnId: default
   discoveredByDefault: 1
   archaeologicalPotential: 0.2
   seed: 39969
-  mapColor: {r: 0.95, g: 0.85, b: 0.35, a: 1}
-  description: Volcanic. Surface hazards exceed current equipment.
+  mapColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 5c6490ff637c530b9b2f3b3efcda4c83, type: 2}
+  orbitView: {fileID: 0}
+  description: Volcanic sulphur plains. Heat-shield gear required to land.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 19.18556, z: -40}
+  hasBaseLanding: 1

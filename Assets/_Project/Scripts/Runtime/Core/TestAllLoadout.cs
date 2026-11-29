@@ -1,6 +1,7 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Artifacts;
 using DMI.Xenoarch.Discovery;
+using DMI.Xenoarch.Crafting;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.Items;
@@ -78,6 +79,15 @@ namespace DMI.Xenoarch.Core
             // Phase 2 M4: every resource found and max crafting level, so the whole crafting tree is open.
             session.ResourceDiscovery?.MarkAll();
             session.CraftProgress?.UnlockAll();
+            // Sol expansion: Test All must open Io and outer Sol (and EVA / cryo gates) even if a recipe is missing.
+            if (session.Upgrades != null)
+            {
+                foreach (var id in new[] {
+                    UpgradeCatalog.HeatShield, UpgradeCatalog.OuterDrive, UpgradeCatalog.RoverHeater,
+                    UpgradeCatalog.SuitCold, UpgradeCatalog.SuitHeat, UpgradeCatalog.SuitFilter,
+                    UpgradeCatalog.SuitPressure, UpgradeCatalog.SuitRadiation })
+                    while (session.Upgrades.Raise(id)) { }
+            }
 
             var unlocks = session.Economy != null && session.Economy.Settings != null ? session.Economy.Settings.rankUnlocks : null;
             if (unlocks != null)
@@ -182,3 +192,4 @@ namespace DMI.Xenoarch.Core
         }
     }
 }
+

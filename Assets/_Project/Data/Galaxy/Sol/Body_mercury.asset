@@ -19,12 +19,24 @@ MonoBehaviour:
   orbitAU: 0.39
   orbitPeriodDays: 88
   radiusKm: 2440
+  rotationPeriodHours: 1407.5
   gravityG: 0.38
-  environment: {fileID: 11400000, guid: 5fac926dabbf55d4a95db386765f0917, type: 2}
-  sceneName: 
+  environment: {fileID: 11400000, guid: f01e719af9cf2234fb56b97ac2ae7911, type: 2}
+  sceneName: Mercury_Excavation_01
   arrivalSpawnId: default
   discoveredByDefault: 1
   archaeologicalPotential: 0.1
   seed: 19098
   mapColor: {r: 0.6, g: 0.58, b: 0.55, a: 1}
-  description: Scorched, airless. No surveyed landing zone.
+  orbitSkybox: {fileID: 2100000, guid: 5226557740a3e3c46a5ebb0ea352d3d5, type: 2}
+  orbitView: {fileID: 0}
+  description: Scorched, airless basins.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 33.01097, z: -40}
+  hasBaseLanding: 1

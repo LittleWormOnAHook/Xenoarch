@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f7798dee2c64a39a4fd3f1e23129145, type: 3}
+  m_Name: Site_site_sol_pluto_cache
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition
+  id: site.sol.pluto.cache
+  displayName: Pluto Cache
+  bodyId: body.sol.pluto
+  sceneName: Pluto_Excavation_01
+  position: {x: 65.299545, y: 0, z: 15.552805}
+  radius: 3
+  depth: 1.2
+  difficulty: 1
+  orbitalPassesNeeded: 1
+  signalStrength: 0.7
+  seed: 89339
+  artifactTableId: 
+  description: 
+  cellSize: 0.25
+  style: {fileID: 11400000, guid: d108ad1e1fdf7ef46944c53edee0976a, type: 2}
+  artifacts: []
+  gateFact: 
+  isSurveyCache: 0
+  landingHint: {x: 83.299545, y: 18.584085, z: 23.552805}
+  hasLandingHint: 1

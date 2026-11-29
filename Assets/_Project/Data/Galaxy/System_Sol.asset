@@ -18,8 +18,15 @@ MonoBehaviour:
   stellarClass: G2V
   seed: 1
   knownByDefault: 1
+  revealFact: 
+  revealNote: 
   minFtlRangeLy: 0
   archaeologicalPotential: 0.6
+  navDestination: 0
+  starRadiusSolar: 0
+  starLuminositySolar: 0
+  spaceSkybox: {fileID: 0}
+  arrivalOrbitView: {fileID: 0}
   bodies:
   - {fileID: 11400000, guid: 9deb431fcbdb8c74894d8f96ef579319, type: 2}
   - {fileID: 11400000, guid: f02a03eb521c5b44d96f0152be47cc44, type: 2}
@@ -29,6 +36,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 994096036408dd940a5d7918ae40101a, type: 2}
   - {fileID: 11400000, guid: 4594f551386176b40b10421903c84b5a, type: 2}
   - {fileID: 11400000, guid: 84f1cdf8cbd7b484593457f163b46e11, type: 2}
+  - {fileID: 11400000, guid: e3daa6861694e504f8e55ac1ac9376b1, type: 2}
+  - {fileID: 11400000, guid: 73161fe4c9c2b6140ab139e5dc63212c, type: 2}
+  - {fileID: 11400000, guid: af78bed60ad52654bba461cbd61d7572, type: 2}
   - {fileID: 11400000, guid: f31b5cb347820cb42ad69fef4af37907, type: 2}
   - {fileID: 11400000, guid: 896ab9c19af91b94eb2d18bc63f0052b, type: 2}
   - {fileID: 11400000, guid: a3525538edb96ff4ba48789915f65cfc, type: 2}
@@ -38,5 +48,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 83af86b331bf9104c8b4b30ab4987129, type: 2}
   - {fileID: 11400000, guid: 5612f4702bb180b4289605b8134c0de2, type: 2}
   - {fileID: 11400000, guid: a12f582627fcdc7459b693cd39858e1d, type: 2}
+  - {fileID: 11400000, guid: f903ad72cb4eae549ac5ec42ac76785c, type: 2}
   - {fileID: 11400000, guid: 9dd9347aeb0c8834c926ac201498c7c4, type: 2}
+  - {fileID: 11400000, guid: 6bc11fe481362864ea53a7a6454deeac, type: 2}
   - {fileID: 11400000, guid: abdef8cfecc9b8244adbf9da8b453c85, type: 2}

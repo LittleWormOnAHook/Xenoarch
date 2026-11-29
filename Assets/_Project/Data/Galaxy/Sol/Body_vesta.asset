@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 231f0a4ab68843c19b09ae27fc26806b, type: 3}
+  m_Name: Body_vesta
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.CelestialBodyDefinition
+  id: body.sol.vesta
+  displayName: Vesta
+  kind: 2
+  parentId: 
+  orbitAU: 2.36
+  orbitPeriodDays: 1325
+  radiusKm: 262
+  rotationPeriodHours: 5.34
+  gravityG: 0.025
+  environment: {fileID: 11400000, guid: 403e79012d5a2014b98c03d96eeb8f72, type: 2}
+  sceneName: Vesta_Excavation_01
+  arrivalSpawnId: default
+  discoveredByDefault: 1
+  archaeologicalPotential: 0.3
+  seed: 55201
+  mapColor: {r: 0.55, g: 0.48, b: 0.4, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 5226557740a3e3c46a5ebb0ea352d3d5, type: 2}
+  orbitView: {fileID: 0}
+  description: Basaltic highlands around a huge crater basin.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 32.376266, z: -40}
+  hasBaseLanding: 1

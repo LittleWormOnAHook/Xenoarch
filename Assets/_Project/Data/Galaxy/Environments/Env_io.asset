@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ec190fd0f13ef141984790237bbd44d, type: 3}
+  m_Name: Env_io
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.EnvironmentProfile
+  id: env.io
+  displayName: Io volcanic surface
+  gravity: 1.8
+  atmosphere: Tenuous SO2
+  breathable: 0
+  surfaceTemperatureC: -140
+  applyLighting: 1
+  ambientColor: {r: 0.28, g: 0.18, b: 0.08, a: 1}
+  sunShadowStrength: 1
+  fog: 1
+  fogColor: {r: 0.45, g: 0.32, b: 0.1, a: 1}
+  fogDensity: 0.008
+  volumeProfile: {fileID: 0}
+  skybox: {fileID: 2100000, guid: 5c6490ff637c530b9b2f3b3efcda4c83, type: 2}

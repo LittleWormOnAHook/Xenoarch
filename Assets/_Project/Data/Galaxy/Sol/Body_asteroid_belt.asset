@@ -19,6 +19,7 @@ MonoBehaviour:
   orbitAU: 2.7
   orbitPeriodDays: 1680
   radiusKm: 0
+  rotationPeriodHours: 0
   gravityG: 0
   environment: {fileID: 11400000, guid: 5fac926dabbf55d4a95db386765f0917, type: 2}
   sceneName: 
@@ -27,4 +28,15 @@ MonoBehaviour:
   archaeologicalPotential: 0.3
   seed: 96842
   mapColor: {r: 0.55, g: 0.5, b: 0.45, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: a01121a83277da848a2a5f4917888ed4, type: 2}
+  orbitView: {fileID: 0}
   description: Navigational entry. Mining claims; occasional anomalous returns.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 0, z: 0}
+  hasBaseLanding: 0

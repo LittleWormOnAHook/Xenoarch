@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f7798dee2c64a39a4fd3f1e23129145, type: 3}
+  m_Name: Site_site_sol_psyche_mystery
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition
+  id: site.sol.psyche.mystery
+  displayName: Psyche Mystery Chamber
+  bodyId: body.sol.psyche
+  sceneName: Psyche_Excavation_01
+  position: {x: -60, y: 0, z: 90}
+  radius: 4
+  depth: 2
+  difficulty: 1
+  orbitalPassesNeeded: 1
+  signalStrength: 0.7
+  seed: 61834
+  artifactTableId: 
+  description: 
+  cellSize: 0.25
+  style: {fileID: 11400000, guid: ffb25ef01128f1c48ba96237fe32df71, type: 2}
+  artifacts: []
+  gateFact: puzzle.solved:sol_alloy_seal
+  isSurveyCache: 0
+  landingHint: {x: -42, y: 0, z: 80}
+  hasLandingHint: 1

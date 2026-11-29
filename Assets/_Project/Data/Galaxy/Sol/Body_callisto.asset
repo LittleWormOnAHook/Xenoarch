@@ -19,12 +19,24 @@ MonoBehaviour:
   orbitAU: 0.0126
   orbitPeriodDays: 16.7
   radiusKm: 2410
+  rotationPeriodHours: 400.5
   gravityG: 0.126
   environment: {fileID: 11400000, guid: 662b5bb5e5742854bb64aa533ec2b189, type: 2}
-  sceneName: 
+  sceneName: Callisto_Excavation_01
   arrivalSpawnId: default
   discoveredByDefault: 1
   archaeologicalPotential: 0.4
   seed: 52284
-  mapColor: {r: 0.45, g: 0.42, b: 0.4, a: 1}
-  description: Ancient, heavily cratered surface.
+  mapColor: {r: 0.5, g: 0.48, b: 0.46, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
+  description: Ancient, densely cratered ice-rock.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 24.16527, z: -40}
+  hasBaseLanding: 1

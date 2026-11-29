@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using DMI.Xenoarch.Discovery;
 using DMI.Xenoarch.Save;
@@ -43,6 +43,18 @@ namespace DMI.Xenoarch.Artifacts
                 groupId = StarMapGroup, slots = 8, title = "Vael star map", unlockSystemId = "sys.proxima_centauri",
                 revealTitle = "PROXIMA CENTAURI",
                 revealText = "RA 14h 29m 43s   Dec -62\u00B0 40' 46\"   Distance 4.25 ly",
+            },
+            new PuzzleSpec
+            {
+                groupId = "sol_ice_register", slots = 5, title = "Ice Register",
+                revealTitle = "EUROPA OCEAN CONTACT",
+                revealText = "The register unlocks a sealed shaft on Europa. Side lore only: it does not open a new star system.",
+            },
+            new PuzzleSpec
+            {
+                groupId = "sol_alloy_seal", slots = 5, title = "Alloy Seal",
+                revealTitle = "PSYCHE CHAMBER",
+                revealText = "The seal opens the alien-tech chamber on 16 Psyche. It does not feed the navigation core or Proxima.",
             },
         };
 
@@ -180,3 +192,4 @@ namespace DMI.Xenoarch.Artifacts
         }
     }
 }
+

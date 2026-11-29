@@ -23,6 +23,20 @@ namespace DMI.Xenoarch.Weather
         {
             new Row { bodyId = "body.sol.moon", name = "Moon", type = WeatherArchetype.Airless, kPa = 0f, tempC = -20f, windMax = 0f, note = "Vacuum. No wind or precipitation; faint helmet static and rare micrometeorite motes." },
             new Row { bodyId = "body.sol.mars", name = "Mars", type = WeatherArchetype.ThinDusty, kPa = 0.6f, tempC = -60f, windMax = 24f, note = "Thin CO2 air: dull, quiet wind, dust devils, dust storms, rare CO2 frost flurries." },
+            new Row { bodyId = "body.sol.mercury", name = "Mercury", type = WeatherArchetype.Airless, kPa = 0f, tempC = 170f, windMax = 0f, note = "Airless, scorched: helmet static and rare motes." },
+            new Row { bodyId = "body.sol.venus", name = "Venus", type = WeatherArchetype.Volcanic, kPa = 9200f, tempC = 464f, windMax = 18f, note = "Dense, crushing CO2: heavy haze and acid-tinted gusts." },
+            new Row { bodyId = "body.sol.ceres", name = "Ceres", type = WeatherArchetype.Airless, kPa = 0f, tempC = -105f, windMax = 0f, note = "Airless icy-rock: faint frost motes." },
+            new Row { bodyId = "body.sol.vesta", name = "Vesta", type = WeatherArchetype.Airless, kPa = 0f, tempC = -60f, windMax = 0f, note = "Airless basaltic highlands." },
+            new Row { bodyId = "body.sol.psyche", name = "16 Psyche", type = WeatherArchetype.Airless, kPa = 0f, tempC = -80f, windMax = 0f, note = "Airless metal-rich rock." },
+            new Row { bodyId = "body.sol.io", name = "Io", type = WeatherArchetype.Volcanic, kPa = 0.0001f, tempC = -140f, windMax = 8f, note = "Tenuous SO2: ash haze and sulphur gusts. No Earth-like rain." },
+            new Row { bodyId = "body.sol.europa", name = "Europa", type = WeatherArchetype.Airless, kPa = 0f, tempC = -170f, windMax = 0f, note = "Airless ice: diamond dust, no blizzard wind." },
+            new Row { bodyId = "body.sol.ganymede", name = "Ganymede", type = WeatherArchetype.Airless, kPa = 0f, tempC = -160f, windMax = 0f, note = "Airless mixed ice and rock, calmer than Europa." },
+            new Row { bodyId = "body.sol.callisto", name = "Callisto", type = WeatherArchetype.Airless, kPa = 0f, tempC = -150f, windMax = 0f, note = "Airless, ancient cratered ice-rock." },
+            new Row { bodyId = "body.sol.titan", name = "Titan", type = WeatherArchetype.Temperate, kPa = 146.7f, tempC = -179f, windMax = 12f, note = "Thick nitrogen-methane haze: drizzle and rare methane rain, not snowstorms." },
+            new Row { bodyId = "body.sol.enceladus", name = "Enceladus", type = WeatherArchetype.Airless, kPa = 0f, tempC = -200f, windMax = 0f, note = "Airless ice with plume grains near the south-pole vents." },
+            new Row { bodyId = "body.sol.miranda", name = "Miranda", type = WeatherArchetype.Airless, kPa = 0f, tempC = -187f, windMax = 0f, note = "Airless chaotic ice and rock." },
+            new Row { bodyId = "body.sol.triton", name = "Triton", type = WeatherArchetype.Ice, kPa = 0.0015f, tempC = -235f, windMax = 4f, note = "Thin nitrogen: ice motes and a weak haze." },
+            new Row { bodyId = "body.sol.pluto", name = "Pluto", type = WeatherArchetype.Airless, kPa = 0.001f, tempC = -229f, windMax = 0f, note = "Thin N2: diamond dust, no wind storms." },
             new Row { bodyId = "body.alpha_centauri.p0", name = "Alpha Centauri b", type = WeatherArchetype.Airless, note = "Barren cratered basin, airless." },
             new Row { bodyId = "body.alpha_centauri.p1", name = "Alpha Centauri c", type = WeatherArchetype.Temperate, kPa = 82f, tempC = 11f, windMax = 20f, note = "Temperate rocky world: rain, fog, thunderstorms." },
             new Row { bodyId = "body.barnards_star.p0", name = "Barnard d", type = WeatherArchetype.Airless, note = "Barren flats, airless." },
@@ -225,3 +239,4 @@ namespace DMI.Xenoarch.Weather
         }
     }
 }
+

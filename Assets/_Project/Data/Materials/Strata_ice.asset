@@ -12,7 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e90bb84484bf3a4c90e819cafa7b9e6, type: 3}
   m_Name: Strata_ice
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Materials.StrataProfile
-  bodyIds: []
+  bodyIds:
+  - body.sol.ceres
+  - body.sol.europa
+  - body.sol.ganymede
+  - body.sol.callisto
+  - body.sol.titan
+  - body.sol.enceladus
+  - body.sol.miranda
+  - body.sol.triton
+  - body.sol.pluto
   forProceduralType: 1
   proceduralType: 2
   bands:

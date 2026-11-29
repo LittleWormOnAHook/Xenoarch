@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 
 namespace DMI.Xenoarch.Core
@@ -17,7 +17,7 @@ namespace DMI.Xenoarch.Core
             "jupiter", "io", "europa", "ganymede", "callisto", "saturn", "titan", "enceladus", "uranus", "miranda", "neptune", "triton", "pluto",
         };
         /// <summary>Cryogenic worlds: the rover needs its heater.</summary>
-        static readonly HashSet<string> Cryo = new HashSet<string> { "europa", "titan", "enceladus", "pluto", "triton" };
+        static readonly HashSet<string> Cryo = new HashSet<string> { "europa", "titan", "enceladus", "pluto", "triton", "miranda" };
 
         public static string Segment(string bodyId)
         {
@@ -62,3 +62,4 @@ namespace DMI.Xenoarch.Core
         }
     }
 }
+

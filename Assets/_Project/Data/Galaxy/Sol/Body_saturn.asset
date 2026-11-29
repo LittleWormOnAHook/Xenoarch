@@ -19,6 +19,7 @@ MonoBehaviour:
   orbitAU: 9.54
   orbitPeriodDays: 10759
   radiusKm: 58232
+  rotationPeriodHours: 0
   gravityG: 1.07
   environment: {fileID: 11400000, guid: dae5847469d624746bd7e1e0b982df98, type: 2}
   sceneName: 
@@ -27,4 +28,15 @@ MonoBehaviour:
   archaeologicalPotential: 0
   seed: 94756
   mapColor: {r: 0.9, g: 0.82, b: 0.6, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 3131b45f8f32576786d2c1adf16fd419, type: 2}
+  orbitView: {fileID: 0}
   description: Ringed gas giant. Orbit only.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 0, z: 0}
+  hasBaseLanding: 0

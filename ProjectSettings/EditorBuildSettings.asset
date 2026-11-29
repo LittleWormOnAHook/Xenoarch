@@ -92,5 +92,47 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Generated/Surface_g95ce62f6_p1.unity
     guid: c933dae33a310de47af4fef6ce458043
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Mercury_Excavation_01.unity
+    guid: 2fe591e107582a343a6296291850bcfb
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Venus_Excavation_01.unity
+    guid: dd3b95f0f68b3ab4f83e151228523bd4
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Ceres_Excavation_01.unity
+    guid: b4109ce5461d53a49b730b77829a3e0e
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Vesta_Excavation_01.unity
+    guid: 1ecbe3ae49cd6794f8f71d24d544fce2
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Psyche_Excavation_01.unity
+    guid: 60e06520b5485294ca5efcd4f902a506
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Io_Excavation_01.unity
+    guid: bc6a2a976e89e304196a88aa58d3673c
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Europa_Excavation_01.unity
+    guid: 8b91c4de2fb31f04c8b3bdb4dde8a363
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Ganymede_Excavation_01.unity
+    guid: d21d5e3aa23e3cf4f8a1ea674a016186
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Callisto_Excavation_01.unity
+    guid: a7c2ae1ad56b44b49b82718bd2deed64
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Titan_Excavation_01.unity
+    guid: 23b4d76c25e424d498cfece6fd650117
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Enceladus_Excavation_01.unity
+    guid: 388d65f5e4eb4bc41b2dde47a28af035
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Miranda_Excavation_01.unity
+    guid: a9df8ddccbf368f4185b4002dd71553a
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Triton_Excavation_01.unity
+    guid: 49468c4fe862fa248b31745549fb95c1
+  - enabled: 1
+    path: Assets/_Project/Scenes/Sol/Pluto_Excavation_01.unity
+    guid: 72e1bd402a389be4eb41747b4b055383
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

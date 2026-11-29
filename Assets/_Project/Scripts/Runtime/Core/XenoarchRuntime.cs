@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using DMI.Xenoarch.Items;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Save;
@@ -90,6 +90,7 @@ namespace DMI.Xenoarch.Core
             gameObject.AddComponent<DMI.Xenoarch.UI.ObjectiveHud>();
             gameObject.AddComponent<DMI.Xenoarch.Excavation.ChamberDirector>();
             gameObject.AddComponent<DMI.Xenoarch.World.RockScatterDirector>();
+            gameObject.AddComponent<DMI.Xenoarch.Galaxy.BeltFieldDirector>();
             _session.Artifacts.ResearchCompleted += (a, op, result) =>
                 _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Research,
                     "research:" + (a != null ? a.instanceId : "") + ":" + op,
@@ -259,3 +260,4 @@ namespace DMI.Xenoarch.Core
         static PlayerLocationState NewLocation(string scene, string spawn) => new PlayerLocationState { sceneName = scene, spawnId = spawn };
     }
 }
+
