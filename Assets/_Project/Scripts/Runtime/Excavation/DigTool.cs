@@ -17,6 +17,7 @@ namespace DMI.Xenoarch.Excavation
     {
         public const float Reach = 3f;
         public int Equipped { get; private set; } = -1;
+        public bool Using { get; private set; }
 
         [Header("Dig strength (tool tiers are DigToolDefinition assets; this scales them all)")]
         [Tooltip("Global chunk-size multiplier for every tool (1 = as authored).")] [Range(0.25f, 4f)] public float strengthScale = 1f;
@@ -47,6 +48,19 @@ namespace DMI.Xenoarch.Excavation
         string _flash;
         float _digUntil; // "Digging:" while strokes keep landing
 
+
+        bool PistolHold
+        {
+            get
+            {
+                if (Equipped < 0) return false;
+                var all = DigTools.All;
+                if (Equipped >= all.Length) return false;
+                var cat = HeldToolCatalog.Load();
+                var e = cat != null ? cat.EntryFor(all[Equipped].itemId, HeldToolCatalog.MkFor(all[Equipped].itemId)) : null;
+                return e != null && e.IsPistol;
+            }
+        }
         void Awake()
         {
             SonicAwake();
@@ -99,7 +113,7 @@ namespace DMI.Xenoarch.Excavation
 
         public void Holster()
         {
-            if (Equipped < 0) return;
+            if (Equipped < 0) { Using = false; return; }
             Equipped = -1;
             if (_arms != null) _arms.SetHeld(Hand.Right, false);
             XenoarchUI.Show(_panel, false);
@@ -126,7 +140,7 @@ namespace DMI.Xenoarch.Excavation
                     else if (Equipped >= 0) Holster();
                 }
             }
-            if (Equipped < 0) return;
+            if (Equipped < 0) { Using = false; return; }
             if (!Has(Current.itemId) || (_scanner != null && _scanner.Equipped)) { Holster(); return; }
             _kind = SonicTools.KindOf(Current.itemId);
             bool sonic = _kind != SonicToolKind.None;
@@ -140,6 +154,7 @@ namespace DMI.Xenoarch.Excavation
             var tool = Current;
 
             bool held = !UIState.BlocksGameplay && ((mouse != null && mouse.leftButton.isPressed) || (gp != null && gp.rightTrigger.isPressed));
+            Using = held && site != null && inReach && (sonic ? SonicTools.Blocked(_kind) == null : true);
             bool refusedHere = false;
             string lockWhy = sonic ? SonicTools.Blocked(_kind) : null;
             if (lockWhy != null && held && site != null && inReach) SonicLocked(lockWhy);
@@ -153,7 +168,7 @@ namespace DMI.Xenoarch.Excavation
                     _digUntil = Time.time + 0.6f;
                     if (sonic) SonicFx(site, hit, tool);
                     else { _audio.pitch = Random.Range(0.85f, 1.15f); _audio.PlayOneShot(_scrape); }
-                    if (_arms != null && !_arms.Reaching) _arms.Reach(hit.point, null);
+                    if (_arms != null && !_arms.Reaching && !PistolHold) _arms.Reach(hit.point, null);
                     StrataFinds(site, r);
                     DigSiteFlags.Instance?.OnStroke(site, hit.point);
                     if (r.emerged != null)

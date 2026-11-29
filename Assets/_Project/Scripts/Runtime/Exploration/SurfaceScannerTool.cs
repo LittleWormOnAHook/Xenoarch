@@ -23,6 +23,13 @@ namespace DMI.Xenoarch.Exploration
 
         public bool Equipped { get; private set; }
         public string LastReading { get; private set; }
+        public float LastSignal01 { get; private set; }
+        public float LastDistanceM { get; private set; }
+        public float LastBearingRel { get; private set; }
+        public float LastDepthM { get; private set; }
+        public bool HasLastFix { get; private set; }
+        /// <summary>True during a sweep or while a pulse reading is still on screen.</summary>
+        public bool Using => Equipped && (Sweeping || _clearAt > Time.time);
         /// <summary>The equipped handheld scanner, if any. Used by the detector HUD.</summary>
         public static SurfaceScannerTool Active { get; private set; }
 
@@ -381,6 +388,8 @@ namespace DMI.Xenoarch.Exploration
 
             if (best == null)
             {
+                HasLastFix = false;
+                LastSignal01 = LastDistanceM = LastBearingRel = LastDepthM = 0f;
                 SetText(cacheLine ?? $"No signal within {range:0} m (max depth {maxDepth:0.#} m).");
                 Beep(cacheLine != null ? 1.8f : 0.6f, cacheLine != null ? 2 : 1);
                 return;
@@ -405,6 +414,11 @@ namespace DMI.Xenoarch.Exploration
             x.Reveal(best.Id, pin ? (int)SiteRevealLevel.Pinpointed : (int)SiteRevealLevel.SurfaceSignal);
             if (pin) { SiteMarkerDirector.Instance?.Refresh(); SiteMarkerDirector.Instance?.Ping(best.Id); }
 
+            HasLastFix = true;
+            LastSignal01 = Mathf.Clamp01(bestScore);
+            LastDistanceM = distShown;
+            LastBearingRel = rel;
+            LastDepthM = depthShown;
             string fixLine = $"Fix {Mathf.RoundToInt(fix.quality * 100f)}%  {ScanTriangulation.Advice(fix)}";
             string body = pin
                 ? $"PINPOINTED{(triangulated && !close ? " (triangulated)" : "")}: {best.displayName}\n~{distShown:0} m {Direction(rel)}   depth {depthShown:0.0} m ±{Mathf.Max(0.1f, depthErr):0.0}\n{(wasPinned ? "Site already marked." : "Site marked.")}"

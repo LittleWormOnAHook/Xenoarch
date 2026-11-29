@@ -110,6 +110,47 @@ namespace DMI.Xenoarch.Player
             animator.SetBool(ToolHeldId, AnyHeld);
         }
 
+        AnimatorOverrideController _heldOverrides;
+        AnimationClip _deviceIdle;
+        AnimationClip _heldOverrideApplied;
+        bool _heldOverrideReady;
+
+        /// <summary>Replace the right-hand Held pose (DeviceIdle) with a pistol clip, or null to restore the default.</summary>
+        public void SetHeldOverride(AnimationClip clip)
+        {
+            if (animator == null) return;
+            if (clip == _heldOverrideApplied && _heldOverrideReady) return;
+            EnsureHeldOverride();
+            if (_deviceIdle == null || _heldOverrides == null) return;
+            _heldOverrides[_deviceIdle] = clip != null ? clip : _deviceIdle;
+            _heldOverrideApplied = clip;
+            _heldOverrideReady = true;
+        }
+
+        void EnsureHeldOverride()
+        {
+            if (_heldOverrides != null && _deviceIdle != null) return;
+            var current = animator.runtimeAnimatorController;
+            if (current == null) return;
+            RuntimeAnimatorController src = current;
+            if (current is AnimatorOverrideController existing)
+            {
+                _heldOverrides = existing;
+                src = existing.runtimeAnimatorController;
+            }
+            else
+            {
+                _heldOverrides = new AnimatorOverrideController(current);
+                animator.runtimeAnimatorController = _heldOverrides;
+            }
+            if (src == null) return;
+            foreach (var c in src.animationClips)
+            {
+                if (c != null && c.name.IndexOf("DeviceIdle", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                { _deviceIdle = c; break; }
+            }
+        }
+
         /// <summary>Raise a hand for a short gesture without equipping anything.</summary>
         public void RaiseTemporarily(Hand hand, float seconds) => _tempUntil[(int)hand] = Mathf.Max(_tempUntil[(int)hand], Time.time + seconds);
 

@@ -20,6 +20,7 @@ namespace DMI.Xenoarch.Excavation
     public sealed class DepthProbeTool : MonoBehaviour
     {
         public bool Equipped { get; private set; }
+        public bool Using { get; private set; }
         DepthProbeDefinition _def;
         IPlayerRig _rig;
         DigTool _dig;
@@ -63,6 +64,7 @@ namespace DMI.Xenoarch.Excavation
             on = on && HasItem;
             if (on == Equipped) return;
             Equipped = on;
+            if (!on) Using = false;
             if (on)
             {
                 if (_dig != null) _dig.Holster();
@@ -97,6 +99,7 @@ namespace DMI.Xenoarch.Excavation
 
             bool pressed = (mouse != null && mouse.leftButton.wasPressedThisFrame) || (gp != null && gp.rightTrigger.wasPressedThisFrame);
             bool held = (mouse != null && mouse.leftButton.isPressed) || (gp != null && gp.rightTrigger.isPressed);
+            Using = Equipped && held;
             if (pressed || (held && Time.time >= _nextPulse))
             {
                 _nextPulse = Time.time + Mathf.Max(0.05f, _def.holdInterval);

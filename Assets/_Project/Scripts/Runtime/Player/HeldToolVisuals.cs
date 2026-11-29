@@ -11,8 +11,7 @@ namespace DMI.Xenoarch.Player
     /// Shows the matching first-person tool model on <see cref="FirstPersonArms.RightSlot"/> when a tool is
     /// equipped from the hotbar, and raises the arm via <see cref="FirstPersonArms.SetHeld"/>. Hidden on
     /// holster or tool switch. Authored prefabs come from <see cref="HeldToolCatalog"/> (preferred over the
-    /// procedural sonic placeholder). The probe and drill only appear when those items are actually owned
-    /// (their equip paths already refuse if the inventory count is 0). Added by <see cref="PlayerToolsBootstrap"/>.
+    /// procedural sonic placeholder). Added by <see cref="PlayerToolsBootstrap"/>.
     /// </summary>
     public sealed class HeldToolVisuals : MonoBehaviour
     {
@@ -40,11 +39,11 @@ namespace DMI.Xenoarch.Player
         {
             Show(null, 1);
             SetHeld(false);
+            if (_arms != null) _arms.SetHeldOverride(null);
         }
 
         public bool HasTool => CurrentId() != null;
 
-        /// <summary>The catalog row for the tool currently shown, if any.</summary>
         public HeldToolEntry CurrentEntry
         {
             get
@@ -55,7 +54,6 @@ namespace DMI.Xenoarch.Player
             }
         }
 
-        /// <summary>The active held instance under the right hand slot, if any.</summary>
         public GameObject CurrentInstance
         {
             get
@@ -65,18 +63,30 @@ namespace DMI.Xenoarch.Player
             }
         }
 
-        /// <summary>Copies the current instance's local pose into its catalog row. Returns the row, or null if nothing is held.</summary>
+        /// <summary>True when the equipped tool is firing, sweeping or pulsing (drives use-vibration, not the shovel reach).</summary>
+        public bool ToolInUse
+        {
+            get
+            {
+                if (_scanner != null && _scanner.Equipped) return _scanner.Using;
+                if (_probe != null && _probe.Equipped) return _probe.Using;
+                if (_dig != null) return _dig.Using;
+                return false;
+            }
+        }
+
         public HeldToolEntry CaptureActivePose()
         {
             var inst = CurrentInstance;
             var entry = CurrentEntry;
             if (inst == null || entry == null) return null;
-            entry.CopyFrom(inst.transform);
+            // Write the rest pose, not a mid-vibration sample.
+            entry.slotPosition = _appliedPos;
+            entry.slotEuler = _appliedEuler;
+            entry.slotScale = _appliedScale;
             var align = inst.GetComponent<HeldToolAlign>();
-            if (align != null) align.CopyFrom(inst.transform);
-            _appliedPos = entry.slotPosition;
-            _appliedEuler = entry.slotEuler;
-            _appliedScale = entry.slotScale;
+            if (align != null) align.CopyFrom(entry);
+            entry.ApplyTo(inst.transform);
             return entry;
         }
 
@@ -123,7 +133,12 @@ namespace DMI.Xenoarch.Player
             if (_shownKey != null && _instances.TryGetValue(_shownKey, out var prev) && prev != null)
                 prev.SetActive(false);
             _shownKey = key;
-            if (itemId == null) { SetHeld(false); return; }
+            if (itemId == null)
+            {
+                SetHeld(false);
+                if (_arms != null) _arms.SetHeldOverride(null);
+                return;
+            }
             var inst = Ensure(itemId, mk, key);
             if (inst != null)
             {
@@ -131,6 +146,14 @@ namespace DMI.Xenoarch.Player
                 ApplyPose(inst, itemId, mk);
             }
             SetHeld(true);
+            ApplyGripOverride(itemId, mk);
+        }
+
+        void ApplyGripOverride(string itemId, int mk)
+        {
+            if (_arms == null) return;
+            var entry = _catalog != null ? _catalog.EntryFor(itemId, mk) : null;
+            _arms.SetHeldOverride(entry != null && entry.IsPistol ? _catalog.pistolHeldClip : null);
         }
 
         void SetHeld(bool held)
@@ -142,17 +165,15 @@ namespace DMI.Xenoarch.Player
 
         void ApplyLivePose()
         {
-            // Re-apply only when the catalog row changes so he can edit HeldToolCatalog in Play
-            // (those edits stay) or drag the instance and then run Capture Held Tool Pose From Play.
             if (_shownKey == null) return;
             if (!_instances.TryGetValue(_shownKey, out var inst) || inst == null) return;
             var id = CurrentId();
             if (id == null || _catalog == null) return;
             var entry = _catalog.EntryFor(id, HeldToolCatalog.MkFor(id));
             if (entry == null) return;
-            if (entry.slotPosition == _appliedPos && entry.slotEuler == _appliedEuler && entry.slotScale == _appliedScale)
-                return;
-            ApplyPose(inst, id, HeldToolCatalog.MkFor(id));
+            bool catalogChanged = entry.slotPosition != _appliedPos || entry.slotEuler != _appliedEuler || entry.slotScale != _appliedScale;
+            if (catalogChanged) ApplyPose(inst, id, HeldToolCatalog.MkFor(id));
+            ApplyUseVibration(inst, entry);
         }
 
         void ApplyPose(GameObject inst, string itemId, int mk)
@@ -165,10 +186,34 @@ namespace DMI.Xenoarch.Player
                 if (align != null) align.CopyFrom(entry);
                 _appliedPos = entry.slotPosition;
                 _appliedEuler = entry.slotEuler;
-                _appliedScale = entry.slotScale;
+                _appliedScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
                 return;
             }
             if (align != null) align.ApplyTo(inst.transform);
+        }
+
+        void ApplyUseVibration(GameObject inst, HeldToolEntry entry)
+        {
+            if (inst == null || entry == null) return;
+            var t = inst.transform;
+            if (!ToolInUse || entry.vibrationAmplitude <= 0f || entry.vibrationFrequency <= 0f)
+            {
+                if (t.localPosition != _appliedPos) t.localPosition = _appliedPos;
+                t.localRotation = Quaternion.Euler(_appliedEuler);
+                return;
+            }
+            float time = Time.time * entry.vibrationFrequency;
+            float amp = entry.vibrationAmplitude;
+            // Smooth Perlin noise, independent axes. Rotation scales with amplitude (1.5 mm → ~0.3°).
+            float ang = amp * (0.3f / 0.0015f);
+            float nx = (Mathf.PerlinNoise(time, 0.17f) - 0.5f) * 2f;
+            float ny = (Mathf.PerlinNoise(0.41f, time) - 0.5f) * 2f;
+            float nz = (Mathf.PerlinNoise(time, 0.73f) - 0.5f) * 2f;
+            float np = (Mathf.PerlinNoise(time, 1.11f) - 0.5f) * 2f;
+            float nyw = (Mathf.PerlinNoise(1.43f, time) - 0.5f) * 2f;
+            float nr = (Mathf.PerlinNoise(time, 1.79f) - 0.5f) * 2f;
+            t.localPosition = _appliedPos + new Vector3(nx, ny, nz) * amp;
+            t.localRotation = Quaternion.Euler(_appliedEuler + new Vector3(np, nyw, nr) * ang);
         }
 
         GameObject Ensure(string itemId, int mk, string key)
@@ -185,7 +230,7 @@ namespace DMI.Xenoarch.Player
             }
             else
             {
-                inst = SonicHeldModel.Build(itemId);   // fallback: procedural sonic model
+                inst = SonicHeldModel.Build(itemId);
                 if (inst != null) inst.transform.SetParent(slot, false);
                 else
                 {
@@ -205,12 +250,17 @@ namespace DMI.Xenoarch.Player
                 entry.ApplyTo(inst.transform);
                 _appliedPos = entry.slotPosition;
                 _appliedEuler = entry.slotEuler;
-                _appliedScale = entry.slotScale;
+                _appliedScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
             }
             else
                 align.ApplyTo(inst.transform);
             if (SonicTools.KindOf(itemId) != SonicToolKind.None)
                 SonicHeldModel.EnsureMuzzle(inst);
+            if (itemId == HeldToolMeshFactory.ScannerId)
+            {
+                var screen = inst.GetComponent<HandheldScannerScreen>() ?? inst.AddComponent<HandheldScannerScreen>();
+                screen.Attach(inst);
+            }
             foreach (var col in inst.GetComponentsInChildren<Collider>(true)) col.enabled = false;
             _instances[key] = inst;
             return inst;
