@@ -35,6 +35,34 @@ half _Surface;
 half _XDetailMetalStrength;
 half _XDetailSmoothStrength;
 half _XDetailAOStrength;
+// Xenoarch material sliders
+half4 _XTint;
+half _XDetailTiling;
+half _XEmissionIntensity;
+half _XMetalRemapMin;
+half _XMetalRemapMax;
+half _XSmoothRemapMin;
+half _XSmoothRemapMax;
+// wear
+half4 _XEdgeColor;
+half4 _XGrimeColor;
+half _XWearLevel;
+half _XWearBaked;
+half _XWearAmount;
+half _XEdgeWear;
+half _XGrimeStrength;
+half _XStainStrength;
+half _XScratchStrength;
+half _XScratchDepth;
+half _XWearProcedural;
+// tessellation (used by the Tessellated variant only; kept here so the CBUFFER layout is identical)
+float _XTessMaxFactor;
+float _XTessMinDist;
+float _XTessMaxDist;
+float _XTessPhong;
+float _XHeightSource;
+float _XDisplacement;
+float _XDisplacementOffset;
 UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -129,6 +157,8 @@ TEXTURE2D(_DetailMask);         SAMPLER(sampler_DetailMask);
 TEXTURE2D(_DetailAlbedoMap);    SAMPLER(sampler_DetailAlbedoMap);
 TEXTURE2D(_DetailNormalMap);    SAMPLER(sampler_DetailNormalMap);
 TEXTURE2D(_XDetailMaskMap);     SAMPLER(sampler_XDetailMaskMap);
+TEXTURE2D(_XWearMask);          SAMPLER(sampler_XWearMask);
+TEXTURE2D(_XWearNormalMap);     SAMPLER(sampler_XWearNormalMap);
 TEXTURE2D(_MetallicGlossMap);   SAMPLER(sampler_MetallicGlossMap);
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
 TEXTURE2D(_ClearCoatMap);       SAMPLER(sampler_ClearCoatMap);
@@ -254,13 +284,84 @@ half3 ApplyDetailNormal(float2 detailUv, half3 normalTS, half detailMask)
 #endif
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Xenoarch wear. Tier slider 0..3 = Clean / Light / Medium / Heavy, mapped to the bake's wear
+// strength (0, 0.8, 1.25, 1.5) / 1.5. _XWearMask is the Heavy bake's packed mask:
+// R edge wear, G grime, B stain, A scratches (fine < ~0.6 < deep). Only wear ABOVE the tier baked
+// into the assigned maps (_XWearBaked) is added, so baked tier materials look exactly as baked at
+// their own slider value; materials built on the Clean maps (_XWearBaked = 0) cover the full range.
+half XWearTierStrength(half w)
+{
+    w = clamp(w, 0.0, 3.0);
+    half s = w < 1.0 ? w * 0.8 : (w < 2.0 ? lerp(0.8, 1.25, w - 1.0) : lerp(1.25, 1.5, w - 2.0));
+    return s / 1.5;
+}
+// threshold reveal: weak mask texels appear only at higher wear, strong ones first
+half XWearReveal(half m, half a)
+{
+    return saturate((m - 0.5 * (1.0 - a)) / (0.5 * (1.0 + a))) * sqrt(saturate(a));
+}
+void XApplyWear(float2 uv, inout half3 sAlbedo, inout half sMetallic, inout half sSmoothness, inout half sOcclusion, inout half3 sEmission, inout half3 sNormalTS)
+{
+    half aT = saturate(XWearTierStrength(_XWearLevel) * _XWearAmount);
+    half aB = XWearTierStrength(_XWearBaked);
+    half4 wm;
+    if (_XWearProcedural > 0.5)
+    {
+        // no mask texture: approximate from AO (grime) and normal-map curvature (edges)
+        half curv = saturate(length(fwidth(sNormalTS.xy)) * 6.0);
+        wm = half4(curv, saturate((1.0 - sOcclusion) * 2.0), 0.0, 0.0);
+    }
+    else
+    {
+        wm = SAMPLE_TEXTURE2D(_XWearMask, sampler_XWearMask, uv);
+    }
+    half E  = saturate(XWearReveal(wm.r, aT) - XWearReveal(wm.r, aB)) * _XEdgeWear;
+    half G  = saturate(XWearReveal(wm.g, aT) - XWearReveal(wm.g, aB)) * _XGrimeStrength;
+    half St = saturate(XWearReveal(wm.b, aT) - XWearReveal(wm.b, aB)) * _XStainStrength;
+    half Sc = saturate(XWearReveal(wm.a, aT) - XWearReveal(wm.a, aB)) * _XScratchStrength;
+    half deep = smoothstep(0.55, 0.9, wm.a) * Sc;
+    half fine = Sc - deep;
+    E = saturate(E); G = saturate(G); St = saturate(St);
+
+    half3 c = sAlbedo;
+    c = lerp(c, c * half3(0.40, 0.34, 0.24), St * 0.55);
+    c = lerp(c, _XEdgeColor.rgb, E * 0.92);
+    c = lerp(c, _XGrimeColor.rgb, G * 0.80);
+    c = lerp(c, _XEdgeColor.rgb * 1.15, saturate(fine) * 0.5);
+    c = lerp(c, half3(0.20, 0.15, 0.11), saturate(deep) * 0.9);
+    sAlbedo = c;
+
+    half m = sMetallic;
+    m = lerp(m, 0.95, E); m *= 1.0 - G * 0.85; m *= 1.0 - St * 0.5;
+    m = lerp(m, 0.9, saturate(fine) * 0.7); m = lerp(m, 0.85, saturate(deep) * 0.8);
+    sMetallic = m;
+    half sm = sSmoothness;
+    sm = lerp(sm, 0.45, E); sm *= 1.0 - G * 0.6; sm *= 1.0 - St * 0.35;
+    sm = lerp(sm, 0.35, saturate(fine) * 0.6); sm = lerp(sm, 0.30, saturate(deep) * 0.7);
+    sSmoothness = sm;
+    sOcclusion *= (1.0 - G * 0.40) * (1.0 - saturate(deep) * 0.5) * (1.0 - St * 0.12);
+    sEmission *= 1.0 - saturate(Sc + E) * 0.6;   // nicks/scratches over emissive panels
+
+#if defined(_NORMALMAP)
+    if (_XWearProcedural < 0.5)
+    {
+        // scratch/dent relief: the Heavy normal bake minus the base normal, scaled by added wear
+        half3 nW = UnpackNormalScale(SAMPLE_TEXTURE2D(_XWearNormalMap, sampler_XWearNormalMap, uv), _BumpScale);
+        half kN = saturate(aT - aB) / max(1.0 - aB, 0.05);
+        sNormalTS = normalize(half3(sNormalTS.xy + (nW.xy - sNormalTS.xy) * kN * _XScratchDepth, sNormalTS.z));
+    }
+#endif
+}
+
 inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfaceData)
 {
     half4 albedoAlpha = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
     outSurfaceData.alpha = Alpha(albedoAlpha.a, _BaseColor, _Cutoff);
 
     half4 specGloss = SampleMetallicSpecGloss(uv, albedoAlpha.a);
-    outSurfaceData.albedo = albedoAlpha.rgb * _BaseColor.rgb;
+    outSurfaceData.albedo = albedoAlpha.rgb * _BaseColor.rgb * _XTint.rgb;
     outSurfaceData.albedo = AlphaModulate(outSurfaceData.albedo, outSurfaceData.alpha);
 
 #if _SPECULAR_SETUP
@@ -272,9 +373,16 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
 #endif
 
     outSurfaceData.smoothness = specGloss.a;
+    // Xenoarch remaps
+    outSurfaceData.metallic   = lerp(_XMetalRemapMin, _XMetalRemapMax, outSurfaceData.metallic);
+    outSurfaceData.smoothness = lerp(_XSmoothRemapMin, _XSmoothRemapMax, outSurfaceData.smoothness);
     outSurfaceData.normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), _BumpScale);
     outSurfaceData.occlusion = SampleOcclusion(uv);
-    outSurfaceData.emission = SampleEmission(uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap));
+    outSurfaceData.emission = SampleEmission(uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap)) * _XEmissionIntensity;
+
+#if defined(_XWEAR)
+    XApplyWear(uv, outSurfaceData.albedo, outSurfaceData.metallic, outSurfaceData.smoothness, outSurfaceData.occlusion, outSurfaceData.emission, outSurfaceData.normalTS);
+#endif
 
 #if defined(_CLEARCOAT) || defined(_CLEARCOATMAP)
     half2 clearCoat = SampleClearCoat(uv);
@@ -287,7 +395,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
 
 #if defined(_DETAIL)
     half detailMask = SAMPLE_TEXTURE2D(_DetailMask, sampler_DetailMask, uv).a;
-    float2 detailUv = uv * _DetailAlbedoMap_ST.xy + _DetailAlbedoMap_ST.zw;
+    float2 detailUv = uv * _DetailAlbedoMap_ST.xy * _XDetailTiling + _DetailAlbedoMap_ST.zw;
     outSurfaceData.albedo = ApplyDetailAlbedo(detailUv, outSurfaceData.albedo, detailMask);
     outSurfaceData.normalTS = ApplyDetailNormal(detailUv, outSurfaceData.normalTS, detailMask);
     // Xenoarch: detail AO / metal / smoothness from a packed detail mask map

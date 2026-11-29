@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using DMI.Xenoarch.Ship;
@@ -52,6 +52,15 @@ namespace DMI.Xenoarch.EditorTools
                 }
                 var parts = body.Split('_');
                 if (parts.Length < 3) continue;
+                if (parts[parts.Length - 1] == "Dynamic")
+                {
+                    if (!Enum.TryParse(parts[parts.Length - 2], out ShipSkinSet.Palette dpal)) continue;
+                    var dorig = Original(string.Join("_", parts.Take(parts.Length - 2))); if (dorig == null) { missing++; continue; }
+                    var de = set.entries.FirstOrDefault(x => x.original == dorig);
+                    if (de == null) { de = new ShipSkinSet.Entry { original = dorig }; set.entries.Add(de); }
+                    de.dynamic.Add(new ShipSkinSet.DynamicVariant { palette = dpal, material = mat });
+                    n++; continue;
+                }
                 if (!Enum.TryParse(parts[parts.Length - 1], out ShipSkinSet.Wear wear)) continue;
                 if (!Enum.TryParse(parts[parts.Length - 2], out ShipSkinSet.Palette pal)) continue;
                 string origName = string.Join("_", parts.Take(parts.Length - 2));

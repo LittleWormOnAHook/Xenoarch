@@ -47,6 +47,41 @@ Shader "Xenoarch/Lit Detail Full"
         _XDetailMetalStrength("Detail Metal Strength", Range(0.0, 1.0)) = 0.35
         _XDetailSmoothStrength("Detail Smoothness Strength", Range(0.0, 1.0)) = 0.5
         _XDetailAOStrength("Detail AO Strength", Range(0.0, 1.0)) = 1.0
+        _XDetailTiling("Detail Tiling (x Detail Albedo tiling)", Range(0.25, 16.0)) = 1.0
+
+        [Header(Xenoarch surface)]
+        _XTint("Colour Tint", Color) = (1,1,1,1)
+        _XMetalRemapMin("Metal Remap Min", Range(0.0, 1.0)) = 0.0
+        _XMetalRemapMax("Metal Remap Max", Range(0.0, 1.0)) = 1.0
+        _XSmoothRemapMin("Smoothness Remap Min", Range(0.0, 1.0)) = 0.0
+        _XSmoothRemapMax("Smoothness Remap Max", Range(0.0, 1.0)) = 1.0
+        _XEmissionIntensity("Emission Intensity", Range(0.0, 10.0)) = 1.0
+
+        [Header(Xenoarch wear)]
+        [Toggle(_XWEAR)] _XWearEnable("Enable Wear", Float) = 0
+        _XWearLevel("Wear Level (0 Clean, 1 Light, 2 Medium, 3 Heavy)", Range(0.0, 3.0)) = 0
+        _XWearBaked("Wear Baked Into Maps (tier of the assigned maps)", Range(0.0, 3.0)) = 0
+        _XWearAmount("Wear Amount", Range(0.0, 2.0)) = 1.0
+        [NoScaleOffset] _XWearMask("Wear Mask (R edge, G grime, B stain, A scratch)", 2D) = "black" {}
+        [Normal][NoScaleOffset] _XWearNormalMap("Wear Normal (Heavy bake)", 2D) = "bump" {}
+        [ToggleUI] _XWearProcedural("Procedural Wear (from AO/normal, no mask)", Float) = 0
+        _XEdgeWear("Edge Wear", Range(0.0, 2.0)) = 1.0
+        _XGrimeStrength("Grime Strength", Range(0.0, 2.0)) = 1.0
+        _XStainStrength("Stain Strength", Range(0.0, 2.0)) = 1.0
+        _XScratchStrength("Scratch Strength", Range(0.0, 2.0)) = 1.0
+        _XScratchDepth("Scratch Depth (normal)", Range(0.0, 4.0)) = 1.0
+        _XEdgeColor("Bare Metal Colour", Color) = (0.6, 0.61, 0.63, 1)
+        _XGrimeColor("Grime Colour", Color) = (0.075, 0.06, 0.045, 1)
+
+        
+        [HideInInspector] _XTessMaxFactor("Tess Max Factor", Range(1.0, 64.0)) = 8.0
+        [HideInInspector] _XTessMinDist("Tess Min Distance", Float) = 2.0
+        [HideInInspector] _XTessMaxDist("Tess Max Distance", Float) = 25.0
+        [HideInInspector] _XTessPhong("Phong Smoothing", Range(0.0, 1.0)) = 0.5
+        [HideInInspector] _XHeightSource("Height Source", Float) = 0
+        [HideInInspector] _XHeightMap("Height Map (R)", 2D) = "gray" {}
+        [HideInInspector] _XDisplacement("Displacement Strength", Range(0.0, 0.2)) = 0.01
+        [HideInInspector] _XDisplacementOffset("Displacement Offset", Range(-1.0, 1.0)) = -0.5
 
         // SRP batching compatibility for Clear Coat (Not used in Lit)
         [HideInInspector] _ClearCoatMask("_ClearCoatMask", Float) = 0.0
@@ -140,6 +175,7 @@ Shader "Xenoarch/Lit Detail Full"
             #pragma shader_feature_local_fragment _SPECULARHIGHLIGHTS_OFF
             #pragma shader_feature_local_fragment _ENVIRONMENTREFLECTIONS_OFF
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
+            #pragma shader_feature_local_fragment _XWEAR
 
             // -------------------------------------
             // Universal Pipeline keywords
@@ -280,6 +316,7 @@ Shader "Xenoarch/Lit Detail Full"
             #pragma shader_feature_local_fragment _SPECULARHIGHLIGHTS_OFF
             #pragma shader_feature_local_fragment _ENVIRONMENTREFLECTIONS_OFF
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
+            #pragma shader_feature_local_fragment _XWEAR
             #pragma shader_feature_local _RECEIVE_SHADOWS_OFF
 
             // -------------------------------------
@@ -443,6 +480,7 @@ Shader "Xenoarch/Lit Detail Full"
             // -------------------------------------
             // Material Keywords
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
+            #pragma shader_feature_local_fragment _XWEAR
             #pragma shader_feature_local_fragment _EMISSION
             #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
             #pragma shader_feature_local_fragment _ALPHATEST_ON

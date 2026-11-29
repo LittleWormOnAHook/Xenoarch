@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,7 +13,7 @@ namespace DMI.Xenoarch.Ship
     public sealed class ShipSkinSet : ScriptableObject
     {
         public enum Palette { Stock = 0, Navy = 1, Rust = 2, Olive = 3 }
-        public enum Wear { Clean = 0, WornLight = 1, WornHeavy = 2 }
+        public enum Wear { Clean = 0, Light = 1, Medium = 2, Heavy = 3 }
         public enum ScreenDetail { None = 0, A = 1, B = 2, C = 3 }
 
         [Serializable]
@@ -29,6 +29,15 @@ namespace DMI.Xenoarch.Ship
         {
             public Material original;
             public List<Variant> variants = new List<Variant>();
+            [Tooltip("Per-palette materials on the Clean maps with the shader wear system on (Xenoarch/Lit Detail Full): wear is set by _XWearLevel 0-3.")]
+            public List<DynamicVariant> dynamic = new List<DynamicVariant>();
+        }
+
+        [Serializable]
+        public sealed class DynamicVariant
+        {
+            public Palette palette;
+            public Material material;
         }
 
         [Serializable]
@@ -58,7 +67,7 @@ namespace DMI.Xenoarch.Ship
             foreach (var s in screens) if (s != null && s.original != null) _screenByOriginal[s.original] = s;
         }
 
-        /// <summary>Variant for (palette, wear); falls back WornHeavy -> WornLight -> Clean. Null if none / Stock.</summary>
+        /// <summary>Baked variant for (palette, wear); falls back Heavy -> Medium -> Light -> Clean. Null if none / Stock.</summary>
         public Material Resolve(Material original, Palette palette, Wear wear)
         {
             if (original == null || palette == Palette.Stock) return null;
@@ -67,6 +76,16 @@ namespace DMI.Xenoarch.Ship
             for (int w = (int)wear; w >= 0; w--)
                 foreach (var v in e.variants)
                     if (v.palette == palette && (int)v.wear == w && v.material != null) return v.material;
+            return null;
+        }
+
+        /// <summary>Clean-map material whose wear is driven by the shader's Wear Level slider. Null if none / Stock.</summary>
+        public Material ResolveDynamic(Material original, Palette palette)
+        {
+            if (original == null || palette == Palette.Stock) return null;
+            if (_byOriginal == null) Index();
+            if (!_byOriginal.TryGetValue(original, out var e) || e.dynamic == null) return null;
+            foreach (var d in e.dynamic) if (d.palette == palette && d.material != null) return d.material;
             return null;
         }
 

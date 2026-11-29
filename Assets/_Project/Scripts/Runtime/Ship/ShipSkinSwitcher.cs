@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -14,8 +14,12 @@ namespace DMI.Xenoarch.Ship
     {
         public ShipSkinSet skinSet;
         public ShipSkinSet.Palette palette = ShipSkinSet.Palette.Navy;
-        public ShipSkinSet.Wear exteriorWear = ShipSkinSet.Wear.WornHeavy;
-        public ShipSkinSet.Wear interiorWear = ShipSkinSet.Wear.WornLight;
+        public ShipSkinSet.Wear exteriorWear = ShipSkinSet.Wear.Heavy;
+        public ShipSkinSet.Wear interiorWear = ShipSkinSet.Wear.Light;
+        [Tooltip("Use the Dynamic (Clean maps + shader wear) materials and drive the shader's Wear Level per renderer instead of the baked tiers.")]
+        public bool useShaderWear = false;
+        [Range(0f, 3f)] public float exteriorWearLevel = 3f;
+        [Range(0f, 3f)] public float interiorWearLevel = 1f;
         public ShipSkinSet.ScreenDetail screenDetail = ShipSkinSet.ScreenDetail.None;
         [Tooltip("A renderer whose hierarchy path contains one of these counts as exterior...")]
         public string[] exteriorPathKeywords = { "Spaceship_Constellation_Body_1", "P_Ext_" };
@@ -24,6 +28,8 @@ namespace DMI.Xenoarch.Ship
         public bool applyOnEnable = true;
 
         readonly Dictionary<Renderer, Material[]> _originals = new Dictionary<Renderer, Material[]>();
+        static readonly int WearLevelId = Shader.PropertyToID("_XWearLevel");
+        MaterialPropertyBlock _mpb;
 
         void OnEnable() { if (applyOnEnable && Application.isPlaying) Apply(); }
 
@@ -36,24 +42,36 @@ namespace DMI.Xenoarch.Ship
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
                 if (!_originals.TryGetValue(r, out var orig)) { orig = r.sharedMaterials; _originals[r] = orig; }
-                var wear = IsExterior(r.transform) ? exteriorWear : interiorWear;
+                bool ext = IsExterior(r.transform);
+                var wear = ext ? exteriorWear : interiorWear;
                 var current = r.sharedMaterials;
                 var mats = new Material[orig.Length];
                 bool changed = current.Length != orig.Length;
                 for (int i = 0; i < orig.Length; i++)
                 {
-                    var m = skinSet.ResolveScreen(orig[i], screenDetail) ?? skinSet.Resolve(orig[i], palette, wear) ?? orig[i];
+                    var m = skinSet.ResolveScreen(orig[i], screenDetail)
+                            ?? (useShaderWear ? skinSet.ResolveDynamic(orig[i], palette) : null)
+                            ?? skinSet.Resolve(orig[i], palette, wear) ?? orig[i];
                     mats[i] = m;
                     if (!changed && current[i] != m) changed = true;
                 }
                 if (changed) r.sharedMaterials = mats;
+                if (useShaderWear)
+                {
+                    // per-renderer wear level without duplicating materials (note: property blocks opt out of SRP batching)
+                    _mpb ??= new MaterialPropertyBlock();
+                    r.GetPropertyBlock(_mpb);
+                    _mpb.SetFloat(WearLevelId, ext ? exteriorWearLevel : interiorWearLevel);
+                    r.SetPropertyBlock(_mpb);
+                }
+                else if (r.HasPropertyBlock()) { r.SetPropertyBlock(null); }
             }
         }
 
         [ContextMenu("Restore Stock")]
         public void Restore()
         {
-            foreach (var kv in _originals) if (kv.Key != null) kv.Key.sharedMaterials = kv.Value;
+            foreach (var kv in _originals) if (kv.Key != null) { kv.Key.sharedMaterials = kv.Value; kv.Key.SetPropertyBlock(null); }
             _originals.Clear();
         }
 
