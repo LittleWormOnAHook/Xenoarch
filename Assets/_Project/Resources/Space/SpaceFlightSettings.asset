@@ -1,0 +1,157 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7cec82ff8d231c439784708ac57f657, type: 3}
+  m_Name: SpaceFlightSettings
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.SpaceFlight.SpaceFlightSettings
+  general:
+    enabled: 1
+    spaceViewWhileParked: 0
+    spaceLayer: 30
+    hideDuringFtlSequence: 1
+    verboseLog: 1
+  ion:
+    maxSpeed: 250
+    acceleration: 60
+    reverseFraction: 0.6
+    reverseMaxFraction: 0.4
+    strafeAcceleration: 40
+    verticalAcceleration: 40
+    yawRate: 45
+    pitchRate: 35
+    rollRate: 60
+    turnResponse: 0.25
+    flightAssist: 1
+    assistDamping: 1.5
+    fuelPerMinute: 0
+  sublight:
+    timeMultiplierBase: 10
+    timeMultiplierBest: 4
+    upgradeTiers: 3
+    spoolSeconds: 1.5
+    cruiseAUPerMinute: 0.5
+    turnScale: 0.3
+    decelSeconds: 2
+    dropRadiusBodyRadii: 6
+    fuelScale: 0
+    maxInterstellarLy: 2
+  ftl:
+    fuelName: Deuterium
+    deuteriumItemId: 
+    fuelPerCrystal: 10
+    disengageDropsAlongRoute: 1
+    dropNearPointOfInterestChance: 0.25
+  scale:
+    metersPerAU: 2000000
+    planetScale: 0.02
+    starScale: 0.0005
+    minBodyRadius: 200
+    moonOrbitScale: 30
+    moonMinOrbitParentRadii: 3
+    parkOrbitRadii: 1.6
+    impostorDistance: 50000
+    originShiftDistance: 2000
+    cameraNear: 0.3
+    orbitTimeScale: 0
+  cameras:
+    firstPersonMouseSteer: 0
+    firstPersonFov: 70
+    thirdPersonZoomSteps:
+    - 14
+    - 28
+    - 50
+    - 90
+    thirdPersonStartStep: 1
+    thirdPersonHeight: 0.25
+    thirdPersonLag: 0.15
+    thirdPersonFov: 65
+    sublightFovKick: 12
+    rmbSteerSensitivity: 1
+    rmbSteerDeadzone: 0.05
+    zoomSmoothing: 0.25
+    invertY: 0
+    thirdPersonShipPrefab: {fileID: 5094900991841588366, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+    thirdPersonShipScale: 1
+  keys:
+    thrustForward: 37
+    thrustReverse: 33
+    turnLeft: 15
+    turnRight: 18
+    strafeLeft: 31
+    strafeRight: 19
+    moveUp: 1
+    moveDown: 55
+    pitchUp: 0
+    pitchDown: 0
+    rollLeft: 0
+    rollRight: 0
+    sublight: 51
+    toggleView: 36
+    tagTarget: 34
+    landOrDock: 20
+    disengage: 65
+    takeControls: 32
+  targeting:
+    lockConeDeg: 3
+    lockBreakConeDeg: 8
+    lockDwellSeconds: 0.6
+    maxLockDistanceAU: 100
+  docking:
+    landingPadPrefix: LandingX
+    dockPortPrefix: Port
+    playerSpawnName: PlayerSpawn
+    airlockNameContains: Airlock
+    popupRange: 1500
+    autoApproachSeconds: 8
+  stations:
+    stationPrefabs:
+    - {fileID: 8983944838544544560, guid: 6bfdb3b5f82991345bd9727f914d44a4, type: 3}
+    - {fileID: 416646835945981034, guid: aa73ed0aa65b6c34b9aa95c11f4fc589, type: 3}
+    - {fileID: 1735588115727800696, guid: 6ce56ce0dfcedda45bd9541e07af3619, type: 3}
+    - {fileID: 2059976281359063128, guid: 05432fe8b94cce74899ed3301607b269, type: 3}
+    stationsPerSystemMin: 1
+    stationsPerSystemMax: 3
+    stationScale: 1
+    vendorChance: 0.6
+    fuelChance: 0.5
+    agxaChance: 0.25
+    betweenOrbitsT: {x: 0.3, y: 0.7}
+  asteroids:
+    asteroidPrefabs:
+    - {fileID: 6989763347822546925, guid: fd5bc95733757af4fa18bcc9ff1b21eb, type: 3}
+    - {fileID: 2004585889463598271, guid: 68b9b8e4c061c0647b826524cd6fa323, type: 3}
+    - {fileID: 1017950582723592195, guid: 79cbfaea6cacd0f4c802f0e28d6598d4, type: 3}
+    - {fileID: 7679796013339888233, guid: 709bcd370c2d86242bb9b4eca29b35d3, type: 3}
+    fieldsPerSystem: 1
+    asteroidsPerField: 60
+    fieldRadius: 4000
+    asteroidScale: {x: 2, y: 40}
+    landableAsteroidPrefab: {fileID: 8941310798929041186, guid: d833d779d18d3a843be3fe445facbb36, type: 3}
+    landableAsteroidsPerSystem: 2
+    landableAsteroidScale: {x: 150, y: 400}
+  shields:
+    capacity: 100
+    regenPerSecond: 5
+    regenDelaySeconds: 3
+  reveal:
+    coastReveal: 1
+    revealRadiusLy: 8
+    revealEverySeconds: 60
+  hud:
+    scale: 1
+    opacity: 0.9
+    showShields: 1
+    primary: {r: 0.41, g: 0.87, b: 0.84, a: 1}
+    warn: {r: 1, g: 0.75, b: 0.2, a: 1}
+    danger: {r: 1, g: 0.3, b: 0.25, a: 1}
+    routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
+    routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
+    routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}

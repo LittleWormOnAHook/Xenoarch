@@ -1,0 +1,376 @@
+using System.Collections.Generic;
+using DMI.Xenoarch.Galaxy;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>
+    /// F1: builds the Space_System scene at runtime from a <see cref="StarSystemDefinition"/> (authored and generated
+    /// bodies): the star with its light, planets / moons as spheres (orbit-view planet materials when the body has one),
+    /// belts as asteroid fields, authored stations, plus seeded random trade stations (Prefabs/Space Stations) between
+    /// neighbouring orbits and large landable asteroids (a big project rock). Positions come from data (orbitAU, radiusKm,
+    /// parentId) on the compressed visual scale in <see cref="SpaceFlightSettings.ScaleSettings"/>. Nothing is authored
+    /// in a scene file and no prefab is modified: instances only.
+    /// </summary>
+    [DefaultExecutionOrder(50)]
+    public sealed class SpaceSystemBuilder : MonoBehaviour
+    {
+        public StarSystemDefinition StarSystem { get; private set; }
+        public readonly Dictionary<string, SpaceAnchor> Bodies = new Dictionary<string, SpaceAnchor>();
+        public readonly List<SpaceDockPoints> Stations = new List<SpaceDockPoints>();
+        public readonly List<SpaceAnchor> AsteroidFields = new List<SpaceAnchor>();
+        public readonly List<SpaceAnchor> LandableAsteroids = new List<SpaceAnchor>();
+        public SpaceAnchor Star { get; private set; }
+        public Light StarLight { get; private set; }
+
+        readonly Dictionary<string, SpaceVector3d> _pos = new Dictionary<string, SpaceVector3d>();
+        readonly Dictionary<string, (CelestialBodyDefinition parent, double radius, double angle0, double periodSec)> _orbits =
+            new Dictionary<string, (CelestialBodyDefinition, double, double, double)>();
+        static Mesh _sphereMesh;
+        static Shader _lit, _unlit;
+        int _layer;
+
+        // ---------------------------------------------------------------- build
+
+        public static SpaceSystemBuilder Create(Scene scene, StarSystemDefinition sys, SpaceFlightSettings s)
+        {
+            var go = new GameObject("[Space System] " + (sys != null ? sys.displayName : "none"));
+            SceneManager.MoveGameObjectToScene(go, scene);
+            var b = go.AddComponent<SpaceSystemBuilder>();
+            b.Build(sys, s);
+            return b;
+        }
+
+        void Build(StarSystemDefinition sys, SpaceFlightSettings s)
+        {
+            StarSystem = sys;
+            _layer = s.general.spaceLayer;
+            gameObject.layer = _layer;
+            if (sys == null) return;
+            var sc = s.scale;
+            int sysSeed = sys.seed != 0 ? sys.seed : SpaceFlightMath.StableHash(sys.Id);
+
+            // Star (always one, at the system origin; a Star-kind body supplies name / radius when authored).
+            CelestialBodyDefinition starBody = null;
+            foreach (var b in sys.AllBodies) if (b.kind == CelestialKind.Star) { starBody = b; break; }
+            double starR = starBody != null && starBody.radiusKm > 0f ? starBody.radiusKm * 1000.0 : (sys.starRadiusSolar > 0f ? sys.starRadiusSolar : 1f) * 696000.0 * 1000.0;
+            starR = System.Math.Max(sc.minBodyRadius, starR * sc.starScale);
+            Star = MakeSphereAnchor(starBody != null ? starBody.Id : sys.Id + ".star", starBody != null ? starBody.displayName : sys.displayName,
+                SpaceAnchor.Kind.Star, SpaceVector3d.Zero, (float)starR, StarMaterial(sys.stellarClass), null, 1f);
+            if (starBody != null) { Bodies[starBody.Id] = Star; _pos[starBody.Id] = SpaceVector3d.Zero; }
+            var lightGo = new GameObject("Star Light");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.layer = _layer;
+            StarLight = lightGo.AddComponent<Light>();
+            StarLight.type = LightType.Directional;
+            StarLight.color = StarColor(sys.stellarClass);
+            StarLight.intensity = 1.6f;
+            StarLight.shadows = LightShadows.None;
+            StarLight.cullingMask = 1 << _layer;
+
+            // Orbits (seeded angles), then bodies.
+            foreach (var b in sys.AllBodies)
+            {
+                if (b == null || b.kind == CelestialKind.Star) continue;
+                int h = b.seed != 0 ? b.seed : SpaceFlightMath.StableHash(b.Id);
+                double angle0 = (h & 0xFFFF) / 65535.0 * System.Math.PI * 2.0;
+                var parent = string.IsNullOrEmpty(b.parentId) ? null : sys.FindBody(b.parentId);
+                double r;
+                if (parent == null || parent.kind == CelestialKind.Star) r = System.Math.Max(0.0, b.orbitAU) * sc.metersPerAU;
+                else
+                {
+                    double pr = BodyRadius(parent, sc), br = BodyRadius(b, sc);
+                    r = System.Math.Max(b.orbitAU * sc.metersPerAU * sc.moonOrbitScale, pr * sc.moonMinOrbitParentRadii + br);
+                }
+                if (parent == null && r < starR * 2.0) r = starR * 2.0 + BodyRadius(b, sc);
+                double period = b.orbitPeriodDays > 0f ? b.orbitPeriodDays * 86400.0 : 0.0;
+                _orbits[b.Id] = (parent != null && parent.kind != CelestialKind.Star ? parent : null, r, angle0, period);
+            }
+            UpdateOrbitPositions(0.0);
+
+            foreach (var b in sys.AllBodies)
+            {
+                if (b == null || b.kind == CelestialKind.Star) continue;
+                var p = _pos.TryGetValue(b.Id, out var v) ? v : SpaceVector3d.Zero;
+                switch (b.kind)
+                {
+                    case CelestialKind.Belt:
+                        AsteroidFields.Add(MakeAsteroidField(b.Id, b.displayName, p, s, new System.Random(sysSeed ^ SpaceFlightMath.StableHash(b.Id))));
+                        break;
+                    case CelestialKind.Station:
+                    {
+                        var st = MakeStation(b.Id, b.displayName, p, s, new System.Random(sysSeed ^ SpaceFlightMath.StableHash(b.Id)));
+                        if (st != null) Bodies[b.Id] = st.GetComponent<SpaceAnchor>();
+                        break;
+                    }
+                    default:
+                    {
+                        var ov = b.orbitView;
+                        var mat = ov != null && ov.planetMaterial != null ? ov.planetMaterial : BodyMaterial(b.mapColor);
+                        var a = MakeSphereAnchor(b.Id, b.displayName, SpaceAnchor.Kind.Body, p, (float)BodyRadius(b, sc), mat,
+                            ov != null ? ov.atmosphereMaterial : null, ov != null ? ov.atmosphereScale : 1f);
+                        if (ov != null) a.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, ov.tiltDeg);
+                        Bodies[b.Id] = a;
+                        break;
+                    }
+                }
+            }
+
+            // Random trade stations between neighbouring orbits, extra asteroid fields, landable asteroids.
+            var rng = new System.Random(sysSeed ^ 0x5A17);
+            var orbitsSorted = new List<SpaceVector3d>();
+            var top = new List<CelestialBodyDefinition>();
+            foreach (var b in sys.AllBodies)
+                if (b != null && string.IsNullOrEmpty(b.parentId) && (b.kind == CelestialKind.Planet || b.kind == CelestialKind.DwarfPlanet)) top.Add(b);
+            top.Sort((a, c) => a.orbitAU.CompareTo(c.orbitAU));
+            foreach (var b in top) orbitsSorted.Add(_pos[b.Id]);
+
+            int nStations = rng.Next(s.stations.stationsPerSystemMin, s.stations.stationsPerSystemMax + 1);
+            for (int i = 0; i < nStations; i++)
+                MakeStation($"{sys.Id}.station.{i}", $"Station {sys.displayName} {(char)('A' + i % 26)}", RandomBetweenOrbits(orbitsSorted, rng, s), s, rng);
+            int extraFields = Mathf.Max(0, s.asteroids.fieldsPerSystem - AsteroidFields.Count);
+            for (int i = 0; i < extraFields; i++)
+                AsteroidFields.Add(MakeAsteroidField($"{sys.Id}.field.{i}", $"Asteroid field {i + 1}", RandomBetweenOrbits(orbitsSorted, rng, s), s, rng));
+            for (int i = 0; i < s.asteroids.landableAsteroidsPerSystem; i++)
+            {
+                var near = AsteroidFields.Count > 0 ? AsteroidFields[rng.Next(AsteroidFields.Count)].position + RandomOffset(rng, s.asteroids.fieldRadius) : RandomBetweenOrbits(orbitsSorted, rng, s);
+                var la = MakeLandableAsteroid($"{sys.Id}.asteroid.{i}", $"Asteroid {sys.displayName}-{i + 1}", near, s, rng);
+                if (la != null) LandableAsteroids.Add(la);
+            }
+
+            if (s.general.verboseLog)
+                Debug.Log($"[Space] Built {sys.displayName}: {Bodies.Count} bodies, {Stations.Count} stations, {AsteroidFields.Count} asteroid fields, {LandableAsteroids.Count} landable asteroids (1 AU = {sc.metersPerAU:0} m)");
+        }
+
+        // ---------------------------------------------------------------- per frame
+
+        void LateUpdate()
+        {
+            var s = SpaceFlightSettings.Active;
+            if (s.scale.orbitTimeScale > 0f)
+            {
+                var session = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+                UpdateOrbitPositions((session != null ? session.PlaySeconds : Time.time) * (double)s.scale.orbitTimeScale);
+                foreach (var kv in Bodies) if (kv.Value != null && kv.Value != Star && _pos.TryGetValue(kv.Key, out var p)) kv.Value.position = p;
+            }
+            var o = SpaceFloatingOrigin.Instance;
+            if (StarLight != null && o != null && Star != null)
+            {
+                var dir = (o.Focus - Star.position).Normalized.ToVector3();
+                if (dir.sqrMagnitude > 0.5f) StarLight.transform.rotation = Quaternion.LookRotation(dir);
+            }
+        }
+
+        void UpdateOrbitPositions(double t)
+        {
+            _pos.Clear();
+            if (Star != null && Star.id != null) _pos[Star.id] = SpaceVector3d.Zero;
+            foreach (var id in _orbits.Keys) Resolve(id, t, 0);
+        }
+
+        SpaceVector3d Resolve(string id, double t, int depth)
+        {
+            if (_pos.TryGetValue(id, out var p)) return p;
+            if (!_orbits.TryGetValue(id, out var o) || depth > 8) return SpaceVector3d.Zero;
+            var center = o.parent != null ? Resolve(o.parent.Id, t, depth + 1) : SpaceVector3d.Zero;
+            double a = o.angle0 + (o.periodSec > 0 ? t / o.periodSec * System.Math.PI * 2.0 : 0.0);
+            p = center + new SpaceVector3d(System.Math.Cos(a) * o.radius, 0, System.Math.Sin(a) * o.radius);
+            _pos[id] = p;
+            return p;
+        }
+
+        public bool TryGetBodyPosition(string bodyId, out SpaceVector3d p, out float radius)
+        {
+            p = SpaceVector3d.Zero; radius = 0f;
+            if (string.IsNullOrEmpty(bodyId) || !Bodies.TryGetValue(bodyId, out var a) || a == null) return false;
+            p = a.position; radius = a.radius; return true;
+        }
+
+        // ---------------------------------------------------------------- helpers
+
+        public static double BodyRadius(CelestialBodyDefinition b, SpaceFlightSettings.ScaleSettings sc) =>
+            System.Math.Max(sc.minBodyRadius, b.radiusKm * 1000.0 * sc.planetScale);
+
+        SpaceVector3d RandomBetweenOrbits(List<SpaceVector3d> orbits, System.Random rng, SpaceFlightSettings s)
+        {
+            var sc = s.scale;
+            if (orbits.Count >= 2)
+            {
+                int i = rng.Next(orbits.Count - 1);
+                double t = Mathf.Lerp(s.stations.betweenOrbitsT.x, s.stations.betweenOrbitsT.y, (float)rng.NextDouble());
+                var p = SpaceVector3d.Lerp(orbits[i], orbits[i + 1], t);
+                return p + RandomOffset(rng, SpaceVector3d.Distance(orbits[i], orbits[i + 1]) * 0.05);
+            }
+            double r = (0.5 + rng.NextDouble() * 2.5) * sc.metersPerAU, a = rng.NextDouble() * System.Math.PI * 2.0;
+            return new SpaceVector3d(System.Math.Cos(a) * r, 0, System.Math.Sin(a) * r);
+        }
+
+        static SpaceVector3d RandomOffset(System.Random rng, double radius)
+        {
+            double a = rng.NextDouble() * System.Math.PI * 2.0, r = System.Math.Sqrt(rng.NextDouble()) * radius;
+            return new SpaceVector3d(System.Math.Cos(a) * r, (rng.NextDouble() - 0.5) * radius * 0.2, System.Math.Sin(a) * r);
+        }
+
+        SpaceAnchor NewAnchor(string id, string name, SpaceAnchor.Kind kind, SpaceVector3d pos, float radius)
+        {
+            var go = new GameObject(name ?? id);
+            go.layer = _layer;
+            go.transform.SetParent(transform, false);
+            var a = go.AddComponent<SpaceAnchor>();
+            a.id = id; a.displayName = name; a.kind = kind; a.position = pos; a.radius = radius;
+            return a;
+        }
+
+        SpaceAnchor MakeSphereAnchor(string id, string name, SpaceAnchor.Kind kind, SpaceVector3d pos, float radius, Material mat, Material atmo, float atmoScale)
+        {
+            var a = NewAnchor(id, name, kind, pos, radius);
+            a.baseScale = 1f;
+            var sphere = MakeSphere("Sphere", mat, radius * 2f, a.transform);
+            if (atmo != null) MakeSphere("Atmosphere", atmo, radius * 2f * atmoScale, sphere.transform).transform.localScale = Vector3.one * atmoScale;
+            return a;
+        }
+
+        GameObject MakeSphere(string name, Material mat, float diameter, Transform parent)
+        {
+            if (_sphereMesh == null)
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                _sphereMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                Destroy(tmp);
+            }
+            var go = new GameObject(name);
+            go.layer = _layer;
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = Vector3.one * diameter;
+            go.AddComponent<MeshFilter>().sharedMesh = _sphereMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+
+        /// <summary>Instantiates a prefab under an inactive holder (so its scripts do not wake up yet), strips cameras,
+        /// audio and listeners, moves it onto the space layer, then activates it. The prefab asset is never touched.</summary>
+        GameObject SpawnPrefab(GameObject prefab, Transform parent, Vector3 localPos, Quaternion localRot, float scale)
+        {
+            if (prefab == null) return null;
+            var holder = new GameObject("_spawn");
+            holder.SetActive(false);
+            holder.transform.SetParent(parent, false);
+            var inst = Instantiate(prefab, holder.transform);
+            inst.name = prefab.name;
+            foreach (var c in inst.GetComponentsInChildren<Camera>(true)) c.enabled = false;
+            foreach (var l in inst.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
+            foreach (var au in inst.GetComponentsInChildren<AudioSource>(true)) { au.playOnAwake = false; au.enabled = false; }
+            foreach (var li in inst.GetComponentsInChildren<Light>(true)) li.cullingMask = 1 << _layer;
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = _layer;
+            inst.transform.SetParent(parent, false);
+            inst.transform.localPosition = localPos;
+            inst.transform.localRotation = localRot;
+            inst.transform.localScale = prefab.transform.localScale * scale;
+            Destroy(holder);
+            return inst;
+        }
+
+        SpaceDockPoints MakeStation(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)
+        {
+            var list = s.stations.stationPrefabs;
+            if (list == null || list.Count == 0) return null;
+            var prefab = list[rng.Next(list.Count)];
+            if (prefab == null) return null;
+            var a = NewAnchor(id, name, SpaceAnchor.Kind.Station, pos, 0f);
+            var inst = SpawnPrefab(prefab, a.transform, Vector3.zero, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), s.stations.stationScale);
+            a.radius = MeasureBounds(inst).extents.magnitude;
+            var dock = a.gameObject.AddComponent<SpaceDockPoints>();
+            dock.stationId = id; dock.displayName = name;
+            dock.hasVendors = rng.NextDouble() < s.stations.vendorChance;
+            dock.hasFuel = rng.NextDouble() < s.stations.fuelChance;
+            dock.hasAgxa = rng.NextDouble() < s.stations.agxaChance;
+            dock.Scan(s);
+            Stations.Add(dock);
+            if (s.general.verboseLog) Debug.Log($"[Space]   station {prefab.name} → {dock.Summary()}");
+            return dock;
+        }
+
+        SpaceAnchor MakeAsteroidField(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)
+        {
+            var ast = s.asteroids;
+            var a = NewAnchor(id, name, SpaceAnchor.Kind.AsteroidField, pos, ast.fieldRadius);
+            if (ast.asteroidPrefabs == null || ast.asteroidPrefabs.Count == 0) return a;
+            for (int i = 0; i < ast.asteroidsPerField; i++)
+            {
+                var prefab = ast.asteroidPrefabs[rng.Next(ast.asteroidPrefabs.Count)];
+                var off = RandomOffset(rng, ast.fieldRadius).ToVector3();
+                float k = Mathf.Lerp(ast.asteroidScale.x, ast.asteroidScale.y, Mathf.Pow((float)rng.NextDouble(), 2f));
+                SpawnPrefab(prefab, a.transform, off, RandomRotation(rng), k);
+            }
+            return a;
+        }
+
+        SpaceAnchor MakeLandableAsteroid(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)
+        {
+            var ast = s.asteroids;
+            if (ast.landableAsteroidPrefab == null) return null;
+            float k = Mathf.Lerp(ast.landableAsteroidScale.x, ast.landableAsteroidScale.y, (float)rng.NextDouble());
+            var a = NewAnchor(id, name, SpaceAnchor.Kind.LandableAsteroid, pos, 0f);
+            var inst = SpawnPrefab(ast.landableAsteroidPrefab, a.transform, Vector3.zero, RandomRotation(rng), k);
+            var b = MeasureBounds(inst);
+            a.radius = b.extents.magnitude;
+            // Landing pad marker on top of the rock (F3 lands here; the rock has no authored LandingX of its own).
+            var pad = new GameObject(s.docking.landingPadPrefix + "_Asteroid");
+            pad.layer = _layer;
+            pad.transform.SetParent(a.transform, false);
+            pad.transform.position = new Vector3(b.center.x, b.max.y, b.center.z);
+            var dock = a.gameObject.AddComponent<SpaceDockPoints>();
+            dock.stationId = id; dock.displayName = name;
+            dock.Scan(s);
+            return a;
+        }
+
+        static Quaternion RandomRotation(System.Random rng) =>
+            Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f);
+
+        static Bounds MeasureBounds(GameObject go)
+        {
+            var b = new Bounds(go != null ? go.transform.position : Vector3.zero, Vector3.zero);
+            if (go == null) return b;
+            bool any = false;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) { if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }
+            return b;
+        }
+
+        static Material BodyMaterial(Color c)
+        {
+            if (_lit == null) _lit = Shader.Find("Universal Render Pipeline/Lit");
+            var m = new Material(_lit) { name = "SpaceBody (runtime)" };
+            m.SetColor("_BaseColor", c.a > 0f ? c : Color.gray);
+            m.SetFloat("_Smoothness", 0.15f);
+            return m;
+        }
+
+        static Material StarMaterial(string stellarClass)
+        {
+            if (_unlit == null) _unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            var m = new Material(_unlit) { name = "SpaceStar (runtime)" };
+            m.SetColor("_BaseColor", StarColor(stellarClass) * 4f);
+            return m;
+        }
+
+        public static Color StarColor(string stellarClass)
+        {
+            char c = string.IsNullOrEmpty(stellarClass) ? 'G' : char.ToUpperInvariant(stellarClass[0]);
+            switch (c)
+            {
+                case 'O': return new Color(0.62f, 0.72f, 1f);
+                case 'B': return new Color(0.7f, 0.8f, 1f);
+                case 'A': return new Color(0.88f, 0.92f, 1f);
+                case 'F': return new Color(1f, 0.97f, 0.9f);
+                case 'K': return new Color(1f, 0.78f, 0.55f);
+                case 'M': return new Color(1f, 0.6f, 0.42f);
+                default: return new Color(1f, 0.93f, 0.8f);
+            }
+        }
+    }
+}

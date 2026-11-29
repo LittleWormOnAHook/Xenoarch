@@ -34,6 +34,14 @@ namespace DMI.Xenoarch.Galaxy
         [Tooltip("Rover Fuel Efficiency upgrade level. Missing in older saves = 0.")] public int roverFuelEfficiencyLevel;
         [Tooltip("ZEN-17: seed of the current arrival's orbit view placement (0 = older save: derived from the body).")] public int arrivalSeed;
         [Tooltip("ZEN-17: play time (s) of the current arrival; drives the orbit view's real-time motion.")] public float arrivalPlaySeconds;
+        // Space flight (F0). All default to "parked at currentBodyId", so older saves load unchanged.
+        [Tooltip("Space flight mode (DMI.Xenoarch.SpaceFlight.SpaceFlightMode). 0 = Parked; missing in older saves = 0.")] public int spaceMode;
+        [Tooltip("Active drive (SpaceDrive: 0 Ion, 1 Sublight, 2 FTL).")] public int spaceDrive;
+        [Tooltip("True once the ship has a free-flight pose in the current system. False = parked at the current body (older saves).")] public bool hasSpacePose;
+        [Tooltip("Free-flight position in system-local metres (double precision).")] public double spacePosX, spacePosY, spacePosZ;
+        [Tooltip("Free-flight rotation (only read when hasSpacePose).")] public Quaternion spaceRotation = Quaternion.identity;
+        [Tooltip("Sublight drive upgrade tier: sublight time multiplier 10x at tier 0 down to 4x at the last tier (SpaceFlightSettings).")] public int sublightTier;
+        [Tooltip("Shield damage taken (0 = full shields; no combat, hazards only).")] public float shieldDamage;
     }
 
     [Serializable]

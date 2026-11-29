@@ -1,0 +1,166 @@
+using System;
+using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Galaxy;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>
+    /// F0/F1: owner of space flight state. Created automatically (DontDestroyOnLoad). Holds the flight mode / drive
+    /// (saved on <see cref="ShipState"/>), and shows or hides the runtime <c>Space_System</c> scene (own physics scene)
+    /// with its floating origin and camera stack. With the default settings (spaceViewWhileParked off) it only idles,
+    /// so gameplay is unchanged until F2; <see cref="PreviewSpaceView"/> (Tools/Xenoarch/Space/Toggle Space View) shows
+    /// the space view in Play for checking. It never changes how XenoarchRuntime travel or ShipTravel work.
+    /// </summary>
+    public sealed class SpaceFlightDirector : MonoBehaviour
+    {
+        public const string SpaceSceneName = "Space_System";
+        public static SpaceFlightDirector Instance { get; private set; }
+        public static SpaceFlightSettings Settings => SpaceFlightSettings.Active;
+
+        /// <summary>Dev preview of the space view while parked, independent of the setting. Not saved.</summary>
+        public bool PreviewSpaceView { get; set; }
+        public bool SpaceViewShown => _builder != null;
+        public SpaceSystemBuilder Builder => _builder;
+        public SpaceFloatingOrigin Origin => _origin;
+        public SpaceCameraRig CameraRig => _rig;
+
+        /// <summary>(old, new) mode.</summary>
+        public event Action<SpaceFlightMode, SpaceFlightMode> ModeChanged;
+
+        Scene _scene;
+        SpaceSystemBuilder _builder;
+        SpaceFloatingOrigin _origin;
+        SpaceCameraRig _rig;
+        string _builtSystemId, _parkedBodyId;
+        GameObject _hiddenOrbitView;
+
+        static ExplorationService X => XenoarchRuntime.Session?.Exploration;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (Instance != null) return;
+            var go = new GameObject("[Space Flight]");
+            DontDestroyOnLoad(go);
+            go.AddComponent<SpaceFlightDirector>();
+        }
+
+        void Awake() { if (Instance != null && Instance != this) { Destroy(gameObject); return; } Instance = this; }
+        void OnDestroy()
+        {
+            if (Instance != this) return;
+            if (_rig != null) _rig.Unbind();   // restore the interior camera; Unity unloads the runtime scene itself on exit
+            if (_hiddenOrbitView != null) _hiddenOrbitView.SetActive(true);
+            Instance = null;
+        }
+
+        // ---------------------------------------------------------------- mode / drive (saved)
+
+        public SpaceFlightMode Mode => X != null ? (SpaceFlightMode)X.Ship.spaceMode : SpaceFlightMode.Parked;
+        public SpaceDrive Drive => X != null ? (SpaceDrive)X.Ship.spaceDrive : SpaceDrive.Ion;
+
+        public void SetMode(SpaceFlightMode mode)
+        {
+            var x = X; if (x == null) return;
+            var old = (SpaceFlightMode)x.Ship.spaceMode;
+            if (old == mode) return;
+            x.Ship.spaceMode = (int)mode;
+            x.NotifyChanged();
+            ModeChanged?.Invoke(old, mode);
+        }
+
+        public void SetDrive(SpaceDrive drive) { var x = X; if (x == null) return; x.Ship.spaceDrive = (int)drive; x.NotifyChanged(); }
+
+        /// <summary>Ship position in system space: the saved free-flight pose, else parked at the current body.</summary>
+        public SpaceVector3d ShipPosition => _origin != null ? _origin.Focus : SpaceVector3d.Zero;
+        public Quaternion ShipRotation => _origin != null ? _origin.FocusRotation : Quaternion.identity;
+
+        /// <summary>Sublight time multiplier for the ship's current sublight tier (10× → 4×).</summary>
+        public float SublightMultiplier => SpaceFlightMath.SublightMultiplier(Settings, X != null ? X.Ship.sublightTier : 0);
+
+        // ---------------------------------------------------------------- space view
+
+        void Update()
+        {
+            var s = Settings;
+            var session = XenoarchRuntime.Session;
+            bool aboard = session != null && session.AboardShip && SceneManager.GetActiveScene().name == SceneNames.ShipStarter;
+            var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
+            bool ftlRunning = ftl != null && ftl.Running;
+            bool want = s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView) && !(ftlRunning && s.general.hideDuringFtlSequence);
+
+            if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
+            var x = session.Exploration;
+            if (!SpaceViewShown || x.Ship.currentSystemId != _builtSystemId) ShowSpaceView();
+            else if (Mode == SpaceFlightMode.Parked && x.Ship.currentBodyId != _parkedBodyId) Park();
+
+            // The orbit-view planet sphere (interior scene) would double up with the real planet: hide it while shown.
+            var ov = GameObject.Find("[Orbit View]");
+            if (ov != null && ov.activeSelf) { ov.SetActive(false); _hiddenOrbitView = ov; }
+        }
+
+        public void ShowSpaceView()
+        {
+            var x = X; if (x == null) return;
+            var s = Settings;
+            if (!_scene.IsValid() || !_scene.isLoaded)
+            {
+                var existing = SceneManager.GetSceneByName(SpaceSceneName);
+                _scene = existing.IsValid() && existing.isLoaded ? existing
+                    : SceneManager.CreateScene(SpaceSceneName, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+            }
+            if (_builder != null) Destroy(_builder.gameObject);
+            if (_origin == null)
+            {
+                var root = new GameObject("[Space Origin]");
+                SceneManager.MoveGameObjectToScene(root, _scene);
+                root.layer = s.general.spaceLayer;
+                _origin = root.AddComponent<SpaceFloatingOrigin>();
+                _rig = SpaceCameraRig.Create(root.transform, s.general.spaceLayer);
+            }
+            _builder = SpaceSystemBuilder.Create(_scene, x.CurrentSystem, s);
+            _builtSystemId = x.Ship.currentSystemId;
+            Park();
+            if (s.general.verboseLog) Debug.Log($"[Space] Space view shown ({SpaceSceneName}, system {_builtSystemId}, body {_parkedBodyId})");
+        }
+
+        public void HideSpaceView()
+        {
+            if (_rig != null) _rig.Unbind();
+            if (_scene.IsValid() && _scene.isLoaded) SceneManager.UnloadSceneAsync(_scene);
+            _scene = default; _builder = null; _origin = null; _rig = null; _builtSystemId = null; _parkedBodyId = null;
+            if (_hiddenOrbitView != null) { _hiddenOrbitView.SetActive(true); _hiddenOrbitView = null; }
+        }
+
+        /// <summary>
+        /// Puts the ship in orbit of the current body: on the day side, <c>parkOrbitRadii</c> out, turned so the planet
+        /// sits where the orbit view framed it (its window offset). In memory only: F1 writes nothing to the save.
+        /// </summary>
+        public void Park()
+        {
+            var x = X; if (x == null || _builder == null || _origin == null) return;
+            var s = Settings;
+            _parkedBodyId = x.Ship.currentBodyId;
+            if (!_builder.TryGetBodyPosition(_parkedBodyId, out var body, out float r))
+            {
+                // No body (arrival in a system, or a body without a space anchor): park 1 AU out, facing the star.
+                var p = new SpaceVector3d(s.scale.metersPerAU, 0, 0);
+                _origin.ResetTo(p);
+                _origin.FocusRotation = Quaternion.LookRotation((SpaceVector3d.Zero - p).Normalized.ToVector3());
+                return;
+            }
+            int seed = x.Ship.arrivalSeed != 0 ? x.Ship.arrivalSeed : SpaceFlightMath.StableHash(_parkedBodyId);
+            var toStar = (SpaceVector3d.Zero - body).Normalized.ToVector3();
+            if (toStar.sqrMagnitude < 0.5f) toStar = Vector3.right;
+            var dir = Quaternion.Euler(0f, 25f + (seed & 0x3F), 0f) * toStar;
+            var pos = body + SpaceVector3d.From(dir) * (r * s.scale.parkOrbitRadii);
+            var toBody = (body - pos).Normalized.ToVector3();
+            var def = x.CurrentBody != null ? x.CurrentBody.orbitView : null;
+            var offset = def != null ? def.windowOffsetDeg : new Vector2(-18f, -32f);
+            _origin.ResetTo(pos);
+            _origin.FocusRotation = Quaternion.LookRotation(toBody, Vector3.up) * Quaternion.Inverse(Quaternion.Euler(-offset.y, offset.x, 0f));
+        }
+    }
+}

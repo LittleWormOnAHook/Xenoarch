@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using DMI.Xenoarch.SpaceFlight;
+using UnityEditor;
+using UnityEngine;
+
+namespace DMI.Xenoarch.EditorTools
+{
+    /// <summary>
+    /// Space flight F0/F1 tools. Tools/Xenoarch/Space:
+    ///  Setup             – creates Resources/Space/SpaceFlightSettings.asset (idempotent) and fills only EMPTY content
+    ///                      slots: station prefabs (Prefabs/Space Stations, top level), asteroid pieces (Creepy Cat
+    ///                      _Space_Stuff), the landable asteroid rock and the 3P ship reference. Never edits a prefab or scene.
+    ///  Check             – math self-test + settings / station dock-point report → Logs/xenoarch_space_check.txt.
+    ///  Toggle Space View – Play only: shows / hides the runtime Space_System view aboard the ship.
+    /// Tooling triggers (polled when not playing / compiling): Temp/space_setup.trigger, Temp/space_check.trigger.
+    /// </summary>
+    [InitializeOnLoad]
+    static class XenoarchSpaceSetup
+    {
+        const string SettingsFolder = "Assets/_Project/Resources/Space";
+        const string SettingsPath = SettingsFolder + "/SpaceFlightSettings.asset";
+        const string StationsFolder = "Assets/_Project/Prefabs/Space Stations";
+        const string AsteroidFolder = "Assets/_Creepy_Cat/_3D Scifi Kit Vol 3/Prefabs/Props/_Update 1.10-Spaceship Infinity_R3/_Space_Stuff";
+        const string LandableRock = "Assets/_Project/Resources/World/Rocks/Rock_boulder_01.prefab";
+        const string ShipPrefab = "Assets/_Project/Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab";
+        const string SetupTrigger = "Temp/space_setup.trigger";
+        const string CheckTrigger = "Temp/space_check.trigger";
+        const string SetupLog = "Logs/xenoarch_space_setup.txt";
+        const string CheckLog = "Logs/xenoarch_space_check.txt";
+        static double _next;
+
+        static XenoarchSpaceSetup() { EditorApplication.update += Poll; }
+
+        static void Poll()
+        {
+            if (EditorApplication.timeSinceStartup < _next) return;
+            _next = EditorApplication.timeSinceStartup + 1.0;
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            if (File.Exists(SetupTrigger)) { File.Delete(SetupTrigger); Setup(); }
+            if (File.Exists(CheckTrigger)) { File.Delete(CheckTrigger); Check(); }
+        }
+
+        [MenuItem("Tools/Xenoarch/Space/Setup (settings asset + content lists)")]
+        public static void Setup()
+        {
+            var log = new StringBuilder($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Space setup\n");
+            try
+            {
+                if (!AssetDatabase.IsValidFolder("Assets/_Project/Resources")) AssetDatabase.CreateFolder("Assets/_Project", "Resources");
+                if (!AssetDatabase.IsValidFolder(SettingsFolder)) AssetDatabase.CreateFolder("Assets/_Project/Resources", "Space");
+                var s = AssetDatabase.LoadAssetAtPath<SpaceFlightSettings>(SettingsPath);
+                if (s == null)
+                {
+                    s = ScriptableObject.CreateInstance<SpaceFlightSettings>();
+                    AssetDatabase.CreateAsset(s, SettingsPath);
+                    log.AppendLine($"  created {SettingsPath}");
+                }
+                else log.AppendLine($"  kept {SettingsPath}");
+
+                if (s.stations.stationPrefabs.Count == 0)
+                {
+                    s.stations.stationPrefabs = PrefabsIn(StationsFolder, topLevelOnly: true);
+                    log.AppendLine($"  station prefabs: {s.stations.stationPrefabs.Count} ({string.Join(", ", s.stations.stationPrefabs.Select(p => p.name))})");
+                }
+                if (s.asteroids.asteroidPrefabs.Count == 0)
+                {
+                    s.asteroids.asteroidPrefabs = PrefabsIn(AsteroidFolder, true).Where(p => !p.name.Contains("Field")).ToList();
+                    log.AppendLine($"  asteroid prefabs: {s.asteroids.asteroidPrefabs.Count} ({string.Join(", ", s.asteroids.asteroidPrefabs.Select(p => p.name))})");
+                }
+                if (s.asteroids.landableAsteroidPrefab == null)
+                {
+                    s.asteroids.landableAsteroidPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LandableRock);
+                    log.AppendLine($"  landable asteroid: {(s.asteroids.landableAsteroidPrefab != null ? LandableRock : "MISSING " + LandableRock)}");
+                }
+                if (s.cameras.thirdPersonShipPrefab == null)
+                {
+                    s.cameras.thirdPersonShipPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShipPrefab);   // reference only
+                    log.AppendLine($"  3P ship (reference): {(s.cameras.thirdPersonShipPrefab != null ? ShipPrefab : "MISSING " + ShipPrefab)}");
+                }
+                EditorUtility.SetDirty(s);
+                AssetDatabase.SaveAssetIfDirty(s);
+                log.AppendLine("  OK");
+            }
+            catch (Exception e) { log.AppendLine("  ERROR " + e); }
+            Write(SetupLog, log.ToString());
+            Debug.Log("[Space] " + log);
+        }
+
+        static List<GameObject> PrefabsIn(string folder, bool topLevelOnly)
+        {
+            var list = new List<GameObject>();
+            if (!AssetDatabase.IsValidFolder(folder)) return list;
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { folder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (topLevelOnly && Path.GetDirectoryName(path).Replace('\\', '/') != folder) continue;
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (go != null) list.Add(go);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return list;
+        }
+
+        [MenuItem("Tools/Xenoarch/Space/Check (self-test + report)")]
+        public static void Check()
+        {
+            var log = new StringBuilder($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Space check\n");
+            int fails = 0;
+            void T(bool ok, string what) { log.AppendLine($"  {(ok ? "PASS" : "FAIL")} {what}"); if (!ok) fails++; }
+            try
+            {
+                var s = AssetDatabase.LoadAssetAtPath<SpaceFlightSettings>(SettingsPath);
+                T(s != null, $"settings asset at {SettingsPath}");
+                if (s == null) s = ScriptableObject.CreateInstance<SpaceFlightSettings>();
+
+                // Sublight: 10x at tier 0, 4x at the last tier, monotonic.
+                var d = ScriptableObject.CreateInstance<SpaceFlightSettings>();
+                T(Mathf.Approximately(SpaceFlightMath.SublightMultiplier(d, 0), 10f), "sublight multiplier tier 0 = 10x (defaults)");
+                T(Mathf.Approximately(SpaceFlightMath.SublightMultiplier(d, d.sublight.upgradeTiers), 4f), "sublight multiplier last tier = 4x (defaults)");
+                T(Mathf.Approximately(SpaceFlightMath.SublightMultiplier(d, 99), 4f), "sublight multiplier never below best");
+                bool mono = true; for (int i = 1; i <= d.sublight.upgradeTiers; i++) mono &= SpaceFlightMath.SublightMultiplier(d, i) < SpaceFlightMath.SublightMultiplier(d, i - 1);
+                T(mono, "sublight multiplier falls with each tier");
+                T(Mathf.Approximately(SpaceFlightMath.SublightSeconds(d, 0, 12f), 120f), "sublight time = 12 s FTL x 10 = 120 s");
+                log.AppendLine($"  project asset tiers: {string.Join(", ", Enumerable.Range(0, s.sublight.upgradeTiers + 1).Select(i => SpaceFlightMath.SublightMultiplier(s, i).ToString("0.##") + "x"))}");
+
+                // Impostors: near = unchanged; far = same direction and angular size, inside the far clip, depth order kept.
+                SpaceFlightMath.ImpostorPlacement(new SpaceVector3d(100, 0, 0), 50000, out var nearOff, out var nearK);
+                T(nearK == 1f && nearOff == new Vector3(100, 0, 0), "impostor: near object unchanged");
+                var farPos = new SpaceVector3d(3.0e9, 1.0e9, -2.0e9);
+                SpaceFlightMath.ImpostorPlacement(farPos, 50000, out var farOff, out var farK);
+                double angTrue = 1.0e6 / farPos.Magnitude, angImp = 1.0e6 * farK / farOff.magnitude;
+                T(Vector3.Angle(farOff, farPos.ToVector3()) < 0.01f, "impostor: direction kept");
+                T(Math.Abs(angTrue - angImp) / angTrue < 1e-3, "impostor: apparent size kept");
+                T(farOff.magnitude < SpaceFlightMath.SpaceCameraFar(50000), "impostor: inside the space camera far clip");
+                SpaceFlightMath.ImpostorPlacement(new SpaceVector3d(3.0e9, 0, 0), 50000, out var nearer, out _);
+                SpaceFlightMath.ImpostorPlacement(new SpaceVector3d(4.0e9, 0, 0), 50000, out var farther, out _);
+                T(farther.magnitude > nearer.magnitude, "impostor: farther object renders farther (depth order)");
+                SpaceFlightMath.ImpostorPlacement(new SpaceVector3d(1.0e12, 0, 0), 50000, out var extreme, out _);
+                T(extreme.magnitude < SpaceFlightMath.SpaceCameraFar(50000), "impostor: 1e12 m still inside the far clip");
+
+                // Floating origin rule + double precision.
+                T(!SpaceFlightMath.NeedsOriginShift(new SpaceVector3d(1999, 0, 0), SpaceVector3d.Zero, 2000), "origin: no shift inside the radius");
+                T(SpaceFlightMath.NeedsOriginShift(new SpaceVector3d(2001, 0, 0), SpaceVector3d.Zero, 2000), "origin: shift past the radius");
+                var big = new SpaceVector3d(7.5e11 + 0.25, 0, 0); var origin = new SpaceVector3d(7.5e11, 0, 0);
+                T(Math.Abs((big - origin).ToVector3().x - 0.25f) < 1e-4f, "origin: 0.25 m resolved at 7.5e11 m (double)");
+
+                // Docking names.
+                T(SpaceFlightMath.IsLandingPad("LandingX", s) && SpaceFlightMath.IsLandingPad("LandingX (1)", s), "names: LandingX = pad");
+                T(SpaceFlightMath.IsDockPort("Port", s) && !SpaceFlightMath.IsDockPort("Teleporter", s), "names: Port = dock (prefix only)");
+
+                // Content report.
+                log.AppendLine($"  stations ({s.stations.stationPrefabs.Count}):");
+                foreach (var p in s.stations.stationPrefabs)
+                {
+                    if (p == null) { log.AppendLine("    (missing)"); continue; }
+                    var names = p.GetComponentsInChildren<Transform>(true).Select(t => t.name).ToList();
+                    log.AppendLine($"    {p.name}: pads {names.Count(n => SpaceFlightMath.IsLandingPad(n, s))}, ports {names.Count(n => SpaceFlightMath.IsDockPort(n, s))}, " +
+                                   $"spawns {names.Count(n => SpaceFlightMath.IsPlayerSpawn(n, s))}, airlocks {names.Count(n => SpaceFlightMath.IsAirlock(n, s))}, " +
+                                   $"cameras {p.GetComponentsInChildren<Camera>(true).Length}, rigidbodies {p.GetComponentsInChildren<Rigidbody>(true).Length}");
+                }
+                log.AppendLine($"  asteroid pieces: {s.asteroids.asteroidPrefabs.Count(p => p != null)}, landable rock: {(s.asteroids.landableAsteroidPrefab != null ? s.asteroids.landableAsteroidPrefab.name : "none")}, 3P ship: {(s.cameras.thirdPersonShipPrefab != null ? s.cameras.thirdPersonShipPrefab.name : "none")}");
+                T(string.IsNullOrEmpty(LayerMask.LayerToName(s.general.spaceLayer)), $"space layer {s.general.spaceLayer} is unnamed (unused)");
+                UnityEngine.Object.DestroyImmediate(d);
+            }
+            catch (Exception e) { log.AppendLine("  ERROR " + e); fails++; }
+            log.AppendLine(fails == 0 ? "  RESULT all passed" : $"  RESULT {fails} failed");
+            Write(CheckLog, log.ToString());
+            Debug.Log("[Space] " + log);
+        }
+
+        [MenuItem("Tools/Xenoarch/Space/Toggle Space View (Play)")]
+        static void ToggleSpaceView()
+        {
+            var d = SpaceFlightDirector.Instance;
+            if (d == null) { Debug.LogWarning("[Space] Enter Play aboard the ship first."); return; }
+            d.PreviewSpaceView = !d.PreviewSpaceView;
+            Debug.Log($"[Space] Space view preview {(d.PreviewSpaceView ? "ON" : "OFF")}");
+        }
+
+        [MenuItem("Tools/Xenoarch/Space/Toggle Space View (Play)", true)]
+        static bool ToggleSpaceViewValid() => EditorApplication.isPlaying;
+
+        static void Write(string path, string text)
+        {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, text); } catch { }
+        }
+    }
+}
