@@ -286,6 +286,28 @@ namespace DMI.Xenoarch.EditorTools
                     T(tg.showTargetHud && tg.landingMarkerRadii > 1f && tg.maxLandingMarkers > 0 && tg.maxLockedBrackets > 0, "F4 visuals: target HUD on by default, landing markers / LOCKED brackets enabled");
                     T(SpaceTargeting.FormatEta(42f) == "42 s" && SpaceTargeting.FormatEta(600f) == "10 min" && SpaceTargeting.FormatEta(-1f) == "-", "F4 popup ETA format: s / min / n.a.");
                     T(typeof(SpaceTargetHud).GetCustomAttributes(typeof(DefaultExecutionOrder), false).Length == 1, "F4 target HUD runs after targeting (execution order)");
+                    // t493u: TradeHub Sol = P_Space_Base_Module_01_B with data services.
+                    var hubPrefab = SpaceSystemBuilder.AuthoredStationPrefab("body.sol.tradehub", s);
+                    T(hubPrefab != null && hubPrefab.name == "P_Space_Base_Module_01_B", $"TradeHub station prefab: {(hubPrefab != null ? hubPrefab.name : "NOT FOUND in stationPrefabs")}");
+                    if (hubPrefab != null)
+                    {
+                        int pads = 0, ports = 0, spawns = 0, locks = 0;
+                        foreach (var t in hubPrefab.GetComponentsInChildren<Transform>(true))
+                        {
+                            if (SpaceFlightMath.IsLandingPad(t.name, s)) pads++;
+                            if (SpaceFlightMath.IsDockPort(t.name, s)) ports++;
+                            if (SpaceFlightMath.IsPlayerSpawn(t.name, s)) spawns++;
+                            if (SpaceFlightMath.IsAirlock(t.name, s)) locks++;
+                        }
+                        T(pads + ports > 0 && spawns > 0 && locks > 0, $"TradeHub prefab has dock points: {pads} pad(s), {ports} port(s), {spawns} PlayerSpawn, {locks} airlock(s)");
+                    }
+                    var hubBody = ScriptableObject.CreateInstance<DMI.Xenoarch.Galaxy.CelestialBodyDefinition>();
+                    hubBody.sceneName = DMI.Xenoarch.Core.SceneNames.TradeHubSol;
+                    var hubGo = new GameObject("~hubcheck"); var hubDock = hubGo.AddComponent<SpaceDockPoints>();
+                    hubDock.hasAgxa = true;
+                    SpaceSystemBuilder.AuthoredServices(hubBody, hubDock);
+                    T(hubDock.hasVendors && hubDock.hasFuel && !hubDock.hasAgxa, $"TradeHub services from vendor data: vendors {hubDock.hasVendors}, fuel {hubDock.hasFuel}, AGXA {hubDock.hasAgxa}");
+                    UnityEngine.Object.DestroyImmediate(hubGo); UnityEngine.Object.DestroyImmediate(hubBody);
                     log.AppendLine($"  F4 target HUD: {(s.targeting.showTargetHud ? "on" : "off")}, landing markers within {s.targeting.landingMarkerRadii:0.#} radii (max {s.targeting.maxLandingMarkers}), LOCKED brackets max {s.targeting.maxLockedBrackets}");
                     log.AppendLine($"  F4 star points: {(s.targeting.showStarPoints ? "on" : "off")}, size {s.targeting.starPointSizeDeg:0.##} deg, brightness {s.targeting.starPointBrightness:0.#}");
                 }

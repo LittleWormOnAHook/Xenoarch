@@ -102,7 +102,7 @@ namespace DMI.Xenoarch.SpaceFlight
                         break;
                     case CelestialKind.Station:
                     {
-                        var st = MakeStation(b.Id, b.displayName, p, s, new System.Random(sysSeed ^ SpaceFlightMath.StableHash(b.Id)));
+                        var st = MakeStation(b.Id, b.displayName, p, s, new System.Random(sysSeed ^ SpaceFlightMath.StableHash(b.Id)), b);
                         if (st != null) Bodies[b.Id] = st.GetComponent<SpaceAnchor>();
                         break;
                     }
@@ -401,11 +401,16 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_shipVisual != null) _shipVisual.localRotation = cosmetic;
         }
 
-        SpaceDockPoints MakeStation(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)
+        SpaceDockPoints MakeStation(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng, CelestialBodyDefinition authored = null)
         {
             var list = s.stations.stationPrefabs;
-            if (list == null || list.Count == 0) return null;
-            var prefab = list[rng.Next(list.Count)];
+            // t493u: an authored station body (TradeHub Sol) always uses its assigned prefab, never a random pick.
+            var prefab = authored != null ? AuthoredStationPrefab(authored.Id, s) : null;
+            if (prefab == null)
+            {
+                if (list == null || list.Count == 0) return null;
+                prefab = list[rng.Next(list.Count)];
+            }
             if (prefab == null) return null;
             var a = NewAnchor(id, name, SpaceAnchor.Kind.Station, pos, 0f);
             // Fix 5a: the space copy is visual only (docking reads transforms; the space scene's physics isn't simulated),
@@ -419,10 +424,43 @@ namespace DMI.Xenoarch.SpaceFlight
             dock.hasVendors = rng.NextDouble() < s.stations.vendorChance;
             dock.hasFuel = rng.NextDouble() < s.stations.fuelChance;
             dock.hasAgxa = rng.NextDouble() < s.stations.agxaChance;
+            if (authored != null) AuthoredServices(authored, dock);
             dock.Scan(s);
             Stations.Add(dock);
             if (s.general.verboseLog) Debug.Log($"[Space]   station {prefab.name} → {dock.Summary()}");
             return dock;
+        }
+
+        /// <summary>The prefab assigned to an authored station body (settings: stations.authoredStations, matched by prefab
+        /// name in stationPrefabs). Null = not assigned / not found (falls back to the seeded random pick).</summary>
+        public static GameObject AuthoredStationPrefab(string bodyId, SpaceFlightSettings s)
+        {
+            var st = s != null ? s.stations : null;
+            if (st == null || st.authoredStations == null || string.IsNullOrEmpty(bodyId)) return null;
+            foreach (var e in st.authoredStations)
+            {
+                if (e == null || e.bodyId != bodyId) continue;
+                if (e.prefab != null) return e.prefab;
+                if (string.IsNullOrEmpty(e.prefabName) || st.stationPrefabs == null) return null;
+                foreach (var p in st.stationPrefabs) if (p != null && string.Equals(p.name, e.prefabName, System.StringComparison.OrdinalIgnoreCase)) return p;
+                return null;
+            }
+            return null;
+        }
+
+        /// <summary>Authored stations take their services from data instead of random rolls: vendors = a vendor is
+        /// placed in the body's scene (Resources/Vendors), fuel = one of them refuels, AGXA = none authored yet.</summary>
+        public static void AuthoredServices(CelestialBodyDefinition body, SpaceDockPoints dock)
+        {
+            bool vendors = false, fuel = false;
+            if (body != null && !string.IsNullOrEmpty(body.sceneName))
+                foreach (var v in DMI.Xenoarch.Economy.VendorDefinition.All())
+                {
+                    if (v == null || v.sceneName != body.sceneName) continue;
+                    vendors = true;
+                    if (v.fuelPricePerUnit > 0f || v.kind == DMI.Xenoarch.Economy.VendorKind.Refuelling) fuel = true;
+                }
+            dock.hasVendors = vendors; dock.hasFuel = fuel; dock.hasAgxa = false;
         }
 
         static readonly List<Renderer> s_lodRenderers = new List<Renderer>();

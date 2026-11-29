@@ -287,6 +287,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public sealed class StationSettings
         {
             [Tooltip("Random stations picked from Prefabs/Space Stations (filled by Setup; edit freely).")] public List<GameObject> stationPrefabs = new List<GameObject>();
+            [Tooltip("Authored station bodies (TradeHub Sol) with a fixed prefab: picked by prefab reference, else by name from stationPrefabs. Services come from data (vendors in the body's scene), not random rolls.")]
+            public List<AuthoredStation> authoredStations = new List<AuthoredStation> { new AuthoredStation { bodyId = "body.sol.tradehub", prefabName = "P_Space_Base_Module_01_B" } };
             [Range(0, 50)] public int stationsPerSystemMin = 1;
             [Range(0, 50)] public int stationsPerSystemMax = 3;
             [Tooltip("Uniform scale on spawned stations.")] [Range(0.01f, 100f)] public float stationScale = 1f;
@@ -300,6 +302,14 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Stand-in (largest parts only) down to this share of the screen height; smaller = culled.")] [Range(0.0001f, 0.1f)] public float lodStandInScreenHeight = 0.002f;
             [Tooltip("Stand-in keeps this share of the station's renderers (largest first).")] [Range(0.01f, 1f)] public float lodStandInFraction = 0.1f;
             [Range(1, 500)] public int lodStandInMax = 60;
+        }
+
+        [Serializable]
+        public sealed class AuthoredStation
+        {
+            public string bodyId;
+            [Tooltip("Optional direct reference; when empty the prefab is found by name in stationPrefabs.")] public GameObject prefab;
+            public string prefabName;
         }
 
         [Serializable]
