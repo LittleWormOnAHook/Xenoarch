@@ -15,3 +15,13 @@
 *.ogg binary
 *.exr binary
 *.tga binary
+
+# Git LFS for reworked ship textures under Texure-Materials. .mat and .asset stay text.
+Assets/_Project/Texure-Materials/**/*.png filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.tga filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.exr filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.psd filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.tif filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.tiff filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Texure-Materials/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
