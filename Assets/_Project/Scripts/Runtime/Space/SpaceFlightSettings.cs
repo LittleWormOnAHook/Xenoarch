@@ -121,7 +121,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Extra FOV at full ion speed (both views use it in 3P; 1P keeps the cockpit FOV).")] [Range(0f, 40f)] public float ionFovKick = 6f;
             [Tooltip("3P: cosmetic bank of the ship model into turns (deg at full yaw rate).")] [Range(0f, 80f)] public float visualBankDeg = 18f;
             [Tooltip("3P: cosmetic nose dip / lift with thrust (deg at full thrust).")] [Range(0f, 30f)] public float visualPitchDeg = 2.5f;
-            [Tooltip("3P: yaw offset (deg) of the ship model if its nose is not +Z.")] [Range(-180f, 180f)] public float thirdPersonShipYawOffset = 0f;
+            [Tooltip("3P: yaw offset (deg) of the ship model if its nose is not +Z.")] [Range(-180f, 180f)] public float thirdPersonShipYawOffset = 180f;
             [Tooltip("RMB virtual stick: how far the mouse pushes the stick (stick units per mouse count).")] [Range(0.0001f, 0.05f)] public float rmbStickPerCount = 0.004f;
             public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
