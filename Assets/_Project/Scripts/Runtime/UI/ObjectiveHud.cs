@@ -90,6 +90,8 @@ namespace DMI.Xenoarch.UI
             _panel.Clear();
             _panel.style.top = HudLayout.TopStart;
             _panel.style.left = HudLayout.Margin;
+            _panel.style.scale = new Scale(new Vector2(0.75f, 0.75f));
+            _panel.style.transformOrigin = new TransformOrigin(0, 0);
 
             // t246u Morpheus tracker: header, then one block per objective (star, title, kind badge, step count, %, thin bar).
             var header = new VisualElement(); header.AddToClassList("xa-obj__header");

@@ -404,6 +404,7 @@ namespace DMI.Xenoarch.Vehicles
                     if (!ThirdPerson) RestoreCamera();
                     _chaseInit = false;
                     ApplySeatLookForCamera();
+                    IgnorePlayerRoverCollisions(true);
                 }
                 bool e = _input != null && _input.InteractPressed && (_interactor == null || _interactor.Target == null);
                 if (e)
@@ -470,6 +471,7 @@ namespace DMI.Xenoarch.Vehicles
             CenterHead(p, true);
             _state = State.Driving;
             ApplySeatLookForCamera();
+            IgnorePlayerRoverCollisions(true);
             RefreshSeatedFlags();
             _seatedAt = Time.unscaledTime;
             InteractionPromptHud.IdlePrompt = null; // hint bar already has E to exit; no world/idle popup (t222u)
@@ -510,6 +512,7 @@ namespace DMI.Xenoarch.Vehicles
             InteractionPromptHud.IdlePrompt = null;
             ApplyPresence(false);
             RestoreCamera();
+            IgnorePlayerRoverCollisions(false);
             SetDynamic(false);
             _powered = false;
             if (_power != null) _power.PowerOff();
@@ -550,6 +553,7 @@ namespace DMI.Xenoarch.Vehicles
         {
             CenterHead(_player, false);
             RestoreCamera();
+            IgnorePlayerRoverCollisions(false);
             SetDynamic(false);
             _powered = false;
             if (_power != null) _power.PowerOff();

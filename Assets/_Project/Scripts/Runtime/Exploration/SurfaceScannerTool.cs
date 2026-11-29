@@ -89,6 +89,17 @@ namespace DMI.Xenoarch.Exploration
             if (Active == this) Active = null;
         }
 
+
+        bool OtherToolEquipped()
+        {
+            var dig = GetComponent<DMI.Xenoarch.Excavation.DigTool>();
+            if (dig != null && dig.Equipped >= 0) return true;
+            var probe = GetComponent<DMI.Xenoarch.Excavation.DepthProbeTool>();
+            if (probe != null && probe.Equipped) return true;
+            var light = GetComponent<DMI.Xenoarch.Lighting.PlayerLighting>() ?? GetComponentInParent<DMI.Xenoarch.Lighting.PlayerLighting>();
+            if (light != null && light.FlashlightEquipped) return true;
+            return false;
+        }
         public void SetEquipped(bool on)
         {
             Equipped = on && HasItem;
@@ -105,13 +116,14 @@ namespace DMI.Xenoarch.Exploration
             {
                 XenoarchUI.Show(_panel, Equipped && !_sweeping && !UIState.BlocksGameplay);
                 if (_panel.resolvedStyle.display == DisplayStyle.Flex)
-                { _panel.style.top = UI.HudLayout.ScannerTop; _panel.style.right = UI.HudLayout.ScannerRight; _panel.style.width = UI.HudLayout.ScannerWidth; }
+                { _panel.style.top = StyleKeyword.Auto; _panel.style.bottom = UI.HudLayout.ScannerBottom; _panel.style.right = UI.HudLayout.ScannerRight; _panel.style.width = UI.HudLayout.ScannerWidth; }
             }
         }
 
         void Update()
         {
             if (Equipped && !HasItem) SetEquipped(false);
+            if (Equipped && OtherToolEquipped()) SetEquipped(false);
             if (_pulseT >= 0f) AnimatePulse();
             if (_clearAt > 0f && Time.time >= _clearAt) SetText(ReadyText, false);
             if (UIState.BlocksGameplay) { _keyDownAt = -1f; return; }

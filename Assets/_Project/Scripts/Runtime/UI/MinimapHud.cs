@@ -57,7 +57,7 @@ namespace DMI.Xenoarch.UI
             if (_body == null) return;
 
             _frame = new VisualElement { pickingMode = PickingMode.Ignore };
-            _frame.style.position = Position.Absolute; _frame.style.right = HudLayout.CornerMargin; _frame.style.top = HudLayout.CornerMargin;
+            _frame.style.position = Position.Absolute; _frame.style.right = HudLayout.MinimapRight; _frame.style.bottom = HudLayout.MinimapBottom; _frame.style.top = StyleKeyword.Auto;
             _frame.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.8f);
             _frame.style.paddingLeft = _frame.style.paddingRight = _frame.style.paddingTop = _frame.style.paddingBottom = 4;
             _title = new Label { pickingMode = PickingMode.Ignore };
@@ -97,10 +97,12 @@ namespace DMI.Xenoarch.UI
         {
             if (_frame == null) return;
             bool show = !UIState.BlocksGameplay && !(DMI.Xenoarch.Scenes.SceneLoader.Busy);
-            _frame.style.top = HudLayout.MinimapTop;
             _frame.style.right = HudLayout.MinimapRight;
+            _frame.style.bottom = HudLayout.MinimapBottom;
+            _frame.style.top = StyleKeyword.Auto;
             XenoarchUI.Show(_frame, show);
-            HudLayout.TopRightBottom = show && !float.IsNaN(_frame.layout.yMax) && _frame.layout.height > 1f ? _frame.layout.yMax : 0f;
+            HudLayout.TopRightBottom = 0f;
+            HudLayout.MinimapHeight = show && _frame.layout.height > 1f ? _frame.layout.height : 0f;
             if (!show) return;
             // M is handled by DigSiteMapWindow (full-size map with cursor + pause); the minimap stays small.
             if (Time.unscaledTime < _next) return;

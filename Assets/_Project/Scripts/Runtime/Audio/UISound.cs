@@ -24,13 +24,25 @@ namespace DMI.Xenoarch.Audio
         object _hoverTarget;
         float _hoverUntil;
 
+        static bool _quitting;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             _i = null;
             _catalog = null;
             _looked = false;
+            _quitting = false;
         }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void HookQuit()
+        {
+            Application.quitting -= OnQuitting;
+            Application.quitting += OnQuitting;
+        }
+
+        static void OnQuitting() => _quitting = true;
 
         public static UISoundCatalog Catalog
         {
@@ -73,16 +85,14 @@ namespace DMI.Xenoarch.Audio
 
         static UISound Instance()
         {
-            if (!Application.isPlaying) return null;
+            if (!Application.isPlaying || _quitting) return null;
             if (_i != null) return _i;
-            var go = GameObject.Find(HostName);
-            if (go == null)
-            {
-                go = new GameObject(HostName);
-                DontDestroyOnLoad(go);
-            }
-            _i = go.GetComponent<UISound>();
-            if (_i == null) _i = go.AddComponent<UISound>();
+            // Do not GameObject.Find or spawn during scene teardown (assertion go.IsActive, leftover DDOL objects).
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded) return null;
+            var go = new GameObject(HostName);
+            DontDestroyOnLoad(go);
+            _i = go.AddComponent<UISound>();
             return _i;
         }
 

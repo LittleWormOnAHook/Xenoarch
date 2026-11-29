@@ -37,6 +37,31 @@ namespace DMI.Xenoarch.UI
         public static float MinimapTop => HelmetHud.Visible ? RefHeight * 0.40f : TopStart;
         /// <summary>Right margin of the minimap (a little extra when the helmet is on so it clears the thin side frame).</summary>
         public static float MinimapRight => HelmetHud.Visible ? 28f : CornerMargin;
+        /// <summary>Compass strip (top centre).</summary>
+        public const float CompassTop = 6f;
+        public const float CompassHeight = 46f;
+        public const float CompassHeadingBand = 22f;
+        public static float CompassBottom => CompassTop + CompassHeight + CompassHeadingBand;
+        /// <summary>Top of the dig / sonic tool panel, just under the compass heading.</summary>
+        public static float ToolPanelTop => CompassBottom + 8f;
+        /// <summary>Clearance above the bottom hotbar so the minimap sits just over slots 5-8 (right cluster when the visor is up).</summary>
+        public static float HotbarClearance
+        {
+            get
+            {
+                if (HelmetHud.Visible)
+                {
+                    var g = HelmetHotbar();
+                    return g.padEdge + g.height + Gap;
+                }
+                return 132f;
+            }
+        }
+        public static float MinimapBottom => HotbarClearance + 6f;
+        /// <summary>Height of the current minimap frame, set by MinimapHud (0 if hidden).</summary>
+        public static float MinimapHeight;
+        /// <summary>Bottom edge of the surface-scanner reading panel, stacked just above the minimap.</summary>
+        public static float ScannerBottom => MinimapBottom + (MinimapHeight > 1f ? MinimapHeight : 214f) + Gap;
         /// <summary>Top for the next panel in the top-right column (kept for any leftover callers).</summary>
         public static float NextTopRight => TopRightBottom > 1f ? TopRightBottom + Gap : TopStart;
 
@@ -118,6 +143,6 @@ namespace DMI.Xenoarch.UI
         public static float DetectorBottom => HelmetHud.Visible ? 0.128f * RefHeight : 150f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { TopRightBottom = 0f; TopInset = 0f; BottomInset = 0f; }
+        static void ResetStatics() { TopRightBottom = 0f; TopInset = 0f; BottomInset = 0f; MinimapHeight = 0f; }
     }
 }

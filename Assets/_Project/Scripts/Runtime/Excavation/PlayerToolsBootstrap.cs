@@ -25,11 +25,35 @@ namespace DMI.Xenoarch.Excavation
             go.AddComponent<PlayerToolsBootstrap>();
         }
 
+        static void CullExtraAudioListeners(Transform playerRoot)
+        {
+            var keep = playerRoot != null ? playerRoot.GetComponentInChildren<AudioListener>(true) : null;
+            var all = Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            int live = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] == null || !all[i].enabled) continue;
+                live++;
+                if (keep != null && all[i] != keep && all[i] != keep) { all[i].enabled = false; live--; }
+            }
+            // If the player has no listener, leave exactly one enabled (the first we saw).
+            if (keep == null && live > 1)
+            {
+                bool first = true;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] == null || !all[i].enabled) continue;
+                    if (first) { first = false; continue; }
+                    all[i].enabled = false;
+                }
+            }
+        }
+
         void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 1f;
-            if (_done != null && _done.gameObject.activeInHierarchy) return;
+            if (_done != null && _done.gameObject.activeInHierarchy) { CullExtraAudioListeners(_done); return; }
             if (XenoarchRuntime.Session == null) return;
             var rig = PlayerRigLocator.Find();
             if (rig == null || rig.Root == null) return;
@@ -39,6 +63,7 @@ namespace DMI.Xenoarch.Excavation
             if (root.GetComponent<HeldToolVisuals>() == null) root.gameObject.AddComponent<HeldToolVisuals>();
             PlayerLighting.Ensure(root);
             _done = root;
+            CullExtraAudioListeners(root);
         }
     }
 }

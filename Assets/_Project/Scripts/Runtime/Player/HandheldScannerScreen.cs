@@ -1,14 +1,14 @@
 using DMI.Xenoarch.Exploration;
 using DMI.Xenoarch.UI;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace DMI.Xenoarch.Player
 {
     /// <summary>
-    /// Runtime live-readings display for the Handheld Scanner's Screen plane. Applied on the spawned
-    /// instance only; the prefab asset is not edited. Driven by <see cref="SurfaceScannerTool"/> pulse
-    /// and sweep data, drawn in the XenoarchPalette.
+    /// Live readings on the Handheld Scanner's Screen plane. Same process as the cockpit Hold-Alt screens:
+    /// UITK draws into a RenderTexture, which is applied as an unlit/emissive material on the Screen mesh
+    /// Anthony added. Runtime only; the prefab asset is not edited. Does not sample font textures.
     /// </summary>
     public sealed class HandheldScannerScreen : MonoBehaviour
     {
@@ -16,85 +16,55 @@ namespace DMI.Xenoarch.Player
         const int RtHeight = 288;
         const float RefreshHz = 12f;
 
+        static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+
         RenderTexture _rt;
+        PanelSettings _panelSettings;
+        UIDocument _doc;
         Material _mat;
-        Texture2D _page;
-        Color32[] _pixels;
-        Font _font;
-        float _nextDraw;
+        Material _original;
         Renderer _screen;
-
-        static readonly Color32 Bg = C(XenoarchPalette.PanelDeep);
-        static readonly Color32 Ink = C(XenoarchPalette.Text);
-        static readonly Color32 Dim = C(XenoarchPalette.SecondaryText);
-        static readonly Color32 Accent = C(XenoarchPalette.Highlight);
-        static readonly Color32 Title = C(XenoarchPalette.Primary);
-        static readonly Color32 Warn = C(XenoarchPalette.WarnText);
-        static readonly Color32 BarBg = C(XenoarchPalette.PanelDark);
-        static readonly Color32 Frame = C(XenoarchPalette.Frame);
-
-        static Color32 C(Color c) => new Color32(
-            (byte)Mathf.RoundToInt(c.r * 255f),
-            (byte)Mathf.RoundToInt(c.g * 255f),
-            (byte)Mathf.RoundToInt(c.b * 255f),
-            255);
+        bool _flipped;
+        Label _mode, _sigPct, _rng, _brg, _dep, _status;
+        VisualElement _sigFill;
+        float _nextDraw;
 
         public void Attach(GameObject heldRoot)
         {
             _screen = FindScreen(heldRoot != null ? heldRoot.transform : transform);
             if (_screen == null) return;
-            BuildMaterial();
+            foreach (var col in _screen.GetComponentsInChildren<Collider>(true))
+                col.enabled = false;
+            Build();
         }
 
-        void OnDestroy()
+        void OnDestroy() => Teardown();
+
+        void Teardown()
         {
-            if (_rt != null) { _rt.Release(); Destroy(_rt); }
-            if (_mat != null) Destroy(_mat);
-            if (_page != null) Destroy(_page);
+            if (_screen != null && _original != null) _screen.sharedMaterial = _original;
+            if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
+            if (_mat != null) { Destroy(_mat); _mat = null; }
+            if (_panelSettings != null) { Destroy(_panelSettings); _panelSettings = null; }
+            if (_doc != null && _doc.gameObject != null) Destroy(_doc.gameObject);
+            _doc = null;
         }
 
         void LateUpdate()
         {
-            if (_screen == null || _page == null) return;
-            if (Time.unscaledTime < _nextDraw) return;
-            _nextDraw = Time.unscaledTime + 1f / RefreshHz;
-            Draw();
+            if (_screen == null || _doc == null) return;
+            if (Time.unscaledTime >= _nextDraw)
+            {
+                _nextDraw = Time.unscaledTime + 1f / RefreshHz;
+                Refresh();
+            }
+            FaceViewer();
         }
 
-        static Renderer FindScreen(Transform root)
-        {
-            if (root == null) return null;
-            var t = FindNamed(root, "Screen");
-            if (t != null)
-            {
-                var r = t.GetComponent<Renderer>();
-                if (r != null) return r;
-            }
-            // Fallback: a lone added Plane/Quad under the tool (Unity built-in plane mesh).
-            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (mf == null || mf.sharedMesh == null) continue;
-                if (mf.sharedMesh.name == "Plane" || mf.sharedMesh.name == "Quad")
-                {
-                    var r = mf.GetComponent<Renderer>();
-                    if (r != null) return r;
-                }
-            }
-            return null;
-        }
-
-        static Transform FindNamed(Transform t, string name)
-        {
-            if (t.name == name) return t;
-            for (int i = 0; i < t.childCount; i++)
-            {
-                var f = FindNamed(t.GetChild(i), name);
-                if (f != null) return f;
-            }
-            return null;
-        }
-
-        void BuildMaterial()
+        void Build()
         {
             _rt = new RenderTexture(RtWidth, RtHeight, 0, RenderTextureFormat.ARGB32)
             {
@@ -103,51 +73,201 @@ namespace DMI.Xenoarch.Player
                 wrapMode = TextureWrapMode.Clamp
             };
             _rt.Create();
-            _page = new Texture2D(RtWidth, RtHeight, TextureFormat.RGBA32, false)
-            {
-                name = "HeldScannerScreenPage",
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            _pixels = new Color32[RtWidth * RtHeight];
 
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default");
+            var src = XenoarchUI.LoadPanelSettings();
+            _panelSettings = src != null ? Instantiate(src) : ScriptableObject.CreateInstance<PanelSettings>();
+            _panelSettings.targetTexture = _rt;
+            _panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+            _panelSettings.scale = 1f;
+            _panelSettings.clearDepthStencil = true;
+            _panelSettings.colorClearValue = XenoarchPalette.PanelDeep;
+            // Off-screen RT only: do not map game-view pixels onto this panel (would steal HUD clicks).
+            _panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
+
+            var go = new GameObject("Held Scanner Panel");
+            go.transform.SetParent(transform, false);
+            go.hideFlags = HideFlags.HideAndDontSave;
+            _doc = go.AddComponent<UIDocument>();
+            _doc.panelSettings = _panelSettings;
+            _doc.sortingOrder = 0;
+            BuildUi(_doc.rootVisualElement);
+
+            _original = _screen.sharedMaterial;
+            var shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Unlit/Texture")
+                         ?? Shader.Find("Sprites/Default");
             _mat = new Material(shader) { name = "HeldScannerScreenLive", hideFlags = HideFlags.HideAndDontSave };
-            if (_mat.HasProperty("_BaseMap")) _mat.SetTexture("_BaseMap", _rt);
-            if (_mat.HasProperty("_MainTex")) _mat.SetTexture("_MainTex", _rt);
+            AssignTex(_mat, _rt);
             if (_mat.HasProperty("_BaseColor")) _mat.SetColor("_BaseColor", Color.white);
-            if (_mat.HasProperty("_EmissionMap"))
+            if (_mat.HasProperty("_Color")) _mat.SetColor("_Color", Color.white);
+            if (_mat.HasProperty(EmissionColorId))
             {
                 _mat.EnableKeyword("_EMISSION");
-                _mat.SetTexture("_EmissionMap", _rt);
-                _mat.SetColor("_EmissionColor", Color.white * 1.4f);
+                _mat.SetColor(EmissionColorId, new Color(1.6f, 1.6f, 1.6f));
+                if (_mat.HasProperty(EmissionMapId)) _mat.SetTexture(EmissionMapId, _rt);
             }
+            if (_mat.HasProperty("_Cull")) _mat.SetFloat("_Cull", 0f);
+            // UITK's top maps to V=1; Unity textures have V=0 at the bottom, so flip V to sit upright on the plane.
+            FlipV(_mat);
             _screen.sharedMaterial = _mat;
             _screen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _screen.receiveShadows = false;
-
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
-                    ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
-            Draw();
+            Refresh();
         }
 
-        void Draw()
+        static void AssignTex(Material m, Texture tex)
         {
-            Fill(Bg);
-            FrameRect(0, 0, RtWidth, RtHeight, 3, Frame);
+            if (m.HasProperty(BaseMapId)) m.SetTexture(BaseMapId, tex);
+            if (m.HasProperty(MainTexId)) m.SetTexture(MainTexId, tex);
+        }
 
+        static void FlipV(Material m)
+        {
+            var scale = new Vector2(1f, -1f);
+            var off = new Vector2(0f, 1f);
+            if (m.HasProperty(BaseMapId)) { m.SetTextureScale(BaseMapId, scale); m.SetTextureOffset(BaseMapId, off); }
+            if (m.HasProperty(MainTexId)) { m.SetTextureScale(MainTexId, scale); m.SetTextureOffset(MainTexId, off); }
+            if (m.HasProperty(EmissionMapId)) { m.SetTextureScale(EmissionMapId, scale); m.SetTextureOffset(EmissionMapId, off); }
+        }
+
+        /// <summary>Unity Plane faces +Y. If that points away from the view camera, flip the instance 180 so the RT is visible.</summary>
+        void FaceViewer()
+        {
+            if (_screen == null || _flipped) return;
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                var rig = PlayerRigLocator.Find();
+                cam = rig != null ? rig.ViewCamera : null;
+            }
+            if (cam == null) return;
+            var toCam = cam.transform.position - _screen.transform.position;
+            if (toCam.sqrMagnitude < 1e-8f) return;
+            if (Vector3.Dot(_screen.transform.up, toCam) < 0f)
+            {
+                _screen.transform.localRotation *= Quaternion.Euler(180f, 0f, 0f);
+                _flipped = true;
+            }
+        }
+
+        void BuildUi(VisualElement root)
+        {
+            if (root == null) return;
+            root.Clear();
+            root.pickingMode = PickingMode.Ignore;
+            root.style.width = RtWidth;
+            root.style.height = RtHeight;
+            root.style.backgroundColor = XenoarchPalette.PanelDeep;
+            root.style.paddingLeft = 16;
+            root.style.paddingRight = 16;
+            root.style.paddingTop = 12;
+            root.style.paddingBottom = 10;
+            root.style.borderTopWidth = root.style.borderBottomWidth = root.style.borderLeftWidth = root.style.borderRightWidth = 3;
+            var frame = XenoarchPalette.Frame;
+            root.style.borderTopColor = root.style.borderBottomColor = root.style.borderLeftColor = root.style.borderRightColor = frame;
+
+            var head = Row();
+            head.Add(Lab("SCANNER", 18, XenoarchPalette.Primary, FontStyle.Bold));
+            _mode = Lab("STANDBY", 18, XenoarchPalette.SecondaryText, FontStyle.Bold);
+            _mode.style.marginLeft = StyleKeyword.Auto;
+            head.Add(_mode);
+            root.Add(head);
+            root.Add(HLine(frame));
+
+            var sig = Row();
+            sig.style.marginTop = 10;
+            sig.Add(Lab("SIG", 16, XenoarchPalette.SecondaryText));
+            var track = new VisualElement { pickingMode = PickingMode.Ignore };
+            track.style.flexGrow = 1;
+            track.style.height = 22;
+            track.style.marginLeft = 12;
+            track.style.marginRight = 12;
+            track.style.backgroundColor = XenoarchPalette.PanelDark;
+            track.style.borderTopWidth = track.style.borderBottomWidth = track.style.borderLeftWidth = track.style.borderRightWidth = 1;
+            track.style.borderTopColor = track.style.borderBottomColor = track.style.borderLeftColor = track.style.borderRightColor = frame;
+            _sigFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _sigFill.style.height = Length.Percent(100);
+            _sigFill.style.width = 0;
+            _sigFill.style.backgroundColor = XenoarchPalette.Highlight;
+            track.Add(_sigFill);
+            sig.Add(track);
+            _sigPct = Lab("--", 16, XenoarchPalette.SecondaryText);
+            _sigPct.style.width = 56;
+            _sigPct.style.unityTextAlign = TextAnchor.MiddleRight;
+            sig.Add(_sigPct);
+            root.Add(sig);
+
+            root.Add(Stat("RNG", out _rng));
+            root.Add(Stat("BRG", out _brg));
+            root.Add(Stat("DEP", out _dep));
+
+            root.Add(HLine(frame));
+            _status = Lab("Ready. Pulse LMB.", 15, XenoarchPalette.SecondaryText);
+            _status.style.marginTop = 6;
+            _status.style.whiteSpace = WhiteSpace.Normal;
+            root.Add(_status);
+        }
+
+        static VisualElement Row()
+        {
+            var r = new VisualElement { pickingMode = PickingMode.Ignore };
+            r.style.flexDirection = FlexDirection.Row;
+            r.style.alignItems = Align.Center;
+            return r;
+        }
+
+        static VisualElement HLine(Color c)
+        {
+            var l = new VisualElement { pickingMode = PickingMode.Ignore };
+            l.style.height = 2;
+            l.style.marginTop = 6;
+            l.style.marginBottom = 4;
+            l.style.backgroundColor = c;
+            return l;
+        }
+
+        VisualElement Stat(string name, out Label value)
+        {
+            var r = Row();
+            r.style.marginTop = 8;
+            var n = Lab(name, 16, XenoarchPalette.SecondaryText);
+            n.style.width = 52;
+            r.Add(n);
+            value = Lab("--", 16, XenoarchPalette.Text);
+            r.Add(value);
+            return r;
+        }
+
+        static Label Lab(string text, float size, Color color, FontStyle style = FontStyle.Normal)
+        {
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size;
+            l.style.color = color;
+            l.style.unityFontStyleAndWeight = style;
+            l.style.marginLeft = l.style.marginRight = l.style.marginTop = l.style.marginBottom = 0;
+            l.style.paddingLeft = l.style.paddingRight = l.style.paddingTop = l.style.paddingBottom = 0;
+            return l;
+        }
+
+        void Refresh()
+        {
+            if (_mode == null) return;
             var scan = SurfaceScannerTool.Active;
             bool on = scan != null && scan.Equipped;
             string mode = !on ? "STANDBY" : scan.Sweeping ? "SWEEP" : scan.Refined ? "REFINED" : "SCAN";
-            Color32 modeCol = !on ? Dim : scan.Sweeping || scan.Refined ? Accent : Title;
-            Text(16, RtHeight - 36, "SCANNER", Title, 18);
-            Text(RtWidth - 170, RtHeight - 36, mode, modeCol, 18);
-            HLine(10, RtHeight - 46, RtWidth - 20, Frame);
+            _mode.text = mode;
+            _mode.style.color = !on ? XenoarchPalette.SecondaryText
+                : scan.Sweeping || scan.Refined ? XenoarchPalette.Highlight
+                : XenoarchPalette.Primary;
 
             if (!on)
             {
-                Text(16, RtHeight - 90, "No unit equipped.", Dim, 16);
-                Blit();
+                SetBar(0f, false);
+                SetStat(_rng, "--");
+                SetStat(_brg, "--");
+                SetStat(_dep, "--");
+                _status.text = "No unit equipped.";
+                _status.style.color = XenoarchPalette.SecondaryText;
                 return;
             }
 
@@ -190,23 +310,27 @@ namespace DMI.Xenoarch.Player
                 status = string.IsNullOrEmpty(scan.LastReading) ? "Ready. Pulse LMB." : FirstLines(scan.LastReading, 2);
             }
 
-            Text(16, RtHeight - 78, "SIG", Dim, 16);
-            Bar(70, RtHeight - 84, RtWidth - 170, 22, signal, hasSignal);
-            Text(RtWidth - 90, RtHeight - 78, hasSignal ? $"{Mathf.RoundToInt(signal * 100f)}%" : "--", hasSignal ? Accent : Dim, 16);
+            SetBar(signal, hasSignal);
+            SetStat(_rng, hasRange ? $"{range:0.0} m" : "--");
+            SetStat(_brg, hasBearing ? BearingText(bearing) : "--");
+            SetStat(_dep, hasDepth ? $"{Mathf.Max(0f, depth):0.0} m" : "--");
+            _status.text = status;
+            _status.style.color = status != null && status.IndexOf("No signal") >= 0
+                ? XenoarchPalette.WarnText
+                : XenoarchPalette.SecondaryText;
+        }
 
-            Text(16, RtHeight - 116, "RNG", Dim, 16);
-            Text(70, RtHeight - 116, hasRange ? $"{range:0.0} m" : "--", Ink, 16);
+        void SetBar(float t01, bool on)
+        {
+            _sigPct.text = on ? $"{Mathf.RoundToInt(t01 * 100f)}%" : "--";
+            _sigPct.style.color = on ? XenoarchPalette.Highlight : XenoarchPalette.SecondaryText;
+            _sigFill.style.width = on ? Length.Percent(Mathf.Clamp01(t01) * 100f) : 0;
+            _sigFill.style.backgroundColor = t01 >= 0.6f ? XenoarchPalette.Primary : XenoarchPalette.Highlight;
+        }
 
-            Text(16, RtHeight - 148, "BRG", Dim, 16);
-            Text(70, RtHeight - 148, hasBearing ? BearingText(bearing) : "--", Ink, 16);
-
-            Text(16, RtHeight - 180, "DEP", Dim, 16);
-            Text(70, RtHeight - 180, hasDepth ? $"{Mathf.Max(0f, depth):0.0} m" : "--", Ink, 16);
-
-            HLine(10, 88, RtWidth - 20, Frame);
-            Text(16, 56, status, status != null && status.IndexOf("No signal") >= 0 ? Warn : Dim, 15);
-
-            Blit();
+        static void SetStat(Label l, string text)
+        {
+            if (l != null) l.text = text;
         }
 
         static string FirstLines(string s, int n)
@@ -232,96 +356,36 @@ namespace DMI.Xenoarch.Player
             return $"{a:0} deg {side}";
         }
 
-        void Fill(Color32 c)
+        static Renderer FindScreen(Transform root)
         {
-            for (int i = 0; i < _pixels.Length; i++) _pixels[i] = c;
-        }
-
-        void FrameRect(int x, int y, int w, int h, int t, Color32 c)
-        {
-            Box(x, y, w, t, c);
-            Box(x, y + h - t, w, t, c);
-            Box(x, y, t, h, c);
-            Box(x + w - t, y, t, h, c);
-        }
-
-        void HLine(int x, int y, int w, Color32 c) => Box(x, y, w, 2, c);
-
-        void Bar(int x, int y, int w, int h, float t01, bool on)
-        {
-            Box(x, y, w, h, BarBg);
-            FrameRect(x, y, w, h, 1, Frame);
-            if (!on) return;
-            int fill = Mathf.Clamp(Mathf.RoundToInt((w - 4) * Mathf.Clamp01(t01)), 0, w - 4);
-            if (fill > 0) Box(x + 2, y + 2, fill, h - 4, t01 >= 0.6f ? Title : Accent);
-        }
-
-        void Box(int x, int y, int w, int h, Color32 c)
-        {
-            int x0 = Mathf.Max(0, x), y0 = Mathf.Max(0, y);
-            int x1 = Mathf.Min(RtWidth, x + w), y1 = Mathf.Min(RtHeight, y + h);
-            for (int py = y0; py < y1; py++)
+            if (root == null) return null;
+            var t = FindNamed(root, "Screen");
+            if (t != null)
             {
-                int row = py * RtWidth;
-                for (int px = x0; px < x1; px++) _pixels[row + px] = c;
+                var r = t.GetComponent<Renderer>();
+                if (r != null) return r;
             }
-        }
-
-        void Text(int x, int y, string s, Color32 color, int size)
-        {
-            if (_font == null || string.IsNullOrEmpty(s)) return;
-            // y is top of the line in texture space (0 = bottom). Font pixels are y-up from a baseline.
-            _font.RequestCharactersInTexture(s, size, FontStyle.Normal);
-            int cx = x;
-            int baseline = y - size + 4;
-            for (int i = 0; i < s.Length; i++)
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (!_font.GetCharacterInfo(s[i], out var ch, size, FontStyle.Normal)) continue;
-                BlitGlyph(ch, cx, baseline, color);
-                cx += ch.advance;
-                if (cx >= RtWidth - 8) break;
-            }
-        }
-
-        void BlitGlyph(CharacterInfo ch, int ox, int oy, Color32 color)
-        {
-            var tex = _font.material != null ? _font.material.mainTexture as Texture2D : null;
-            if (tex == null) return;
-            int gw = ch.glyphWidth, gh = ch.glyphHeight;
-            if (gw <= 0 || gh <= 0) return;
-            // CharacterInfo uv is bottom-left origin in the font atlas.
-            float u0 = ch.uvBottomLeft.x, v0 = ch.uvBottomLeft.y;
-            float u1 = ch.uvTopRight.x, v1 = ch.uvTopRight.y;
-            int minX = ox + ch.minX, minY = oy + ch.minY;
-            for (int gy = 0; gy < gh; gy++)
-            {
-                float tv = gh == 1 ? v0 : Mathf.Lerp(v0, v1, (gy + 0.5f) / gh);
-                int py = minY + gy;
-                if (py < 0 || py >= RtHeight) continue;
-                int row = py * RtWidth;
-                for (int gx = 0; gx < gw; gx++)
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.sharedMesh.name == "Plane" || mf.sharedMesh.name == "Quad")
                 {
-                    float tu = gw == 1 ? u0 : Mathf.Lerp(u0, u1, (gx + 0.5f) / gw);
-                    int px = minX + gx;
-                    if (px < 0 || px >= RtWidth) continue;
-                    var s = tex.GetPixelBilinear(tu, tv);
-                    if (s.a < 0.12f) continue;
-                    byte a = (byte)Mathf.RoundToInt(s.a * 255f);
-                    var d = _pixels[row + px];
-                    _pixels[row + px] = new Color32(
-                        (byte)((color.r * a + d.r * (255 - a)) / 255),
-                        (byte)((color.g * a + d.g * (255 - a)) / 255),
-                        (byte)((color.b * a + d.b * (255 - a)) / 255),
-                        255);
+                    var r = mf.GetComponent<Renderer>();
+                    if (r != null) return r;
                 }
             }
+            return null;
         }
 
-        void Blit()
+        static Transform FindNamed(Transform t, string name)
         {
-            _page.SetPixels32(_pixels);
-            _page.Apply(false, false);
-            Graphics.Blit(_page, _rt);
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var f = FindNamed(t.GetChild(i), name);
+                if (f != null) return f;
+            }
+            return null;
         }
     }
 }

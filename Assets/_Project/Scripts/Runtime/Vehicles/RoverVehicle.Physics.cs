@@ -76,6 +76,7 @@ namespace DMI.Xenoarch.Vehicles
                 ApplyPitchInertia();
                 _rb.maxAngularVelocity = 3f;
             }
+            ApplyBodyScale();
             ApplyWheelScale();
             AlignWheelCollidersToVisuals();   // radius comes from the (scaled) visual, so torque below uses the final radius
             float r = AverageWorldRadius();
@@ -165,6 +166,35 @@ namespace DMI.Xenoarch.Vehicles
 
         float _wheelScaleApplied = 1f;
         /// <summary>Scales each wheel mesh about its own centre (the axle stays where it was authored); the collider radius is then read from the scaled mesh.</summary>
+
+        float _bodyScaleApplied = 1f;
+        /// <summary>Uniform runtime scale of the rover root (visuals, rig, seats). Prefab is not edited.</summary>
+        void ApplyBodyScale()
+        {
+            float want = _profile != null ? Mathf.Clamp(_profile.bodyScale, 0.4f, 1.5f) : 1f;
+            float ratio = want / Mathf.Max(1e-4f, _bodyScaleApplied);
+            if (Mathf.Abs(ratio - 1f) < 1e-4f) return;
+            transform.localScale *= ratio;
+            _bodyScaleApplied = want;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>While seated, ignore all collisions between the player and the rover so a 3rd-to-1st camera snap cannot shove the chassis.</summary>
+        void IgnorePlayerRoverCollisions(bool ignore)
+        {
+            if (_player == null) return;
+            var pc = _player.GetComponentsInChildren<Collider>(true);
+            var rc = GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < pc.Length; i++)
+            {
+                if (pc[i] == null) continue;
+                for (int j = 0; j < rc.Length; j++)
+                {
+                    if (rc[j] == null) continue;
+                    Physics.IgnoreCollision(pc[i], rc[j], ignore);
+                }
+            }
+        }
         void ApplyWheelScale()
         {
             float want = _profile != null ? Mathf.Max(0.1f, _profile.wheelScale) : 1f;

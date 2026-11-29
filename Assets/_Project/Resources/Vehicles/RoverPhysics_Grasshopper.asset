@@ -51,3 +51,5 @@ MonoBehaviour:
   chaseHeightNear: 3.2
   chaseHeightMid: 4.8
   chaseHeightFar: 6.8
+  wheelScale: 1
+  bodyScale: 0.75

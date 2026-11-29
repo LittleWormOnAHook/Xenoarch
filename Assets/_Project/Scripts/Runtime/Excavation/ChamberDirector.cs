@@ -55,12 +55,17 @@ namespace DMI.Xenoarch.Excavation
             var g = host.Grid;
             int ex = Mathf.Clamp(def.entranceCell.x, 1, g.nx - 2), ez = Mathf.Clamp(def.entranceCell.y, 1, g.nz - 2);
             var doorPos = host.CellCentre(ex, g.ny - 1, ez, 0f);   // top of the site's bedrock floor
+            // If the host floor ended up far below the visible ground (bad surface-Y / terrain-origin),
+            // snap the sealed door up to just into the surface so it stays accessible. Runtime only; the host site is not moved.
+            float groundY = GroundY(doorPos);
+            if (groundY - doorPos.y > 3f)
+                doorPos.y = groundY - 0.15f;
 
             var root = new GameObject($"Chamber {def.Id}");
             SceneManager.MoveGameObjectToScene(root, scene);
             var b = new Built { def = def, host = host, root = root };
 
-            // Sealed door on the host floor.
+            // Sealed door on the host floor (or at the surface if the floor was unreasonably deep).
             var mats = Mats(def);
             var door = Box(root.transform, "Sealed Door", doorPos + Vector3.up * 0.06f, new Vector3(def.doorSize, 0.12f, def.doorSize), mats.stone, true);
             door.transform.rotation = Quaternion.Euler(0f, def.yaw, 0f);
@@ -72,9 +77,9 @@ namespace DMI.Xenoarch.Excavation
             // The chamber, depthBelow under the door, tunnel along yaw.
             var c = new GameObject("Chamber Interior").transform;
             c.SetParent(root.transform, false);
-            // At least depthBelow under the door, and below the terrain's own volume so terrain / Digger never touch it.
-            float y = doorPos.y - def.depthBelow;
-            foreach (var tr in Terrain.activeTerrains) if (tr != null) y = Mathf.Min(y, tr.transform.position.y - 8f);
+            // Sit depthBelow under the door. Do not use Terrain.transform.position.y (the heightmap origin),
+            // which can be tens of metres below the actual surface and buried the room even deeper.
+            float y = doorPos.y - Mathf.Max(6f, def.depthBelow);
             c.position = new Vector3(doorPos.x, y, doorPos.z);
             c.rotation = Quaternion.Euler(0f, def.yaw, 0f);
             const float t = 0.4f;   // wall thickness
@@ -151,6 +156,16 @@ namespace DMI.Xenoarch.Excavation
             return b;
         }
 
+        /// <summary>Visible ground height at x/z: Unity Terrain sample, else a downward ray. Fallback is p.y.</summary>
+        static float GroundY(Vector3 p)
+        {
+            var sampled = ExcavationSite.TerrainHeight(p);
+            if (sampled.HasValue) return sampled.Value;
+            var origin = new Vector3(p.x, p.y + 400f, p.z);
+            if (Physics.Raycast(origin, Vector3.down, out var hit, 800f, ~0, QueryTriggerInteraction.Ignore))
+                return hit.point.y;
+            return p.y;
+        }
         static void Slab(Transform parent, Material m, Vector3 local, Vector3 size) => Box(parent, "Wall", local, size, m, true, true);
         static void Strip(Transform parent, Material m, Vector3 local, Vector3 size) => Box(parent, "Glyphs", local, size, m, false, true);
 

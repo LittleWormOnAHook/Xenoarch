@@ -66,16 +66,24 @@ namespace DMI.Xenoarch.UI
             UISound.Play(UISoundEvent.WindowOpen);
         }
 
-        public void Close()
+        public void Close() => Close(true);
+
+        void Close(bool playSound)
         {
             _veil?.RemoveFromHierarchy();
             _veil = null;
             UIState.SetOpen(Panels.Pause, false);
             Time.timeScale = 1f;
-            UISound.Play(UISoundEvent.WindowClose);
+            if (playSound) UISound.Play(UISoundEvent.WindowClose);
         }
 
-        void OnDisable() { if (IsOpen) Close(); }
+        void OnDisable()
+        {
+            if (!IsOpen) return;
+            // Leaving Play / destroying the menu must not spawn [Xenoarch UISound] from OnDisable.
+            bool silent = !Application.isPlaying || !gameObject.scene.IsValid() || !gameObject.scene.isLoaded;
+            Close(!silent);
+        }
 
         void Swap(VisualElement screen) { _veil.Clear(); _veil.Add(screen); }
 

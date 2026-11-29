@@ -28,8 +28,8 @@ MonoBehaviour:
     mkThrough: 0
     prefab: {fileID: 7357941444012488594, guid: 4e3f1d7ea95ff2344887e29b13e71fc7, type: 3}
     gripStyle: 1
-    slotPosition: {x: 0.025, y: 0.008, z: 0.035}
-    slotEuler: {x: 0, y: 90, z: 90}
+    slotPosition: {x: 0.04, y: 0.02, z: 0.02}
+    slotEuler: {x: 180, y: 90, z: 90}
     slotScale: {x: 1, y: 1, z: 1}
     vibrationAmplitude: 0.0015
     vibrationFrequency: 18
@@ -83,7 +83,7 @@ MonoBehaviour:
     slotScale: {x: 1, y: 1, z: 1}
     vibrationAmplitude: 0.0015
     vibrationFrequency: 18
-  pistolHeldClip: {fileID: 0}
+  pistolHeldClip: {fileID: 7400000, guid: da8f0749700fa4846b1671ed8669887a, type: 2}
   probeWand: {fileID: 7638777003685028791, guid: fa0d4442c696c9e4bbf7c31cc07ccd88, type: 3}
   scannerPistol: {fileID: 5234928408390325484, guid: ea2274dacd3c49c4db6f20af434ce136, type: 3}
   entrenchingShovel: {fileID: 294743629333210105, guid: 79461e308edcf954d8476cc3c31c8bad, type: 3}

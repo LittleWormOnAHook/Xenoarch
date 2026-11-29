@@ -80,10 +80,11 @@ namespace DMI.Xenoarch.Player
             var inst = CurrentInstance;
             var entry = CurrentEntry;
             if (inst == null || entry == null) return null;
-            // Write the rest pose, not a mid-vibration sample.
-            entry.slotPosition = _appliedPos;
-            entry.slotEuler = _appliedEuler;
-            entry.slotScale = _appliedScale;
+            // Prefer the instance's current local pose so a Scene-view drag (including while paused) is what gets saved.
+            var t = inst.transform;
+            entry.slotPosition = t.localPosition;
+            entry.slotEuler = t.localEulerAngles;
+            entry.slotScale = t.localScale;
             var align = inst.GetComponent<HeldToolAlign>();
             if (align != null) align.CopyFrom(entry);
             entry.ApplyTo(inst.transform);
@@ -105,6 +106,7 @@ namespace DMI.Xenoarch.Player
             var id = CurrentId();
             int mk = id == null ? 1 : HeldToolCatalog.MkFor(id);
             Show(id, mk);
+            CleanupOrphans();
             ApplyLivePose();
         }
 
@@ -163,6 +165,11 @@ namespace DMI.Xenoarch.Player
             if (_arms != null) _arms.SetHeld(Hand.Right, held);
         }
 
+        bool _vibrating;
+
+        /// <summary>In-game pause (timeScale 0) or Unity editor pause: leave the instance alone so it can be dragged in the Scene view.</summary>
+        static bool PoseEditPaused => Time.timeScale <= 0.001f;
+
         void ApplyLivePose()
         {
             if (_shownKey == null) return;
@@ -171,9 +178,29 @@ namespace DMI.Xenoarch.Player
             if (id == null || _catalog == null) return;
             var entry = _catalog.EntryFor(id, HeldToolCatalog.MkFor(id));
             if (entry == null) return;
+            if (PoseEditPaused) return;
             bool catalogChanged = entry.slotPosition != _appliedPos || entry.slotEuler != _appliedEuler || entry.slotScale != _appliedScale;
             if (catalogChanged) ApplyPose(inst, id, HeldToolCatalog.MkFor(id));
             ApplyUseVibration(inst, entry);
+        }
+
+        void CleanupOrphans()
+        {
+            var slot = _arms != null ? _arms.RightSlot : null;
+            if (slot == null) return;
+            for (int i = slot.childCount - 1; i >= 0; i--)
+            {
+                var ch = slot.GetChild(i);
+                if (ch == null) continue;
+                bool known = false;
+                foreach (var inst in _instances.Values)
+                    if (inst == ch.gameObject) { known = true; break; }
+                if (known) continue;
+                // Leftover copies from a failed first spawn (exception before the instance was cached).
+                if (ch.GetComponent<HandheldScannerScreen>() != null
+                    || ch.name.IndexOf("Handheld Scanner", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    Destroy(ch.gameObject);
+            }
         }
 
         void ApplyPose(GameObject inst, string itemId, int mk)
@@ -198,10 +225,15 @@ namespace DMI.Xenoarch.Player
             var t = inst.transform;
             if (!ToolInUse || entry.vibrationAmplitude <= 0f || entry.vibrationFrequency <= 0f)
             {
-                if (t.localPosition != _appliedPos) t.localPosition = _appliedPos;
-                t.localRotation = Quaternion.Euler(_appliedEuler);
+                if (_vibrating)
+                {
+                    t.localPosition = _appliedPos;
+                    t.localRotation = Quaternion.Euler(_appliedEuler);
+                    _vibrating = false;
+                }
                 return;
             }
+            _vibrating = true;
             float time = Time.time * entry.vibrationFrequency;
             float amp = entry.vibrationAmplitude;
             // Smooth Perlin noise, independent axes. Rotation scales with amplitude (1.5 mm → ~0.3°).
@@ -241,6 +273,8 @@ namespace DMI.Xenoarch.Player
                 }
             }
             inst.transform.SetParent(slot, false);
+            // Cache before any work that can throw (e.g. a screen attach), so a failure cannot spawn a new copy every frame.
+            _instances[key] = inst;
             var entry = _catalog != null ? _catalog.EntryFor(itemId, mk) : null;
             var align = inst.GetComponent<HeldToolAlign>();
             if (align == null) align = inst.AddComponent<HeldToolAlign>();
@@ -256,13 +290,12 @@ namespace DMI.Xenoarch.Player
                 align.ApplyTo(inst.transform);
             if (SonicTools.KindOf(itemId) != SonicToolKind.None)
                 SonicHeldModel.EnsureMuzzle(inst);
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true)) col.enabled = false;
             if (itemId == HeldToolMeshFactory.ScannerId)
             {
                 var screen = inst.GetComponent<HandheldScannerScreen>() ?? inst.AddComponent<HandheldScannerScreen>();
                 screen.Attach(inst);
             }
-            foreach (var col in inst.GetComponentsInChildren<Collider>(true)) col.enabled = false;
-            _instances[key] = inst;
             return inst;
         }
     }

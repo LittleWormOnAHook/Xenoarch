@@ -14,7 +14,9 @@ namespace DMI.Xenoarch.UI
     /// </summary>
     public sealed class CompassHud : MonoBehaviour
     {
-        const float StripW = 820f, StripH = 62f, StripTop = 6f, FovDeg = 140f;
+        const float StripW = 820f, FovDeg = 140f;
+        static float StripH => HudLayout.CompassHeight;
+        static float StripTop => HudLayout.CompassTop;
         const float TickBase = 34f, MarkY = 45f, EndPad = 14f, OffArcAlpha = 0.6f;
         const int MaxViews = 24;
         const float InnerW = StripW - 4f;   // minus the 2 px frame border each side
@@ -86,7 +88,7 @@ namespace DMI.Xenoarch.UI
             _strip.style.position = Position.Absolute;
             _strip.style.left = Length.Percent(50); _strip.style.marginLeft = -StripW * 0.5f;
             _strip.style.top = StripTop; _strip.style.width = StripW; _strip.style.height = StripH;
-            _strip.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.92f);
+            _strip.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDark, 0.55f);
             Border(_strip, 2f, XenoarchPalette.Frame);
             _strip.style.borderTopWidth = 3f; _strip.style.borderTopColor = XenoarchPalette.Heading;
             Round(_strip, 4f);

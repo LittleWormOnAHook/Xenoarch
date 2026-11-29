@@ -45,6 +45,9 @@ namespace DMI.Xenoarch.Excavation
             if (root != null && root.GetComponent<DepthProbeTool>() == null) root.gameObject.AddComponent<DepthProbeTool>();
         }
 
+        DMI.Xenoarch.Exploration.SurfaceScannerTool Scanner =>
+            _scanner != null ? _scanner : (_scanner = GetComponentInChildren<DMI.Xenoarch.Exploration.SurfaceScannerTool>(true));
+
         void Awake()
         {
             _def = DepthProbeDefinition.Load();
@@ -68,7 +71,7 @@ namespace DMI.Xenoarch.Excavation
             if (on)
             {
                 if (_dig != null) _dig.Holster();
-                if (_scanner != null && _scanner.Equipped) _scanner.SetEquipped(false);
+                if (Scanner != null && Scanner.Equipped) Scanner.SetEquipped(false);
                 EnsureUi();
                 _tracks.Clear(); _showUntil = 0f;
                 SetText($"{_def.displayName} {_def.Tier(Level).label}", "Aim at the dug surface. LMB: probe   hold LMB: live");
@@ -94,7 +97,7 @@ namespace DMI.Xenoarch.Excavation
             }
             if (!Equipped) return;
             if (_dig == null) _dig = GetComponent<DigTool>();
-            if (!HasItem || (_dig != null && _dig.Equipped >= 0) || (_scanner != null && _scanner.Equipped)) { SetEquipped(false); return; }
+            if (!HasItem || (_dig != null && _dig.Equipped >= 0) || (Scanner != null && Scanner.Equipped)) { SetEquipped(false); return; }
             if (UIState.BlocksGameplay) return;
 
             bool pressed = (mouse != null && mouse.leftButton.wasPressedThisFrame) || (gp != null && gp.rightTrigger.wasPressedThisFrame);

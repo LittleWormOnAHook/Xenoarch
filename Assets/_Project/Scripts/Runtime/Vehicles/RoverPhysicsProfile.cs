@@ -129,7 +129,9 @@ namespace DMI.Xenoarch.Vehicles
 
         [Header("Wheels")]
         [Tooltip("Scale of the wheel meshes and wheel colliders (1 = authored size). The wheel centre stays where it was authored.")]
-        [Range(0.5f, 2.5f)] public float wheelScale = 1.5f;
+        [Range(0.5f, 2.5f)] public float wheelScale = 1f;
+        [Tooltip("Uniform runtime scale of the whole rover (1 = authored size). Does not edit the prefab. Keep high enough that the cabin first-person view is not cramped.")]
+        [Range(0.4f, 1.5f)] public float bodyScale = 0.75f;
         [Tooltip("Metres the tyres sit lower / press into the ground (-1..1). Shrinks the wheel collider radius by this much while the visual tyre keeps its size, so the whole rover rides lower and the tyre visibly touches the terrain. Positive = lower, negative = higher.")]
         [Range(-1f, 1f)] public float wheelGroundOffset = 0f;
 
