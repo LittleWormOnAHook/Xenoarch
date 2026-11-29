@@ -155,3 +155,10 @@ MonoBehaviour:
     routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
+  thrusterAudio:
+    enabled: 1
+    mixerGroup: {fileID: 0}
+    engineLoop: {fileID: 8300000, guid: e4a77a32fab686e438858d11c274596b, type: 3}
+    thrustLoop: {fileID: 8300000, guid: 8ee64a528272b6c44a8bbb3161b05209, type: 3}
+    boostLoop: {fileID: 8300000, guid: dd858ae39389a5f4698da77c619d6aa1, type: 3}
+    boostStart: {fileID: 8300000, guid: 4b6533c8747642443a9367d7c1a8770e, type: 3}

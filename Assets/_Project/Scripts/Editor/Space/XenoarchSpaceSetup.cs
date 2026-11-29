@@ -178,6 +178,8 @@ namespace DMI.Xenoarch.EditorTools
                             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
                             log.AppendLine($"  3P ship {root.name}: size {b.size.x:0.#} x {b.size.y:0.#} x {b.size.z:0.#} m (x/y/z), radius {b.extents.magnitude:0.#} m, " +
                                            $"{rs.Length} renderers, {root.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts (all stripped from the flight copy)");
+                            var burners = root.GetComponentsInChildren<Transform>(true).Where(t => t.name.Contains(s.thrusters.nameContains)).ToArray();
+                            T(burners.Length > 0, $"3P thrusters found: {burners.Length} ({string.Join(", ", burners.Select(t => t.name))}), {burners.Sum(t => t.GetComponentsInChildren<ParticleSystem>(true).Length)} particle systems");
                             log.AppendLine($"  3P zoom steps (m): {string.Join(", ", s.cameras.thirdPersonZoomSteps.Select(z => z.ToString("0")))}; the camera never goes closer than 1.3 x radius = {b.extents.magnitude * 1.3f:0} m");
                         }
                     }
@@ -190,6 +192,20 @@ namespace DMI.Xenoarch.EditorTools
                   dflt.keys.turnRight == UnityEngine.InputSystem.Key.D && dflt.keys.strafeLeft == UnityEngine.InputSystem.Key.Q && dflt.keys.strafeRight == UnityEngine.InputSystem.Key.E && dflt.keys.toggleView == UnityEngine.InputSystem.Key.V,
                   "keys: W/S thrust, A/D turn, Q/E strafe, V view (defaults)");
                 T(Mathf.Approximately(dflt.ion.fuelPerMinute, 0f), "ion drive is free (defaults)");
+                {
+                    var K = dflt.keys; var KK = UnityEngine.InputSystem.Key.LeftShift;
+                    T(K.sublight == KK && K.boost == KK, "keys: Left Shift tap = sublight toggle, hold = boost (defaults)");
+                    T(K.moveUp == UnityEngine.InputSystem.Key.Space && K.moveDown == UnityEngine.InputSystem.Key.LeftCtrl, "keys: Space up, Left Ctrl down (defaults)");
+                    T(K.sublightTapSeconds > 0.1f && K.sublightTapSeconds <= 0.3f, $"sublight tap window ~0.2 s (defaults: {K.sublightTapSeconds:0.##} s)");
+                    var fly = new[] { K.thrustForward, K.thrustReverse, K.turnLeft, K.turnRight, K.strafeLeft, K.strafeRight, K.moveUp, K.moveDown, K.boost, K.toggleView, K.takeControls, K.cockpitFreeLook };
+                    T(fly.Where(x => x != UnityEngine.InputSystem.Key.None).GroupBy(x => x).All(g => g.Count() == 1 || g.Key == K.sublight), "flight keys don't collide (Shift shared by design)");
+                    var PK = s.keys;
+                    log.AppendLine($"  project asset keys: sublight {PK.sublight} (tap < {PK.sublightTapSeconds:0.##} s), boost {PK.boost} (hold), up {PK.moveUp}, down {PK.moveDown}, free look {PK.cockpitFreeLook}");
+                    T(dflt.ion.boostMultiplier > 1f, $"boost raises top speed (x{dflt.ion.boostMultiplier:0.##} default; project x{s.ion.boostMultiplier:0.##})");
+                    var A = s.thrusterAudio;
+                    T(A.engineLoop != null && A.thrustLoop != null && A.boostLoop != null, $"thruster audio loops assigned (engine {(A.engineLoop ? A.engineLoop.name : "-")}, thrust {(A.thrustLoop ? A.thrustLoop.name : "-")}, boost {(A.boostLoop ? A.boostLoop.name : "-")}, start {(A.boostStart ? A.boostStart.name : "-")})");
+                    log.AppendLine($"  thruster FX: objects named *{s.thrusters.nameContains}* drive from throttle (enabled {s.thrusters.enabled})");
+                }
                 UnityEngine.Object.DestroyImmediate(dflt);
                 UnityEngine.Object.DestroyImmediate(d);
             }

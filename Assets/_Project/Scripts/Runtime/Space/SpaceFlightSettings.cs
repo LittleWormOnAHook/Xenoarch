@@ -52,6 +52,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Flight assist: bleeds off drift and stops the ship when no thrust is held (Starfield feel).")] public bool flightAssist = true;
             [Tooltip("Flight assist braking strength (1/s).")] [Range(0f, 50f)] public float assistDamping = 1.5f;
             [Tooltip("Ion fuel per minute of thrust (0 = free, as designed).")] [Range(0f, 100f)] public float fuelPerMinute = 0f;
+            [Header("Boost (hold Boost key, ion drive)")]
+            [Tooltip("Boost multiplies top forward speed and forward thrust by this at full boost.")] [Range(1f, 50f)] public float boostMultiplier = 2.5f;
+            [Tooltip("Seconds for boost to ramp up to full.")] [Range(0f, 10f)] public float boostRampSeconds = 0.5f;
+            [Tooltip("Seconds for boost to fade after release; speed above the normal top speed bleeds off over about this long.")] [Range(0f, 20f)] public float boostReleaseSeconds = 1.2f;
+            [Tooltip("Boost energy in seconds of full boost (0 = unlimited).")] [Range(0f, 600f)] public float boostSeconds = 0f;
+            [Tooltip("Seconds to recharge an empty boost (when Boost Seconds > 0).")] [Range(0.1f, 600f)] public float boostRechargeSeconds = 6f;
         }
 
         [Serializable]
@@ -119,11 +125,20 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("3P: seconds without mouse movement before the camera eases back behind the ship (thrusting eases it back sooner).")] [Range(0f, 30f)] public float orbitRecenterDelay = 1.5f;
             [Tooltip("3P: speed of that ease back (1/s).")] [Range(0.05f, 20f)] public float orbitRecenterSpeed = 1.5f;
             [Tooltip("Extra FOV at full ion speed (both views use it in 3P; 1P keeps the cockpit FOV).")] [Range(0f, 40f)] public float ionFovKick = 6f;
+            [Tooltip("3P: extra FOV at full boost.")] [Range(0f, 40f)] public float boostFovKick = 8f;
             [Tooltip("3P: cosmetic bank of the ship model into turns (deg at full yaw rate).")] [Range(0f, 80f)] public float visualBankDeg = 18f;
             [Tooltip("3P: cosmetic nose dip / lift with thrust (deg at full thrust).")] [Range(0f, 30f)] public float visualPitchDeg = 2.5f;
             [Tooltip("3P: yaw offset (deg) of the ship model if its nose is not +Z.")] [Range(-180f, 180f)] public float thirdPersonShipYawOffset = 180f;
             [Tooltip("RMB virtual stick: how far the mouse pushes the stick (stick units per mouse count).")] [Range(0.0001f, 0.05f)] public float rmbStickPerCount = 0.004f;
-            public bool invertY = false;
+            [Header("Mouse pitch (nose up / down)")]
+            [Tooltip("Mouse up / down pitches the ship's nose while flying (3P without RMB, and in the cockpit if Mouse Pitch In Cockpit). With RMB held in 3P the virtual stick pitches instead.")]
+            public bool mousePitchShip = true;
+            [Tooltip("Cockpit: mouse up / down pitches the ship; mouse left / right still looks around. Hold Cockpit Free Look (keys) to look up / down without pitching.")]
+            public bool mousePitchInCockpit = true;
+            [Tooltip("Pitch command per mouse count (higher = more nose movement per mouse movement).")] [Range(0.0005f, 0.2f)] public float mousePitchSensitivity = 0.01f;
+            [Tooltip("Invert mouse pitch (mouse up = nose down, flight-sim style). Also applies to RMB steering in 3P.")] public bool mousePitchInvert = false;
+            [Tooltip("How fast the mouse pitch command eases back to zero when the mouse stops (1/s). 0 = it holds like a throttle.")] [Range(0f, 50f)] public float mousePitchReturn = 6f;
+            [Tooltip("Invert the 3P camera free-look orbit (ship pitch has its own Mouse Pitch Invert).")] public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
             [Tooltip("Uniform scale of the 3P ship in the space scene.")] [Range(0.01f, 100f)] public float thirdPersonShipScale = 1f;
         }
@@ -143,12 +158,68 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key pitchDown = Key.None;
             public Key rollLeft = Key.None;
             public Key rollRight = Key.None;
-            [Tooltip("Hold to spool sublight.")] public Key sublight = Key.LeftShift;
+            [Tooltip("HOLD = ion boost while held (kicks in once the press outlasts Sublight Tap Seconds when it shares a key with Sublight).")] public Key boost = Key.LeftShift;
+            [Tooltip("TAP = toggle sublight (F3 flies it). A press longer than Sublight Tap Seconds is a hold and never toggles.")] public Key sublight = Key.LeftShift;
+            [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.2f;
             [Tooltip("1P cockpit / 3P chase toggle.")] public Key toggleView = Key.V;
             [Tooltip("Tag the locked target as the destination (PlotCourse).")] public Key tagTarget = Key.T;
             [Tooltip("Accept the Land / Dock popup.")] public Key landOrDock = Key.F;
             public Key disengage = Key.Backspace;
             [Tooltip("Take / leave the controls while seated at the helm.")] public Key takeControls = Key.R;
+            [Tooltip("Cockpit: hold to look up / down freely instead of pitching the ship with the mouse.")] public Key cockpitFreeLook = Key.C;
+        }
+
+        [Serializable]
+        public sealed class ThrusterAudioSettings
+        {
+            [Tooltip("Variable engine sound while flying (both views).")] public bool enabled = true;
+            [Tooltip("Optional mixer group (the project has no AudioMixer yet; empty = plain output).")] public UnityEngine.Audio.AudioMixerGroup mixerGroup;
+            [Tooltip("Base engine loop: low hum at idle, rises with thrust.")] public AudioClip engineLoop;
+            [Tooltip("Thrust loop: jet hiss / roar that follows the throttle.")] public AudioClip thrustLoop;
+            [Tooltip("Boost loop layered on top while boosting.")] public AudioClip boostLoop;
+            [Tooltip("One-shot when boost kicks in (optional).")] public AudioClip boostStart;
+            [Range(0f, 3f)] public float masterVolume = 0.8f;
+            [Tooltip("Engine loop volume at idle (the low hum).")] [Range(0f, 1f)] public float idleVolume = 0.2f;
+            [Tooltip("Engine loop volume at full thrust.")] [Range(0f, 1f)] public float engineVolume = 0.55f;
+            [Range(0f, 1f)] public float thrustVolume = 0.7f;
+            [Range(0f, 1f)] public float boostVolume = 0.85f;
+            [Range(0f, 2f)] public float boostStartVolume = 0.9f;
+            [Tooltip("Engine loop pitch at idle / full thrust.")] [Range(0.05f, 3f)] public float enginePitchIdle = 0.7f;
+            [Range(0.05f, 3f)] public float enginePitchFull = 1.2f;
+            [Range(0.05f, 3f)] public float thrustPitchMin = 0.75f;
+            [Range(0.05f, 3f)] public float thrustPitchMax = 1.35f;
+            [Range(0.05f, 3f)] public float boostPitchMin = 1.0f;
+            [Range(0.05f, 3f)] public float boostPitchMax = 1.5f;
+            [Tooltip("Extra engine pitch at full boost.")] [Range(0f, 2f)] public float boostEnginePitchAdd = 0.2f;
+            [Tooltip("Reverse thrust loudness vs forward.")] [Range(0f, 1f)] public float reverseScale = 0.5f;
+            [Tooltip("Strafe / vertical thrust loudness vs forward.")] [Range(0f, 1f)] public float strafeScale = 0.4f;
+            [Tooltip("Turning adds this much thrust hiss (manoeuvring jets).")] [Range(0f, 1f)] public float turnScale = 0.12f;
+            [Tooltip("Seconds to blend volume / pitch changes.")] [Range(0.01f, 5f)] public float blendSeconds = 0.25f;
+            [Tooltip("Seconds to fade in / out when taking / leaving the controls.")] [Range(0.01f, 10f)] public float fadeSeconds = 0.8f;
+            [Tooltip("Min seconds between boost start one-shots.")] [Range(0f, 10f)] public float boostStartCooldown = 0.6f;
+            [Header("Cockpit muffle")]
+            [Tooltip("Cockpit (1P): low-pass the engines so they sound like they're behind the hull.")] public bool cockpitMuffle = true;
+            [Range(50f, 22000f)] public float cockpitCutoffHz = 1500f;
+            [Tooltip("Cockpit volume multiplier.")] [Range(0f, 2f)] public float cockpitVolume = 0.75f;
+            [Tooltip("3P chase cutoff (22000 = unfiltered).")] [Range(50f, 22000f)] public float thirdPersonCutoffHz = 22000f;
+        }
+
+        [Serializable]
+        public sealed class ThrusterFxSettings
+        {
+            [Tooltip("Drive the ship's thruster particles from the throttle (3P chase copy).")] public bool enabled = true;
+            [Tooltip("Particle objects whose name contains this are thrusters (Mark_1_StandMode: Particle_Afterburner_Big Center / Variant x4).")] public string nameContains = "Particle_Afterburner";
+            [Tooltip("Thruster level with no forward thrust (0-1).")] [Range(0f, 1f)] public float idleLevel = 0.15f;
+            [Tooltip("Idle flicker strength (share of the idle level).")] [Range(0f, 2f)] public float idleFlicker = 0.4f;
+            [Tooltip("Flicker speed (Hz-ish).")] [Range(0f, 60f)] public float flickerSpeed = 12f;
+            [Tooltip("Level at full reverse thrust (main engines throttled down).")] [Range(0f, 1f)] public float reverseLevel = 0.04f;
+            [Tooltip("Seconds for the flames to follow the throttle.")] [Range(0f, 3f)] public float response = 0.12f;
+            [Tooltip("Emission rate at full thrust, as a multiple of the authored rate.")] [Range(0f, 20f)] public float emissionAtFull = 1f;
+            [Tooltip("Size at idle as a share of the authored size (full thrust = authored).")] [Range(0f, 1f)] public float sizeAtIdle = 0.45f;
+            [Tooltip("Start speed at idle as a share of the authored speed.")] [Range(0f, 1f)] public float speedAtIdle = 0.35f;
+            [Tooltip("Flame length (lifetime / stretch) at idle as a share of the authored length.")] [Range(0f, 1f)] public float lengthAtIdle = 0.4f;
+            [Tooltip("Boost flare: size, speed and length multiplier at full boost.")] [Range(1f, 10f)] public float boostFlare = 1.8f;
+            [Tooltip("Boost: emission multiplier at full boost.")] [Range(1f, 20f)] public float boostEmission = 2f;
         }
 
         [Serializable]
@@ -235,6 +306,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public ScaleSettings scale = new ScaleSettings();
         public CameraSettings cameras = new CameraSettings();
         public KeySettings keys = new KeySettings();
+        public ThrusterFxSettings thrusters = new ThrusterFxSettings();
+        public ThrusterAudioSettings thrusterAudio = new ThrusterAudioSettings();
         public TargetingSettings targeting = new TargetingSettings();
         public DockingSettings docking = new DockingSettings();
         public StationSettings stations = new StationSettings();

@@ -43,6 +43,8 @@ namespace DMI.Xenoarch.Player
         bool _seatLook;
         float _seatYaw, _seatYawRange, _seatPitchDown, _seatPitchUp, _yawOffset, _standEyeY;
         public bool Seated { get; private set; }
+        /// <summary>Space flight: while the mouse pitches the ship from the cockpit, the seat camera keeps its vertical angle.</summary>
+        public static bool SeatPitchLocked;
         public Vector3 SeatExitPosition { get; private set; }
         public float Pitch => _pitch;
         /// <summary>Yaw from the seat facing, degrees (negative = left). 0 when not seated.</summary>
@@ -198,7 +200,7 @@ namespace DMI.Xenoarch.Player
             var delta = LookDelta(dt);
             _yawOffset = Mathf.Clamp(_yawOffset + delta.x, -_seatYawRange, _seatYawRange);
             transform.rotation = Quaternion.Euler(0f, _seatYaw + _yawOffset, 0f);
-            _pitch = Mathf.Clamp(_pitch - delta.y, -_seatPitchUp, _seatPitchDown);
+            if (!SeatPitchLocked) _pitch = Mathf.Clamp(_pitch - delta.y, -_seatPitchUp, _seatPitchDown);
             if (head != null) head.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
         }
 

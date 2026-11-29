@@ -52,6 +52,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             Pilot = gameObject.AddComponent<SpaceShipPilot>();
+            gameObject.AddComponent<SpaceThrusterAudio>();
         }
 
         /// <summary>F2: ion flight and the 1P / 3P cameras.</summary>

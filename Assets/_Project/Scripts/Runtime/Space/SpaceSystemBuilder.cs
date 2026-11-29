@@ -274,6 +274,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 foreach (var col in inst.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
                 foreach (var rb in inst.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
             }
+            DisableLegacyInputScripts(inst);
             inst.transform.SetParent(parent, false);
             inst.transform.localPosition = localPos;
             inst.transform.localRotation = localRot;
@@ -283,6 +284,30 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         public enum StripScripts { None, Project, All }
+
+        /// <summary>Vendor (Creepy Cat) scripts that read the legacy UnityEngine.Input class; the project uses the Input System
+        /// only, so they throw InvalidOperationException every frame (e.g. TurretLookAt on station turrets). Removed from every copy.</summary>
+        static readonly HashSet<string> LegacyInputScripts = new HashSet<string>
+        {
+            "TurretLookAt", "LaserShoot", "MouseLook", "PhysicAddForce", "RoverControler_A", "RoverPilotHead", "RoverWheelDrive",
+            "CreepyCatTest", "Infinity_Example_Keys_01", "Infinity_Joystick_01", "Container_Example_Keys_01", "Crate_Open_Close",
+            "Walkyrie_Example_Keys_01",
+        };
+
+        static void DisableLegacyInputScripts(GameObject inst)
+        {
+            for (int pass = 0; pass < 3; pass++)
+            {
+                bool progress = false;
+                foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (mb == null || !LegacyInputScripts.Contains(mb.GetType().Name)) continue;
+                    mb.enabled = false;
+                    if (!IsRequiredByOther(mb)) { DestroyImmediate(mb); progress = true; }
+                }
+                if (!progress) break;
+            }
+        }
 
         /// <summary>Removes MonoBehaviours from an inactive instance (Awake would still run on merely disabled ones),
         /// in dependency order so [RequireComponent] never blocks a removal.</summary>
@@ -353,6 +378,7 @@ namespace DMI.Xenoarch.SpaceFlight
             ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
             ShipModel = root.transform;
             _shipVisual = visual.transform;
+            root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters);   // on the wrapper, so the copy itself stays script-free
             root.SetActive(false);
             if (s.general.verboseLog) Debug.Log($"[Space] 3P ship model {prefab.name}: radius {ShipModelRadius:0.#} m, centre {ShipModelCenter}");
             return ShipModel;
