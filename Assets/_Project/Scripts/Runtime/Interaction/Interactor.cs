@@ -48,7 +48,7 @@ namespace DMI.Xenoarch.Interaction
         void Update()
         {
             if (_rig == null || _rig.ViewCamera == null) return;
-            if (!_rig.InputEnabled || UIState.BlocksGameplay || UIState.ConsoleCursor) { ClearTarget(); return; } // free cursor (Alt at a console / screen focus): nothing under the reticle is usable
+            if (!_rig.InputEnabled || UIState.BlocksGameplay || UIState.ConsoleCursor || UIState.FlightInputCaptured) { ClearTarget(); return; } // free cursor (Alt at a console / screen focus): nothing under the reticle is usable
 
             var ctx = BuildContext();
             if (Time.unscaledTime >= _nextRefresh || Target == null)

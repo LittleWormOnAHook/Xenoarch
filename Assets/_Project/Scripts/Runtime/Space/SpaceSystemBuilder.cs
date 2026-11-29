@@ -252,8 +252,10 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         /// <summary>Instantiates a prefab under an inactive holder (so its scripts do not wake up yet), strips cameras,
-        /// audio and listeners, moves it onto the space layer, then activates it. The prefab asset is never touched.</summary>
-        GameObject SpawnPrefab(GameObject prefab, Transform parent, Vector3 localPos, Quaternion localRot, float scale)
+        /// audio and listeners, moves it onto the space layer, then activates it. The prefab asset is never touched.
+        /// <paramref name="stripScripts"/>: All = every MonoBehaviour except URP light data (a pure visual copy);
+        /// Project = only the game's own DMI.Xenoarch scripts (helms, seats, FTL, terminals must never run twice).</summary>
+        public GameObject SpawnPrefab(GameObject prefab, Transform parent, Vector3 localPos, Quaternion localRot, float scale, StripScripts stripScripts = StripScripts.Project, bool stripColliders = false)
         {
             if (prefab == null) return null;
             var holder = new GameObject("_spawn");
@@ -266,12 +268,103 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var au in inst.GetComponentsInChildren<AudioSource>(true)) { au.playOnAwake = false; au.enabled = false; }
             foreach (var li in inst.GetComponentsInChildren<Light>(true)) li.cullingMask = 1 << _layer;
             foreach (var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = _layer;
+            if (stripScripts != StripScripts.None) StripBehaviours(inst, stripScripts);
+            if (stripColliders)
+            {
+                foreach (var col in inst.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
+                foreach (var rb in inst.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
+            }
             inst.transform.SetParent(parent, false);
             inst.transform.localPosition = localPos;
             inst.transform.localRotation = localRot;
             inst.transform.localScale = prefab.transform.localScale * scale;
             Destroy(holder);
             return inst;
+        }
+
+        public enum StripScripts { None, Project, All }
+
+        /// <summary>Removes MonoBehaviours from an inactive instance (Awake would still run on merely disabled ones),
+        /// in dependency order so [RequireComponent] never blocks a removal.</summary>
+        static void StripBehaviours(GameObject inst, StripScripts mode)
+        {
+            bool Doomed(MonoBehaviour mb)
+            {
+                if (mb == null) return false;
+                var ns = mb.GetType().Namespace ?? "";
+                if (ns.StartsWith("UnityEngine.Rendering")) return false;   // URP light / camera data
+                return mode == StripScripts.All || ns.StartsWith("DMI.Xenoarch");
+            }
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool any = false, progress = false;
+                foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (!Doomed(mb)) continue;
+                    any = true;
+                    if (IsRequiredByOther(mb)) continue;
+                    DestroyImmediate(mb);
+                    progress = true;
+                }
+                if (!any || !progress) break;
+            }
+        }
+
+        static bool IsRequiredByOther(Component c)
+        {
+            var type = c.GetType();
+            foreach (var other in c.GetComponents<Component>())
+            {
+                if (other == null || other == c) continue;
+                foreach (RequireComponent rc in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
+                    if ((rc.m_Type0 != null && rc.m_Type0.IsAssignableFrom(type)) || (rc.m_Type1 != null && rc.m_Type1.IsAssignableFrom(type)) || (rc.m_Type2 != null && rc.m_Type2.IsAssignableFrom(type)))
+                        return true;
+            }
+            return false;
+        }
+
+        // ---------------------------------------------------------------- F2: 3P ship model
+
+        /// <summary>The 3P exterior (a stripped visual copy of settings.cameras.thirdPersonShipPrefab; the prefab is never edited).</summary>
+        public Transform ShipModel { get; private set; }
+        /// <summary>Bounds centre of the ship model in its root's local space, and its radius (m).</summary>
+        public Vector3 ShipModelCenter { get; private set; }
+        public float ShipModelRadius { get; private set; } = 10f;
+        Transform _shipVisual;
+
+        /// <summary>Spawns the 3P ship model on first use (hidden until <see cref="ShowShipModel"/>).</summary>
+        public Transform EnsureShipModel(SpaceFlightSettings s)
+        {
+            if (ShipModel != null) return ShipModel;
+            var prefab = s.cameras.thirdPersonShipPrefab;
+            if (prefab == null) return null;
+            var root = new GameObject("[Ship Exterior]");
+            root.layer = _layer;
+            root.transform.SetParent(transform, false);
+            // root = ship pose; visual = cosmetic bank / pitch; inst = the prefab copy with its nose offset
+            var visual = new GameObject("Visual");
+            visual.layer = _layer;
+            visual.transform.SetParent(root.transform, false);
+            var inst = SpawnPrefab(prefab, visual.transform, Vector3.zero, Quaternion.Euler(0f, s.cameras.thirdPersonShipYawOffset, 0f),
+                s.cameras.thirdPersonShipScale, StripScripts.All, stripColliders: true);
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var b = MeasureBounds(inst);
+            ShipModelCenter = root.transform.InverseTransformPoint(b.center);
+            ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
+            ShipModel = root.transform;
+            _shipVisual = visual.transform;
+            root.SetActive(false);
+            if (s.general.verboseLog) Debug.Log($"[Space] 3P ship model {prefab.name}: radius {ShipModelRadius:0.#} m, centre {ShipModelCenter}");
+            return ShipModel;
+        }
+
+        public void ShowShipModel(bool show) { if (ShipModel != null && ShipModel.gameObject.activeSelf != show) ShipModel.gameObject.SetActive(show); }
+
+        public void PoseShipModel(Vector3 position, Quaternion rotation, Quaternion cosmetic)
+        {
+            if (ShipModel == null) return;
+            ShipModel.SetPositionAndRotation(position, rotation);
+            if (_shipVisual != null) _shipVisual.localRotation = cosmetic;
         }
 
         SpaceDockPoints MakeStation(string id, string name, SpaceVector3d pos, SpaceFlightSettings s, System.Random rng)

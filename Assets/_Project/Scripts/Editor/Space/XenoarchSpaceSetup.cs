@@ -164,6 +164,33 @@ namespace DMI.Xenoarch.EditorTools
                 }
                 log.AppendLine($"  asteroid pieces: {s.asteroids.asteroidPrefabs.Count(p => p != null)}, landable rock: {(s.asteroids.landableAsteroidPrefab != null ? s.asteroids.landableAsteroidPrefab.name : "none")}, 3P ship: {(s.cameras.thirdPersonShipPrefab != null ? s.cameras.thirdPersonShipPrefab.name : "none")}");
                 T(string.IsNullOrEmpty(LayerMask.LayerToName(s.general.spaceLayer)), $"space layer {s.general.spaceLayer} is unnamed (unused)");
+
+                // F2: 3P ship size (read-only prefab load, never saved) and zoom steps.
+                if (s.cameras.thirdPersonShipPrefab != null)
+                {
+                    var path = AssetDatabase.GetAssetPath(s.cameras.thirdPersonShipPrefab);
+                    var root = PrefabUtility.LoadPrefabContents(path);
+                    try
+                    {
+                        var rs = root.GetComponentsInChildren<Renderer>(true);
+                        if (rs.Length > 0)
+                        {
+                            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                            log.AppendLine($"  3P ship {root.name}: size {b.size.x:0.#} x {b.size.y:0.#} x {b.size.z:0.#} m (x/y/z), radius {b.extents.magnitude:0.#} m, " +
+                                           $"{rs.Length} renderers, {root.GetComponentsInChildren<MonoBehaviour>(true).Length} scripts (all stripped from the flight copy)");
+                            log.AppendLine($"  3P zoom steps (m): {string.Join(", ", s.cameras.thirdPersonZoomSteps.Select(z => z.ToString("0")))}; the camera never goes closer than 1.3 x radius = {b.extents.magnitude * 1.3f:0} m");
+                        }
+                    }
+                    finally { PrefabUtility.UnloadPrefabContents(root); }
+                }
+                var dflt = ScriptableObject.CreateInstance<SpaceFlightSettings>();
+                T(dflt.cameras.thirdPersonZoomSteps.Length >= 3 && dflt.cameras.thirdPersonZoomSteps.Length <= 4, "3P zoom has 3-4 steps (defaults)");
+                T(!dflt.cameras.firstPersonMouseSteer, "1P: mouse never steers (defaults)");
+                T(dflt.keys.thrustForward == UnityEngine.InputSystem.Key.W && dflt.keys.thrustReverse == UnityEngine.InputSystem.Key.S && dflt.keys.turnLeft == UnityEngine.InputSystem.Key.A &&
+                  dflt.keys.turnRight == UnityEngine.InputSystem.Key.D && dflt.keys.strafeLeft == UnityEngine.InputSystem.Key.Q && dflt.keys.strafeRight == UnityEngine.InputSystem.Key.E && dflt.keys.toggleView == UnityEngine.InputSystem.Key.V,
+                  "keys: W/S thrust, A/D turn, Q/E strafe, V view (defaults)");
+                T(Mathf.Approximately(dflt.ion.fuelPerMinute, 0f), "ion drive is free (defaults)");
+                UnityEngine.Object.DestroyImmediate(dflt);
                 UnityEngine.Object.DestroyImmediate(d);
             }
             catch (Exception e) { log.AppendLine("  ERROR " + e); fails++; }

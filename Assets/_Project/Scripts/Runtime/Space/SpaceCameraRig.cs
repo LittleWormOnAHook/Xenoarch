@@ -24,6 +24,20 @@ namespace DMI.Xenoarch.SpaceFlight
         int _layer;
         Quaternion _interiorBasisInv = Quaternion.identity;
         Vector3 _interiorPivot;
+        bool _thirdPerson;
+        Vector3 _chasePos;
+        Quaternion _chaseRot = Quaternion.identity;
+        float _chaseFov = 65f;
+
+        /// <summary>F2: 3P chase view. The interior camera stays in the stack (post-processing, UI overlays) but draws
+        /// nothing; the space camera takes the pose given by <see cref="SetChasePose"/>.</summary>
+        public bool ThirdPerson => _thirdPerson;
+        public void SetThirdPerson(bool on)
+        {
+            _thirdPerson = on;
+            if (Interior != null) Interior.cullingMask = on ? 0 : (_prevMask & ~(1 << _layer));
+        }
+        public void SetChasePose(Vector3 position, Quaternion rotation, float fov) { _chasePos = position; _chaseRot = rotation; _chaseFov = fov; }
 
         public static SpaceCameraRig Create(Transform parent, int layer)
         {
@@ -53,7 +67,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _interiorData = interior.GetUniversalAdditionalCameraData();
             _prevType = _interiorData.renderType;
             _prevMask = interior.cullingMask;
-            interior.cullingMask &= ~(1 << _layer);
+            interior.cullingMask = _thirdPerson ? 0 : (_prevMask & ~(1 << _layer));
             // The interior camera's own overlays (UI / inspector cameras) move onto the space camera's stack after it.
             _movedOverlays.Clear();
             if (_prevType == CameraRenderType.Base) _movedOverlays.AddRange(_interiorData.cameraStack);
@@ -96,9 +110,15 @@ namespace DMI.Xenoarch.SpaceFlight
             SpaceCamera.enabled = true;
             var o = SpaceFloatingOrigin.Instance;
             var s = SpaceFlightSettings.Active;
-            SpaceCamera.fieldOfView = Interior.fieldOfView;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
             SpaceCamera.farClipPlane = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
+            if (_thirdPerson)
+            {
+                SpaceCamera.fieldOfView = _chaseFov;
+                SpaceCamera.transform.SetPositionAndRotation(_chasePos, _chaseRot);
+                return;
+            }
+            SpaceCamera.fieldOfView = Interior.fieldOfView;
             var shipRot = o != null ? o.FocusRotation : Quaternion.identity;
             var shipPos = o != null ? o.FocusWorld : Vector3.zero;
             var it = Interior.transform;

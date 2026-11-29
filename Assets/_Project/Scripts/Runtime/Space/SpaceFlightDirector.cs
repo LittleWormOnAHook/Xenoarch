@@ -47,7 +47,16 @@ namespace DMI.Xenoarch.SpaceFlight
             go.AddComponent<SpaceFlightDirector>();
         }
 
-        void Awake() { if (Instance != null && Instance != this) { Destroy(gameObject); return; } Instance = this; }
+        void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+            Pilot = gameObject.AddComponent<SpaceShipPilot>();
+        }
+
+        /// <summary>F2: ion flight and the 1P / 3P cameras.</summary>
+        public SpaceShipPilot Pilot { get; private set; }
+        public Scene SpaceScene => _scene;
         void OnDestroy()
         {
             if (Instance != this) return;
@@ -82,6 +91,9 @@ namespace DMI.Xenoarch.SpaceFlight
 
         // ---------------------------------------------------------------- space view
 
+        string _seenSystemId, _seenBodyId;
+        ShipState _seenShip;
+
         void Update()
         {
             var s = Settings;
@@ -89,16 +101,41 @@ namespace DMI.Xenoarch.SpaceFlight
             bool aboard = session != null && session.AboardShip && SceneManager.GetActiveScene().name == SceneNames.ShipStarter;
             var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
             bool ftlRunning = ftl != null && ftl.Running;
-            bool want = s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView) && !(ftlRunning && s.general.hideDuringFtlSequence);
+            var x = session != null ? session.Exploration : null;
+
+            // Arrival somewhere else (FTL drop, shuttle, load): the ship is parked at the new body again.
+            if (x != null)
+            {
+                if (x.Ship != _seenShip) { _seenShip = x.Ship; _seenSystemId = null; _builtSystemId = null; if (Pilot != null) Pilot.ResetMotion(); }   // new game / load: keep the loaded pose
+                if (_seenSystemId != null && (x.Ship.currentSystemId != _seenSystemId || x.Ship.currentBodyId != _seenBodyId))
+                {
+                    x.Ship.hasSpacePose = false;
+                    if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
+                    if (Pilot != null) Pilot.ResetMotion();
+                }
+                _seenSystemId = x.Ship.currentSystemId; _seenBodyId = x.Ship.currentBodyId;
+            }
+
+            bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling));
+            bool want = s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence);
 
             if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
-            var x = session.Exploration;
             if (!SpaceViewShown || x.Ship.currentSystemId != _builtSystemId) ShowSpaceView();
-            else if (Mode == SpaceFlightMode.Parked && x.Ship.currentBodyId != _parkedBodyId) Park();
+            else if (!x.Ship.hasSpacePose && x.Ship.currentBodyId != _parkedBodyId) Park();
 
             // The orbit-view planet sphere (interior scene) would double up with the real planet: hide it while shown.
             var ov = GameObject.Find("[Orbit View]");
             if (ov != null && ov.activeSelf) { ov.SetActive(false); _hiddenOrbitView = ov; }
+        }
+
+        /// <summary>Saves the current flight pose on ShipState (double position + rotation) and marks it as free flight.</summary>
+        public void StoreShipPose()
+        {
+            var x = X; if (x == null || _origin == null) return;
+            var p = _origin.Focus;
+            x.Ship.hasSpacePose = true;
+            x.Ship.spacePosX = p.x; x.Ship.spacePosY = p.y; x.Ship.spacePosZ = p.z;
+            x.Ship.spaceRotation = _origin.FocusRotation;
         }
 
         public void ShowSpaceView()
@@ -122,7 +159,15 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             _builder = SpaceSystemBuilder.Create(_scene, x.CurrentSystem, s);
             _builtSystemId = x.Ship.currentSystemId;
-            Park();
+            if (x.Ship.hasSpacePose)
+            {
+                var q = x.Ship.spaceRotation;
+                if (q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f) q = Quaternion.identity;
+                _origin.ResetTo(new SpaceVector3d(x.Ship.spacePosX, x.Ship.spacePosY, x.Ship.spacePosZ));
+                _origin.FocusRotation = q;
+                _parkedBodyId = x.Ship.currentBodyId;
+            }
+            else Park();
             if (s.general.verboseLog) Debug.Log($"[Space] Space view shown ({SpaceSceneName}, system {_builtSystemId}, body {_parkedBodyId})");
         }
 

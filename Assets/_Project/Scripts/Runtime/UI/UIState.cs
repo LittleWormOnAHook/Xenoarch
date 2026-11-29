@@ -26,11 +26,14 @@ namespace DMI.Xenoarch.UI
             }
         }
 
+        /// <summary>Space flight (F2): the pilot has the ship's controls. Seat stand-up (E / Space) and world interaction pause so W/S/A/D/Q/E/Space fly the ship.</summary>
+        public static bool FlightInputCaptured;
+
         public static bool BlocksGameplay => Open.Count > 0;
         public static bool IsOpen(string panel) => Open.Contains(panel);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Open.Clear(); Changed = null; ManageCursor = true; _consoleCursor = false; }
+        static void ResetStatics() { Open.Clear(); Changed = null; ManageCursor = true; _consoleCursor = false; FlightInputCaptured = false; }
 
         public static void SetOpen(string panel, bool open)
         {

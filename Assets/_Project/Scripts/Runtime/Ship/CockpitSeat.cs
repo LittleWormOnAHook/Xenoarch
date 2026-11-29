@@ -224,7 +224,7 @@ namespace DMI.Xenoarch.Ship
                 UIState.ConsoleCursor = alt || CockpitFtlDisplays.ZoomBusy;
                 InteractionPromptHud.IdlePrompt = LookingAside ? PromptAside : PromptForward;
             }
-            if (Transitioning || !_player.InputEnabled || UIState.BlocksGameplay || Time.unscaledTime - _seatedAt < 0.35f) return;
+            if (Transitioning || !_player.InputEnabled || UIState.BlocksGameplay || UIState.FlightInputCaptured || Time.unscaledTime - _seatedAt < 0.35f) return;
             bool space = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
             bool e = _input != null && _input.InteractPressed;
             if (space || (e && LookingAside)) Stand();

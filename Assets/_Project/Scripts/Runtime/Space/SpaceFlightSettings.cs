@@ -46,6 +46,9 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Pitch rate (deg/s): 3P mouse steering and the optional pitch keys.")] [Range(1f, 720f)] public float pitchRate = 35f;
             [Tooltip("Roll rate (deg/s) for the optional roll keys.")] [Range(1f, 720f)] public float rollRate = 60f;
             [Tooltip("Turn smoothing: seconds to reach the full turn rate.")] [Range(0f, 5f)] public float turnResponse = 0.25f;
+            [Tooltip("Thrust smoothing: seconds for the engines to spool to the input (0 = instant).")] [Range(0f, 3f)] public float thrustResponse = 0.18f;
+            [Tooltip("Lateral / vertical top speed as a share of max speed.")] [Range(0f, 1f)] public float strafeMaxFraction = 0.5f;
+            [Tooltip("Ships never get closer than this many body radii to a planet / moon / star centre (no crashes yet).")] [Range(1f, 10f)] public float bodyClearanceRadii = 1.02f;
             [Tooltip("Flight assist: bleeds off drift and stops the ship when no thrust is held (Starfield feel).")] public bool flightAssist = true;
             [Tooltip("Flight assist braking strength (1/s).")] [Range(0f, 50f)] public float assistDamping = 1.5f;
             [Tooltip("Ion fuel per minute of thrust (0 = free, as designed).")] [Range(0f, 100f)] public float fuelPerMinute = 0f;
@@ -101,8 +104,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             [Tooltip("1P cockpit: WASD/QE only; the mouse looks around, it never steers (no hold-RMB steering in 1P).")] public bool firstPersonMouseSteer = false;
             [Range(20f, 150f)] public float firstPersonFov = 70f;
-            [Tooltip("3P chase zoom steps (m behind the ship), cycled with the mouse wheel. 3-4 steps.")]
-            public float[] thirdPersonZoomSteps = { 14f, 28f, 50f, 90f };
+            [Tooltip("3P chase zoom steps (m behind the ship), cycled with the mouse wheel. 3-4 steps. Mark_1_StandMode is ~88 m long (radius ~59 m); the camera never goes closer than 1.3 x the ship radius.")]
+            public float[] thirdPersonZoomSteps = { 95f, 150f, 230f, 360f };
             [Tooltip("Starting zoom step index.")] [Range(0, 7)] public int thirdPersonStartStep = 1;
             [Tooltip("Chase camera height as a share of the distance.")] [Range(0f, 2f)] public float thirdPersonHeight = 0.25f;
             [Tooltip("Chase lag (s).")] [Range(0f, 3f)] public float thirdPersonLag = 0.15f;
@@ -111,6 +114,15 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("3P: hold RMB to steer toward the mouse reticle.")] [Range(0.01f, 20f)] public float rmbSteerSensitivity = 1f;
             [Tooltip("3P RMB steering deadzone (share of screen half-height).")] [Range(0f, 0.5f)] public float rmbSteerDeadzone = 0.05f;
             [Tooltip("Zoom step change smoothing (s).")] [Range(0f, 3f)] public float zoomSmoothing = 0.25f;
+            [Tooltip("3P: default camera pitch above the ship (deg).")] [Range(-45f, 80f)] public float thirdPersonPitch = 8f;
+            [Tooltip("3P: mouse free-look sensitivity around the ship when RMB is released (deg per mouse count).")] [Range(0.005f, 2f)] public float orbitSensitivity = 0.12f;
+            [Tooltip("3P: seconds without mouse movement before the camera eases back behind the ship (thrusting eases it back sooner).")] [Range(0f, 30f)] public float orbitRecenterDelay = 1.5f;
+            [Tooltip("3P: speed of that ease back (1/s).")] [Range(0.05f, 20f)] public float orbitRecenterSpeed = 1.5f;
+            [Tooltip("Extra FOV at full ion speed (both views use it in 3P; 1P keeps the cockpit FOV).")] [Range(0f, 40f)] public float ionFovKick = 6f;
+            [Tooltip("3P: cosmetic bank of the ship model into turns (deg at full yaw rate).")] [Range(0f, 80f)] public float visualBankDeg = 18f;
+            [Tooltip("3P: cosmetic nose dip / lift with thrust (deg at full thrust).")] [Range(0f, 30f)] public float visualPitchDeg = 2.5f;
+            [Tooltip("3P: yaw offset (deg) of the ship model if its nose is not +Z.")] [Range(-180f, 180f)] public float thirdPersonShipYawOffset = 0f;
+            [Tooltip("RMB virtual stick: how far the mouse pushes the stick (stick units per mouse count).")] [Range(0.0001f, 0.05f)] public float rmbStickPerCount = 0.004f;
             public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
             [Tooltip("Uniform scale of the 3P ship in the space scene.")] [Range(0.01f, 100f)] public float thirdPersonShipScale = 1f;
@@ -249,7 +261,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (stations.stationsPerSystemMax < stations.stationsPerSystemMin) stations.stationsPerSystemMax = stations.stationsPerSystemMin;
             if (sublight.timeMultiplierBest > sublight.timeMultiplierBase) sublight.timeMultiplierBest = sublight.timeMultiplierBase;
             if (targeting.lockBreakConeDeg < targeting.lockConeDeg) targeting.lockBreakConeDeg = targeting.lockConeDeg;
-            if (cameras.thirdPersonZoomSteps == null || cameras.thirdPersonZoomSteps.Length == 0) cameras.thirdPersonZoomSteps = new[] { 14f, 28f, 50f, 90f };
+            if (cameras.thirdPersonZoomSteps == null || cameras.thirdPersonZoomSteps.Length == 0) cameras.thirdPersonZoomSteps = new[] { 95f, 150f, 230f, 360f };
         }
     }
 }

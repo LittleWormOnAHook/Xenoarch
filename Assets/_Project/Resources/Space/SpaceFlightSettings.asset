@@ -65,10 +65,10 @@ MonoBehaviour:
     firstPersonMouseSteer: 0
     firstPersonFov: 70
     thirdPersonZoomSteps:
-    - 14
-    - 28
-    - 50
-    - 90
+    - 95
+    - 150
+    - 230
+    - 360
     thirdPersonStartStep: 1
     thirdPersonHeight: 0.25
     thirdPersonLag: 0.15
