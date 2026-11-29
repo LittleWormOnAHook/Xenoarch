@@ -281,6 +281,12 @@ namespace DMI.Xenoarch.SpaceFlight
             public bool visitPruneColliders = true;
             [Tooltip("Keep colliders within this distance (m) of the pad, ports, airlocks and PlayerSpawns.")] [Range(5f, 2000f)] public float visitKeepRadius = 80f;
             [Tooltip("Keep colliders within this distance (m) of the straight walk path pad → airlock → PlayerSpawn.")] [Range(2f, 500f)] public float visitPathRadius = 30f;
+            [Header("Station visit vendors (TradeHub: terminals spawned into the walkable copy)")]
+            [Tooltip("Spawn working vendor terminals (VendorDefinition data for the station's vendor scene) into a station visit.")] public bool visitVendors = true;
+            [Tooltip("Default layout: terminals in an arc in front of PlayerSpawn at this distance (m).")] [Range(0.5f, 50f)] public float visitVendorDistance = 3.5f;
+            [Tooltip("Default layout: angle (deg) between neighbouring terminals in the arc.")] [Range(0f, 180f)] public float visitVendorArcDeg = 40f;
+            [Tooltip("Per-station layouts (match = station id or prefab name). Offsets in metres in PlayerSpawn's frame (x right, z forward); one per terminal, missing ones use the arc.")]
+            public List<VisitVendorLayout> visitVendorLayouts = new List<VisitVendorLayout>();
         }
 
         [Serializable]
@@ -302,6 +308,14 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Stand-in (largest parts only) down to this share of the screen height; smaller = culled.")] [Range(0.0001f, 0.1f)] public float lodStandInScreenHeight = 0.002f;
             [Tooltip("Stand-in keeps this share of the station's renderers (largest first).")] [Range(0.01f, 1f)] public float lodStandInFraction = 0.1f;
             [Range(1, 500)] public int lodStandInMax = 60;
+        }
+
+        [Serializable]
+        public sealed class VisitVendorLayout
+        {
+            [Tooltip("Station id (e.g. body.sol.tradehub) or prefab name (e.g. P_Space_Base_Module_01_B).")] public string match;
+            [Tooltip("Optional child name the offsets are relative to (empty = the PlayerSpawn).")] public string anchorName;
+            public List<Vector3> offsets = new List<Vector3>();
         }
 
         [Serializable]

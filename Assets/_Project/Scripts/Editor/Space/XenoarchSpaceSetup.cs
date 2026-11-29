@@ -307,6 +307,28 @@ namespace DMI.Xenoarch.EditorTools
                     hubDock.hasAgxa = true;
                     SpaceSystemBuilder.AuthoredServices(hubBody, hubDock);
                     T(hubDock.hasVendors && hubDock.hasFuel && !hubDock.hasAgxa, $"TradeHub services from vendor data: vendors {hubDock.hasVendors}, fuel {hubDock.hasFuel}, AGXA {hubDock.hasAgxa}");
+                    hubDock.stationId = "body.sol.tradehub"; hubDock.vendorScene = DMI.Xenoarch.Core.SceneNames.TradeHubSol;
+                    var hubVendors = SpaceStationVisit.VendorsFor(hubDock);
+                    T(hubVendors.Count == 3 && dflt.docking.visitVendors, $"TradeHub visit vendors from data: {hubVendors.Count} ({string.Join(", ", hubVendors.ConvertAll(v => v.displayName))})");
+                    if (hubPrefab != null && hubVendors.Count > 0)
+                    {
+                        // Placement against the real Module_01_B geometry in a throwaway preview scene (open scenes untouched).
+                        var pv = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+                        try
+                        {
+                            var inst = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(hubPrefab, pv);
+                            Transform sp = null;
+                            foreach (var t in inst.GetComponentsInChildren<Transform>(true)) if (SpaceFlightMath.IsPlayerSpawn(t.name, s)) { sp = t; break; }
+                            Physics.SyncTransforms();
+                            var lay = SpaceStationVisit.LayoutFor(hubDock.stationId, hubPrefab.name, s);
+                            var spots = SpaceStationVisit.VendorSpots(sp, hubVendors.Count, lay, s, pv.GetPhysicsScene(), pv, out int onFloor);
+                            float maxD = 0f; foreach (var p in spots) maxD = Mathf.Max(maxD, Vector3.Distance(p.position, sp.position));
+                            T(sp != null && spots.Count == hubVendors.Count && maxD < s.docking.visitKeepRadius, $"TradeHub vendor spots: {spots.Count} within {maxD:0.0} m of PlayerSpawn (keep radius {s.docking.visitKeepRadius:0} m)");
+                            log.AppendLine($"  TradeHub vendor spots on a floor: {onFloor}/{spots.Count}{(lay != null ? " (settings layout)" : " (arc)")}");
+                            foreach (var p in spots) log.AppendLine($"    spot {sp.InverseTransformPoint(p.position)} (PlayerSpawn local), dy {p.position.y - sp.position.y:0.00} m");
+                        }
+                        finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(pv); }
+                    }
                     UnityEngine.Object.DestroyImmediate(hubGo); UnityEngine.Object.DestroyImmediate(hubBody);
                     log.AppendLine($"  F4 target HUD: {(s.targeting.showTargetHud ? "on" : "off")}, landing markers within {s.targeting.landingMarkerRadii:0.#} radii (max {s.targeting.maxLandingMarkers}), LOCKED brackets max {s.targeting.maxLockedBrackets}");
                     log.AppendLine($"  F4 star points: {(s.targeting.showStarPoints ? "on" : "off")}, size {s.targeting.starPointSizeDeg:0.##} deg, brightness {s.targeting.starPointBrightness:0.#}");

@@ -461,6 +461,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (v.fuelPricePerUnit > 0f || v.kind == DMI.Xenoarch.Economy.VendorKind.Refuelling) fuel = true;
                 }
             dock.hasVendors = vendors; dock.hasFuel = fuel; dock.hasAgxa = false;
+            dock.vendorScene = vendors ? body.sceneName : null;
         }
 
         static readonly List<Renderer> s_lodRenderers = new List<Renderer>();

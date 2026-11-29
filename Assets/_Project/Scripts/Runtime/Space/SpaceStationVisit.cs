@@ -1,3 +1,4 @@
+using DMI.Xenoarch.Economy;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.UI;
@@ -152,13 +153,109 @@ namespace DMI.Xenoarch.SpaceFlight
             MakeConsole("Return to Ship", stand - right * 4.5f - Vector3.up * 0.1f, right, new Color(1f, 0.75f, 0.25f), layer, StationAirlockInteractable.Action.ReturnToShip);
             if (_spawnCopy != null) MakeConsole("Airlock: back to the pad", _spawnCopy.position + _spawnCopy.right * 2f + Vector3.up * 0.2f, -_spawnCopy.right, new Color(0.25f, 0.8f, 1f), layer, StationAirlockInteractable.Action.BackToPad);
 
+            int vendors = SpawnVendors(dock, copy, layer, s);
+
             _returnPos = fpc.transform.position; _returnRot = fpc.transform.rotation;
             UIState.FlightInputCaptured = false;
             fpc.Teleport(stand, _padCopy.rotation);
             Active = this;
             Toast.Show($"Out on the pad at {_stationName}. {(airlocks > 0 ? "Use the station airlock" : "Use the airlock beside the pad")} to go in, or Return to Ship.", 6f);
-            if (s.general.verboseLog) Debug.Log($"[Space] F3 station visit: {_stationName} (layer {layer}, airlocks {airlocks}, spawn {(_spawnCopy != null ? _spawnCopy.name : "none → pad")})");
+            if (s.general.verboseLog) Debug.Log($"[Space] F3 station visit: {_stationName} (layer {layer}, airlocks {airlocks}, vendors {vendors}, spawn {(_spawnCopy != null ? _spawnCopy.name : "none → pad")})");
             return true;
+        }
+
+        // ---------------------------------------------------------------- vendors (t496: TradeHub terminals in the visit copy)
+
+        /// <summary>Vendors whose VendorDefinition.sceneName is the dock's vendor scene, in a stable order.</summary>
+        public static System.Collections.Generic.List<VendorDefinition> VendorsFor(SpaceDockPoints dock)
+        {
+            var list = new System.Collections.Generic.List<VendorDefinition>();
+            if (dock == null || string.IsNullOrEmpty(dock.vendorScene)) return list;
+            foreach (var v in VendorDefinition.All()) if (v != null && v.sceneName == dock.vendorScene) list.Add(v);
+            list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+            return list;
+        }
+
+        /// <summary>Settings layout for a station (station id or prefab name), or null.</summary>
+        public static SpaceFlightSettings.VisitVendorLayout LayoutFor(string stationId, string prefabName, SpaceFlightSettings s)
+        {
+            var list = s != null ? s.docking.visitVendorLayouts : null;
+            if (list == null) return null;
+            foreach (var l in list)
+                if (l != null && !string.IsNullOrEmpty(l.match) && (string.Equals(l.match, stationId, System.StringComparison.OrdinalIgnoreCase) || string.Equals(l.match, prefabName, System.StringComparison.OrdinalIgnoreCase))) return l;
+            return null;
+        }
+
+        /// <summary>Terminal spots on the walkable floor near <paramref name="anchor"/> (PlayerSpawn): layout offsets or an arc in
+        /// front of it; each spot is pulled back short of any wall between the anchor and the spot, then dropped onto the
+        /// floor below (colliders of <paramref name="only"/>). <paramref name="onFloor"/> = spots that found a floor.</summary>
+        public static System.Collections.Generic.List<Pose> VendorSpots(Transform anchor, int count, SpaceFlightSettings.VisitVendorLayout layout,
+            SpaceFlightSettings s, PhysicsScene ps, Scene only, out int onFloor)
+        {
+            var spots = new System.Collections.Generic.List<Pose>();
+            onFloor = 0;
+            if (anchor == null || count <= 0) return spots;
+            var dk = s.docking;
+            var fwd = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            var yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            var origin = anchor.position + Vector3.up * 1f;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 off;
+                if (layout != null && layout.offsets != null && i < layout.offsets.Count) off = layout.offsets[i];
+                else
+                {
+                    float ang = (i - (count - 1) * 0.5f) * dk.visitVendorArcDeg;
+                    off = Quaternion.Euler(0f, ang, 0f) * Vector3.forward * dk.visitVendorDistance;
+                }
+                var target = origin + yaw * new Vector3(off.x, 0f, off.z);
+                var d = target - origin; float len = d.magnitude;
+                if (len > 0.01f && ps.Raycast(origin, d / len, out var wall, len, ~0, QueryTriggerInteraction.Ignore) && wall.collider.gameObject.scene == only)
+                    target = origin + d / len * Mathf.Max(0.8f, wall.distance - 0.7f);
+                Vector3 basePos = target - Vector3.up * 1f + Vector3.up * off.y;
+                if (ps.Raycast(target + Vector3.up * 0.5f, Vector3.down, out var fl, 4f, ~0, QueryTriggerInteraction.Ignore) && fl.collider.gameObject.scene == only)
+                { basePos = fl.point; onFloor++; }
+                var face = Vector3.ProjectOnPlane(anchor.position - basePos, Vector3.up);
+                spots.Add(new Pose(basePos, Quaternion.LookRotation(face.sqrMagnitude > 1e-4f ? face.normalized : -fwd, Vector3.up)));
+            }
+            return spots;
+        }
+
+        int SpawnVendors(SpaceDockPoints dock, GameObject copy, int layer, SpaceFlightSettings s)
+        {
+            if (!s.docking.visitVendors || dock == null || !dock.hasVendors) return 0;
+            var vendors = VendorsFor(dock);
+            if (vendors.Count == 0) return 0;
+            var layout = LayoutFor(dock.stationId, dock.sourcePrefab != null ? dock.sourcePrefab.name : null, s);
+            Transform anchor = _spawnCopy;
+            if (layout != null && !string.IsNullOrEmpty(layout.anchorName))
+                foreach (var t in copy.GetComponentsInChildren<Transform>(true)) if (t.name == layout.anchorName) { anchor = t; break; }
+            if (anchor == null) anchor = _padCopy;   // no PlayerSpawn: beside the pad
+            Physics.SyncTransforms();
+            var spots = VendorSpots(anchor, vendors.Count, layout, s, Physics.defaultPhysicsScene, _scene, out int onFloor);
+            for (int i = 0; i < vendors.Count; i++)
+            {
+                var v = vendors[i];
+                // Same placeholder pillar as the TradeHub_Sol scene's vendor anchors (0.6 x 2 x 0.3 cube), no new visuals.
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = string.IsNullOrEmpty(v.anchorName) ? v.displayName : v.anchorName;
+                SceneManager.MoveGameObjectToScene(go, _scene);
+                go.layer = layer;
+                go.transform.SetPositionAndRotation(spots[i].position + Vector3.up * 1f, spots[i].rotation);
+                go.transform.localScale = new Vector3(0.6f, 2f, 0.3f);
+                var r = go.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    var c = new Color(0.42f, 0.5f, 0.58f);
+                    var mpb = new MaterialPropertyBlock(); mpb.SetColor("_BaseColor", c); mpb.SetColor("_Color", c);
+                    r.SetPropertyBlock(mpb);
+                }
+                var term = go.AddComponent<VendorTerminal>();
+                term.vendor = v; term.terminalName = v.displayName;
+            }
+            if (s.general.verboseLog) Debug.Log($"[Space] station visit vendors: {vendors.Count} at {anchor.name} ({onFloor} on a floor)");
+            return vendors.Count;
         }
 
         /// <summary>Keeps colliders near the pad (the docked point), ports, airlocks and PlayerSpawns, and along the straight
