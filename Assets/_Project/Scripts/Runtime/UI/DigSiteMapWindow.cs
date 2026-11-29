@@ -34,6 +34,11 @@ namespace DMI.Xenoarch.UI
 
         void Update()
         {
+            if (UIState.FlightInputCaptured)
+            {
+                if (IsOpen) Close();
+                return;
+            }
             var kb = Keyboard.current;
             bool n = kb != null && kb[toggleKey].wasPressedThisFrame, m = kb != null && kb[mapKey].wasPressedThisFrame;
             if (n || m)
@@ -397,4 +402,3 @@ namespace DMI.Xenoarch.UI
         static void Post(Painter2D p, Vector2 c) { p.BeginPath(); p.Arc(c, 2.5f, 0f, 360f); p.Fill(); }
     }
 }
-

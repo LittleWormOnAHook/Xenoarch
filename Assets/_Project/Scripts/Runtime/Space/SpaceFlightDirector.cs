@@ -57,6 +57,7 @@ namespace DMI.Xenoarch.SpaceFlight
             Targeting = gameObject.AddComponent<SpaceTargeting>();
             gameObject.AddComponent<SpaceTargetHud>();   // F4 visuals
             gameObject.AddComponent<SpaceFlightHud>();    // F7 survey suite
+            gameObject.AddComponent<SpaceStarMapHud>();   // in-flight galaxy / system map
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

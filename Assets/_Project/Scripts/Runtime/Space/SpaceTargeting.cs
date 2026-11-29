@@ -43,6 +43,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public float LockProgress { get; private set; }
         /// <summary>Tagged station / asteroid (sublight target). Bodies and systems use ExplorationService.PlottedBody.</summary>
         public SpaceTarget TaggedLocal { get; private set; }
+        /// <summary>Drops the station / asteroid tag. Body and system courses live on ExplorationService.PlottedBody.</summary>
+        public void ClearLocalTag() { TaggedLocal = null; }
         public int StarPointCount { get; private set; }
         public IReadOnlyList<SpaceTarget> Candidates => _cands;
 

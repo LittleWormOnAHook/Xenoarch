@@ -65,5 +65,6 @@ namespace DMI.Xenoarch.UI
         public const string MainMenu = "main_menu";
         public const string Pause = "pause";
         public const string Loading = "loading";
+        public const string FlightStarMap = "flight_star_map";
     }
 }

@@ -28,7 +28,7 @@ namespace DMI.Xenoarch.UI
         {
             var kb = Keyboard.current;
             if (JournalReader.Blocking) return;
-            if (kb != null && kb[toggleKey].wasPressedThisFrame)
+            if (kb != null && kb[toggleKey].wasPressedThisFrame && !UIState.IsOpen(Panels.FlightStarMap))
             {
                 if (IsOpen) Close();
                 else if (!UIState.BlocksGameplay && XenoarchRuntime.Instance != null && XenoarchRuntime.Instance.SessionActive && !(XenoarchRuntime.Scenes?.IsLoading ?? true)) Open();

@@ -178,6 +178,8 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key disengage = Key.Backspace;
             [Tooltip("Take / leave the controls while seated at the helm.")] public Key takeControls = Key.R;
             [Tooltip("Cockpit: hold to look up / down freely instead of pitching the ship with the mouse.")] public Key cockpitFreeLook = Key.C;
+            [Tooltip("Open the in-flight galaxy / system map while flying. Same key as the on-foot maps window (M).")]
+            public Key starMap = Key.M;
         }
 
         [Serializable]
@@ -389,6 +391,13 @@ namespace DMI.Xenoarch.SpaceFlight
             public Color routeGreen = new Color(0.3f, 0.95f, 0.45f);
             public Color routeGold = new Color(1f, 0.78f, 0.25f);
             public Color routeRed = new Color(1f, 0.3f, 0.25f);
+            [Tooltip("Show the in-flight star map (approved mockups F_starmap_galaxy_mockup / F_starmap_system_mockup).")]
+            public bool showStarMap = true;
+            [Tooltip("Overall size of the star map overlay (1 = the approved mockup at 1920×1080).")]
+            [Range(0.5f, 2.5f)] public float starMapScale = 1f;
+            [Range(0f, 1f)] public float starMapOpacity = 0.92f;
+            [Tooltip("Hold Tab this many seconds to close the star map (Esc and the map key also close it).")]
+            [Range(0.15f, 2f)] public float starMapHoldExitSeconds = 0.45f;
         }
 
         public GeneralSettings general = new GeneralSettings();
