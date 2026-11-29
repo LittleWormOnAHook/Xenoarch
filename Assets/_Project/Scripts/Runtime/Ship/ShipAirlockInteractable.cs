@@ -16,10 +16,19 @@ namespace DMI.Xenoarch.Ship
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
         ShuttleLaunchWindow _window;
 
+        /// <summary>Space flight F3: docked at a runtime station / asteroid (not a body with its own scene).</summary>
+        static DMI.Xenoarch.SpaceFlight.SpaceDockPoints DockedSpaceStation()
+        {
+            var d = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            return d != null && d.Docking != null && !DMI.Xenoarch.SpaceFlight.SpaceStationVisit.IsActive ? d.Docking.DockedStation : null;
+        }
+
         public float GetPriority(in InteractionContext c) => X != null && (_window == null || !_window.IsOpen) ? 1f : -1f;
 
         public string GetPrompt(in InteractionContext c)
         {
+            var sd = DockedSpaceStation();
+            if (sd != null) return $"Exit to {sd.displayName} (landing pad)";
             var x = X; var b = x?.CurrentBody;
             if (b == null) return "Airlock";
             if (ShipTravel.UsesShuttle(b)) return $"Take Shuttle to {b.displayName}";
@@ -30,12 +39,15 @@ namespace DMI.Xenoarch.Ship
 
         public float GetHoldDuration(in InteractionContext c)
         {
+            if (DockedSpaceStation() != null) return 0.5f;
             var x = X;
             return x != null && x.Ship.docked && !ShipTravel.UsesShuttle(x.CurrentBody) ? 0.5f : 0f;
         }
 
         public bool TryInteract(in InteractionContext c)
         {
+            var dk = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance != null ? DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance.Docking : null;
+            if (dk != null && dk.DockedStation != null && !DMI.Xenoarch.SpaceFlight.SpaceStationVisit.IsActive) return DMI.Xenoarch.SpaceFlight.SpaceStationVisit.Enter(dk.DockedStation, dk.DockedPoint);
             var x = X;
             if (x == null) return false;
             if (ShipTravel.UsesShuttle(x.CurrentBody))

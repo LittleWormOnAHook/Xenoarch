@@ -205,6 +205,22 @@ namespace DMI.Xenoarch.EditorTools
                     var A = s.thrusterAudio;
                     T(A.engineLoop != null && A.thrustLoop != null && A.boostLoop != null, $"thruster audio loops assigned (engine {(A.engineLoop ? A.engineLoop.name : "-")}, thrust {(A.thrustLoop ? A.thrustLoop.name : "-")}, boost {(A.boostLoop ? A.boostLoop.name : "-")}, start {(A.boostStart ? A.boostStart.name : "-")})");
                     log.AppendLine($"  thruster FX: objects named *{s.thrusters.nameContains}* drive from throttle (enabled {s.thrusters.enabled})");
+                    // ---- F3
+                    T(K.landOrDock == UnityEngine.InputSystem.Key.G && K.landOrDock != UnityEngine.InputSystem.Key.F, "F3 keys: Land / Dock = G (F stays the helmet light) (defaults)");
+                    T(PK.landOrDock != UnityEngine.InputSystem.Key.F, $"F3 project asset Land / Dock key is not F (helmet light): {PK.landOrDock}");
+                    T(fly.Count(k2 => k2 == K.landOrDock) == 0, "F3 Land / Dock key doesn't collide with a flight key (defaults)");
+                    float v = SpaceFlightMath.SublightCruiseSpeed(1.0e6, 6f, 10f);
+                    T(Mathf.Abs(v * 60f - 1.0e6f) < 1f, $"F3 gold route: 1000 km at 6 s FTL x10 = 60 s (cruise {v:0.#} m/s)");
+                    T(SpaceFlightMath.SublightCruiseSpeed(1.0e6, 6f, 4f) > v, "F3 best tier (x4) cruises faster than tier 0 (x10)");
+                    double stop = SpaceFlightMath.SublightStopDistance(16000, 250, 2);
+                    T(stop > 250 * 2 && stop < 16000 * 2, $"F3 log ramp-down distance sane ({stop / 1000:0.#} km from 16 km/s over 2 s)");
+                    T(Mathf.Approximately(SpaceFlightMath.LogLerp(250f, 16000f, 0f), 250f) && Mathf.Abs(SpaceFlightMath.LogLerp(250f, 16000f, 1f) - 16000f) < 1f, "F3 log speed ramp endpoints");
+                    SpaceFlightMath.PortDockPose(Vector3.zero, Vector3.right, Vector3.up, 10f, 5f, true, out var pp, out var pr);
+                    T(Vector3.Distance(pp, new Vector3(15f, 0f, 0f)) < 0.01f && Vector3.Dot(pr * Vector3.right, (Vector3.zero - pp).normalized) > 0.99f && Vector3.Dot(pr * Vector3.up, Vector3.up) > 0.99f,
+                      "F3 Port dock: ship's right side faces the port, 15 m out, upright");
+                    SpaceFlightMath.PadLandPose(new Vector3(0f, 10f, 0f), Vector3.up, Vector3.forward, 8f, 1.5f, out var lp, out var lr);
+                    T(Vector3.Distance(lp, new Vector3(0f, 19.5f, 0f)) < 0.01f && Vector3.Dot(lr * Vector3.up, Vector3.up) > 0.99f, "F3 pad landing: belly 1.5 m above the pad, upright, heading kept");
+                    T(dflt.docking.orbitPromptRadii > 1f && dflt.docking.popupRange > 0f && dflt.sublight.accelSeconds >= 0f, "F3 docking / sublight settings present");
                 }
                 UnityEngine.Object.DestroyImmediate(dflt);
                 UnityEngine.Object.DestroyImmediate(d);

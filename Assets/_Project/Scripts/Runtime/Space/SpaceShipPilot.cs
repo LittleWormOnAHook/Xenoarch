@@ -1,5 +1,6 @@
 using System;
 using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -46,8 +47,20 @@ namespace DMI.Xenoarch.SpaceFlight
         public float BoostEnergy { get; private set; } = 1f;
         /// <summary>True while the boost key is held past the tap threshold (boost requested).</summary>
         public bool BoostHeld { get; private set; }
-        /// <summary>Sublight toggled by a TAP of the sublight key (F3 flies it; F2 only tracks the toggle).</summary>
+        /// <summary>Sublight requested by a TAP of the sublight key (F3): spool, log ramp to cruise, auto-drop near bodies.</summary>
         public bool SublightEngaged { get; private set; }
+        /// <summary>Current sublight forward speed (m/s), 0 when not in sublight.</summary>
+        public float SublightSpeed { get; private set; }
+        /// <summary>0..1: spool charge then speed ramp (for FX / audio / FOV).</summary>
+        public float SublightLevel { get; private set; }
+        /// <summary>Plotted in-system body the current sublight run is heading for (gold route), else null.</summary>
+        public string SublightTargetName { get; private set; }
+        /// <summary>Seconds left on a gold route at cruise (estimate), else -1.</summary>
+        public float SublightEta { get; private set; } = -1f;
+        /// <summary>F3 automatic approach (landing / docking / orbit capture) owns the pose; input is ignored.</summary>
+        public bool AutopilotActive { get; private set; }
+        float _subCharge, _subRamp, _subCruise, _fuelAcc;
+        string _subIgnoreId, _subTargetId;
         public event Action<bool> SublightToggled;
         float _boostKeyTime, _subKeyTime;
 
@@ -69,7 +82,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ResetMotion()
         {
             Velocity = Vector3.zero; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
-            _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
+            _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; SublightEngaged = false; _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
         }
 
         // ---------------------------------------------------------------- controls on / off
@@ -88,10 +101,17 @@ namespace DMI.Xenoarch.SpaceFlight
         public void TakeControls()
         {
             if (Controlling || !CanFly() || D == null) return;
+            var xs = XenoarchRuntime.Session?.Exploration;
+            if (xs != null && (xs.Ship.landed || xs.Ship.docked))
+            {
+                DMI.Xenoarch.UI.Toast.Show(xs.Ship.docked ? "Docked: undock from the Navigation Terminal first." : "Landed: take off from the Navigation Terminal first.", 4f);
+                return;
+            }
             Controlling = true;
             UIState.FlightInputCaptured = true;
-            D.SetMode(SpaceFlightMode.Flying);
             D.SetDrive(SpaceDrive.Ion);
+            if (D.Mode == SpaceFlightMode.Docked && D.Docking != null && D.Docking.BeginUndock()) { }
+            else D.SetMode(SpaceFlightMode.Flying);
             _camInit = false;
             if (S.general.verboseLog) Debug.Log("[Space] Pilot took the controls");
         }
@@ -103,9 +123,11 @@ namespace DMI.Xenoarch.SpaceFlight
             UIState.FlightInputCaptured = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
             _mousePitch = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
+            if (SublightEngaged) DropSublight(null);
+            _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
             if (D != null)
             {
-                if (D.Mode == SpaceFlightMode.Flying) D.SetMode(SpaceFlightMode.Parked);
+                if (D.Mode == SpaceFlightMode.Flying || D.Mode == SpaceFlightMode.SublightCruise) { D.SetMode(SpaceFlightMode.Parked); D.SetDrive(SpaceDrive.Ion); }
                 if (D.CameraRig != null) D.CameraRig.SetThirdPerson(false);
                 if (D.Builder != null) D.Builder.ShowShipModel(false);
             }
@@ -128,7 +150,7 @@ namespace DMI.Xenoarch.SpaceFlight
             bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
 
             if (Controlling && !CanFly()) ReleaseControls();
-            if (kb != null && !blocked && CanFly() && Pressed(kb, s.keys.takeControls))
+            if (kb != null && !blocked && CanFly() && !AutopilotActive && Pressed(kb, s.keys.takeControls))
             {
                 if (Controlling) ReleaseControls(); else TakeControls();
             }
@@ -147,7 +169,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // ---- input
             Vector3 thrustIn = Vector3.zero, turnIn = Vector3.zero;
-            bool input = Controlling && kb != null && !blocked;
+            bool input = Controlling && kb != null && !blocked && !AutopilotActive;
             bool mousePitch = false;
             bool boostHeld = false;
             bool third = Controlling && ThirdPerson;
@@ -224,6 +246,29 @@ namespace DMI.Xenoarch.SpaceFlight
             else BoostEnergy = 1f;
             float boostMul = Mathf.Lerp(1f, ion.boostMultiplier, Boost);
 
+            // ---- sublight (F3): charge, log ramp to cruise, auto-align to a plotted body, auto-drop near bodies
+            var sub = s.sublight;
+            if (SublightEngaged && input && sub.reverseDisengages && Held(kb, s.keys.thrustReverse)) DropSublight("Sublight disengaged.");
+            if (SublightEngaged && !Controlling) DropSublight(null);
+            if (SublightEngaged)
+            {
+                if (_subCharge < 1f) _subCharge = Mathf.MoveTowards(_subCharge, 1f, dt / Mathf.Max(0.01f, sub.spoolSeconds));
+                else _subRamp = Mathf.MoveTowards(_subRamp, 1f, dt / Mathf.Max(0.01f, sub.accelSeconds));
+            }
+            else
+            {
+                _subCharge = 0f;
+                _subRamp = Mathf.MoveTowards(_subRamp, 0f, dt / Mathf.Max(0.01f, sub.decelSeconds));
+                if (_subRamp <= 0f && d.Drive == SpaceDrive.Sublight) { d.SetDrive(SpaceDrive.Ion); if (d.Mode == SpaceFlightMode.SublightCruise) d.SetMode(SpaceFlightMode.Flying); }
+            }
+            float subE = Mathf.SmoothStep(0f, 1f, _subRamp);
+            SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, _subCruise), subE) : 0f;
+            SublightLevel = Mathf.Max(_subCharge * 0.25f, subE);
+            if (SublightLevel > 0f) { thrustIn.z = Mathf.Max(thrustIn.z, 1f); Boost = Mathf.Max(Boost, subE); }
+            if (SublightEngaged && _subRamp > 0f) CheckSublightDrop(o, d.Builder, s, x);
+            float turnScaleNow = Mathf.Lerp(1f, sub.turnScale, Mathf.Max(_subCharge, subE));
+            turnIn *= turnScaleNow;
+
             // ---- spool thrust / turn (smooth, AAA feel)
             float kT = ion.thrustResponse > 0f ? 1f - Mathf.Exp(-dt / ion.thrustResponse) : 1f;
             Thrust = Vector3.Lerp(Thrust, thrustIn, kT);
@@ -231,8 +276,17 @@ namespace DMI.Xenoarch.SpaceFlight
             float kR = ion.turnResponse > 0f ? 1f - Mathf.Exp(-dt / ion.turnResponse) : 1f;
             AngularVelocity = Vector3.Lerp(AngularVelocity, targetAng, kR);
 
+            if (AutopilotActive) return;   // SpaceDocking moves the ship (smooth approach)
+
             var rot = o.FocusRotation;
             rot = rot * Quaternion.Euler(-AngularVelocity.x * dt, AngularVelocity.y * dt, AngularVelocity.z * dt);
+            // Gold route: ease the nose toward the plotted body while the pilot isn't steering.
+            if (SublightEngaged && sub.autoAlignDegPerSec > 0f && _subTargetId != null && turnIn.sqrMagnitude < 0.0004f &&
+                d.Builder.TryGetBodyPosition(_subTargetId, out var tgt, out _))
+            {
+                var dir = (tgt - o.Focus).Normalized.ToVector3();
+                if (dir.sqrMagnitude > 0.5f) rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), sub.autoAlignDegPerSec * dt);
+            }
             rot = Quaternion.Normalize(rot);
 
             // ---- linear: thrust in ship space, flight assist per idle axis, per-axis speed clamp
@@ -255,10 +309,23 @@ namespace DMI.Xenoarch.SpaceFlight
             float maxF = ion.maxSpeed * boostMul;
             if (local.z > maxF) local.z = Mathf.Lerp(local.z, maxF, 1f - Mathf.Exp(-dt * 3f / Mathf.Max(0.05f, ion.boostReleaseSeconds)));
             local.z = Mathf.Max(local.z, -ion.maxSpeed * ion.reverseMaxFraction);
+            if (SublightSpeed > 0f)
+            {
+                local.z = SublightSpeed;
+                float k2 = Mathf.Exp(-4f * dt);
+                local.x *= k2; local.y *= k2;
+            }
             ForwardSpeed = local.z;
             Velocity = rot * local;
 
             var pos = o.Focus + SpaceVector3d.From(Velocity) * dt;
+            if (SublightSpeed > 0f && sub.fuelScale > 0f && x != null)
+            {
+                var def = x.ShipDefinition;
+                _fuelAcc += (float)(SublightSpeed * dt / Mathf.Max(1f, s.scale.metersPerAU)) * (def != null ? def.fuelPerAU : 1f) * sub.fuelScale;
+                if (_fuelAcc > 0.01f) { x.ConsumeFuel(_fuelAcc); _fuelAcc = 0f; }
+                if (x.Ship.fuel <= 0f && SublightEngaged) DropSublight("Sublight: out of fuel.");
+            }
             pos = KeepOutOfBodies(pos, d.Builder, ion.bodyClearanceRadii);
             o.Focus = pos;
             o.FocusRotation = rot;
@@ -356,7 +423,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var lookRot = Quaternion.LookRotation(pivot + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.5f) - camPos, shipRot * Vector3.up);
 
             float speedK = s.ion.maxSpeed > 0f ? Mathf.Clamp01(Speed / s.ion.maxSpeed) : 0f;
-            float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Boost;
+            float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Mathf.Max(0f, Boost - SublightLevel) + s.sublight.fovKick * SublightLevel;
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
             rig.SetChasePose(camPos, lookRot, _fov);
@@ -364,10 +431,113 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void ToggleSublight()
         {
-            SublightEngaged = !SublightEngaged;
-            if (S.general.verboseLog) Debug.Log($"[Space] Sublight {(SublightEngaged ? "engaged" : "disengaged")} (tap)");
-            SublightToggled?.Invoke(SublightEngaged);
+            if (SublightEngaged) { DropSublight("Sublight disengaged."); return; }
+            var d = D; var s = S; var x = XenoarchRuntime.Session?.Exploration;
+            if (d == null || d.Origin == null || d.Builder == null || !Controlling || AutopilotActive) return;
+            if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
+            var o = d.Origin;
+            // Gold route: a body plotted in this system sets the cruise so the trip takes FTL time × the sublight multiplier.
+            _subTargetId = null; SublightTargetName = null; SublightEta = -1f;
+            var plotted = x != null ? x.PlottedBody : null;
+            double dist = 0;
+            if (plotted != null && d.Builder.TryGetBodyPosition(plotted.Id, out var tp, out float tr))
+            {
+                dist = System.Math.Max(0.0, SpaceVector3d.Distance(tp, o.Focus) - tr * s.sublight.dropRadiusBodyRadii);
+                _subTargetId = plotted.Id; SublightTargetName = plotted.displayName;
+            }
+            if (_subTargetId != null && dist > 1.0)
+            {
+                float au = (float)(dist / System.Math.Max(1.0, s.scale.metersPerAU));
+                var ftl = ShipFtlSequence.Active;
+                float jump = ftl != null ? ftl.JumpSecondsFor(au) : Mathf.Lerp(5f, 15f, Mathf.Clamp01(au / 30f));
+                _subCruise = SpaceFlightMath.SublightCruiseSpeed(dist, jump, d.SublightMultiplier);
+                SublightEta = (float)(dist / System.Math.Max(1.0, _subCruise));
+            }
+            else _subCruise = s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60f;
+            _subCruise = Mathf.Max(_subCruise, s.ion.maxSpeed * 2f);
+            // Bodies we are already inside the drop radius of don't drop us until we've left them.
+            _subIgnoreId = null;
+            foreach (var kv in d.Builder.Bodies)
+            {
+                var a = kv.Value;
+                if (a == null || a.radius <= 0f) continue;
+                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * s.sublight.dropRadiusBodyRadii) { _subIgnoreId = kv.Key; break; }
+            }
+            SublightEngaged = true; _subCharge = 0f;
+            d.SetDrive(SpaceDrive.Sublight);
+            d.SetMode(SpaceFlightMode.SublightCruise);
+            DMI.Xenoarch.UI.Toast.Show(SublightTargetName != null ? $"Sublight spooling: {SublightTargetName} (gold route, ~{SublightEta:0} s at x{d.SublightMultiplier:0.#} FTL time)" : "Sublight spooling.", 3f);
+            if (s.general.verboseLog) Debug.Log($"[Space] Sublight engaged: cruise {_subCruise:0} m/s, target {(SublightTargetName ?? "free")}");
+            SublightToggled?.Invoke(true);
         }
+
+        void DropSublight(string message)
+        {
+            if (!SublightEngaged) return;
+            SublightEngaged = false;
+            _subCharge = 0f;
+            if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
+            SublightToggled?.Invoke(false);
+        }
+
+        /// <summary>Drop out early enough that the log ramp-down ends at the drop radius (no overshoot).</summary>
+        void CheckSublightDrop(SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s, ExplorationService x)
+        {
+            var sub = s.sublight;
+            var pos = o.Focus;
+            var fwd = o.FocusRotation * Vector3.forward;
+            double stop = SpaceFlightMath.SublightStopDistance(SublightSpeed, s.ion.maxSpeed, sub.decelSeconds);
+            foreach (var kv in b.Bodies)
+            {
+                var a = kv.Value;
+                if (a == null || a.radius <= 0f) continue;
+                var off = a.position - pos;
+                double dist = off.Magnitude, dropR = a.radius * sub.dropRadiusBodyRadii;
+                if (kv.Key == _subIgnoreId) { if (dist > dropR * 1.05) _subIgnoreId = null; continue; }
+                if (Vector3.Dot(fwd, off.Normalized.ToVector3()) <= 0.2f) continue;   // only what's ahead
+                if (dist - stop > dropR) continue;
+                SublightEta = -1f;
+                DropSublight($"Sublight: dropping out near {a.displayName}.");
+                return;
+            }
+            void Dock(SpaceDockPoints dk)
+            {
+                if (dk == null || !SublightEngaged) return;
+                var ap = o.ToSpace(dk.transform.position);
+                var off = ap - pos;
+                double dist = off.Magnitude, dropR = System.Math.Max(sub.stationDropDistance, s.docking.popupRange);
+                if (Vector3.Dot(fwd, off.Normalized.ToVector3()) <= 0.2f || dist - stop > dropR) return;
+                DropSublight($"Sublight: dropping out near {dk.displayName}.");
+            }
+            foreach (var dk in b.Stations) Dock(dk);
+            foreach (var dk in b.LandableDocks) Dock(dk);
+            if (SublightEngaged && _subTargetId != null && b.TryGetBodyPosition(_subTargetId, out var tp, out float tr))
+                SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, pos) - tr * sub.dropRadiusBodyRadii) / System.Math.Max(1.0, SublightSpeed));
+        }
+
+        // ---------------------------------------------------------------- F3 autopilot hooks (SpaceDocking)
+
+        public void BeginAutopilot()
+        {
+            AutopilotActive = true;
+            if (SublightEngaged) DropSublight(null);
+            _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f;
+            BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; _mousePitch = 0f; _stick = Vector2.zero;
+        }
+
+        public void EndAutopilot()
+        {
+            AutopilotActive = false;
+            Velocity = Vector3.zero; ForwardSpeed = 0f; AngularVelocity = Vector3.zero; Thrust = Vector3.zero;
+        }
+
+        public void SetExternalMotion(Vector3 velocity, Quaternion rotation)
+        {
+            Velocity = velocity;
+            ForwardSpeed = Vector3.Dot(velocity, rotation * Vector3.forward);
+        }
+
+        static string FormatSpeed(float mps) => mps >= 10000f ? $"{mps / 1000f:0} km/s" : mps >= 1000f ? $"{mps / 1000f:0.0} km/s" : $"{mps:0} m/s";
 
         static string KeyName(Key key) => key switch
         {
@@ -379,7 +549,18 @@ namespace DMI.Xenoarch.SpaceFlight
         void UpdatePrompt(bool third)
         {
             var k = S.keys;
-            string speed = $"ION {Mathf.Abs(ForwardSpeed):0} m/s{(Boost > 0.05f ? "  BOOST" : "")}{(SublightEngaged ? "  SUBLIGHT" : "")}";
+            string speed = SublightLevel > 0f
+                ? $"SUBLIGHT {(SublightSpeed > 0f ? FormatSpeed(SublightSpeed) : "SPOOLING")}{(SublightTargetName != null ? $"  → {SublightTargetName}{(SublightEta >= 0f ? $" {SublightEta:0} s" : "")}" : "")}"
+                : $"ION {Mathf.Abs(ForwardSpeed):0} m/s{(Boost > 0.05f ? "  BOOST" : "")}";
+            var dock = D != null ? D.Docking : null;
+            string land = dock != null ? dock.PromptFragment() : null;
+            if (AutopilotActive)
+            {
+                InteractionPromptHud.IdlePrompt = $"{land ?? "AUTOPILOT"}  ·  {FormatSpeed(Velocity.magnitude)}";
+                InteractionPromptHud.ForceIdlePrompt = true;
+                return;
+            }
+            if (!string.IsNullOrEmpty(land)) speed = $"{speed}  ·  {land}";
             string shift = k.boost == k.sublight
                 ? $"{KeyName(k.boost)}: tap sublight / hold boost"
                 : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.boost)}: boost";

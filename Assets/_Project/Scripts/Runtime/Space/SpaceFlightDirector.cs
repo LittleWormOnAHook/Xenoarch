@@ -53,10 +53,13 @@ namespace DMI.Xenoarch.SpaceFlight
             Instance = this;
             Pilot = gameObject.AddComponent<SpaceShipPilot>();
             gameObject.AddComponent<SpaceThrusterAudio>();
+            Docking = gameObject.AddComponent<SpaceDocking>();
         }
 
         /// <summary>F2: ion flight and the 1P / 3P cameras.</summary>
         public SpaceShipPilot Pilot { get; private set; }
+        /// <summary>F3: Land / Dock prompt, automatic approach, docked state.</summary>
+        public SpaceDocking Docking { get; private set; }
         public Scene SpaceScene => _scene;
         void OnDestroy()
         {
@@ -113,6 +116,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     x.Ship.hasSpacePose = false;
                     if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
                     if (Pilot != null) Pilot.ResetMotion();
+                    if (Docking != null) Docking.ResetState();
                 }
                 _seenSystemId = x.Ship.currentSystemId; _seenBodyId = x.Ship.currentBodyId;
             }
@@ -127,6 +131,20 @@ namespace DMI.Xenoarch.SpaceFlight
             // The orbit-view planet sphere (interior scene) would double up with the real planet: hide it while shown.
             var ov = GameObject.Find("[Orbit View]");
             if (ov != null && ov.activeSelf) { ov.SetActive(false); _hiddenOrbitView = ov; }
+        }
+
+        /// <summary>F3 orbit capture: the ship now orbits <paramref name="body"/> (no fuel, no scene load) and keeps its
+        /// current flight pose, so the existing shuttle / dock flow works from here.</summary>
+        public void CaptureOrbit(CelestialBodyDefinition body)
+        {
+            var x = X; if (x == null || body == null) return;
+            StoreShipPose();
+            x.ArriveInOrbit(body);
+            _seenBodyId = x.Ship.currentBodyId; _seenSystemId = x.Ship.currentSystemId;
+            _parkedBodyId = x.Ship.currentBodyId;
+            if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
+            SetDrive(SpaceDrive.Ion);
+            if (Settings.general.verboseLog) Debug.Log($"[Space] Orbit capture: {body.displayName}");
         }
 
         /// <summary>Saves the current flight pose on ShipState (double position + rotation) and marks it as free flight.</summary>
@@ -174,6 +192,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public void HideSpaceView()
         {
+            if (Docking != null) Docking.ResetState();
             if (_rig != null) _rig.Unbind();
             if (_scene.IsValid() && _scene.isLoaded) SceneManager.UnloadSceneAsync(_scene);
             _scene = default; _builder = null; _origin = null; _rig = null; _builtSystemId = null; _parkedBodyId = null;

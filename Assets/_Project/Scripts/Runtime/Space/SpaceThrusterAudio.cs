@@ -89,7 +89,7 @@ namespace DMI.Xenoarch.SpaceFlight
             Loop(_thrust, c.thrustLoop, c);
             Loop(_boost, c.boostLoop, c);
 
-            bool boosting = p.BoostHeld && on;
+            bool boosting = (p.BoostHeld || p.SublightEngaged) && on;   // boost or sublight spool kicks in
             if (boosting && !_wasBoosting && c.boostStart != null && Time.unscaledTime - _lastBoostStart >= c.boostStartCooldown)
             {
                 _oneShot.src.outputAudioMixerGroup = c.mixerGroup;

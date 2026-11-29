@@ -21,6 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public readonly List<SpaceDockPoints> Stations = new List<SpaceDockPoints>();
         public readonly List<SpaceAnchor> AsteroidFields = new List<SpaceAnchor>();
         public readonly List<SpaceAnchor> LandableAsteroids = new List<SpaceAnchor>();
+        /// <summary>Dock points of the landable asteroids (their LandingX_Asteroid pad).</summary>
+        public readonly List<SpaceDockPoints> LandableDocks = new List<SpaceDockPoints>();
         public SpaceAnchor Star { get; private set; }
         public Light StarLight { get; private set; }
 
@@ -294,7 +296,7 @@ namespace DMI.Xenoarch.SpaceFlight
             "Walkyrie_Example_Keys_01",
         };
 
-        static void DisableLegacyInputScripts(GameObject inst)
+        internal static void DisableLegacyInputScripts(GameObject inst)
         {
             for (int pass = 0; pass < 3; pass++)
             {
@@ -311,7 +313,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         /// <summary>Removes MonoBehaviours from an inactive instance (Awake would still run on merely disabled ones),
         /// in dependency order so [RequireComponent] never blocks a removal.</summary>
-        static void StripBehaviours(GameObject inst, StripScripts mode)
+        internal static void StripBehaviours(GameObject inst, StripScripts mode)
         {
             bool Doomed(MonoBehaviour mb)
             {
@@ -355,6 +357,9 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Bounds centre of the ship model in its root's local space, and its radius (m).</summary>
         public Vector3 ShipModelCenter { get; private set; }
         public float ShipModelRadius { get; private set; } = 10f;
+        /// <summary>Distance (m) from the ship root down to the model's belly, and its half width (F3).</summary>
+        public float ShipModelBottom { get; private set; } = 5f;
+        public float ShipModelHalfWidth { get; private set; } = 10f;
         Transform _shipVisual;
 
         /// <summary>Spawns the 3P ship model on first use (hidden until <see cref="ShowShipModel"/>).</summary>
@@ -376,6 +381,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var b = MeasureBounds(inst);
             ShipModelCenter = root.transform.InverseTransformPoint(b.center);
             ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
+            // Root is at identity here, so world bounds are root-local: belly depth and half width for F3 landing / docking.
+            ShipModelBottom = Mathf.Max(0f, root.transform.position.y - b.min.y);
+            ShipModelHalfWidth = Mathf.Max(1f, b.extents.x + Mathf.Abs(b.center.x - root.transform.position.x));
             ShipModel = root.transform;
             _shipVisual = visual.transform;
             root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters);   // on the wrapper, so the copy itself stays script-free
@@ -404,6 +412,7 @@ namespace DMI.Xenoarch.SpaceFlight
             a.radius = MeasureBounds(inst).extents.magnitude;
             var dock = a.gameObject.AddComponent<SpaceDockPoints>();
             dock.stationId = id; dock.displayName = name;
+            dock.sourcePrefab = prefab; dock.instanceRoot = inst != null ? inst.transform : null;
             dock.hasVendors = rng.NextDouble() < s.stations.vendorChance;
             dock.hasFuel = rng.NextDouble() < s.stations.fuelChance;
             dock.hasAgxa = rng.NextDouble() < s.stations.agxaChance;
@@ -444,7 +453,9 @@ namespace DMI.Xenoarch.SpaceFlight
             pad.transform.position = new Vector3(b.center.x, b.max.y, b.center.z);
             var dock = a.gameObject.AddComponent<SpaceDockPoints>();
             dock.stationId = id; dock.displayName = name;
+            dock.sourcePrefab = ast.landableAsteroidPrefab; dock.instanceRoot = inst != null ? inst.transform : null;
             dock.Scan(s);
+            LandableDocks.Add(dock);
             return a;
         }
 

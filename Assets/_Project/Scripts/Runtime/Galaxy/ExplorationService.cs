@@ -359,6 +359,20 @@ namespace DMI.Xenoarch.Galaxy
             Changed?.Invoke();
         }
 
+        /// <summary>Space flight F3: the ship flew here itself (ion / sublight) and is now in orbit of <paramref name="to"/>.
+        /// No fuel (the flight already paid for itself), no scene load; discovery as for an arrival.</summary>
+        public void ArriveInOrbit(CelestialBodyDefinition to)
+        {
+            if (to == null) return;
+            Ship.currentBodyId = to.Id;
+            var sys = Galaxy != null ? Galaxy.SystemOf(to.Id) : null;
+            if (sys != null) Ship.currentSystemId = sys.Id;
+            Ship.landed = false; Ship.docked = false;
+            if (Ship.plottedBodyId == to.Id) Ship.plottedBodyId = "";
+            var bd = Body(to.Id); bd.discovered = true; bd.visited = true;
+            Changed?.Invoke();
+        }
+
         public void Refuel(float amount) { Ship.fuel = Mathf.Min(Ship.fuelCapacity, Ship.fuel + Mathf.Max(0f, amount)); Changed?.Invoke(); }
         public void ConsumeFuel(float amount) { Ship.fuel = Mathf.Max(0f, Ship.fuel - Mathf.Max(0f, amount)); Changed?.Invoke(); }
 

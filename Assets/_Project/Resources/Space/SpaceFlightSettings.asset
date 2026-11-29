@@ -96,7 +96,7 @@ MonoBehaviour:
     sublight: 51
     toggleView: 36
     tagTarget: 34
-    landOrDock: 20
+    landOrDock: 21
     disengage: 65
     takeControls: 32
   targeting:

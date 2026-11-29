@@ -75,6 +75,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Auto-drop out of cruise within this many body radii.")] [Range(1f, 1000f)] public float dropRadiusBodyRadii = 6f;
             [Tooltip("Fuel per AU as a share of the ship's fuelPerAU (0 = free).")] [Range(0f, 10f)] public float fuelScale = 0f;
             [Tooltip("Max interstellar distance (ly) a gold (sublight) route may cover. 0 = sublight is in-system only.")] [Range(0f, 1000f)] public float maxInterstellarLy = 2f;
+            [Header("F3 flight feel")]
+            [Tooltip("After the spool (charge), seconds to ramp from ion speed up to cruise (log ramp, Starfield-style whoosh).")] [Range(0f, 60f)] public float accelSeconds = 2.5f;
+            [Tooltip("With a course plotted in this system, sublight turns the nose toward it at this rate (deg/s) while you aren't steering. 0 = off.")] [Range(0f, 360f)] public float autoAlignDegPerSec = 25f;
+            [Tooltip("Holding reverse thrust (S) drops out of sublight.")] public bool reverseDisengages = true;
+            [Tooltip("Stations / landable asteroids drop you out at max(this, popup range) metres.")] [Range(100f, 1.0e7f)] public float stationDropDistance = 6000f;
+            [Tooltip("3P: extra FOV at full sublight speed.")] [Range(0f, 60f)] public float fovKick = 14f;
         }
 
         [Serializable]
@@ -163,7 +169,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.2f;
             [Tooltip("1P cockpit / 3P chase toggle.")] public Key toggleView = Key.V;
             [Tooltip("Tag the locked target as the destination (PlotCourse).")] public Key tagTarget = Key.T;
-            [Tooltip("Accept the Land / Dock popup.")] public Key landOrDock = Key.F;
+            [Tooltip("Accept the Land / Dock prompt. G by default: F toggles the helmet light, and G sits right next to it and is free everywhere else.")] public Key landOrDock = Key.G;
             public Key disengage = Key.Backspace;
             [Tooltip("Take / leave the controls while seated at the helm.")] public Key takeControls = Key.R;
             [Tooltip("Cockpit: hold to look up / down freely instead of pitching the ship with the mouse.")] public Key cockpitFreeLook = Key.C;
@@ -240,6 +246,18 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Child objects whose name contains this are clickable airlocks (shuttle bay → station).")] public string airlockNameContains = "Airlock";
             [Tooltip("Show the Land / Dock popup within this distance (m) of a pad or port.")] [Range(10f, 1.0e6f)] public float popupRange = 1500f;
             [Tooltip("Automatic approach time once Land / Dock is accepted (s).")] [Range(0.5f, 300f)] public float autoApproachSeconds = 8f;
+            [Tooltip("Approach speed (m/s) used to lengthen the approach for far pads (time = max(auto approach seconds, distance / this)).")] [Range(1f, 100000f)] public float approachSpeed = 150f;
+            [Tooltip("Hover height (m) above the pad / out from the port before the final move. 0 = automatic from the ship size.")] [Range(0f, 5000f)] public float approachHeight = 0f;
+            [Tooltip("Gap (m) between the ship's belly and the pad.")] [Range(0f, 100f)] public float padClearance = 1.5f;
+            [Tooltip("Gap (m) between the ship's side and the port.")] [Range(0f, 200f)] public float portClearance = 6f;
+            [Tooltip("Which side of the ship faces a Port when docking sideways.")] public bool dockRightSide = true;
+            [Tooltip("Offer 'Enter orbit' within this many body radii of a planet / moon.")] [Range(1.05f, 100f)] public float orbitPromptRadii = 3f;
+            [Tooltip("Automatic orbit-capture time (s).")] [Range(1f, 300f)] public float orbitApproachSeconds = 10f;
+            [Tooltip("Lift-off time from a pad / port when taking the controls again (s).")] [Range(0.5f, 60f)] public float undockSeconds = 4f;
+            [Header("Station visit (runtime fallback until stations have Airlock / PlayerSpawn objects)")]
+            [Tooltip("Walkable station copy is built this far (m) from the ship interior, away from everything.")] public Vector3 visitOffset = new Vector3(5000f, 0f, 0f);
+            [Tooltip("Layer for the walkable copy (lit by its own sun light only). Falls back to Default if the camera or player can't see / touch it.")] [Range(0, 31)] public int visitLayer = 29;
+            [Range(0f, 10f)] public float visitSunIntensity = 1.2f;
         }
 
         [Serializable]

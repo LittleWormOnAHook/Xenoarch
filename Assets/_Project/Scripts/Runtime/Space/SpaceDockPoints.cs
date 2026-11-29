@@ -18,6 +18,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public List<Transform> playerSpawns = new List<Transform>();
         public List<Transform> airlocks = new List<Transform>();
         public bool hasVendors, hasFuel, hasAgxa;
+        /// <summary>F3 station visit: the prefab and the spawned copy, so a walkable copy can be rebuilt for the player.</summary>
+        public GameObject sourcePrefab;
+        public Transform instanceRoot;
 
         public bool CanLand => landingPads.Count > 0;
         public bool CanDock => ports.Count > 0;

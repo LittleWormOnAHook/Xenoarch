@@ -65,5 +65,54 @@ namespace DMI.Xenoarch.SpaceFlight
                 return (int)h;
             }
         }
+
+        // ---------------------------------------------------------------- F3 sublight / docking math
+
+        /// <summary>Gold-route cruise speed (m/s): the trip takes the FTL jump time × the sublight multiplier.</summary>
+        public static float SublightCruiseSpeed(double distanceM, float ftlJumpSeconds, float multiplier) =>
+            (float)(distanceM / Math.Max(1.0, Math.Max(0.1, ftlJumpSeconds) * Math.Max(1f, multiplier)));
+
+        /// <summary>Distance covered while ramping down from v to v0 over decelSeconds on a log (exponential) speed ramp.</summary>
+        public static double SublightStopDistance(double v, double v0, double decelSeconds)
+        {
+            v0 = Math.Max(1e-3, v0);
+            if (v <= v0 * 1.0001) return v0 * decelSeconds;
+            return decelSeconds * (v - v0) / Math.Log(v / v0);
+        }
+
+        /// <summary>Log-space speed blend (ion → cruise) for a 0..1 ramp.</summary>
+        public static float LogLerp(float v0, float v1, float t)
+        {
+            v0 = Mathf.Max(0.001f, v0); v1 = Mathf.Max(v0, v1);
+            return Mathf.Exp(Mathf.Lerp(Mathf.Log(v0), Mathf.Log(v1), Mathf.Clamp01(t)));
+        }
+
+        /// <summary>Sideways dock: ship pose beside a port. <paramref name="outward"/> points away from the station,
+        /// <paramref name="up"/> is the station's up. The chosen side of the ship faces the port, gap = half width + clearance.</summary>
+        public static void PortDockPose(Vector3 port, Vector3 outward, Vector3 up, float halfWidth, float clearance, bool rightSide,
+            out Vector3 position, out Quaternion rotation)
+        {
+            up = up.sqrMagnitude > 1e-6f ? up.normalized : Vector3.up;
+            outward = Vector3.ProjectOnPlane(outward, up);
+            if (outward.sqrMagnitude < 1e-6f) outward = Vector3.ProjectOnPlane(Vector3.forward, up);
+            if (outward.sqrMagnitude < 1e-6f) outward = Vector3.ProjectOnPlane(Vector3.right, up);
+            outward.Normalize();
+            var shipRight = rightSide ? -outward : outward;
+            var fwd = Vector3.Cross(shipRight, up);
+            rotation = Quaternion.LookRotation(fwd, up);
+            position = port + outward * (Mathf.Max(0f, halfWidth) + Mathf.Max(0f, clearance));
+        }
+
+        /// <summary>Pad landing: belly on the pad, keeping the current heading where possible.</summary>
+        public static void PadLandPose(Vector3 pad, Vector3 up, Vector3 currentForward, float bottomOffset, float clearance,
+            out Vector3 position, out Quaternion rotation)
+        {
+            up = up.sqrMagnitude > 1e-6f ? up.normalized : Vector3.up;
+            var fwd = Vector3.ProjectOnPlane(currentForward, up);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(Vector3.forward, up);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(Vector3.right, up);
+            rotation = Quaternion.LookRotation(fwd.normalized, up);
+            position = pad + up * (Mathf.Max(0f, bottomOffset) + Mathf.Max(0f, clearance));
+        }
     }
 }

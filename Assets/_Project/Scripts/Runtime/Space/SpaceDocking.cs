@@ -1,0 +1,300 @@
+using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Ship;
+using DMI.Xenoarch.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>
+    /// F3 landing / docking. While flying on ion, finds the nearest LandingX pad or Port (stations, landable asteroids)
+    /// within popup range, or a planet / moon / data station within orbitPromptRadii, and offers it on the existing
+    /// prompt line. Land / Dock key (G) starts a smooth automatic approach (hover point, then the final move):
+    ///  - Pad: belly down on the pad. Port: sideways, the chosen side of the ship against the port.
+    ///  - Planet / moon: orbit capture (the ship now orbits it; the existing shuttle flow takes you down).
+    ///  - Data stations (CelestialKind.Station, e.g. a trade hub with its own scene): orbit, then the existing
+    ///    ShipLanding docking countdown; the ship airlock's Disembark loads its scene as before.
+    /// Docked at a runtime station, the ship airlock boards it via <see cref="SpaceStationVisit"/>. Taking the controls
+    /// again lifts off to the hover point first.
+    /// </summary>
+    [DefaultExecutionOrder(155)]
+    public sealed class SpaceDocking : MonoBehaviour
+    {
+        public enum TargetKind { None, Pad, Port, Orbit, DataStation }
+
+        public struct Target
+        {
+            public TargetKind kind;
+            public string name;
+            public double distance;
+            public SpaceDockPoints dock;
+            public Transform point;
+            public CelestialBodyDefinition body;
+            public SpaceAnchor anchor;
+        }
+
+        public Target Candidate { get; private set; }
+        /// <summary>Runtime station / asteroid the ship is sitting on (pad or port), else null.</summary>
+        public SpaceDockPoints DockedStation { get; private set; }
+        public Transform DockedPoint { get; private set; }
+        public TargetKind DockedKind { get; private set; }
+        public bool Approaching => _active;
+        public string ApproachLabel { get; private set; }
+
+        bool _active, _undock;
+        Target _target;
+        SpaceVector3d _p0, _hover, _goal, _prev;
+        Quaternion _r0, _rGoal;
+        float _t, _dur, _split;
+
+        static SpaceFlightSettings S => SpaceFlightSettings.Active;
+        static SpaceFlightDirector D => SpaceFlightDirector.Instance;
+
+        /// <summary>Prompt fragment for the pilot's prompt line ("G: Land at ...").</summary>
+        public string PromptFragment()
+        {
+            if (_active) return ApproachLabel;
+            var c = Candidate;
+            if (c.kind == TargetKind.None) return null;
+            string key = KeyName(S.keys.landOrDock);
+            string dist = Dist(c.distance);
+            switch (c.kind)
+            {
+                case TargetKind.Pad: return $"{key}: Land at {c.name} ({dist})";
+                case TargetKind.Port: return $"{key}: Dock at {c.name} port ({dist})";
+                case TargetKind.DataStation: return $"{key}: Dock at {c.name} ({dist})";
+                default: return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
+            }
+        }
+
+        static string Dist(double m) => m >= 1.0e6 ? $"{m / 1000.0:0} km" : m >= 1000.0 ? $"{m / 1000.0:0.0} km" : $"{m:0} m";
+        static string KeyName(Key k) => k == Key.None ? "-" : k.ToString();
+
+        void Update()
+        {
+            var d = D; var s = S;
+            if (d == null || s == null) return;
+            var p = d.Pilot; var o = d.Origin; var b = d.Builder;
+            if (p == null || o == null || b == null) { Candidate = default; return; }
+
+            if (_active) { Step(d, p, o, s); return; }
+
+            // Lost the docked station (system rebuilt, FTL, scene change) = no longer docked.
+            if (DockedStation == null && DockedKind != TargetKind.None) ClearDocked();
+
+            Candidate = default;
+            bool canPick = p.Controlling && d.Mode == SpaceFlightMode.Flying && !p.SublightEngaged && p.SublightSpeed <= 0f && !ShipLanding.Running;
+            if (!canPick) return;
+            Candidate = Find(d, o, b, s);
+            var kb = Keyboard.current;
+            bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
+            if (Candidate.kind != TargetKind.None && kb != null && !blocked && s.keys.landOrDock != Key.None && kb[s.keys.landOrDock].wasPressedThisFrame)
+                Begin(Candidate, d, p, o, b, s);
+        }
+
+        // ---------------------------------------------------------------- candidate search
+
+        Target Find(SpaceFlightDirector d, SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s)
+        {
+            var ship = o.Focus;
+            var best = default(Target); best.distance = double.MaxValue;
+            void Docks(System.Collections.Generic.List<SpaceDockPoints> list)
+            {
+                foreach (var dk in list)
+                {
+                    if (dk == null) continue;
+                    foreach (var pad in dk.landingPads) Consider(dk, pad, TargetKind.Pad);
+                    foreach (var port in dk.ports) Consider(dk, port, TargetKind.Port);
+                }
+            }
+            void Consider(SpaceDockPoints dk, Transform t, TargetKind kind)
+            {
+                if (t == null) return;
+                double dist = SpaceVector3d.Distance(o.ToSpace(t.position), ship);
+                if (dist > s.docking.popupRange || dist >= best.distance) return;
+                best = new Target { kind = kind, name = dk.displayName, distance = dist, dock = dk, point = t };
+            }
+            Docks(b.Stations);
+            Docks(b.LandableDocks);
+            if (best.kind != TargetKind.None) return best;
+
+            var x = XenoarchRuntime.Session?.Exploration;
+            foreach (var kv in b.Bodies)
+            {
+                var a = kv.Value;
+                if (a == null || a.kind != SpaceAnchor.Kind.Body || a.radius <= 0f) continue;
+                double dist = SpaceVector3d.Distance(a.position, ship);
+                if (dist > a.radius * s.docking.orbitPromptRadii) continue;
+                double surf = dist - a.radius;
+                if (surf >= best.distance) continue;
+                var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
+                bool station = def != null && def.kind == CelestialKind.Station && def.HasLanding;
+                best = new Target { kind = station ? TargetKind.DataStation : TargetKind.Orbit, name = def != null ? def.displayName : a.displayName, distance = surf, body = def, anchor = a };
+            }
+            if (best.kind == TargetKind.None) best.distance = 0;
+            return best;
+        }
+
+        // ---------------------------------------------------------------- approach
+
+        void Begin(Target c, SpaceFlightDirector d, SpaceShipPilot p, SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s)
+        {
+            var dk = s.docking;
+            b.EnsureShipModel(s);   // measures belly depth / half width (stays hidden in 1P)
+            _p0 = o.Focus; _r0 = o.FocusRotation;
+            float hoverH = dk.approachHeight > 0f ? dk.approachHeight : Mathf.Max(40f, b.ShipModelRadius * 1.2f);
+            Vector3 goalW, outward;
+            switch (c.kind)
+            {
+                case TargetKind.Pad:
+                {
+                    var up = c.point.up;
+                    var centre = c.dock.instanceRoot != null ? c.dock.instanceRoot.position : c.dock.transform.position;
+                    if (Vector3.Dot(up, c.point.position - centre) < -0.01f && c.dock.instanceRoot != null) up = -up;
+                    SpaceFlightMath.PadLandPose(c.point.position, up, _r0 * Vector3.forward, b.ShipModelBottom, dk.padClearance, out goalW, out _rGoal);
+                    outward = up;
+                    break;
+                }
+                case TargetKind.Port:
+                {
+                    var centre = c.dock.instanceRoot != null ? c.dock.instanceRoot.position : c.dock.transform.position;
+                    var up = c.dock.transform.up;
+                    outward = c.point.forward;
+                    var radial = Vector3.ProjectOnPlane(c.point.position - centre, up);
+                    if (radial.sqrMagnitude > 1e-4f && Vector3.Dot(outward, radial) < 0f) outward = -outward;
+                    if (Mathf.Abs(Vector3.Dot(outward.normalized, up)) > 0.95f) outward = radial.sqrMagnitude > 1e-4f ? radial : c.point.right;
+                    SpaceFlightMath.PortDockPose(c.point.position, outward, up, b.ShipModelHalfWidth, dk.portClearance, dk.dockRightSide, out goalW, out _rGoal);
+                    outward = Vector3.ProjectOnPlane(outward, up).normalized;
+                    break;
+                }
+                default:
+                {
+                    var a = c.anchor;
+                    var dir = (_p0 - a.position).Normalized;
+                    if (dir.SqrMagnitude < 0.5) dir = new SpaceVector3d(1, 0, 0);
+                    _goal = a.position + dir * (a.radius * s.scale.parkOrbitRadii);
+                    var toBody = (a.position - _goal).Normalized.ToVector3();
+                    var upRef = _r0 * Vector3.up;
+                    _rGoal = Quaternion.LookRotation(Vector3.ProjectOnPlane(toBody, upRef).sqrMagnitude > 1e-4f ? Vector3.Slerp(toBody, Vector3.Cross(upRef, toBody).normalized, 0.6f) : toBody, upRef);
+                    _hover = _goal; _split = 1f;
+                    _dur = dk.orbitApproachSeconds;
+                    goalW = default; outward = default;
+                    break;
+                }
+            }
+            if (c.kind == TargetKind.Pad || c.kind == TargetKind.Port)
+            {
+                _goal = o.ToSpace(goalW);
+                _hover = _goal + SpaceVector3d.From(outward.normalized * hoverH);
+                _split = 0.72f;
+                double dist = SpaceVector3d.Distance(_p0, _hover);
+                _dur = Mathf.Max(dk.autoApproachSeconds, (float)(dist / Mathf.Max(1f, dk.approachSpeed)) + dk.autoApproachSeconds * 0.4f);
+            }
+            _target = c; _t = 0f; _active = true; _undock = false; _prev = _p0;
+            ApproachLabel = c.kind switch
+            {
+                TargetKind.Pad => $"AUTO-LANDING: {c.name}",
+                TargetKind.Port => $"AUTO-DOCKING: {c.name}",
+                TargetKind.DataStation => $"APPROACH: {c.name}",
+                _ => $"ORBIT CAPTURE: {c.name}",
+            };
+            p.BeginAutopilot();
+            d.SetMode(SpaceFlightMode.Docking);
+            Toast.Show(ApproachLabel, 4f);
+            if (s.general.verboseLog) Debug.Log($"[Space] F3 {c.kind} → {c.name}, {_dur:0.#}s approach");
+        }
+
+        /// <summary>Taking the controls while docked at a runtime station: lift back to the hover point, then free flight.</summary>
+        public bool BeginUndock()
+        {
+            var d = D; var s = S;
+            if (d == null || d.Origin == null || d.Pilot == null || DockedStation == null || DockedPoint == null) return false;
+            var o = d.Origin; var p = d.Pilot;
+            SpaceStationVisit.EndIfActive();
+            var b = d.Builder;
+            float hoverH = s.docking.approachHeight > 0f ? s.docking.approachHeight : Mathf.Max(40f, (b != null ? b.ShipModelRadius : 30f) * 1.2f);
+            Vector3 outward = DockedKind == TargetKind.Port ? (o.FocusWorld - DockedPoint.position) : DockedPoint.up;
+            outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : Vector3.up;
+            _p0 = o.Focus; _r0 = o.FocusRotation;
+            _goal = _p0 + SpaceVector3d.From(outward * hoverH);
+            _hover = _goal; _rGoal = _r0; _split = 1f;
+            _dur = s.docking.undockSeconds; _t = 0f; _prev = _p0;
+            _active = true; _undock = true;
+            _target = new Target { kind = DockedKind, name = DockedStation.displayName, dock = DockedStation, point = DockedPoint };
+            ApproachLabel = $"LIFT-OFF: {DockedStation.displayName}";
+            ClearDocked();
+            p.BeginAutopilot();
+            d.SetMode(SpaceFlightMode.Docking);
+            return true;
+        }
+
+        void Step(SpaceFlightDirector d, SpaceShipPilot p, SpaceFloatingOrigin o, SpaceFlightSettings s)
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            _t = Mathf.Min(1f, _t + dt / Mathf.Max(0.1f, _dur));
+            SpaceVector3d pos;
+            if (_t < _split) pos = SpaceVector3d.Lerp(_p0, _hover, Mathf.SmoothStep(0f, 1f, _t / _split));
+            else pos = SpaceVector3d.Lerp(_hover, _goal, Mathf.SmoothStep(0f, 1f, (_t - _split) / Mathf.Max(0.0001f, 1f - _split)));
+            var rot = Quaternion.Slerp(_r0, _rGoal, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_t / Mathf.Max(0.05f, _split))));
+            var vel = ((pos - _prev) / dt).ToVector3();
+            _prev = pos;
+            o.Focus = pos; o.FocusRotation = rot;
+            p.SetExternalMotion(vel, rot);
+            d.StoreShipPose();
+            if (_t >= 1f) Finish(d, p, s);
+        }
+
+        void Finish(SpaceFlightDirector d, SpaceShipPilot p, SpaceFlightSettings s)
+        {
+            _active = false;
+            p.EndAutopilot();
+            var c = _target;
+            if (_undock)
+            {
+                d.SetMode(SpaceFlightMode.Flying);
+                Toast.Show($"Clear of {c.name}. Free flight.", 3f);
+                return;
+            }
+            switch (c.kind)
+            {
+                case TargetKind.Pad:
+                case TargetKind.Port:
+                    DockedStation = c.dock; DockedPoint = c.point; DockedKind = c.kind;
+                    d.SetMode(SpaceFlightMode.Docked);
+                    p.ReleaseControls();
+                    Toast.Show(c.kind == TargetKind.Pad
+                        ? $"Landed at {c.name}. Leave the seat and use the airlock to go out onto the pad."
+                        : $"Docked at {c.name}. Leave the seat and use the airlock to board.", 6f);
+                    break;
+                case TargetKind.DataStation:
+                    d.CaptureOrbit(c.body);
+                    p.ReleaseControls();
+                    if (!ShipLanding.Begin(c.body, true, true)) Toast.Show($"In orbit of {c.name}. Dock from the Navigation Terminal.", 5f);
+                    break;
+                default:
+                    d.CaptureOrbit(c.body);
+                    p.ReleaseControls();
+                    if (c.body != null && ShipTravel.UsesShuttle(c.body)) Toast.Show($"In orbit of {c.name}. Take the shuttle from the shuttle bay to go down.", 6f);
+                    else Toast.Show($"In orbit of {c.name}.{(c.body != null && !c.body.HasLanding ? " No surveyed landing zone." : "")}", 5f);
+                    break;
+            }
+            if (s.general.verboseLog) Debug.Log($"[Space] F3 {c.kind} complete: {c.name}");
+        }
+
+        public void ClearDocked()
+        {
+            DockedStation = null; DockedPoint = null; DockedKind = TargetKind.None;
+            SpaceStationVisit.EndIfActive();
+        }
+
+        /// <summary>System rebuilt / view hidden: drop any approach and docked state.</summary>
+        public void ResetState()
+        {
+            if (_active && D != null && D.Pilot != null) D.Pilot.EndAutopilot();
+            _active = false; Candidate = default;
+            ClearDocked();
+        }
+    }
+}
