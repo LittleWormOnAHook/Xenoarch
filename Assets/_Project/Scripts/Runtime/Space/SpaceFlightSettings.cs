@@ -141,9 +141,11 @@ namespace DMI.Xenoarch.SpaceFlight
             public bool mousePitchShip = true;
             [Tooltip("Cockpit: mouse up / down pitches the ship; mouse left / right still looks around. Hold Cockpit Free Look (keys) to look up / down without pitching.")]
             public bool mousePitchInCockpit = true;
-            [Tooltip("Pitch command per mouse count (higher = more nose movement per mouse movement).")] [Range(0.0005f, 0.2f)] public float mousePitchSensitivity = 0.01f;
+            [Tooltip("Pitch command per mouse count (higher = more nose movement per mouse movement).")] [Range(0.0005f, 0.2f)] public float mousePitchSensitivity = 0.03f;
             [Tooltip("Invert mouse pitch (mouse up = nose down, flight-sim style). Also applies to RMB steering in 3P.")] public bool mousePitchInvert = false;
-            [Tooltip("How fast the mouse pitch command eases back to zero when the mouse stops (1/s). 0 = it holds like a throttle.")] [Range(0f, 50f)] public float mousePitchReturn = 6f;
+            [Tooltip("How fast the mouse pitch command eases back to zero when the mouse stops (1/s). 0 = it holds like a throttle.")] [Range(0f, 50f)] public float mousePitchReturn = 3f;
+            [Tooltip("Cockpit: the seat view's resting vertical angle while the mouse pitches the ship (degrees, + = looking down, 0 = level out the window).")] [Range(-30f, 30f)] public float cockpitRestPitch = 0f;
+            [Tooltip("Cockpit: how fast the seat view eases back to the resting angle while the mouse pitches the ship (1/s). 0 = keep whatever angle it had.")] [Range(0f, 20f)] public float cockpitLevelRate = 4f;
             [Tooltip("Invert the 3P camera free-look orbit (ship pitch has its own Mouse Pitch Invert).")] public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
             [Tooltip("Uniform scale of the 3P ship in the space scene.")] [Range(0.01f, 100f)] public float thirdPersonShipScale = 1f;
@@ -226,6 +228,11 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Flame length (lifetime / stretch) at idle as a share of the authored length.")] [Range(0f, 1f)] public float lengthAtIdle = 0.4f;
             [Tooltip("Boost flare: size, speed and length multiplier at full boost.")] [Range(1f, 10f)] public float boostFlare = 1.8f;
             [Tooltip("Boost: emission multiplier at full boost.")] [Range(1f, 20f)] public float boostEmission = 2f;
+            [Tooltip("Flame material for the copy's thruster particles (URP Particles/Unlit, additive, soft round sprite). The vendor 'Flare' material is URP Lit with a linear gradient, which draws hard-edged lit squares. Empty = a soft additive material is built at runtime.")]
+            public Material material;
+            [Tooltip("Particle size as a share of the authored size (authored 6-8 m x2 over life is huge from a chase camera).")] [Range(0.05f, 5f)] public float sizeScale = 0.45f;
+            [Tooltip("Largest a single flame particle may get on screen (share of screen height). Authored 0.5 lets one particle fill half the view.")] [Range(0.01f, 1f)] public float maxScreenSize = 0.08f;
+            [Tooltip("Overall flame brightness (vertex colour multiplier, additive).")] [Range(0f, 4f)] public float brightness = 1f;
         }
 
         [Serializable]

@@ -232,6 +232,8 @@ namespace DMI.Xenoarch.SpaceFlight
             turnIn.x = Mathf.Clamp(turnIn.x + _mousePitch, -1f, 1f);
             // Cockpit: while the mouse pitches the ship, the seat camera keeps its vertical angle (horizontal look stays).
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = input && !third && mousePitch;
+            DMI.Xenoarch.Player.FirstPersonController.SeatRestPitch = cam.cockpitRestPitch;
+            DMI.Xenoarch.Player.FirstPersonController.SeatLevelRate = cam.cockpitLevelRate;
 
             // ---- boost: smooth ramp up / fade, optional energy
             if (!input) { _boostKeyTime = _subKeyTime = 0f; }

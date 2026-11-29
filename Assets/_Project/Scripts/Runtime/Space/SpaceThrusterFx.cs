@@ -20,6 +20,9 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         readonly List<Burner> _burners = new List<Burner>();
+        readonly List<ParticleSystem.MinMaxGradient> _baseColors = new List<ParticleSystem.MinMaxGradient>();
+        float _appliedBrightness = -1f;
+        static Material s_fallback;
         SpaceFlightSettings.ThrusterFxSettings _cfg;
         float _level, _seed;
 
@@ -42,6 +45,15 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (!ps.gameObject.activeSelf) ps.gameObject.SetActive(true);
                     var main = ps.main; var em = ps.emission;
                     var r = ps.GetComponent<ParticleSystemRenderer>();
+                    if (r != null)
+                    {
+                        // Copy only: swap the vendor Lit/gradient material for a soft additive flame and cap on-screen size.
+                        var mat = cfg.material != null ? cfg.material : FallbackMaterial();
+                        if (mat != null) r.sharedMaterial = mat;
+                        r.maxParticleSize = cfg.maxScreenSize;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        r.receiveShadows = false;
+                    }
                     _burners.Add(new Burner
                     {
                         ps = ps, r = r,
@@ -52,6 +64,9 @@ namespace DMI.Xenoarch.SpaceFlight
                     main.playOnAwake = true;
                 }
             }
+            _baseColors.Clear();
+            foreach (var b in _burners) _baseColors.Add(b.ps.main.startColor);
+            _appliedBrightness = -1f;
             _level = cfg.idleLevel;
             Apply(_level, 0f);
         }
@@ -75,6 +90,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var c = _cfg;
             float flare = Mathf.Lerp(1f, c.boostFlare, boost);
+            if (!Mathf.Approximately(_appliedBrightness, c.brightness)) ApplyBrightness(c.brightness);
             float emit = level * c.emissionAtFull * Mathf.Lerp(1f, c.boostEmission, boost);
             float size = Mathf.Lerp(c.sizeAtIdle, 1f, Mathf.Clamp01(level)) * flare;
             float speed = Mathf.Lerp(c.speedAtIdle, 1f, Mathf.Clamp01(level)) * flare;
@@ -86,11 +102,75 @@ namespace DMI.Xenoarch.SpaceFlight
                 em.rateOverTimeMultiplier = b.rate * emit;
                 em.rateOverDistanceMultiplier = b.rateDist * emit;
                 main.startSpeedMultiplier = b.speed * speed;
-                main.startSizeMultiplier = b.size * size;
+                main.startSizeMultiplier = b.size * size * c.sizeScale;
                 main.startLifetimeMultiplier = b.life * length;
+                if (b.r != null) b.r.maxParticleSize = c.maxScreenSize;
                 if (b.r != null && b.r.renderMode == ParticleSystemRenderMode.Stretch) { b.r.lengthScale = b.length * length; b.r.velocityScale = b.velScale * length; }
                 if (!b.ps.isPlaying) b.ps.Play(false);
             }
+        }
+
+        // Brightness scales the authored start colour (cached once in Bind, never compounded).
+        void ApplyBrightness(float k)
+        {
+            _appliedBrightness = k;
+            for (int i = 0; i < _burners.Count && i < _baseColors.Count; i++)
+            {
+                if (_burners[i].ps == null) continue;
+                var g = _baseColors[i];
+                var main = _burners[i].ps.main;
+                if (g.mode == ParticleSystemGradientMode.Color) main.startColor = new ParticleSystem.MinMaxGradient(g.color * k);
+                else if (g.mode == ParticleSystemGradientMode.TwoColors) main.startColor = new ParticleSystem.MinMaxGradient(g.colorMin * k, g.colorMax * k);
+                else main.startColor = g;   // gradients: leave as authored
+            }
+        }
+
+        /// <summary>Soft additive flame material built at runtime when the settings have none (URP Particles/Unlit).</summary>
+        internal static Material FallbackMaterial()
+        {
+            if (s_fallback != null) return s_fallback;
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh == null) return null;
+            s_fallback = new Material(sh) { name = "Space Afterburner (runtime)", hideFlags = HideFlags.DontSave };
+            SetupAdditive(s_fallback, SoftTexture(128));
+            return s_fallback;
+        }
+
+        /// <summary>URP Particles/Unlit, transparent additive, no depth write.</summary>
+        public static void SetupAdditive(Material m, Texture2D tex)
+        {
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 2f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_ZWrite", 0f); m.SetFloat("_Cull", 0f);
+            m.SetFloat("_ColorMode", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON"); m.DisableKeyword("_ALPHAMODULATE_ON"); m.DisableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+            m.SetColor("_BaseColor", new Color(1f, 0.75f, 0.5f, 1f));   // warm tint over the authored blue-white-orange colour-over-life
+        }
+
+        /// <summary>White round sprite with a hot core and a smooth fade to zero alpha at the edge.</summary>
+        public static Texture2D SoftTexture(int size)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "Space Afterburner Soft" };
+            var px = new Color32[size * size];
+            float h = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float r = Mathf.Sqrt((x - h) * (x - h) + (y - h) * (y - h)) / h;
+                float a = Mathf.Clamp01(1f - r);
+                a = a * a * (3f - 2f * a);            // smoothstep falloff
+                a = Mathf.Pow(a, 1.6f);
+                px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+            }
+            t.SetPixels32(px); t.Apply(true);
+            return t;
         }
     }
 }

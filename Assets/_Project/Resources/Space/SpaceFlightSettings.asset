@@ -29,9 +29,17 @@ MonoBehaviour:
     pitchRate: 35
     rollRate: 60
     turnResponse: 0.25
+    thrustResponse: 0.18
+    strafeMaxFraction: 0.5
+    bodyClearanceRadii: 1.02
     flightAssist: 1
     assistDamping: 1.5
     fuelPerMinute: 0
+    boostMultiplier: 2.5
+    boostRampSeconds: 0.5
+    boostReleaseSeconds: 1.2
+    boostSeconds: 0
+    boostRechargeSeconds: 6
   sublight:
     timeMultiplierBase: 10
     timeMultiplierBest: 4
@@ -43,6 +51,11 @@ MonoBehaviour:
     dropRadiusBodyRadii: 6
     fuelScale: 0
     maxInterstellarLy: 2
+    accelSeconds: 2.5
+    autoAlignDegPerSec: 25
+    reverseDisengages: 1
+    stationDropDistance: 6000
+    fovKick: 14
   ftl:
     fuelName: Deuterium
     deuteriumItemId: 
@@ -77,6 +90,23 @@ MonoBehaviour:
     rmbSteerSensitivity: 1
     rmbSteerDeadzone: 0.05
     zoomSmoothing: 0.25
+    thirdPersonPitch: 8
+    orbitSensitivity: 0.12
+    orbitRecenterDelay: 1.5
+    orbitRecenterSpeed: 1.5
+    ionFovKick: 6
+    boostFovKick: 8
+    visualBankDeg: 18
+    visualPitchDeg: 2.5
+    thirdPersonShipYawOffset: 180
+    rmbStickPerCount: 0.004
+    mousePitchShip: 1
+    mousePitchInCockpit: 1
+    mousePitchSensitivity: 0.03
+    mousePitchInvert: 0
+    mousePitchReturn: 3
+    cockpitRestPitch: 0
+    cockpitLevelRate: 4
     invertY: 0
     thirdPersonShipPrefab: {fileID: 5094900991841588366, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
     thirdPersonShipScale: 1
@@ -93,12 +123,63 @@ MonoBehaviour:
     pitchDown: 0
     rollLeft: 0
     rollRight: 0
+    boost: 51
     sublight: 51
+    sublightTapSeconds: 0.2
     toggleView: 36
     tagTarget: 34
     landOrDock: 21
     disengage: 65
     takeControls: 32
+    cockpitFreeLook: 17
+  thrusters:
+    enabled: 1
+    nameContains: Particle_Afterburner
+    idleLevel: 0.15
+    idleFlicker: 0.4
+    flickerSpeed: 12
+    reverseLevel: 0.04
+    response: 0.12
+    emissionAtFull: 1
+    sizeAtIdle: 0.45
+    speedAtIdle: 0.35
+    lengthAtIdle: 0.4
+    boostFlare: 1.8
+    boostEmission: 2
+    material: {fileID: 2100000, guid: 2f6e8a545c0bc81468446a721d8eb207, type: 2}
+    sizeScale: 0.45
+    maxScreenSize: 0.08
+    brightness: 1
+  thrusterAudio:
+    enabled: 1
+    mixerGroup: {fileID: 0}
+    engineLoop: {fileID: 8300000, guid: e4a77a32fab686e438858d11c274596b, type: 3}
+    thrustLoop: {fileID: 8300000, guid: 8ee64a528272b6c44a8bbb3161b05209, type: 3}
+    boostLoop: {fileID: 8300000, guid: dd858ae39389a5f4698da77c619d6aa1, type: 3}
+    boostStart: {fileID: 8300000, guid: 4b6533c8747642443a9367d7c1a8770e, type: 3}
+    masterVolume: 0.8
+    idleVolume: 0.2
+    engineVolume: 0.55
+    thrustVolume: 0.7
+    boostVolume: 0.85
+    boostStartVolume: 0.9
+    enginePitchIdle: 0.7
+    enginePitchFull: 1.2
+    thrustPitchMin: 0.75
+    thrustPitchMax: 1.35
+    boostPitchMin: 1
+    boostPitchMax: 1.5
+    boostEnginePitchAdd: 0.2
+    reverseScale: 0.5
+    strafeScale: 0.4
+    turnScale: 0.12
+    blendSeconds: 0.25
+    fadeSeconds: 0.8
+    boostStartCooldown: 0.6
+    cockpitMuffle: 1
+    cockpitCutoffHz: 1500
+    cockpitVolume: 0.75
+    thirdPersonCutoffHz: 22000
   targeting:
     lockConeDeg: 3
     lockBreakConeDeg: 8
@@ -111,6 +192,17 @@ MonoBehaviour:
     airlockNameContains: Airlock
     popupRange: 1500
     autoApproachSeconds: 8
+    approachSpeed: 150
+    approachHeight: 0
+    padClearance: 1.5
+    portClearance: 6
+    dockRightSide: 1
+    orbitPromptRadii: 3
+    orbitApproachSeconds: 10
+    undockSeconds: 4
+    visitOffset: {x: 5000, y: 0, z: 0}
+    visitLayer: 29
+    visitSunIntensity: 1.2
   stations:
     stationPrefabs:
     - {fileID: 8983944838544544560, guid: 6bfdb3b5f82991345bd9727f914d44a4, type: 3}
@@ -155,10 +247,3 @@ MonoBehaviour:
     routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
-  thrusterAudio:
-    enabled: 1
-    mixerGroup: {fileID: 0}
-    engineLoop: {fileID: 8300000, guid: e4a77a32fab686e438858d11c274596b, type: 3}
-    thrustLoop: {fileID: 8300000, guid: 8ee64a528272b6c44a8bbb3161b05209, type: 3}
-    boostLoop: {fileID: 8300000, guid: dd858ae39389a5f4698da77c619d6aa1, type: 3}
-    boostStart: {fileID: 8300000, guid: 4b6533c8747642443a9367d7c1a8770e, type: 3}

@@ -82,6 +82,11 @@ namespace DMI.Xenoarch.EditorTools
                     s.cameras.thirdPersonShipPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShipPrefab);   // reference only
                     log.AppendLine($"  3P ship (reference): {(s.cameras.thirdPersonShipPrefab != null ? ShipPrefab : "MISSING " + ShipPrefab)}");
                 }
+                if (s.thrusters.material == null)
+                {
+                    s.thrusters.material = AfterburnerMaterial(log);
+                    log.AppendLine($"  thruster material: {(s.thrusters.material != null ? AssetDatabase.GetAssetPath(s.thrusters.material) : "FAILED")}");
+                }
                 EditorUtility.SetDirty(s);
                 AssetDatabase.SaveAssetIfDirty(s);
                 log.AppendLine("  OK");
@@ -89,6 +94,45 @@ namespace DMI.Xenoarch.EditorTools
             catch (Exception e) { log.AppendLine("  ERROR " + e); }
             Write(SetupLog, log.ToString());
             Debug.Log("[Space] " + log);
+        }
+
+        internal const string FxFolder = "Assets/_Project/Art/VFX/Space";
+        const string AfterburnerTex = FxFolder + "/T_SpaceAfterburner_Soft.png";
+        const string AfterburnerMat = FxFolder + "/M_SpaceAfterburner_Additive.mat";
+
+        /// <summary>Soft round sprite + URP Particles/Unlit additive material for the 3P ship's afterburners (our folder, not the vendor's).</summary>
+        static Material AfterburnerMaterial(StringBuilder log)
+        {
+            foreach (var part in new[] { "Art", "Art/VFX", "Art/VFX/Space" })
+            {
+                var full = "Assets/_Project/" + part;
+                if (!AssetDatabase.IsValidFolder(full)) AssetDatabase.CreateFolder(Path.GetDirectoryName(full).Replace('\\', '/'), Path.GetFileName(full));
+            }
+            if (!File.Exists(AfterburnerTex))
+            {
+                var t = SpaceThrusterFx.SoftTexture(128);
+                File.WriteAllBytes(AfterburnerTex, t.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(t);
+                AssetDatabase.ImportAsset(AfterburnerTex, ImportAssetOptions.ForceSynchronousImport);
+                if (AssetImporter.GetAtPath(AfterburnerTex) is TextureImporter ti)
+                {
+                    ti.textureType = TextureImporterType.Default; ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                    ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.sRGBTexture = true;
+                    ti.SaveAndReimport();
+                }
+                log.AppendLine($"  created {AfterburnerTex}");
+            }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(AfterburnerMat);
+            if (mat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (sh == null) { log.AppendLine("  ERROR URP Particles/Unlit shader not found"); return null; }
+                mat = new Material(sh);
+                SpaceThrusterFx.SetupAdditive(mat, AssetDatabase.LoadAssetAtPath<Texture2D>(AfterburnerTex));
+                AssetDatabase.CreateAsset(mat, AfterburnerMat);
+                log.AppendLine($"  created {AfterburnerMat}");
+            }
+            return mat;
         }
 
         static List<GameObject> PrefabsIn(string folder, bool topLevelOnly)
@@ -154,6 +198,10 @@ namespace DMI.Xenoarch.EditorTools
                 T(SpaceFlightMath.IsDockPort("Port", s) && !SpaceFlightMath.IsDockPort("Teleporter", s), "names: Port = dock (prefix only)");
 
                 // Content report.
+                var fxm = s.thrusters.material;
+                T(fxm != null && fxm.shader != null && fxm.shader.name == "Universal Render Pipeline/Particles/Unlit" && Mathf.Approximately(fxm.GetFloat("_Blend"), 2f) && Mathf.Approximately(fxm.GetFloat("_Surface"), 1f),
+                  $"thruster flame material is URP Particles/Unlit additive ({(fxm != null ? fxm.name + " / " + fxm.shader.name : "none")})");
+                T(s.thrusters.maxScreenSize <= 0.25f && s.thrusters.sizeScale <= 1.5f, $"thruster size capped (scale {s.thrusters.sizeScale:0.##}, max screen {s.thrusters.maxScreenSize:0.##})");
                 log.AppendLine($"  stations ({s.stations.stationPrefabs.Count}):");
                 foreach (var p in s.stations.stationPrefabs)
                 {
