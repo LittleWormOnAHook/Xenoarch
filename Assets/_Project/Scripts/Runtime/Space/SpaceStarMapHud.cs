@@ -44,6 +44,8 @@ namespace DMI.Xenoarch.SpaceFlight
         bool _built, _galaxy = true;
         string _selectedSystemId, _selectedBodyId, _viewSystemId;
         float _tabHeld, _refreshAt;
+        readonly Dictionary<string, Vector3> _placed = new Dictionary<string, Vector3>();
+        float _systemMaxAU = 0.1f;
         string _ctaShown, _noteShown, _titleShown;
 
         static ExplorationService X => XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
@@ -114,6 +116,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 RefreshPanels();
                 _wave?.MarkDirtyRepaint();
             }
+            RefreshShipMarker();
         }
 
         void Open()
@@ -392,6 +395,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void LateUpdate()
         {
             if (!IsOpen || _root == null || !_built) return;
+            RefreshShipMarker();
             float W = _root.resolvedStyle.width, H = _root.resolvedStyle.height;
             if (!(W > 100f) || !(H > 100f)) { W = RefW; H = RefH; }
             float sx = W / RefW, sy = H / RefH;
@@ -654,7 +658,8 @@ namespace DMI.Xenoarch.SpaceFlight
                     }
                 }
             }
-            var placed = new Dictionary<string, Vector3>();
+            _placed.Clear();
+            var placed = _placed;
             var helio = new List<CelestialBodyDefinition>();
             var children = new List<CelestialBodyDefinition>();
             SpaceOrbitLayout.SplitBodies(sys, helio, children, out maxAU, out int ringCount, out _);
@@ -679,6 +684,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 placed[b.Id] = p;
                 AddBodyItem(x, b, p, child: true);
             }
+            _systemMaxAU = maxAU;
             PlaceShipOnSystemMap(x, sys, placed, maxAU);
             // gold sublight route in the current system
             var gold = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
@@ -727,7 +733,12 @@ namespace DMI.Xenoarch.SpaceFlight
             string hereId = x.Ship.currentBodyId;
             var d = SpaceFlightDirector.Instance;
             bool parked = d != null && d.Mode == SpaceFlightMode.Parked;
-            if (!string.IsNullOrEmpty(hereId) && placed.TryGetValue(hereId, out var at))
+            bool flyingFree = d != null && d.Origin != null && d.Pilot != null && d.Pilot.Controlling
+                && !x.Ship.landed && !x.Ship.docked
+                && d.Mode != SpaceFlightMode.Parked && d.Mode != SpaceFlightMode.Docked;
+            // Parked / docked / landed: compact marker beside the body. In flight, use the live world pose
+            // so the silhouette moves; currentBodyId alone must not pin the ship to the last planet.
+            if (!flyingFree && !string.IsNullOrEmpty(hereId) && placed != null && placed.TryGetValue(hereId, out var at))
             {
                 float rad = 6f;
                 for (int i = 0; i < _map.Items.Count; i++) if (_map.Items[i].id == hereId) { rad = Mathf.Max(4f, _map.Items[i].size * 0.5f); break; }
@@ -739,16 +750,28 @@ namespace DMI.Xenoarch.SpaceFlight
             var pos = SpaceOrbitLayout.WorldToMap(d.Origin.Focus, maxAU, mAU);
             string nearId = null; float nearD = float.MaxValue; Vector3 nearP = pos; float nearRad = 6f;
             const float arrive = 0.035f;
-            for (int i = 0; i < _map.Items.Count; i++)
+            if (placed != null)
             {
-                var it = _map.Items[i];
-                if (string.IsNullOrEmpty(it.id)) continue;
-                float dist = (it.pos - pos).magnitude;
-                float rad = Mathf.Max(4f, it.size * 0.5f);
-                if (dist < arrive && dist < nearD) { nearD = dist; nearId = it.id; nearP = it.pos; nearRad = rad; }
+                for (int i = 0; i < _map.Items.Count; i++)
+                {
+                    var it = _map.Items[i];
+                    if (string.IsNullOrEmpty(it.id)) continue;
+                    float dist = (it.pos - pos).magnitude;
+                    float rad = Mathf.Max(4f, it.size * 0.5f);
+                    if (dist < arrive && dist < nearD) { nearD = dist; nearId = it.id; nearP = it.pos; nearRad = rad; }
+                }
             }
-            bool atLoc = parked || nearId != null;
+            bool atLoc = nearId != null;
             ConfigureShipMarker(atLoc ? nearP : pos, ShipMapHeading(d), atLoc, atLoc ? nearP : pos, nearRad);
+        }
+
+        void RefreshShipMarker()
+        {
+            if (_map == null) return;
+            var x = X;
+            if (_galaxy) PlaceShipOnGalaxyMap(x);
+            else PlaceShipOnSystemMap(x, ViewedSystem(x), _placed, _systemMaxAU);
+            _map.RefreshShip();
         }
 
         void PlaceShipOnGalaxyMap(ExplorationService x)
@@ -764,11 +787,20 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
+        const float MinVelocityHeading = 0.5f;
+
         static float ShipMapHeading(SpaceFlightDirector d)
         {
             if (d == null || d.Origin == null) return 0f;
-            var f = d.Origin.FocusRotation * Vector3.forward;
-            return Mathf.Atan2(f.x, f.z);
+            Vector3 dir = Vector3.zero;
+            var p = d.Pilot;
+            if (p != null && p.Velocity.sqrMagnitude >= MinVelocityHeading * MinVelocityHeading)
+                dir = p.Velocity;
+            if (dir.sqrMagnitude < 1e-6f)
+                dir = d.Origin.FocusRotation * Vector3.forward;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-6f) return 0f;
+            return Mathf.Atan2(dir.x, dir.z);
         }
 
         // ---------------------------------------------------------------- panels

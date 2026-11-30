@@ -381,7 +381,14 @@ namespace DMI.Xenoarch.UI
                 dirty = true;
             }
             if (dirty) Rebuild();
-            else if (HasShip) MarkDirtyRepaint();   // gold ring pulse
+            else if (HasShip) { PlaceYouLabel(); MarkDirtyRepaint(); }   // gold ring pulse + live YOU label
+        }
+
+        /// <summary>Reposition the YOU label and repaint after a live ship-pose update, without rebuilding the map.</summary>
+        public void RefreshShip()
+        {
+            PlaceYouLabel();
+            MarkDirtyRepaint();
         }
 
         void DrawShip(Painter2D p2)
@@ -431,6 +438,15 @@ namespace DMI.Xenoarch.UI
             p2.LineTo(P(-0.22f, -0.12f));
             p2.LineTo(P(-0.62f, -0.15f));
             p2.LineTo(P(-0.28f, 0.25f));
+            p2.ClosePath();
+            p2.Stroke();
+            // Small chevron on the nose, pointing along velocity / heading.
+            p2.lineWidth = 1.15f;
+            p2.strokeColor = XenoarchPalette.A(gold, 0.9f);
+            p2.BeginPath();
+            p2.MoveTo(P(0f, 1.62f));
+            p2.LineTo(P(0.26f, 1.12f));
+            p2.LineTo(P(-0.26f, 1.12f));
             p2.ClosePath();
             p2.Stroke();
             p2.lineWidth = 1.15f;
