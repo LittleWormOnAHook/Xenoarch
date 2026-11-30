@@ -58,6 +58,8 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceTargetHud>();   // F4 visuals
             gameObject.AddComponent<SpaceFlightHud>();    // F7 survey suite
             gameObject.AddComponent<SpaceStarMapHud>();   // in-flight galaxy / system map
+            gameObject.AddComponent<SpaceAlertLights>();  // "Alert Light" emission by drive state
+            gameObject.AddComponent<SpaceFtlPilotJump>(); // hold F while piloting to jump
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

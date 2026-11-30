@@ -100,6 +100,23 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("FTL fuel per Deuterium crystal.")] [Range(0f, 10000f)] public float fuelPerCrystal = 10f;
             [Tooltip("Disengage during the jump drops the ship into empty space along the route (prorated fuel).")] public bool disengageDropsAlongRoute = true;
             [Tooltip("Chance (0-1) that a mid-route drop lands near a random station or big asteroid.")] [Range(0f, 1f)] public float dropNearPointOfInterestChance = 0.25f;
+            [Tooltip("Hold the FTL key this many seconds while piloting to engage a jump to a plotted or T-tagged destination.")]
+            [Range(0.5f, 10f)] public float holdSeconds = 3f;
+            [Tooltip("Warped boom length (s) that crossfades into the FTL warp loop when the jump starts.")]
+            [Range(1f, 1.5f)] public float boomSeconds = 1.25f;
+        }
+
+        [Serializable]
+        public sealed class AlertLightSettings
+        {
+            [Tooltip("Emission when the ship is stopped (or coasting without thrust).")] public Color stopped = Color.white;
+            [Range(0f, 16f)] public float stoppedIntensity = 1.2f;
+            [Tooltip("Emission during ion acceleration or boost.")] public Color ionAccel = new Color(0.15f, 0.45f, 1f);
+            [Range(0f, 16f)] public float ionIntensity = 2.5f;
+            [Tooltip("Emission while sublight is spooling or cruising.")] public Color sublight = new Color(1f, 0.82f, 0.15f);
+            [Range(0f, 16f)] public float sublightIntensity = 3f;
+            [Tooltip("Emission during FTL spool and jump.")] public Color ftl = new Color(1f, 0.12f, 0.08f);
+            [Range(0f, 16f)] public float ftlIntensity = 4f;
         }
 
         [Serializable]
@@ -186,6 +203,8 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Cockpit: hold to look up / down freely instead of pitching the ship with the mouse.")] public Key cockpitFreeLook = Key.C;
             [Tooltip("Open the in-flight galaxy / system map while flying. Same key as the on-foot maps window (M).")]
             public Key starMap = Key.M;
+            [Tooltip("HOLD while piloting to spool FTL to a plotted or T-tagged destination. On foot, F still toggles the helmet lamps.")]
+            public Key ftlJump = Key.F;
         }
 
         [Serializable]
@@ -412,6 +431,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public IonSettings ion = new IonSettings();
         public SublightSettings sublight = new SublightSettings();
         public FtlSettings ftl = new FtlSettings();
+        public AlertLightSettings alertLights = new AlertLightSettings();
         public ScaleSettings scale = new ScaleSettings();
         public CameraSettings cameras = new CameraSettings();
         public KeySettings keys = new KeySettings();

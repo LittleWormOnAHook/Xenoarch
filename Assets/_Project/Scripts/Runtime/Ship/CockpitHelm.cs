@@ -177,7 +177,7 @@ namespace DMI.Xenoarch.Ship
         }
 
         /// <summary>Fly the plotted course now (console button; also a tooling hook).</summary>
-        public bool Engage()
+        public bool Engage(bool fromPilotHold = false)
         {
             var x = X; var to = x?.PlottedBody;
             var rig = PlayerRigLocator.Find();
@@ -186,7 +186,7 @@ namespace DMI.Xenoarch.Ship
             if (_seq == null) _seq = GetComponent<ShipFtlSequence>();
             if (_seq == null) _seq = gameObject.AddComponent<ShipFtlSequence>();
             Vector3 dir = viewTarget != null ? viewTarget.position - rig.ViewCamera.transform.position : windowDirection;
-            return _seq.Play(rig, to, dir);
+            return _seq.Play(rig, to, dir, skipSpool: fromPilotHold, playBoom: true);
         }
 
     }

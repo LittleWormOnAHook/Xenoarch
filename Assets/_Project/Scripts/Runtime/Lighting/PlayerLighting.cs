@@ -169,7 +169,11 @@ namespace DMI.Xenoarch.Lighting
             if (!Blocked)
             {
                 var kb = Keyboard.current;
-                if (kb != null && kb.fKey.wasPressedThisFrame) SetHelmetOn(!HelmetOn);
+                // F is the helmet lamp on foot; while piloting, hold F is the FTL jump and must not toggle the lamps.
+                var pilot = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance != null
+                    ? DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance.Pilot : null;
+                if (kb != null && kb.fKey.wasPressedThisFrame && (pilot == null || !pilot.Controlling))
+                    SetHelmetOn(!HelmetOn);
                 HandleHotbar(kb);
                 // X recharges the suit from a Power Cell when no sonic tool is out (with one out, the dig tool handles X).
                 if (kb != null && kb.xKey.wasPressedThisFrame && !AnyToolOut)

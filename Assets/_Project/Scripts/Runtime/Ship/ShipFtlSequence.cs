@@ -2,6 +2,7 @@ using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -83,14 +84,14 @@ namespace DMI.Xenoarch.Ship
         public StarSystemDefinition OriginSystem { get; private set; }
         public StarSystemDefinition DestinationSystem { get; private set; }
 
-        public bool Play(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir)
+        public bool Play(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir, bool skipSpool = false, bool playBoom = true)
         {
             if (Running || rig == null || to == null) return false;
-            StartCoroutine(Run(rig, to, windowDir));
+            StartCoroutine(Run(rig, to, windowDir, skipSpool, playBoom));
             return true;
         }
 
-        IEnumerator Run(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir)
+        IEnumerator Run(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir, bool skipSpool, bool playBoom)
         {
             Running = true;
             Active = this;
@@ -151,27 +152,46 @@ namespace DMI.Xenoarch.Ship
             float baseFov = cam.fieldOfView;
             _ftlCam = cam; _ftlBaseFov = baseFov; _ftlRig = rig;
 
-            // Spool: turn to face the window, engines wind up.
+            // Spool: turn to face the window, engines wind up. A piloted F-hold already did a 3 s windup, so skip it.
             var startRot = rig.Root.rotation;
             var faceRot = Quaternion.LookRotation(windowDir, Vector3.up);
-            for (float t = 0f; t < spool; t += Time.deltaTime)
+            if (!skipSpool)
             {
-                float k = t / spool;
-                bool seatedNow = rig is IPlayerSeat st && st.Seated;
-                // Don't Teleport a seated player: Teleport calls EndSeat(). Re-check each frame so a mid-spool sit sticks.
-                if (!seatedNow) rig.Teleport(rig.Root.position, Quaternion.Slerp(startRot, faceRot, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k * 1.5f))));
-                audio.volume = k * 0.35f; audio.pitch = 0.6f + k * 0.3f;
-                vol.weight = k * 0.25f;
-                TunnelTick(tunnelMat, Mathf.Clamp01((k - 0.4f) / 0.6f) * 0.35f, tunnelSpinSign, 0.4f);
-                TunnelTick(innerMat, Mathf.Clamp01((k - 0.6f) / 0.4f) * 0.25f, tunnelSpinSign * 1.8f, 0.5f, InnerTint);
-                CoreTick(coreMat, Mathf.Clamp01((k - 0.5f) / 0.5f) * 0.3f, t);
-                yield return null;
+                for (float t = 0f; t < spool; t += Time.deltaTime)
+                {
+                    float k = t / spool;
+                    bool seatedNow = rig is IPlayerSeat st && st.Seated;
+                    // Don't Teleport a seated player: Teleport calls EndSeat(). Re-check each frame so a mid-spool sit sticks.
+                    if (!seatedNow) rig.Teleport(rig.Root.position, Quaternion.Slerp(startRot, faceRot, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k * 1.5f))));
+                    audio.volume = k * 0.35f; audio.pitch = 0.6f + k * 0.3f;
+                    vol.weight = k * 0.25f;
+                    TunnelTick(tunnelMat, Mathf.Clamp01((k - 0.4f) / 0.6f) * 0.35f, tunnelSpinSign, 0.4f);
+                    TunnelTick(innerMat, Mathf.Clamp01((k - 0.6f) / 0.4f) * 0.25f, tunnelSpinSign * 1.8f, 0.5f, InnerTint);
+                    CoreTick(coreMat, Mathf.Clamp01((k - 0.5f) / 0.5f) * 0.3f, t);
+                    yield return null;
+                }
             }
 
             if (disabledInput) { rig.SetInputEnabled(true); disabledInput = false; }
 
             // Jump — input stays enabled so the player can stand up or sit back down mid-flight.
             CurrentPhase = Phase.Jump;
+            var d = SpaceFlightDirector.Instance;
+            if (d != null) { d.SetMode(SpaceFlightMode.FtlJump); d.SetDrive(SpaceDrive.Ftl); }
+            float boomLen = Mathf.Clamp(SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.ftl.boomSeconds : 1.25f, 1f, 1.5f);
+            AudioSource boomSrc = null;
+            if (playBoom)
+            {
+                var boomGo = new GameObject("FTL Boom");
+                boomGo.transform.SetParent(root.transform, false);
+                boomSrc = boomGo.AddComponent<AudioSource>();
+                boomSrc.clip = FtlPilotSfx.BoomOrSynth();
+                boomSrc.loop = false; boomSrc.spatialBlend = 0f;
+                boomSrc.pitch = 0.82f; // slight warp
+                boomSrc.volume = 0.95f;
+                boomSrc.Play();
+                audio.volume = 0f; audio.pitch = 0.85f;
+            }
             var hud = CountdownHud.Show(interstellar ? $"INTERSTELLAR JUMP: {to.displayName}" : $"FTL: {to.displayName}", jumpSeconds, hum: false); // arrival countdown (beeps + chime)
             streaks.Play();
             DMI.Xenoarch.Galaxy.SunDirector.Hidden = true; // no sun / lens flare inside the tunnel
@@ -187,7 +207,16 @@ namespace DMI.Xenoarch.Ship
                 ca.intensity.value = env;
                 bloom.intensity.value = 2f + 5f * env;
                 if (!CockpitFtlDisplays.ZoomBusy) cam.fieldOfView = baseFov + 14f * env;
-                audio.volume = 0.35f + 0.45f * env; audio.pitch = 0.9f + 0.5f * env;
+                float loopVol = 0.35f + 0.45f * env;
+                float loopPitch = 0.9f + 0.5f * env;
+                if (playBoom)
+                {
+                    float b = Mathf.Clamp01(t / Mathf.Max(0.05f, boomLen));
+                    audio.volume = Mathf.Lerp(0f, loopVol, b);
+                    audio.pitch = Mathf.Lerp(0.82f, loopPitch, b);
+                    if (boomSrc != null) boomSrc.volume = 0.95f * (1f - Mathf.SmoothStep(0f, 1f, b));
+                }
+                else { audio.volume = loopVol; audio.pitch = loopPitch; }
                 var em = streaks.emission; em.rateOverTime = Mathf.Lerp(600f, 5200f, env);
                 if (hud != null) hud.Tick(t);
                 float tin = Mathf.Clamp01(t / 0.8f), tout = Mathf.Clamp01((jumpSeconds - t) / 0.5f);
@@ -578,6 +607,57 @@ namespace DMI.Xenoarch.Ship
             f.style.opacity = 0f;
             r.Add(f);
             return f;
+        }
+
+
+        GameObject _windupRoot;
+        Material _wTun, _wInner, _wCore;
+        Volume _wVol;
+        LensDistortion _wLens;
+        ChromaticAberration _wCa;
+        Bloom _wBloom;
+        float _wSpin = -1f;
+
+        /// <summary>Lightweight FTL tunnel / volume preview while the pilot holds F. Does not set <see cref="Running"/>.</summary>
+        public void BeginWindupPreview(IPlayerRig rig)
+        {
+            CancelWindupPreview();
+            if (rig == null || rig.ViewCamera == null) return;
+            var cam = rig.ViewCamera;
+            var dir = cam.transform.forward; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
+            dir.Normalize();
+            var root = new GameObject("[FTL Windup]");
+            SceneManager.MoveGameObjectToScene(root, gameObject.scene);
+            Vector3 eye = cam.transform.position;
+            _wTun = tunnel ? BuildTunnel(root.transform, eye, dir, 1f, TunnelTexture(), "FTL Windup Tunnel") : null;
+            _wInner = tunnel ? BuildTunnel(root.transform, eye, dir, 0.42f, TunnelTexture(true), "FTL Windup Inner") : null;
+            if (_wInner != null) _wInner.SetTextureScale("_BaseMap", new Vector2(2f, 4f));
+            _wCore = tunnel && tunnelCore ? BuildCore(root.transform, eye, dir) : null;
+            _wVol = BuildVolume(root, out _wLens, out _wCa, out _wBloom);
+            _windupRoot = root;
+        }
+
+        public void TickWindupPreview(float k)
+        {
+            if (_windupRoot == null) return;
+            k = Mathf.Clamp01(k);
+            if (_wVol != null) _wVol.weight = k * 0.5f;
+            if (_wLens != null) _wLens.intensity.value = -0.3f * k;
+            if (_wCa != null) _wCa.intensity.value = 0.45f * k;
+            if (_wBloom != null) _wBloom.intensity.value = 1f + 3.5f * k;
+            TunnelTick(_wTun, k * 0.6f, _wSpin, 0.3f + 0.8f * k);
+            TunnelTick(_wInner, k * 0.5f, _wSpin * 1.8f, 0.4f + 0.9f * k, InnerTint);
+            CoreTick(_wCore, k * 0.55f, Time.unscaledTime);
+        }
+
+        public void CancelWindupPreview()
+        {
+            if (_wTun != null) { Destroy(_wTun); _wTun = null; }
+            if (_wInner != null) { Destroy(_wInner); _wInner = null; }
+            if (_wCore != null) { Destroy(_wCore); _wCore = null; }
+            _wVol = null; _wLens = null; _wCa = null; _wBloom = null;
+            if (_windupRoot != null) { Destroy(_windupRoot); _windupRoot = null; }
         }
 
         static AudioClip _rumble;

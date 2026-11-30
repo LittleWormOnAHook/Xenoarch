@@ -559,6 +559,9 @@ namespace DMI.Xenoarch.SpaceFlight
             SublightToggled?.Invoke(true);
         }
 
+        /// <summary>Used by the piloted FTL hold so a live sublight run is cleared before the jump starts.</summary>
+        public void DropSublightForFtl() => DropSublight(null);
+
         void DropSublight(string message)
         {
             if (!SublightEngaged) return;
