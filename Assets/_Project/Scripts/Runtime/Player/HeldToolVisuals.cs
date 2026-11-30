@@ -276,7 +276,9 @@ namespace DMI.Xenoarch.Player
         {
             if (inst == null || entry == null) return;
             var t = inst.transform;
-            if (!ToolInUse || entry.vibrationAmplitude <= 0f || entry.vibrationFrequency <= 0f)
+            // Handheld scanner stays still while pulsing / sweeping; ticks, glow and readout still run.
+            bool scannerHeld = _scanner != null && _scanner.Equipped;
+            if (scannerHeld || !ToolInUse || entry.vibrationAmplitude <= 0f || entry.vibrationFrequency <= 0f)
             {
                 if (_vibrating)
                 {

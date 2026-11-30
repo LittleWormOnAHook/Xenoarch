@@ -13,6 +13,7 @@ using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Vehicles;
 using DMI.Xenoarch.Exploration;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -32,6 +33,7 @@ namespace DMI.Xenoarch.UI
         int _closedFrame = -1; float _nextRefresh; bool _hooked;
         bool _confirmShuttle;
         bool _confirmRover;
+        bool _confirmFuel;
 
         void Awake() { terminalName = "Inventory"; }
 
@@ -130,6 +132,8 @@ namespace DMI.Xenoarch.UI
                 Btn(left, "Confirm emergency shuttle call", () =>
                 {
                     _confirmShuttle = false;
+                    _confirmRover = false;
+                    _confirmFuel = false;
                     var d = ShuttleDirector.Instance;
                     if (d == null) Toast.Show("Couldn't call the shuttle.", 3f);
                     else { d.CallEmergency(out var msg); Toast.Show(string.IsNullOrEmpty(msg) ? "Couldn't call the shuttle." : msg, 3f); }
@@ -143,12 +147,32 @@ namespace DMI.Xenoarch.UI
                 Btn(left, "Confirm emergency rover call", () =>
                 {
                     _confirmRover = false;
+                    _confirmShuttle = false;
+                    _confirmFuel = false;
                     var d = RoverDirector.Instance;
                     if (d == null) Toast.Show("Couldn't call the rover.", 3f);
                     else { d.CallEmergency(out var msg); Toast.Show(string.IsNullOrEmpty(msg) ? "Couldn't call the rover." : msg, 3f); }
                     Refresh();
                 });
                 Btn(left, "Cancel", () => { _confirmRover = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
+            }
+            else if (_confirmFuel)
+            {
+                float u = SpaceEmergencyFuel.UnitsToDeliver();
+                int cost = SpaceEmergencyFuel.CostFor(u);
+                Text(left, u >= 1f
+                    ? $"Call emergency fuel delivery ({u:0} u, {cost} cr, double the station rate)?"
+                    : "Call emergency fuel delivery?", "xa-term__dim");
+                Btn(left, "Confirm emergency fuel delivery", () =>
+                {
+                    _confirmFuel = false;
+                    _confirmShuttle = false;
+                    _confirmRover = false;
+                    if (!SpaceEmergencyFuel.TryCall(out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
+                    else Toast.Show(msg, 4f);
+                    Refresh();
+                });
+                Btn(left, "Cancel", () => { _confirmFuel = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
             }
             else
             {
@@ -159,7 +183,7 @@ namespace DMI.Xenoarch.UI
                 else if (s.AboardShip) { shuttleLabel = "Emergency Shuttle Call (aboard ship)"; shuttleOn = false; }
                 else if (shuttle == null) { shuttleLabel = "Emergency Shuttle Call (unavailable)"; shuttleOn = false; }
                 else if (shuttle.EmergencyCooldownRemaining > 0.5f) { shuttleLabel = $"Emergency Shuttle Call ({shuttle.EmergencyCooldownRemaining:0}s)"; shuttleOn = false; }
-                Btn(left, shuttleLabel, () => { _confirmShuttle = true; _confirmRover = false; Refresh(); }, shuttleOn);
+                Btn(left, shuttleLabel, () => { _confirmShuttle = true; _confirmRover = false; _confirmFuel = false; Refresh(); }, shuttleOn);
 
                 string roverLabel = "Emergency Rover Call";
                 bool roverOn = true;
@@ -168,7 +192,37 @@ namespace DMI.Xenoarch.UI
                 else if (!RoverDirector.OnPlanetSurface(out _)) { roverLabel = "Emergency Rover Call (surface only)"; roverOn = false; }
                 else if (rover == null) { roverLabel = "Emergency Rover Call (unavailable)"; roverOn = false; }
                 else if (rover.EmergencyCooldownRemaining > 0.5f) { roverLabel = $"Emergency Rover Call ({rover.EmergencyCooldownRemaining:0}s)"; roverOn = false; }
-                Btn(left, roverLabel, () => { _confirmRover = true; _confirmShuttle = false; Refresh(); }, roverOn);
+                Btn(left, roverLabel, () => { _confirmRover = true; _confirmShuttle = false; _confirmFuel = false; Refresh(); }, roverOn);
+
+                if (SpaceEmergencyFuel.IsPending)
+                {
+                    Text(left, $"Fuel delivery inbound · ETA {SpaceEmergencyFuel.FormatEta(SpaceEmergencyFuel.RemainingSeconds())}", "xa-term__dim");
+                    Btn(left, "Cancel Fuel Delivery", () =>
+                    {
+                        if (!SpaceEmergencyFuel.TryCancel(out var msg)) Toast.Show(msg ?? "Couldn't cancel fuel delivery.", 3f);
+                        else Toast.Show(msg, 4f);
+                        Refresh();
+                    });
+                }
+                else
+                {
+                    string fuelLabel = "Call Emergency Fuel Delivery";
+                    bool fuelOn = SpaceEmergencyFuel.CanCall(out var fuelWhy);
+                    if (!fuelOn)
+                    {
+                        if (string.IsNullOrEmpty(fuelWhy)) fuelLabel = "Call Emergency Fuel Delivery (unavailable)";
+                        else if (fuelWhy.StartsWith("Not enough credits")) fuelLabel = "Call Emergency Fuel Delivery (need credits)";
+                        else if (fuelWhy == "Tank is full.") fuelLabel = "Call Emergency Fuel Delivery (tank full)";
+                        else if (fuelWhy == "No ship.") fuelLabel = "Call Emergency Fuel Delivery (no ship)";
+                        else fuelLabel = "Call Emergency Fuel Delivery (unavailable)";
+                    }
+                    else
+                    {
+                        float u = SpaceEmergencyFuel.UnitsToDeliver();
+                        fuelLabel = $"Call Emergency Fuel Delivery ({u:0} u, {SpaceEmergencyFuel.CostFor(u)} cr)";
+                    }
+                    Btn(left, fuelLabel, () => { _confirmFuel = true; _confirmShuttle = false; _confirmRover = false; Refresh(); }, fuelOn);
+                }
             }
 
             // Journals: survey notes picked up along the way (click to read; prev / next inside).

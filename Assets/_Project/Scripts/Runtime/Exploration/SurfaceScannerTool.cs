@@ -226,7 +226,6 @@ namespace DMI.Xenoarch.Exploration
         {
             if (_cam == null) _cam = PlayerRigLocator.Find()?.ViewCamera ?? Camera.main;
             if (_cam == null) return;
-            if (arms != null && Time.frameCount % 20 == 0) arms.RaiseTemporarily(hand, 0.5f);
             // Aim point: nearest hit that is not the player, a trigger or a buried find.
             int n = Physics.RaycastNonAlloc(_cam.transform.position, _cam.transform.forward, _sweepHits, sweepReach, ~0, QueryTriggerInteraction.Ignore);
             float bd = float.MaxValue; Vector3 aim = default;
@@ -359,7 +358,13 @@ namespace DMI.Xenoarch.Exploration
                 float ground = DMI.Xenoarch.Excavation.ExcavationSite.GroundAt(c, site.transform.position.y);
                 var to = c - transform.position; to.y = 0f;
                 float rel = Mathf.DeltaAngle(ViewYaw(), Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
-                SetText($"FIND PINPOINTED: {map.SpotCode(spot)}\n~{to.magnitude:0.0} m {Direction(rel)}, about {Mathf.Max(0f, ground - c.y):0.0} m down. Red flag placed; marked on the dig site map (N).");
+                float depth = Mathf.Max(0f, ground - c.y);
+                SetText($"FIND PINPOINTED: {map.SpotCode(spot)}\n~{to.magnitude:0.0} m {Direction(rel)}, about {depth:0.0} m down. Red flag placed; marked on the dig site map (N).");
+                HasLastFix = true;
+                LastSignal01 = 1f;
+                LastDistanceM = to.magnitude;
+                LastBearingRel = rel;
+                LastDepthM = depth;
                 if (_audio != null) { _audio.pitch = 1.2f; _audio.PlayOneShot(_lock ??= MakeLock(), 0.9f); }
                 return;
             }

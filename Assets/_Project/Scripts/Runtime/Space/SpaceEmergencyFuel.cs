@@ -55,11 +55,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (s.keys.emergencyFuelSell != Key.None && kb[s.keys.emergencyFuelSell].wasPressedThisFrame)
             {
                 OpenTrade();
-                return;
             }
-            if (s.keys.emergencyFuel == Key.None || !kb[s.keys.emergencyFuel].wasPressedThisFrame) return;
-            if (!TryCall(out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
-            else Toast.Show(msg, 4f);
+            // Call / cancel live in the Inventory emergency-calls list (H used to fire this anywhere, including on foot).
         }
 
         void TickPending()
@@ -194,6 +191,35 @@ namespace DMI.Xenoarch.SpaceFlight
             return true;
         }
 
+        public static bool IsPending => X?.Ship != null && X.Ship.emergencyFuelPending;
+
+        /// <summary>Clears an inbound delivery and refunds the credits already charged.</summary>
+        public static bool TryCancel(out string message)
+        {
+            message = null;
+            var x = X;
+            if (x == null || x.Ship == null || !x.Ship.emergencyFuelPending)
+            {
+                message = "No fuel delivery is on the way.";
+                return false;
+            }
+            int refund = Mathf.Max(0, x.Ship.emergencyFuelCost);
+            x.Ship.emergencyFuelPending = false;
+            x.Ship.emergencyFuelUnits = 0f;
+            x.Ship.emergencyFuelArriveAt = 0f;
+            x.Ship.emergencyFuelCost = 0;
+            x.NotifyChanged();
+            var eco = Session?.Economy;
+            if (refund > 0 && eco != null)
+                eco.Earn(refund, "emergency.fuel.refund", "freighter.sol", "fuel");
+            message = refund > 0
+                ? $"Fuel delivery cancelled. {refund} cr refunded."
+                : "Fuel delivery cancelled.";
+            return true;
+        }
+
+        public static string FormatEta(float seconds) => FmtEta(seconds);
+
         public void OpenTrade()
         {
             var session = Session;
@@ -224,7 +250,7 @@ namespace DMI.Xenoarch.SpaceFlight
             v.SetIdForTooling(VendorTerminal.FreighterVendorId);
             v.displayName = "Emergency Fuel Freighter";
             v.kind = VendorKind.Trader;
-            v.greeting = "Standard station rates. Sell what you can, then call for fuel (H).";
+            v.greeting = "Standard station rates. Sell what you can, then call for fuel from Inventory (Emergency Calls).";
             v.buys = new List<ItemCategory>();
             var seen = new HashSet<ItemCategory>();
             foreach (var src in VendorDefinition.All())
@@ -360,7 +386,6 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 float units = UnitsToDeliver();
                 int cost = CostFor(units);
-                string key = s != null ? s.keys.emergencyFuel.ToString() : "H";
                 string sell = s != null ? s.keys.emergencyFuelSell.ToString() : "N";
                 bool canCall = units >= 1f;
                 bool show = canCall || WantedUnits() >= 0.5f;
@@ -370,8 +395,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 _dist.text = "";
                 if (canCall)
                     _hint.text = HasSellable()
-                        ? $"{key}  Call  ·  {units:0} u  ·  {cost} cr   ·   {sell}  Sell"
-                        : $"{key}  Call  ·  {units:0} u  ·  {cost} cr";
+                        ? $"Inventory: Call  ·  {units:0} u  ·  {cost} cr   ·   {sell}  Sell"
+                        : $"Inventory: Call  ·  {units:0} u  ·  {cost} cr";
                 else
                     _hint.text = HasSellable()
                         ? $"{sell}  Sell resources  ·  {UnitCost():0} cr / u"
