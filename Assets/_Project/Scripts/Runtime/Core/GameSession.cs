@@ -35,6 +35,8 @@ namespace DMI.Xenoarch.Core
         public readonly System.Collections.Generic.Dictionary<DMI.Xenoarch.Ship.StorageRole, InventoryModel> Holds = new System.Collections.Generic.Dictionary<DMI.Xenoarch.Ship.StorageRole, InventoryModel>();
         public InventoryModel Hold(DMI.Xenoarch.Ship.StorageRole role) => Holds[role];
         public WorldPersistence World { get; }
+        /// <summary>Per-save world seed (separate from galaxySeed). Rolled on New Game; Tony's Moon POIs use it.</summary>
+        public WorldSeedState WorldSeed { get; set; } = WorldSeedState.Roll();
         public SaveService Saves { get; }
         public ExplorationService Exploration { get; }
         public DMI.Xenoarch.Discovery.DiscoveryService Discovery { get; }
@@ -97,6 +99,13 @@ namespace DMI.Xenoarch.Core
             Inventory.ExtraRemoveInstance = id => Hotbar.RemoveInstance(id);
             Inventory.Changed += () => Hotbar.ShelveFrom(Inventory);
             Saves.Register(World);
+            Saves.Register(new JsonStateSection<WorldSeedState>(WorldSeedState.Key, 11,
+                () => WorldSeed ?? WorldSeedState.Roll(),
+                v =>
+                {
+                    WorldSeed = (v == null || v.worldSeed == 0) ? WorldSeedState.Roll() : v;
+                },
+                WorldSeedState.Roll));
             Exploration = new ExplorationService(config.galaxy, config.starterShip, config.siteRegistry, Saves);
             Exploration.Clock = () => PlaySeconds;
             Discovery = new DMI.Xenoarch.Discovery.DiscoveryService(config.discoveryChains, Exploration, Saves) { Clock = () => PlaySeconds };
@@ -127,6 +136,7 @@ namespace DMI.Xenoarch.Core
             foreach (var h in Holds.Values) h.CanBulkRemoveInstance = bulkGuard;
             VehicleCargo.Bind(this);
             Saves.Loaded += _ => Recovery.Ensure("load");
+            Saves.Loaded += _ => TonysMoonWorld.Apply(this);
             Materials.Pool = Stock;
             Crafting = new DMI.Xenoarch.Crafting.CraftingService(items, Stock, config.craftRecipes)
             {
@@ -231,6 +241,7 @@ namespace DMI.Xenoarch.Core
             CraftProgress.LevelUp += lvl => Notifications.Post(NoticeKind.System, "craftlevel:" + lvl, $"Crafting level {lvl} reached", 0f);
             Saves.Loaded += _ => AnnounceRevealedRecipes(false);
             AnnounceRevealedRecipes(false);
+            TonysMoonWorld.Apply(this);
         }
 
         public DMI.Xenoarch.Crafting.UpgradeStore Upgrades { get; private set; }

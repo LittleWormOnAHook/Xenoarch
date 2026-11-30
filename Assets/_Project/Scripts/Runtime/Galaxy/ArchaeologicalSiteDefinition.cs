@@ -33,5 +33,9 @@ namespace DMI.Xenoarch.Galaxy
         [Tooltip("Shuttle landing spot near this site (copied by setup from the scene's LandingZone marker; shown on the orbit scan map).")]
         public Vector3 landingHint;
         public bool hasLandingHint;
+        [Tooltip("If set, orbit HUD markers use this lat/lon instead of a hash of the site id. Tony's Moon fills these from the per-save worldSeed.")]
+        public bool hasSurfaceCoord;
+        public float surfaceLatitude;
+        public float surfaceLongitude;
     }
 }
