@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -23,10 +24,29 @@ namespace DMI.Xenoarch.Ship
         bool _sysMenuOpen;
         readonly MapView3D.ViewState _sysView = new MapView3D.ViewState();
         readonly MapView3D.ViewState _galView = new MapView3D.ViewState { pitch = 50f };
+        MapView3D _liveMap;
+        bool _liveGalaxy;
+        readonly Dictionary<string, Vector3> _placed = new Dictionary<string, Vector3>();
+        float _systemMaxAU;
 
         void Reset() => terminalName = "Navigation Terminal";
 
         protected override void OnOpened() { _message = null; _selectedId ??= Session?.Exploration.Ship.currentBodyId; }
+        protected override void OnClosed() { _liveMap = null; }
+
+        void RefreshLiveShipMarker()
+        {
+            if (_liveMap == null) return;
+            var x = Session != null ? Session.Exploration : null;
+            var s = SpaceFlightSettings.Active;
+            if (_liveGalaxy) SpaceMapShipMarker.PlaceOnGalaxyMap(_liveMap, x, s);
+            else
+            {
+                var sys = ViewedSystem(x);
+                SpaceMapShipMarker.PlaceOnSystemMap(_liveMap, x, sys, _placed, _systemMaxAU, s);
+            }
+            _liveMap.RefreshShip();
+        }
 
         protected override void Build(VisualElement body)
         {
@@ -84,6 +104,7 @@ namespace DMI.Xenoarch.Ship
             MapHeader(mid, x, false);
             var map = new MapView3D(_sysView); mid.Add(map);
             FillSystemMap(map, sys, x);
+            _liveMap = map; _liveGalaxy = false;
             map.Clicked += id => { _selectedId = id; _message = null; Refresh(); };
 
             // --- right: details + actions
@@ -276,9 +297,22 @@ namespace DMI.Xenoarch.Ship
         }
 
         /// <summary>Map units: star at the origin, planets on log-scaled orbits (radius 0..1), moons around their parent.</summary>
+        StarSystemDefinition ViewedSystem(ExplorationService x)
+        {
+            if (x == null) return null;
+            if (!string.IsNullOrEmpty(_viewSystemId) && x.Galaxy != null)
+            {
+                var sys = x.Galaxy.FindSystem(_viewSystemId);
+                if (sys != null) return sys;
+            }
+            return x.CurrentSystem;
+        }
+
         void FillSystemMap(MapView3D map, StarSystemDefinition sys, ExplorationService x)
         {
             map.Extent = 1.08f;
+            _placed.Clear();
+            if (sys == null) return;
             float maxAU = 0.1f;
             bool hasStar = false;
             foreach (var b in sys.AllBodies) { if (string.IsNullOrEmpty(b.parentId)) maxAU = Mathf.Max(maxAU, b.orbitAU); if (b.kind == CelestialKind.Star) hasStar = true; }
@@ -300,37 +334,45 @@ namespace DMI.Xenoarch.Ship
                     }
                 }
             }
-            float R(float au) => au <= 0f ? 0f : Mathf.Log(1f + au * 4f) / Mathf.Log(1f + maxAU * 4f);
-            var placed = new Dictionary<string, Vector3>();
-            foreach (var b in Ordered(sys))
+            var helio = new List<CelestialBodyDefinition>();
+            var children = new List<CelestialBodyDefinition>();
+            SpaceOrbitLayout.SplitBodies(sys, helio, children, out maxAU, out int ringCount, out _);
+            var layout = new List<SpaceOrbitLayout.Helio>();
+            var settings = SpaceFlightSettings.Active;
+            SpaceOrbitLayout.ComputeHelio(helio, maxAU, ringCount, SpaceOrbitLayout.Spacing(settings), 1.0, layout);
+            foreach (var h in layout)
             {
-                bool child = !string.IsNullOrEmpty(b.parentId);
-                Vector3 p;
-                if (!child)
-                {
-                    float r = R(b.orbitAU);
-                    if (r > 0f) map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.16f*2f) });
-                    float ang = (Mathf.Abs(b.seed) % 360) * Mathf.Deg2Rad;
-                    p = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
-                }
-                else
-                {
-                    placed.TryGetValue(b.parentId, out var pp);
-                    int idx = 0; foreach (var s in sys.AllBodies) { if (s == b) break; if (s.parentId == b.parentId) idx++; }
-                    float ang = idx * 2.1f + 0.6f, rr = 0.035f + idx * 0.012f;
-                    p = pp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rr;
-                    map.Rings.Add(new MapView3D.Ring { centre = pp, radius = rr, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.08f*2f) });
-                }
-                placed[b.Id] = p;
-                bool known = x.IsDiscovered(b.Id);
-                map.Items.Add(new MapView3D.Item
-                {
-                    id = b.Id, pos = p, label = known ? b.displayName : "?",
-                    color = known ? b.mapColor : XenoarchPalette.Secondary,
-                    size = b.kind == CelestialKind.Star ? 22f : child ? 6f : b.kind == CelestialKind.Belt ? 5f : 10f,
-                    selected = b.Id == _selectedId, here = b.Id == x.Ship.currentBodyId, dim = !known, alwaysLabel = !child,
-                });
+                var b = sys.FindBody(h.id);
+                if (b == null) continue;
+                if (h.visualNorm > 0f) map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = h.visualNorm, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.32f) });
+                var p = new Vector3(Mathf.Cos(h.angleRad), 0f, Mathf.Sin(h.angleRad)) * h.visualNorm;
+                _placed[b.Id] = p;
+                AddTerminalBody(map, x, b, p, child: false);
             }
+            foreach (var b in children)
+            {
+                _placed.TryGetValue(b.parentId, out var pp);
+                int idx = SpaceOrbitLayout.ChildIndex(children, b);
+                float ang = SpaceOrbitLayout.ChildAngleRad(idx), rr = SpaceOrbitLayout.ChildMapRadius(idx);
+                var p = pp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rr;
+                map.Rings.Add(new MapView3D.Ring { centre = pp, radius = rr, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.16f) });
+                _placed[b.Id] = p;
+                AddTerminalBody(map, x, b, p, child: true);
+            }
+            _systemMaxAU = maxAU;
+            SpaceMapShipMarker.PlaceOnSystemMap(map, x, sys, _placed, maxAU, settings);
+        }
+
+        void AddTerminalBody(MapView3D map, ExplorationService x, CelestialBodyDefinition b, Vector3 p, bool child)
+        {
+            bool known = x.IsDiscovered(b.Id);
+            map.Items.Add(new MapView3D.Item
+            {
+                id = b.Id, pos = p, label = known ? b.displayName : "?",
+                color = known ? (b.mapColor.a > 0.01f ? b.mapColor : XenoarchPalette.Text) : XenoarchPalette.Secondary,
+                size = b.kind == CelestialKind.Star ? 22f : child ? 6f : b.kind == CelestialKind.Belt ? 5f : 10f,
+                selected = b.Id == _selectedId, here = b.Id == x.Ship.currentBodyId, dim = !known, alwaysLabel = !child,
+            });
         }
 
         // ------------------------------------------------------------------ galaxy
@@ -365,6 +407,7 @@ namespace DMI.Xenoarch.Ship
             var mid = Col(body, true);
             MapHeader(mid, x, true);
             var map = new MapView3D(_galView); mid.Add(map);
+            _liveMap = map; _liveGalaxy = true;
             float ext = 2f;
             foreach (var s in known) ext = Mathf.Max(ext, (s.galacticPosition - here.galacticPosition).magnitude);
             map.Extent = ext * 1.1f;
@@ -382,6 +425,7 @@ namespace DMI.Xenoarch.Ship
                     size = s == here ? 12f : signal ? 11f : 8f, selected = s.Id == _selectedSystemId, here = s == here,
                 });
             }
+            SpaceMapShipMarker.PlaceOnGalaxyMap(map, x, SpaceFlightSettings.Active);
             map.Clicked += id => { _selectedSystemId = id; Refresh(); };
 
             var right = Col(body); right.style.minHeight = 0; right.style.overflow = Overflow.Hidden;

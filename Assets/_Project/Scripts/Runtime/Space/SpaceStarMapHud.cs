@@ -630,7 +630,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 });
             }
             _mapCap.text = $"GALACTIC PLANE  ·  FTL RANGE {(x.FtlRangeLy > 0f ? x.FtlRangeLy.ToString("0.#") + " ly" : "—")}";
-            PlaceShipOnGalaxyMap(x);
+            SpaceMapShipMarker.PlaceOnGalaxyMap(_map, x, S);
         }
 
         void FillSystem(ExplorationService x, StarSystemDefinition sys)
@@ -685,7 +685,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 AddBodyItem(x, b, p, child: true);
             }
             _systemMaxAU = maxAU;
-            PlaceShipOnSystemMap(x, sys, placed, maxAU);
+            SpaceMapShipMarker.PlaceOnSystemMap(_map, x, sys, placed, maxAU, S);
             // gold sublight route in the current system
             var gold = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
             var from = x.CurrentBody;
@@ -710,97 +710,13 @@ namespace DMI.Xenoarch.SpaceFlight
             });
         }
 
-        void ConfigureShipMarker(Vector3 pos, float heading, bool atLocation, Vector3 anchor, float anchorRadius)
-        {
-            _map.HasShip = true;
-            _map.ShipPos = pos;
-            _map.ShipHeading = heading;
-            _map.ShipAtLocation = atLocation;
-            _map.ShipAnchor = atLocation ? anchor : pos;
-            _map.ShipAnchorRadius = anchorRadius;
-            _map.ShipColor = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
-        }
-
-        void ClearShipMarker() { _map.HasShip = false; _map.ShipAtLocation = false; }
-
-        /// <summary>System map: same radius mapping as the bodies. Docked / landed / inside a body's arrival
-        /// radius uses a compact gold chevron and arc beside the body, never over the planet dot or its label.</summary>
-        void PlaceShipOnSystemMap(ExplorationService x, StarSystemDefinition sys,
-            Dictionary<string, Vector3> placed, float maxAU)
-        {
-            ClearShipMarker();
-            if (x == null || sys == null || sys != x.CurrentSystem) return;
-            string hereId = x.Ship.currentBodyId;
-            var d = SpaceFlightDirector.Instance;
-            bool parked = d != null && d.Mode == SpaceFlightMode.Parked;
-            bool flyingFree = d != null && d.Origin != null && d.Pilot != null && d.Pilot.Controlling
-                && !x.Ship.landed && !x.Ship.docked
-                && d.Mode != SpaceFlightMode.Parked && d.Mode != SpaceFlightMode.Docked;
-            // Parked / docked / landed: compact marker beside the body. In flight, use the live world pose
-            // so the silhouette moves; currentBodyId alone must not pin the ship to the last planet.
-            if (!flyingFree && !string.IsNullOrEmpty(hereId) && placed != null && placed.TryGetValue(hereId, out var at))
-            {
-                float rad = 6f;
-                for (int i = 0; i < _map.Items.Count; i++) if (_map.Items[i].id == hereId) { rad = Mathf.Max(4f, _map.Items[i].size * 0.5f); break; }
-                ConfigureShipMarker(at, ShipMapHeading(d), true, at, rad);
-                return;
-            }
-            if (d == null || d.Origin == null) return;
-            float mAU = Mathf.Max(1f, S != null ? S.scale.metersPerAU : 2e6f);
-            var pos = SpaceOrbitLayout.WorldToMap(d.Origin.Focus, maxAU, mAU);
-            string nearId = null; float nearD = float.MaxValue; Vector3 nearP = pos; float nearRad = 6f;
-            const float arrive = 0.035f;
-            if (placed != null)
-            {
-                for (int i = 0; i < _map.Items.Count; i++)
-                {
-                    var it = _map.Items[i];
-                    if (string.IsNullOrEmpty(it.id)) continue;
-                    float dist = (it.pos - pos).magnitude;
-                    float rad = Mathf.Max(4f, it.size * 0.5f);
-                    if (dist < arrive && dist < nearD) { nearD = dist; nearId = it.id; nearP = it.pos; nearRad = rad; }
-                }
-            }
-            bool atLoc = nearId != null;
-            ConfigureShipMarker(atLoc ? nearP : pos, ShipMapHeading(d), atLoc, atLoc ? nearP : pos, nearRad);
-        }
-
         void RefreshShipMarker()
         {
             if (_map == null) return;
             var x = X;
-            if (_galaxy) PlaceShipOnGalaxyMap(x);
-            else PlaceShipOnSystemMap(x, ViewedSystem(x), _placed, _systemMaxAU);
+            if (_galaxy) SpaceMapShipMarker.PlaceOnGalaxyMap(_map, x, S);
+            else SpaceMapShipMarker.PlaceOnSystemMap(_map, x, ViewedSystem(x), _placed, _systemMaxAU, S);
             _map.RefreshShip();
-        }
-
-        void PlaceShipOnGalaxyMap(ExplorationService x)
-        {
-            ClearShipMarker();
-            if (x == null || string.IsNullOrEmpty(x.Ship.currentSystemId)) return;
-            for (int i = 0; i < _map.Items.Count; i++)
-            {
-                var it = _map.Items[i];
-                if (it.id != x.Ship.currentSystemId) continue;
-                ConfigureShipMarker(it.pos, 0f, true, it.pos, Mathf.Max(4f, it.size * 0.5f));
-                return;
-            }
-        }
-
-        const float MinVelocityHeading = 0.5f;
-
-        static float ShipMapHeading(SpaceFlightDirector d)
-        {
-            if (d == null || d.Origin == null) return 0f;
-            Vector3 dir = Vector3.zero;
-            var p = d.Pilot;
-            if (p != null && p.Velocity.sqrMagnitude >= MinVelocityHeading * MinVelocityHeading)
-                dir = p.Velocity;
-            if (dir.sqrMagnitude < 1e-6f)
-                dir = d.Origin.FocusRotation * Vector3.forward;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 1e-6f) return 0f;
-            return Mathf.Atan2(dir.x, dir.z);
         }
 
         // ---------------------------------------------------------------- panels

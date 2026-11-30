@@ -23,6 +23,7 @@ namespace DMI.Xenoarch.Ship
 
         protected override void Tick()
         {
+            RefreshLiveShipMarker();
             if (!_survey) return;
             var kb = Keyboard.current; var sv = Session?.Survey;
             if (kb == null || sv == null) return;

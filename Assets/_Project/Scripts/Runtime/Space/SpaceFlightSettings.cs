@@ -515,6 +515,34 @@ namespace DMI.Xenoarch.SpaceFlight
         public HudSettings hud = new HudSettings();
         public PlanetMeshSettings planetMesh = new PlanetMeshSettings();
         public ApproachScaleSettings approachScale = new ApproachScaleSettings();
+        public StarTracerSettings starTracers = new StarTracerSettings();
+
+        [Serializable]
+        public sealed class StarTracerSettings
+        {
+            [Tooltip("1P helm star streaks outside the cockpit window (space layer only).")]
+            public bool enabled = true;
+            [Tooltip("How many streaks to keep in the pool.")]
+            [Range(0, 400)] public int count = 80;
+            [Tooltip("Speed (m/s) below which the effect fades out.")]
+            [Range(0f, 500f)] public float speedThreshold = 12f;
+            [Tooltip("Log-scale reference for the most stretched sublight streaks (m/s).")]
+            [Range(100f, 10000000f)] public float sublightReferenceSpeed = 20000f;
+            [Range(0.1f, 80f)] public float minLength = 2f;
+            [Range(1f, 4000f)] public float maxLength = 160f;
+            [Range(0.5f, 4000f)] public float minSpeed = 8f;
+            [Range(1f, 20000f)] public float maxSpeed = 400f;
+            [Range(0.005f, 4f)] public float width = 0.035f;
+            [Range(1f, 8f)] public float boostWidth = 1.8f;
+            [Tooltip("How far off the view axis streaks may spawn (metres).")]
+            [Range(0.2f, 40f)] public float spawnRadius = 6f;
+            [Tooltip("How far ahead of the camera the spawn tunnel extends (metres).")]
+            [Range(2f, 400f)] public float spawnDepth = 50f;
+            [Tooltip("Minimum distance in front of SpaceCamera (metres). Keeps streaks outside the cockpit.")]
+            [Range(0.5f, 30f)] public float spawnNear = 2.5f;
+            [Range(0.05f, 8f)] public float fadeSeconds = 0.55f;
+            public Color color = new Color(0.85f, 0.93f, 1f, 0.9f);
+        }
 
         static SpaceFlightSettings _active;
         /// <summary>The project asset, or built-in defaults when Setup has not been run.</summary>
@@ -528,6 +556,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (_active == null) { _active = CreateInstance<SpaceFlightSettings>(); _active.name = "SpaceFlightSettings (defaults)"; _active.hideFlags = HideFlags.DontSave; }
                 }
                 if (_active.approachScale == null) _active.approachScale = new ApproachScaleSettings();
+                if (_active.starTracers == null) _active.starTracers = new StarTracerSettings();
                 return _active;
             }
         }
@@ -546,6 +575,20 @@ namespace DMI.Xenoarch.SpaceFlight
                 planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
             if (approachScale == null) approachScale = new ApproachScaleSettings();
             approachScale.closeUpRadiusKm = Mathf.Clamp(approachScale.closeUpRadiusKm, 10f, 1000f);
+            if (starTracers == null) starTracers = new StarTracerSettings();
+            starTracers.count = Mathf.Clamp(starTracers.count, 0, 400);
+            starTracers.speedThreshold = Mathf.Clamp(starTracers.speedThreshold, 0f, 500f);
+            starTracers.sublightReferenceSpeed = Mathf.Clamp(starTracers.sublightReferenceSpeed, 100f, 10000000f);
+            starTracers.minLength = Mathf.Clamp(starTracers.minLength, 0.1f, 80f);
+            starTracers.maxLength = Mathf.Clamp(starTracers.maxLength, 1f, 4000f);
+            starTracers.minSpeed = Mathf.Clamp(starTracers.minSpeed, 0.5f, 4000f);
+            starTracers.maxSpeed = Mathf.Clamp(starTracers.maxSpeed, 1f, 20000f);
+            starTracers.width = Mathf.Clamp(starTracers.width, 0.005f, 4f);
+            starTracers.boostWidth = Mathf.Clamp(starTracers.boostWidth, 1f, 8f);
+            starTracers.spawnRadius = Mathf.Clamp(starTracers.spawnRadius, 0.2f, 40f);
+            starTracers.spawnDepth = Mathf.Clamp(starTracers.spawnDepth, 2f, 400f);
+            starTracers.spawnNear = Mathf.Clamp(starTracers.spawnNear, 0.5f, 30f);
+            starTracers.fadeSeconds = Mathf.Clamp(starTracers.fadeSeconds, 0.05f, 8f);
             approachScale.approachShellRadii = Mathf.Clamp(approachScale.approachShellRadii, 1.2f, 20f);
             approachScale.dropRadii = Mathf.Clamp(approachScale.dropRadii, 1.5f, 30f);
             approachScale.parkOrbitRadii = Mathf.Clamp(approachScale.parkOrbitRadii, 1.05f, 20f);

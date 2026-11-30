@@ -291,3 +291,19 @@ MonoBehaviour:
     approachShellRadii: 5
     dropRadii: 6
     parkOrbitRadii: 1.6
+  starTracers:
+    enabled: 1
+    count: 80
+    speedThreshold: 12
+    sublightReferenceSpeed: 20000
+    minLength: 2
+    maxLength: 160
+    minSpeed: 8
+    maxSpeed: 400
+    width: 0.035
+    boostWidth: 1.8
+    spawnRadius: 6
+    spawnDepth: 50
+    spawnNear: 2.5
+    fadeSeconds: 0.55
+    color: {r: 0.85, g: 0.93, b: 1, a: 0.9}

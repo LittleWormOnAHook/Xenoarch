@@ -47,6 +47,7 @@ namespace DMI.Xenoarch.UI
         public float ShipHeading;
         public Color ShipColor = XenoarchPalette.Primary;
         public float ShipAnchorRadius = 6f;
+        public string ShipLabel = "SHIP";
         public event Action<string> Clicked;
         /// <summary>Raised after a double-click focused a body.</summary>
         public event Action<string> Focused;
@@ -159,12 +160,24 @@ namespace DMI.Xenoarch.UI
                 _youLab.style.color = XenoarchPalette.Primary;
                 Add(_youLab);
             }
-            if (!HasShip || ShipAtLocation) { _youLab.style.display = DisplayStyle.None; return; }
-            var s = ToScreen(ShipPos, out float depth);
+            if (!HasShip) { _youLab.style.display = DisplayStyle.None; return; }
+            var src = ShipAtLocation ? ShipAnchor : ShipPos;
+            var s = ToScreen(src, out float depth);
             if (!contentRect.Contains(s) || depth < -0.001f) { _youLab.style.display = DisplayStyle.None; return; }
+            _youLab.text = string.IsNullOrEmpty(ShipLabel) ? "SHIP" : ShipLabel;
+            _youLab.style.color = ShipColor.a > 0.01f ? ShipColor : XenoarchPalette.Primary;
             _youLab.style.display = DisplayStyle.Flex;
-            _youLab.style.left = s.x + 12f;
-            _youLab.style.top = s.y - 6f;
+            if (ShipAtLocation)
+            {
+                float rad = Mathf.Max(3f, ShipAnchorRadius);
+                _youLab.style.left = s.x - (rad + 36f);
+                _youLab.style.top = s.y - 8f;
+            }
+            else
+            {
+                _youLab.style.left = s.x + 12f;
+                _youLab.style.top = s.y - 6f;
+            }
         }
 
         struct LabelPlace { public int index, item, priority; public Vector2 marker; public float offset, depth; public string text; public bool hover; }
@@ -404,14 +417,17 @@ namespace DMI.Xenoarch.UI
                 p2.lineWidth = 1.2f;
                 p2.strokeColor = XenoarchPalette.A(gold, 0.35f + 0.55f * pulse);
                 p2.BeginPath(); p2.Arc(a, rad + 4f, -70f, 50f); p2.Stroke(); // partial arc, leaves the label side open
-                // Tiny chevron offset opposite the usual label (to the left of the dot).
-                var c = a + new Vector2(-(rad + 8f), 1f);
-                p2.lineWidth = 1.1f;
-                p2.strokeColor = XenoarchPalette.A(gold, 0.55f + 0.4f * pulse);
+                // Filled chevron to the left of the body, clear of the planet dot and its label.
+                var c = a + new Vector2(-(rad + 11f), 1f);
+                p2.fillColor = XenoarchPalette.A(gold, 0.72f + 0.28f * pulse);
+                p2.strokeColor = XenoarchPalette.A(gold, 0.9f);
+                p2.lineWidth = 1.2f;
                 p2.BeginPath();
-                p2.MoveTo(c + new Vector2(3.2f, -3.6f));
-                p2.LineTo(c + new Vector2(0f, 4.2f));
-                p2.LineTo(c + new Vector2(-3.2f, -3.6f));
+                p2.MoveTo(c + new Vector2(0f, 6.4f));
+                p2.LineTo(c + new Vector2(4.6f, -4.6f));
+                p2.LineTo(c + new Vector2(-4.6f, -4.6f));
+                p2.ClosePath();
+                p2.Fill();
                 p2.Stroke();
                 return;
             }
