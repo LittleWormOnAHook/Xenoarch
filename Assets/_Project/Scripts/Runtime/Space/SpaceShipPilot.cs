@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
@@ -75,7 +76,8 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>F3 automatic approach (landing / docking / orbit capture) owns the pose; input is ignored.</summary>
         public bool AutopilotActive { get; private set; }
         float _subCharge, _subRamp, _subCruise, _fuelAcc;
-        string _subIgnoreId, _subTargetId;
+        readonly HashSet<string> _subIgnoreIds = new HashSet<string>();
+        string _subTargetId;
         bool _subTargetLocal;   // F4: tagged station / asteroid instead of a plotted body
 
         bool TrySubTarget(out SpaceVector3d p, out float r)
@@ -109,6 +111,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             Velocity = Vector3.zero; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
             _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; SublightEngaged = false; CruiseLocked = false; OffTargetWarningUntil = 0f; _sublightGraceUntil = 0f; _shiftBoostLogged = false; _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
+            _subIgnoreIds.Clear(); _subTargetId = null; _subTargetLocal = false; SublightTargetName = null;
         }
 
         // ---------------------------------------------------------------- controls on / off
@@ -533,14 +536,19 @@ namespace DMI.Xenoarch.SpaceFlight
             if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
             var o = d.Origin;
             BindSublightTarget();
-            // Bodies we are already inside the drop radius of don't drop us until we've left them.
-            _subIgnoreId = null;
+            // Ignore every body we are already inside (the Sun's drop sphere reaches past 1 AU, so a single
+            // first match would ignore the Sun and then immediately drop out near Earth).
+            _subIgnoreIds.Clear();
+            float dropMul = s.sublight.dropRadiusBodyRadii;
             foreach (var kv in d.Builder.Bodies)
             {
                 var a = kv.Value;
                 if (a == null || a.radius <= 0f) continue;
-                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * s.sublight.dropRadiusBodyRadii) { _subIgnoreId = kv.Key; break; }
+                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * dropMul) _subIgnoreIds.Add(kv.Key);
             }
+            var here = x != null ? x.Ship.currentBodyId : null;
+            if (!string.IsNullOrEmpty(here)) _subIgnoreIds.Add(here);
+            if (_subIgnoreIds.Count > 0) ShiftDiag("sublight ignore departures: " + string.Join(", ", _subIgnoreIds));
             SublightEngaged = true; _subCharge = 0f;
             _sublightGraceUntil = Time.unscaledTime + 0.35f;
             d.SetDrive(SpaceDrive.Sublight);
@@ -643,13 +651,22 @@ namespace DMI.Xenoarch.SpaceFlight
             var pos = o.Focus;
             var fwd = o.FocusRotation * Vector3.forward;
             double stop = SpaceFlightMath.SublightStopDistance(SublightSpeed, s.ion.maxSpeed, sub.decelSeconds);
+            bool haveTarget = _subTargetId != null;
             foreach (var kv in b.Bodies)
             {
                 var a = kv.Value;
                 if (a == null || a.radius <= 0f) continue;
                 var off = a.position - pos;
                 double dist = off.Magnitude, dropR = a.radius * sub.dropRadiusBodyRadii;
-                if (kv.Key == _subIgnoreId) { if (dist > dropR * 1.05) _subIgnoreId = null; continue; }
+                if (_subIgnoreIds.Contains(kv.Key))
+                {
+                    // Stay ignored until clearly outside the drop sphere plus stopping distance.
+                    if (dist > dropR * 1.05 + stop) _subIgnoreIds.Remove(kv.Key);
+                    continue;
+                }
+                // With a bound destination, only arrive at that body — not at Earth / the Sun on the way out.
+                if (haveTarget && !_subTargetLocal && kv.Key != _subTargetId) continue;
+                if (haveTarget && _subTargetLocal) continue;
                 if (Vector3.Dot(fwd, off.Normalized.ToVector3()) <= 0.2f) continue;   // only what's ahead
                 if (dist - stop > dropR) continue;
                 SublightEta = -1f;
@@ -659,11 +676,19 @@ namespace DMI.Xenoarch.SpaceFlight
             void Dock(SpaceDockPoints dk)
             {
                 if (dk == null || !SublightEngaged) return;
+                // Going to a plotted body: don't drop at stations en route. Going to a tagged dock: only that dock.
+                if (haveTarget && !_subTargetLocal) return;
+                if (haveTarget && _subTargetLocal && dk.stationId != _subTargetId) return;
                 // True position from the anchor: the transform is impostor-placed (a station 2,000 km out sits ~68 km away).
                 var an = dk.Anchor;
                 var ap = an != null ? an.position : o.ToSpace(dk.transform.position);
                 var off = ap - pos;
                 double dist = off.Magnitude, dropR = System.Math.Max(sub.stationDropDistance, s.docking.popupRange);
+                if (!string.IsNullOrEmpty(dk.stationId) && _subIgnoreIds.Contains(dk.stationId))
+                {
+                    if (dist > dropR * 1.05 + stop) _subIgnoreIds.Remove(dk.stationId);
+                    return;
+                }
                 if (dist - stop > dropR) return;
                 if (dist > dropR && Vector3.Dot(fwd, off.Normalized.ToVector3()) <= StationAheadDot) return;   // only what's ahead (~45°), unless already inside the drop radius
                 DropSublight($"Sublight: dropping out near {dk.displayName}.");
