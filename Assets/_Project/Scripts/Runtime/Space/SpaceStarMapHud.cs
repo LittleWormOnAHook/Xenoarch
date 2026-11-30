@@ -654,45 +654,32 @@ namespace DMI.Xenoarch.SpaceFlight
                     }
                 }
             }
-            float spacing = Mathf.Clamp(S != null ? S.hud.starMapOrbitSpacing : 3.5f, 0.25f, 8f);
-            float LogR(float au) => au <= 0f ? 0f : Mathf.Log(1f + au * 4f) / Mathf.Log(1f + maxAU * 4f);
             var placed = new Dictionary<string, Vector3>();
             var helio = new List<CelestialBodyDefinition>();
             var children = new List<CelestialBodyDefinition>();
-            foreach (var b in sys.AllBodies)
+            SpaceOrbitLayout.SplitBodies(sys, helio, children, out maxAU, out int ringCount, out _);
+            var layout = new List<SpaceOrbitLayout.Helio>();
+            SpaceOrbitLayout.ComputeHelio(helio, maxAU, ringCount, SpaceOrbitLayout.Spacing(S), 1.0, layout);
+            foreach (var h in layout)
             {
+                var b = sys.FindBody(h.id);
                 if (b == null) continue;
-                if (string.IsNullOrEmpty(b.parentId)) helio.Add(b); else children.Add(b);
-            }
-            helio.Sort((a, c) => a.orbitAU.CompareTo(c.orbitAU));
-            int ringCount = 0; foreach (var b in helio) if (b.orbitAU > 0f) ringCount++;
-            int ring = 0;
-            foreach (var b in helio)
-            {
-                float logR = LogR(b.orbitAU);
-                float evenR = b.orbitAU <= 0f || ringCount <= 0 ? 0f : (ring + 1) / (float)(ringCount + 0.15f);
-                float t = Mathf.InverseLerp(1f, 8f, spacing);
-                float r = Mathf.Lerp(logR, evenR, t);
-                if (b.orbitAU > 0f) ring++;
-                if (r > 0f) _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.32f) });
-                // Golden-angle phase so neighbouring orbits are not stacked on one line; seed adds a small unique jitter.
-                int rank = Mathf.Max(0, ring - 1);
-                float ang = (rank * 137.508f + (Mathf.Abs(b.seed) % 47)) * Mathf.Deg2Rad;
-                var p = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
+                if (h.visualNorm > 0f) _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = h.visualNorm, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.32f) });
+                var p = new Vector3(Mathf.Cos(h.angleRad), 0f, Mathf.Sin(h.angleRad)) * h.visualNorm;
                 placed[b.Id] = p;
                 AddBodyItem(x, b, p, child: false);
             }
             foreach (var b in children)
             {
                 placed.TryGetValue(b.parentId, out var pp);
-                int idx = 0; foreach (var s in children) { if (s == b) break; if (s.parentId == b.parentId) idx++; }
-                float ang = idx * 2.1f + 0.6f, rr = 0.045f + idx * 0.016f;
+                int idx = SpaceOrbitLayout.ChildIndex(children, b);
+                float ang = SpaceOrbitLayout.ChildAngleRad(idx), rr = SpaceOrbitLayout.ChildMapRadius(idx);
                 var p = pp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rr;
                 _map.Rings.Add(new MapView3D.Ring { centre = pp, radius = rr, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.16f) });
                 placed[b.Id] = p;
                 AddBodyItem(x, b, p, child: true);
             }
-            PlaceShipOnSystemMap(x, sys, placed, LogR, spacing, maxAU, ringCount);
+            PlaceShipOnSystemMap(x, sys, placed, maxAU);
             // gold sublight route in the current system
             var gold = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
             var from = x.CurrentBody;
@@ -733,7 +720,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>System map: same radius mapping as the bodies. Docked / landed / inside a body's arrival
         /// radius uses a compact gold chevron and arc beside the body, never over the planet dot or its label.</summary>
         void PlaceShipOnSystemMap(ExplorationService x, StarSystemDefinition sys,
-            Dictionary<string, Vector3> placed, System.Func<float, float> logR, float spacing, float maxAU, int ringCount)
+            Dictionary<string, Vector3> placed, float maxAU)
         {
             ClearShipMarker();
             if (x == null || sys == null || sys != x.CurrentSystem) return;
@@ -748,16 +735,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
             if (d == null || d.Origin == null) return;
-            var focus = d.Origin.Focus;
             float mAU = Mathf.Max(1f, S != null ? S.scale.metersPerAU : 2e6f);
-            float au = (float)(focus.Magnitude / mAU);
-            var fv = (focus.Magnitude > 1.0 ? focus.Normalized : new SpaceVector3d(1, 0, 0)).ToVector3();
-            float ang = Mathf.Atan2(fv.z, fv.x);
-            float log = logR(au);
-            float even = au <= 0f || ringCount <= 0 || maxAU <= 0f ? 0f : Mathf.Clamp01(au / maxAU) * (ringCount / (ringCount + 0.15f));
-            float blend = Mathf.InverseLerp(1f, 8f, spacing);
-            float r = Mathf.Lerp(log, even, blend);
-            var pos = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
+            var pos = SpaceOrbitLayout.WorldToMap(d.Origin.Focus, maxAU, mAU);
             string nearId = null; float nearD = float.MaxValue; Vector3 nearP = pos; float nearRad = 6f;
             const float arrive = 0.035f;
             for (int i = 0; i < _map.Items.Count; i++)

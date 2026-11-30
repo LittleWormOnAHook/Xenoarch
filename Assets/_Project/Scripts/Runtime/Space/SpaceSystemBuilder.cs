@@ -71,19 +71,34 @@ namespace DMI.Xenoarch.SpaceFlight
             StarLight.shadows = LightShadows.None;
             StarLight.cullingMask = 1 << _layer;
 
-            // Orbits (seeded angles), then bodies.
+            // Orbits from the shared layout (same phase + heliocentric radius as the system map).
+            var helio = new List<CelestialBodyDefinition>();
+            var children = new List<CelestialBodyDefinition>();
+            SpaceOrbitLayout.SplitBodies(sys, helio, children, out float maxAU, out int ringCount, out _);
+            var layout = new List<SpaceOrbitLayout.Helio>();
+            SpaceOrbitLayout.ComputeHelio(helio, maxAU, ringCount, SpaceOrbitLayout.Spacing(s), sc.metersPerAU, layout);
             foreach (var b in sys.AllBodies)
             {
                 if (b == null || b.kind == CelestialKind.Star) continue;
-                int h = b.seed != 0 ? b.seed : SpaceFlightMath.StableHash(b.Id);
-                double angle0 = (h & 0xFFFF) / 65535.0 * System.Math.PI * 2.0;
                 var parent = string.IsNullOrEmpty(b.parentId) ? null : sys.FindBody(b.parentId);
-                double r;
-                if (parent == null || parent.kind == CelestialKind.Star) r = System.Math.Max(0.0, b.orbitAU) * sc.metersPerAU;
+                double r, angle0;
+                if (parent == null || parent.kind == CelestialKind.Star)
+                {
+                    if (SpaceOrbitLayout.TryGet(layout, b.Id, out var h))
+                    {
+                        r = h.worldRadius;
+                        angle0 = h.angleRad;
+                    }
+                    else
+                    {
+                        r = System.Math.Max(0.0, b.orbitAU) * sc.metersPerAU;
+                        angle0 = (SpaceOrbitLayout.SeedOf(b) & 0xFFFF) / 65535.0 * System.Math.PI * 2.0;
+                    }
+                }
                 else
                 {
-                    double pr = BodyRadius(parent, sc), br = BodyRadius(b, sc);
-                    r = System.Math.Max(b.orbitAU * sc.metersPerAU * sc.moonOrbitScale, pr * sc.moonMinOrbitParentRadii + br);
+                    r = SpaceOrbitLayout.MoonWorldRadius(b, parent, sc, BodyRadius(parent, sc), BodyRadius(b, sc));
+                    angle0 = SpaceOrbitLayout.ChildAngleRad(SpaceOrbitLayout.ChildIndex(children, b));
                 }
                 if (parent == null && r < starR * 2.0) r = starR * 2.0 + BodyRadius(b, sc);
                 double period = b.orbitPeriodDays > 0f ? b.orbitPeriodDays * 86400.0 : 0.0;
