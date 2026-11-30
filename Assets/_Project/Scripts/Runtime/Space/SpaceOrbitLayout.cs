@@ -181,5 +181,38 @@ namespace DMI.Xenoarch.SpaceFlight
             ComputeHelio(bodies, maxAU, ringCount, spacing, metersPerAU, layout);
             return Vector3.Distance(WorldToRealAU(fromWorld, layout), WorldToRealAU(toWorld, layout));
         }
+
+        public static void BuildHelio(StarSystemDefinition sys, float metersPerAU, float spacing, List<Helio> dest)
+        {
+            var bodies = new List<CelestialBodyDefinition>();
+            var children = new List<CelestialBodyDefinition>();
+            SplitBodies(sys, bodies, children, out float maxAU, out int ringCount, out _);
+            if (dest == null) dest = new List<Helio>(bodies.Count);
+            ComputeHelio(bodies, maxAU, ringCount, spacing, metersPerAU, dest);
+        }
+
+        /// <summary>Inverse of WorldRadiusToRealAU: real AU to the layout's world radius in metres.</summary>
+        public static double RealAUToWorldRadius(IList<Helio> helio, float au)
+        {
+            if (helio == null || helio.Count == 0 || au <= 0f) return 0.0;
+            int n = helio.Count, i0 = 0;
+            while (i0 < n && helio[i0].orbitAU <= 0f) i0++;
+            if (i0 >= n) return 0.0;
+            if (au <= helio[i0].orbitAU)
+                return helio[i0].worldRadius * (au / (double)Mathf.Max(1e-6f, helio[i0].orbitAU));
+            for (int i = i0; i < n - 1; i++)
+            {
+                var a = helio[i]; var b = helio[i + 1];
+                if (b.orbitAU <= a.orbitAU) continue;
+                if (au <= b.orbitAU)
+                {
+                    double t = (au - a.orbitAU) / (double)(b.orbitAU - a.orbitAU);
+                    return a.worldRadius + t * (b.worldRadius - a.worldRadius);
+                }
+            }
+            var last = helio[n - 1];
+            if (last.orbitAU <= 1e-6f) return last.worldRadius;
+            return last.worldRadius * (au / (double)last.orbitAU);
+        }
     }
 }

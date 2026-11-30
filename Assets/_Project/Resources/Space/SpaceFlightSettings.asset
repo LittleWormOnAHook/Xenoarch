@@ -64,6 +64,13 @@ MonoBehaviour:
     disengageDropsAlongRoute: 1
     dropNearPointOfInterestChance: 0.25
     fullTankRangeAU: 25
+  emergencyFuel:
+    freighterSpeedMps: 100000
+    units: 0
+    costMultiplier: 2
+    fallbackPricePerUnit: 4
+    minSpawnAU: 0.4
+    maxSpawnAU: 30
   scale:
     metersPerAU: 2000000
     planetScale: 0.02

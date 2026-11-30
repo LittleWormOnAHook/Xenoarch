@@ -109,6 +109,23 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         [Serializable]
+        public sealed class EmergencyFuelSettings
+        {
+            [Tooltip("Freighter speed in game-world metres per second (1 AU = scale.metersPerAU).")]
+            [Range(1000f, 1.0e8f)] public float freighterSpeedMps = 100000f;
+            [Tooltip("Units delivered on arrival. 0 = fill the tank.")]
+            [Range(0f, 10000f)] public float units = 0f;
+            [Tooltip("Price multiplier on the normal station fuel price per unit (2 = double).")]
+            [Range(0.1f, 20f)] public float costMultiplier = 2f;
+            [Tooltip("Credits per fuel unit if no station refuelling price is authored.")]
+            [Range(0f, 1000f)] public float fallbackPricePerUnit = 4f;
+            [Tooltip("Minimum real-AU heliocentric radius in Sol for a random freighter spawn.")]
+            [Range(0.1f, 50f)] public float minSpawnAU = 0.4f;
+            [Tooltip("Maximum real-AU heliocentric radius in Sol for a random freighter spawn.")]
+            [Range(0.5f, 80f)] public float maxSpawnAU = 30f;
+        }
+
+        [Serializable]
         public sealed class AlertLightSettings
         {
             [Tooltip("Emission when the ship is stopped (or coasting without thrust).")] public Color stopped = Color.white;
@@ -207,6 +224,7 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key starMap = Key.M;
             [Tooltip("HOLD while piloting to spool FTL to a plotted or T-tagged destination. On foot, F still toggles the helmet lamps.")]
             public Key ftlJump = Key.F;
+            [Tooltip("Call an emergency fuel freighter (anytime, at double the station fuel price).")] public Key emergencyFuel = Key.H;
         }
 
         [Serializable]
@@ -433,6 +451,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public IonSettings ion = new IonSettings();
         public SublightSettings sublight = new SublightSettings();
         public FtlSettings ftl = new FtlSettings();
+        public EmergencyFuelSettings emergencyFuel = new EmergencyFuelSettings();
         public AlertLightSettings alertLights = new AlertLightSettings();
         public ScaleSettings scale = new ScaleSettings();
         public CameraSettings cameras = new CameraSettings();

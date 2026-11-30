@@ -60,6 +60,7 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceStarMapHud>();   // in-flight galaxy / system map
             gameObject.AddComponent<SpaceAlertLights>();  // "Alert Light" emission by drive state
             gameObject.AddComponent<SpaceFtlPilotJump>(); // hold F while piloting to jump
+            gameObject.AddComponent<SpaceEmergencyFuel>(); // H: emergency fuel freighter
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

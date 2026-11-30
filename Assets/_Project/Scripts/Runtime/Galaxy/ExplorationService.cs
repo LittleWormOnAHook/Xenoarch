@@ -43,6 +43,12 @@ namespace DMI.Xenoarch.Galaxy
         [Tooltip("Free-flight rotation (only read when hasSpacePose).")] public Quaternion spaceRotation = Quaternion.identity;
         [Tooltip("Sublight drive upgrade tier: sublight time multiplier 10x at tier 0 down to 4x at the last tier (SpaceFlightSettings).")] public int sublightTier;
         [Tooltip("Shield damage taken (0 = full shields; no combat, hazards only).")] public float shieldDamage;
+        [Tooltip("Emergency fuel freighter is inbound. Missing in older saves = false.")] public bool emergencyFuelPending;
+        public double emergencyFuelX, emergencyFuelY, emergencyFuelZ;
+        [Tooltip("PlaySeconds when the freighter arrives.")] public float emergencyFuelArriveAt;
+        public float emergencyFuelUnits;
+        public int emergencyFuelCost;
+        public int emergencyFuelCallSerial;
     }
 
     [Serializable]
