@@ -106,6 +106,8 @@ namespace DMI.Xenoarch.SpaceFlight
 
         string _seenSystemId, _seenBodyId;
         ShipState _seenShip;
+        // After an FTL arrival, keep the space view up at the destination even if the player is not at the helm.
+        bool _showSpaceAfterArrival;
 
         void Update()
         {
@@ -123,14 +125,17 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_seenSystemId != null && (x.Ship.currentSystemId != _seenSystemId || x.Ship.currentBodyId != _seenBodyId))
                 {
                     x.Ship.hasSpacePose = false;
-                    if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
+                    if (ftlRunning) _showSpaceAfterArrival = true;
+                    else if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
                     if (Pilot != null) Pilot.ResetMotion();
                     if (Docking != null) Docking.ResetState();
                 }
                 _seenSystemId = x.Ship.currentSystemId; _seenBodyId = x.Ship.currentBodyId;
+                if (x.Ship.landed || x.Ship.docked) _showSpaceAfterArrival = false;
             }
+            if (!aboard) _showSpaceAfterArrival = false;
 
-            bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling));
+            bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling) || _showSpaceAfterArrival);
             bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence);
 
             if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
@@ -197,6 +202,25 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             else Park();
             if (s.general.verboseLog) Debug.Log($"[Space] Space view shown ({SpaceSceneName}, system {_builtSystemId}, body {_parkedBodyId})");
+        }
+
+        /// <summary>Called when an FTL sequence finishes dropping out. Shows the destination immediately, whether or
+        /// not the player is still holding the helm. If they are, restore ion / flying; otherwise park in orbit.</summary>
+        public void OnFtlDropped()
+        {
+            var x = X; if (x == null) return;
+            _showSpaceAfterArrival = true;
+            if (Pilot != null && Pilot.Controlling)
+            {
+                if (Mode == SpaceFlightMode.FtlJump || Mode == SpaceFlightMode.FtlSpool || Mode == SpaceFlightMode.Parked)
+                    SetMode(SpaceFlightMode.Flying);
+                SetDrive(SpaceDrive.Ion);
+            }
+            else
+            {
+                if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
+                SetDrive(SpaceDrive.Ion);
+            }
         }
 
         public void HideSpaceView()

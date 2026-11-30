@@ -268,6 +268,8 @@ namespace DMI.Xenoarch.Ship
             CurrentPhase = Phase.Idle;
             if (Active == this) Active = null;
             _ftlCam = null; _ftlRig = null;
+            var dir = SpaceFlightDirector.Instance;
+            if (dir != null) dir.OnFtlDropped();
             var rt = XenoarchRuntime.Instance;
             if (rt != null && !string.IsNullOrEmpty(autosaveSlot)) rt.SaveGame(autosaveSlot);
         }

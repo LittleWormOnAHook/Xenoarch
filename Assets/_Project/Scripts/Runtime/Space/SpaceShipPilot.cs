@@ -179,7 +179,14 @@ namespace DMI.Xenoarch.SpaceFlight
             var kb = Keyboard.current;
             bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
 
-            if (Controlling && !CanFly()) ReleaseControls();
+            if (Controlling && !CanFly())
+            {
+                // Stay at the helm during an FTL jump so drop-out does not depend on taking the controls again.
+                var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
+                var seat = CockpitSeat.Occupied;
+                bool midFtl = ftl != null && ftl.Running && seat != null && !seat.Transitioning;
+                if (!midFtl) ReleaseControls();
+            }
             if (kb != null && !blocked && CanFly() && !AutopilotActive && Pressed(kb, s.keys.takeControls))
             {
                 if (Controlling) ReleaseControls(); else TakeControls();
