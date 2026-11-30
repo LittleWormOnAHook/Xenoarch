@@ -124,6 +124,11 @@ namespace DMI.Xenoarch.EditorTools
                 File.Delete(XenoarchRockSetup.Trigger);
                 XenoarchRockSetup.RunFromTrigger();
             }
+            if (File.Exists(XenoarchEuropaIceSetup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                File.Delete(XenoarchEuropaIceSetup.Trigger);
+                XenoarchEuropaIceSetup.RunFromTrigger();
+            }
             if (File.Exists(XenoarchDepthProbeSetup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 File.Delete(XenoarchDepthProbeSetup.Trigger);

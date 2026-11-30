@@ -90,6 +90,7 @@ namespace DMI.Xenoarch.Core
             gameObject.AddComponent<DMI.Xenoarch.UI.ObjectiveHud>();
             gameObject.AddComponent<DMI.Xenoarch.Excavation.ChamberDirector>();
             gameObject.AddComponent<DMI.Xenoarch.World.RockScatterDirector>();
+            gameObject.AddComponent<DMI.Xenoarch.World.EuropaIceDirector>();
             gameObject.AddComponent<DMI.Xenoarch.Galaxy.BeltFieldDirector>();
             _session.Artifacts.ResearchCompleted += (a, op, result) =>
                 _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Research,
