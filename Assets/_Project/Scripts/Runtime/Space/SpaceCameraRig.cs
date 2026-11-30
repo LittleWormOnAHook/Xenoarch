@@ -51,12 +51,11 @@ namespace DMI.Xenoarch.SpaceFlight
             rig.SpaceCamera.cullingMask = 1 << layer;
             rig.SpaceCamera.clearFlags = CameraClearFlags.Skybox;
             rig.SpaceCamera.depth = -10f;
-            var sky = rig.gameObject.GetComponent<Skybox>() ?? rig.gameObject.AddComponent<Skybox>();
-            sky.material = ResolveMilkyWaySky();
             rig._spaceData = rig.SpaceCamera.GetUniversalAdditionalCameraData();
             rig._spaceData.renderType = CameraRenderType.Base;
             rig._spaceData.renderPostProcessing = false;
             rig._spaceData.renderShadows = false;
+            rig.ApplyMilkyWaySky();
             return rig;
         }
 
@@ -65,6 +64,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public void Bind(Camera interior)
         {
             if (interior == null || interior == Interior) return;
+            if (_spaceData == null && SpaceCamera != null)
+                _spaceData = SpaceCamera.GetUniversalAdditionalCameraData();
+            if (_spaceData == null) return;
             Unbind();
             Interior = interior;
             _interiorData = interior.GetUniversalAdditionalCameraData();
@@ -103,6 +105,19 @@ namespace DMI.Xenoarch.SpaceFlight
             Interior = null; _interiorData = null;
         }
 
+        /// <summary>Add or update the per-camera Milky Way skybox. Uses Unity's overloaded null check
+        /// (the <c>??</c> operator does not) so a missing component cannot throw mid-Create and leave
+        /// the interior camera stuck as an overlay with no base stack.</summary>
+        void ApplyMilkyWaySky()
+        {
+            if (SpaceCamera == null) return;
+            SpaceCamera.clearFlags = CameraClearFlags.Skybox;
+            var sky = GetComponent<Skybox>();
+            if (sky == null) sky = gameObject.AddComponent<Skybox>();
+            var milky = ResolveMilkyWaySky();
+            if (sky != null && milky != null && sky.material != milky) sky.material = milky;
+        }
+
         /// <summary>Milky Way-only backdrop for the space camera. Painted orbit skies (Earth-like kit skies)
         /// stay off this camera; real planets are the in-scene bodies.</summary>
         public static Material ResolveMilkyWaySky()
@@ -132,10 +147,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
             SpaceCamera.farClipPlane = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
-            var sky = GetComponent<Skybox>() ?? gameObject.AddComponent<Skybox>();
-            var milky = ResolveMilkyWaySky();
-            if (milky != null && sky.material != milky) sky.material = milky;
-            SpaceCamera.clearFlags = CameraClearFlags.Skybox;
+            ApplyMilkyWaySky();
             if (_thirdPerson)
             {
                 SpaceCamera.fieldOfView = _chaseFov;

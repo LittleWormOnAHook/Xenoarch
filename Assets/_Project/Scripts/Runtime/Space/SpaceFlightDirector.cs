@@ -188,8 +188,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 SceneManager.MoveGameObjectToScene(root, _scene);
                 root.layer = s.general.spaceLayer;
                 _origin = root.AddComponent<SpaceFloatingOrigin>();
-                _rig = SpaceCameraRig.Create(root.transform, s.general.spaceLayer);
             }
+            if (_rig == null)
+                _rig = SpaceCameraRig.Create(_origin.transform, s.general.spaceLayer);
             _builder = SpaceSystemBuilder.Create(_scene, x.CurrentSystem, s);
             _builtSystemId = x.Ship.currentSystemId;
             if (x.Ship.hasSpacePose)
