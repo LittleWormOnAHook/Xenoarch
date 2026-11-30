@@ -142,8 +142,8 @@ namespace DMI.Xenoarch.EditorTools
                 log.AppendLine("SKIP 05_third_person_ship.png: thirdPersonShipPrefab is not assigned on SpaceFlightSettings.");
                 return;
             }
-            float radius = 280000f;
-            var p = NewPreview(65f, 400000f);
+            float radius = 500000f;
+            var p = NewPreview(65f, 800000f);
             try
             {
                 var moon = AddMoon(p, radius, 384, new Color(0.72f, 0.62f, 0.52f), bakedUnlit: false);
@@ -159,7 +159,7 @@ namespace DMI.Xenoarch.EditorTools
                 var back = -lookFwd * 220f + shipPos.normalized * 40f;
                 p.camera.transform.position = shipPos + back;
                 p.camera.transform.LookAt(shipPos + lookFwd * 80f, shipPos.normalized);
-                Save(p, "05_third_person_ship.png", log, "Third-person: visual copy of the 3P ship prefab near the large close-up Tony's Moon (8 km altitude). Prefab was not modified.");
+                Save(p, "05_third_person_ship_500km.png", log, "Third-person at 500 km close-up radius (8 km altitude). Prefab was not modified.");
                 Object.DestroyImmediate(ship);
                 Object.DestroyImmediate(moon);
             }

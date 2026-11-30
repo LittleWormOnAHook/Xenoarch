@@ -266,6 +266,14 @@ namespace DMI.Xenoarch.Scenes
             var sun = Shader.Find("Xenoarch/SunDisc"); if (sun != null) _samples.Add(new Material(sun) { name = "Warm Sun Disc (runtime)" });
             var plasma = Shader.Find("Xenoarch/StarPlasma"); if (plasma != null) _samples.Add(new Material(plasma) { name = "Warm Star Plasma (runtime)" });
             var corona = Shader.Find("Xenoarch/StarCorona"); if (corona != null) _samples.Add(new Material(corona) { name = "Warm Star Corona (runtime)" });
+            foreach (var n in new[] {
+                "Space Graphics Toolkit/Landscape",
+                "Space Graphics Toolkit/LandscapeStaticDual",
+                "Space Graphics Toolkit/LandscapeStaticSingle" })
+            {
+                var sh = Shader.Find(n);
+                if (sh != null) _samples.Add(new Material(sh) { name = "Warm " + n + " (runtime)" });
+            }
         }
 
         /// <summary>Shaders that can't (or needn't) be drawn on a plain quad: terrain (the scene's terrain draws itself),

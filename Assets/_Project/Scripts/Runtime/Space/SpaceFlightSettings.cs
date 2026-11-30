@@ -453,7 +453,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public sealed class ApproachScaleSettings
         {
             [Tooltip("Close-up visual radius of Tony's Moon in km (the large flight-scale sphere after the approach swap). The listed lore radius stays 280 km; the far/distance impostor stays at planetScale. Wide range so you can stress-test later dwarf (150-300) and rocky (400-800) sizes.")]
-            [Range(10f, 1000f)] public float closeUpRadiusKm = 280f;
+            [Range(10f, 1000f)] public float closeUpRadiusKm = 500f;
             [Tooltip("Swap from the cheap far impostor to the large close-up sphere when the ship is this many close-up radii from the body.")]
             [Range(1.2f, 20f)] public float approachShellRadii = 5f;
             [Tooltip("Drop out of sublight this many close-up radii from Tony's Moon.")]

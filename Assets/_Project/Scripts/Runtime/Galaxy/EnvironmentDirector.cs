@@ -1,4 +1,5 @@
 using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Rendering;
 using DMI.Xenoarch.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -138,9 +139,8 @@ namespace DMI.Xenoarch.Galaxy
 
             if (env.applyLighting)
             {
-                RenderSettings.ambientMode = AmbientMode.Flat;
-                RenderSettings.ambientLight = env.ambientColor;
-                DynamicGI.UpdateEnvironment(); // refresh the ambient probe so the new flat ambient reaches lit (SH) shaders
+                // URP 17.4 has no Enlighten realtime GI. Use realtime trilight + SH fill (not bake-only lightmaps).
+                XenoarchProbeRig.ApplyRealtimeAmbient(env, scene == SceneNames.ShipStarter);
                 foreach (var l in FindObjectsByType<Light>())
                     if (l.type == LightType.Directional && l.shadows != LightShadows.None) l.shadowStrength = env.sunShadowStrength;
                 RenderSettings.fog = env.fog;

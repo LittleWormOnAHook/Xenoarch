@@ -52,6 +52,11 @@ namespace DMI.Xenoarch.EditorTools
             ("Universal Render Pipeline/Particles/Unlit", new[] { "_SURFACE_TYPE_TRANSPARENT", "_BLENDMODE_ADD" }),
             ("Xenoarch/SunDisc", new string[0]),
             ("Shader Graphs/Decal", new string[0]),
+            ("Space Graphics Toolkit/Landscape", new string[0]),
+            ("Space Graphics Toolkit/LandscapeStaticDual", new string[0]),
+            ("Space Graphics Toolkit/LandscapeStaticSingle", new string[0]),
+            ("Hidden/SgtSphereLandscape", new string[0]),
+            ("Hidden/SgtSquareLandscape", new string[0]),
         };
         const string Folder = "Assets/_Project/Resources/Shaders";
         const string AssetPath = Folder + "/XenoarchVariants.shadervariants";
@@ -75,7 +80,7 @@ namespace DMI.Xenoarch.EditorTools
             foreach (var g in AssetDatabase.FindAssets("t:Material", new[] { "Assets/_Project/Resources" }))
             { var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(g)); if (m != null) mats.Add(m); }
             // everything Resources / project prefabs / definition assets can spawn mid-game (shuttle, caches, pickups, VFX)
-            foreach (var folder in new[] { "Assets/_Project/Resources", "Assets/_Project/Prefabs", "Assets/_Project/Data" })
+            foreach (var folder in new[] { "Assets/_Project/Resources", "Assets/_Project/Prefabs", "Assets/_Project/Data", "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape", "Assets/Plugins/CW/Planet Forge" })
                 if (AssetDatabase.IsValidFolder(folder))
                     foreach (var g in AssetDatabase.FindAssets("t:Prefab t:ScriptableObject", new[] { folder }))
                         foreach (var dep in AssetDatabase.GetDependencies(AssetDatabase.GUIDToAssetPath(g), true))

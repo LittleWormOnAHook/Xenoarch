@@ -1,4 +1,4 @@
-﻿using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Exploration;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Interaction;
@@ -75,6 +75,7 @@ namespace DMI.Xenoarch.SpaceFlight
             float lat = TonysMoonLanding.LandingLatitude;
             float lon = TonysMoonLanding.LandingLongitude;
             _tile = TonysMoonPatch.Build(transform, origin, rot, lat, lon, seed, layer);
+            DMI.Xenoarch.Rendering.XenoarchProbeRig.AttachSurface(transform, 1024f);
             // Terrain is parented to this visit root (already moved into _scene). Do not MoveGameObjectToScene
             // a child — Unity throws "Gameobject is not a root in a scene" (that was the airlock no-op).
 
@@ -236,6 +237,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void Leave(bool silent = false)
         {
             Persist();
+            DMI.Xenoarch.Rendering.XenoarchProbeRig.DetachSurface();
             var fpc = Player();
             if (fpc != null) fpc.Teleport(_returnPos, _returnRot);
             if (_haveGravity) Physics.gravity = _gravityBefore;
