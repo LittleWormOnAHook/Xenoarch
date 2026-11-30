@@ -36,7 +36,7 @@ namespace DMI.Xenoarch.SpaceFlight
         [Serializable]
         public sealed class IonSettings
         {
-            [Tooltip("Ion drive top speed (m/s). Free, no fuel.")] [Range(1f, 100000f)] public float maxSpeed = 250f;
+            [Tooltip("Ion drive top speed (m/s).")] [Range(1f, 100000f)] public float maxSpeed = 250f;
             [Tooltip("Forward thrust acceleration (m/s²).")] [Range(0.1f, 10000f)] public float acceleration = 60f;
             [Tooltip("Reverse thrust as a share of forward thrust.")] [Range(0f, 2f)] public float reverseFraction = 0.6f;
             [Tooltip("Max reverse speed as a share of max speed.")] [Range(0f, 1f)] public float reverseMaxFraction = 0.4f;
@@ -54,7 +54,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Ships never get closer than this many body radii to a planet / moon / star centre (no crashes yet).")] [Range(1f, 10f)] public float bodyClearanceRadii = 1.02f;
             [Tooltip("Flight assist: bleeds off drift and stops the ship when no thrust is held (Starfield feel).")] public bool flightAssist = true;
             [Tooltip("Flight assist braking strength (1/s).")] [Range(0f, 50f)] public float assistDamping = 1.5f;
-            [Tooltip("Ion fuel per minute of thrust (0 = free, as designed).")] [Range(0f, 100f)] public float fuelPerMinute = 0f;
+            [Tooltip("Ion fuel burned per minute of thrust or boost (0 = free).")] [Range(0f, 100f)] public float fuelPerMinute = 5f;
             [Header("Boost (hold Boost key, ion drive)")]
             [Tooltip("Boost multiplies top forward speed and forward thrust by this at full boost.")] [Range(1f, 50f)] public float boostMultiplier = 2.5f;
             [Tooltip("Seconds for boost to ramp up to full.")] [Range(0f, 10f)] public float boostRampSeconds = 0.5f;
@@ -76,7 +76,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Steering scale while cruising (1 = full ion turn rates).")] [Range(0f, 1f)] public float turnScale = 0.3f;
             [Tooltip("Deceleration time back to ion speed (s).")] [Range(0f, 60f)] public float decelSeconds = 2f;
             [Tooltip("Auto-drop out of cruise within this many body radii.")] [Range(1f, 1000f)] public float dropRadiusBodyRadii = 6f;
-            [Tooltip("Fuel per AU as a share of the ship's fuelPerAU (0 = free).")] [Range(0f, 10f)] public float fuelScale = 0f;
+            [Tooltip("Sublight / cruise fuel per real AU, as a share of the FTL rate (capacity / fullTankRangeAU). 1 = same as FTL, 0 = free.")] [Range(0f, 10f)] public float fuelScale = 1f;
             [Tooltip("Max interstellar distance (ly) a gold (sublight) route may cover. 0 = sublight is in-system only.")] [Range(0f, 1000f)] public float maxInterstellarLy = 2f;
             [Header("F3 flight feel")]
             [Tooltip("After the spool (charge), seconds to ramp from ion speed up to cruise (log ramp, Starfield-style whoosh).")] [Range(0f, 60f)] public float accelSeconds = 2.5f;
@@ -104,6 +104,8 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.5f, 10f)] public float holdSeconds = 3f;
             [Tooltip("Warped boom length (s) that crossfades into the FTL warp loop when the jump starts.")]
             [Range(1f, 1.5f)] public float boomSeconds = 1.25f;
+            [Tooltip("A full FTL tank covers this many AU of in-system travel. Jump cost = capacity * (real AU / this).")]
+            [Range(1f, 2000f)] public float fullTankRangeAU = 25f;
         }
 
         [Serializable]

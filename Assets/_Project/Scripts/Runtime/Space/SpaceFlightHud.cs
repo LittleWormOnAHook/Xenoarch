@@ -823,7 +823,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _shieldName.style.display = DisplayStyle.Flex;
             _shieldVal.style.display = DisplayStyle.Flex;
 
-            string fuel = $"{Mathf.RoundToInt(f.fuel01 * 100f)}%   {f.fuel:0} / {f.fuelCap:0}";
+            string fuel = $"{Mathf.RoundToInt(f.fuel01 * 100f)}%   {f.fuel:0.0} / {f.fuelCap:0}";
             if (fuel != _fuelShown) { _fuelShown = fuel; _fuelVal.text = fuel; }
             string spool = $"{Mathf.RoundToInt(f.spool01 * 100f)}%";
             if (spool != _spoolShown) { _spoolShown = spool; _spoolVal.text = spool; }

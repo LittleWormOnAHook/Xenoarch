@@ -88,7 +88,13 @@ namespace DMI.Xenoarch.SpaceFlight
             var x = XenoarchRuntime.Session?.Exploration;
             if (x == null) return false;
             to = x.PlottedBody;
-            if (to != null) return x.CanTravel(to, out _);
+            if (to != null)
+            {
+                if (x.CanTravel(to, out var plottedWhy)) return true;
+                Toast.Show(plottedWhy ?? "Can't jump there.", 3f);
+                to = null;
+                return false;
+            }
             // A locked (but not yet plotted) body can be plotted now.
             var tg = D != null ? D.Targeting : null;
             var locked = tg != null ? tg.Locked : null;
@@ -100,7 +106,15 @@ namespace DMI.Xenoarch.SpaceFlight
                 return false;
             }
             to = x.PlottedBody;
-            return to != null && x.CanTravel(to, out _);
+            if (to == null)
+            {
+                Toast.Show("Can't jump there.", 3f);
+                return false;
+            }
+            if (x.CanTravel(to, out var lockWhy)) return true;
+            Toast.Show(lockWhy ?? "Can't jump there.", 3f);
+            to = null;
+            return false;
         }
 
         void BeginAudio()
@@ -155,7 +169,6 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!TryGetDestination(out var to))
             {
                 Cancel(false);
-                Toast.Show("FTL needs a plotted course or a T-tagged destination.", 3f);
                 return;
             }
             var d = D;

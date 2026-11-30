@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DMI.Xenoarch.Save;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEngine;
 
 namespace DMI.Xenoarch.Galaxy
@@ -291,9 +292,53 @@ namespace DMI.Xenoarch.Galaxy
             var from = CurrentBody;
             if (to == null || from == to) return 0f;
             if (IsInterstellar(to)) return Mathf.Round(DistanceLy(to) * (ShipDefinition != null ? ShipDefinition.fuelPerLy : 3f) * Scale(true) * 10f) / 10f;
-            float perAU = ShipDefinition != null ? ShipDefinition.fuelPerAU : 10f;
-            float min = ShipDefinition != null ? ShipDefinition.minimumHopFuel : 1f;
-            return Mathf.Max(min, Mathf.Round(DistanceAU(from, to) * perAU * Scale(false) * 10f) / 10f);
+            float au = FtlDistanceAU(to);
+            float min = ShipDefinition != null ? ShipDefinition.minimumHopFuel : 0.1f;
+            return Mathf.Max(min, Mathf.Round(au * FtlFuelPerAU() * Scale(false) * 10f) / 10f);
+        }
+
+        /// <summary>Fuel units spent per AU of in-system FTL (capacity / fullTankRangeAU, default 25 AU for a full tank).</summary>
+        public float FtlFuelPerAU()
+        {
+            float range = 25f;
+            var s = SpaceFlightSettings.Active;
+            if (s != null && s.ftl != null && s.ftl.fullTankRangeAU > 0.1f) range = s.ftl.fullTankRangeAU;
+            float cap = Ship != null && Ship.fuelCapacity > 0f ? Ship.fuelCapacity : 100f;
+            return cap / range;
+        }
+
+        /// <summary>In-system jump distance in real AU, from the ship's current world pose when available
+        /// (inverts the SpaceOrbitLayout visual-radius remap). Falls back to authored orbit AU.</summary>
+        public float FtlDistanceAU(CelestialBodyDefinition to)
+        {
+            if (to == null) return 0f;
+            var from = CurrentBody;
+            if (from == to) return 0f;
+            var s = SpaceFlightSettings.Active;
+            var d = SpaceFlightDirector.Instance;
+            var sys = CurrentSystem;
+            var destSys = Galaxy != null ? Galaxy.SystemOf(to.Id) : null;
+            if (s != null && sys != null && destSys == sys)
+            {
+                SpaceVector3d fromWorld = default;
+                bool haveFrom = false;
+                if (d != null && d.Origin != null)
+                {
+                    fromWorld = d.Origin.Focus;
+                    haveFrom = true;
+                }
+                else if (d != null && d.Builder != null && from != null && d.Builder.TryGetBodyPosition(from.Id, out var fp, out _))
+                {
+                    fromWorld = fp;
+                    haveFrom = true;
+                }
+                if (haveFrom && d != null && d.Builder != null && d.Builder.TryGetBodyPosition(to.Id, out var tp, out _))
+                {
+                    float au = SpaceOrbitLayout.RealDistanceAU(sys, fromWorld, tp, s.scale.metersPerAU, SpaceOrbitLayout.Spacing(s));
+                    if (au > 0f) return au;
+                }
+            }
+            return from != null ? DistanceAU(from, to) : 0f;
         }
 
         float Scale(bool interstellar) => FuelCostScale != null ? Mathf.Clamp(FuelCostScale(interstellar), 0.1f, 1f) : 1f;

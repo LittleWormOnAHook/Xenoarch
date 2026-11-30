@@ -133,5 +133,53 @@ namespace DMI.Xenoarch.SpaceFlight
             double scale = System.Math.Max(1.0, (double)maxAU * (double)metersPerAU);
             return new Vector3((float)(world.x / scale), 0f, (float)(world.z / scale));
         }
+
+        /// <summary>Invert the visual-radius remap so a heliocentric world radius can be expressed in real AU.</summary>
+        public static float WorldRadiusToRealAU(IList<Helio> helio, double worldRadius)
+        {
+            if (helio == null || helio.Count == 0 || worldRadius <= 0.0) return 0f;
+            int n = helio.Count, i0 = 0;
+            while (i0 < n && (helio[i0].worldRadius <= 1e-6 || helio[i0].orbitAU <= 0f)) i0++;
+            if (i0 >= n) return 0f;
+            if (worldRadius <= helio[i0].worldRadius)
+                return helio[i0].orbitAU * (float)(worldRadius / System.Math.Max(1e-6, helio[i0].worldRadius));
+            for (int i = i0; i < n - 1; i++)
+            {
+                var a = helio[i]; var b = helio[i + 1];
+                if (b.worldRadius <= a.worldRadius) continue;
+                if (worldRadius <= b.worldRadius)
+                {
+                    double t = (worldRadius - a.worldRadius) / (b.worldRadius - a.worldRadius);
+                    return Mathf.Lerp(a.orbitAU, b.orbitAU, (float)t);
+                }
+            }
+            var last = helio[n - 1];
+            if (last.worldRadius <= 1e-6) return last.orbitAU;
+            return last.orbitAU * (float)(worldRadius / last.worldRadius);
+        }
+
+        public static Vector3 WorldToRealAU(SpaceVector3d world, IList<Helio> helio)
+        {
+            double mag = world.Magnitude;
+            float au = WorldRadiusToRealAU(helio, mag);
+            if (au <= 0f || mag < 1e-9) return Vector3.zero;
+            float hx = (float)world.x, hz = (float)world.z;
+            float h = Mathf.Sqrt(hx * hx + hz * hz);
+            if (h < 1e-9f) return new Vector3(0f, 0f, au);
+            return new Vector3(hx / h * au, 0f, hz / h * au);
+        }
+
+        /// <summary>Real-AU chord between two heliocentric world positions (not compressed visual metres).</summary>
+        public static float RealDistanceAU(StarSystemDefinition sys, SpaceVector3d fromWorld, SpaceVector3d toWorld,
+            float metersPerAU, float spacing)
+        {
+            if (sys == null) return 0f;
+            var bodies = new List<CelestialBodyDefinition>();
+            var children = new List<CelestialBodyDefinition>();
+            SplitBodies(sys, bodies, children, out float maxAU, out int ringCount, out _);
+            var layout = new List<Helio>(bodies.Count);
+            ComputeHelio(bodies, maxAU, ringCount, spacing, metersPerAU, layout);
+            return Vector3.Distance(WorldToRealAU(fromWorld, layout), WorldToRealAU(toWorld, layout));
+        }
     }
 }

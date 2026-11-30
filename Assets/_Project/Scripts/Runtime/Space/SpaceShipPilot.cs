@@ -314,6 +314,12 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Player.FirstPersonController.SeatLevelRate = cam.cockpitLevelRate;
 
             // ---- boost: smooth ramp up / fade, optional energy
+            if (x != null && x.Ship.fuel <= 0f)
+            {
+                thrustIn = Vector3.zero;
+                boostHeld = false;
+                if (SublightEngaged) DropSublight("Out of fuel.");
+            }
             if (!input) { _boostKeyTime = _subKeyTime = 0f; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
@@ -424,10 +430,19 @@ namespace DMI.Xenoarch.SpaceFlight
             Velocity = rot * local;
 
             var pos = o.Focus + SpaceVector3d.From(Velocity) * dt;
-            if (SublightSpeed > 0f && sub.fuelScale > 0f && x != null)
+            if (x != null)
             {
-                var def = x.ShipDefinition;
-                _fuelAcc += (float)(SublightSpeed * dt / Mathf.Max(1f, s.scale.metersPerAU)) * (def != null ? def.fuelPerAU : 1f) * sub.fuelScale;
+                if (SublightSpeed > 0f && sub.fuelScale > 0f)
+                {
+                    float moved = SpaceOrbitLayout.RealDistanceAU(
+                        x.CurrentSystem, o.Focus, pos, s.scale.metersPerAU, SpaceOrbitLayout.Spacing(s));
+                    _fuelAcc += moved * x.FtlFuelPerAU() * sub.fuelScale;
+                }
+                else if (ion.fuelPerMinute > 0f && Controlling)
+                {
+                    bool thrusting = thrustIn.sqrMagnitude > 0.0001f || Boost > 0.02f;
+                    if (thrusting) _fuelAcc += ion.fuelPerMinute / 60f * dt;
+                }
                 if (_fuelAcc > 0.01f) { x.ConsumeFuel(_fuelAcc); _fuelAcc = 0f; }
                 if (x.Ship.fuel <= 0f && SublightEngaged) DropSublight("Sublight: out of fuel.");
             }

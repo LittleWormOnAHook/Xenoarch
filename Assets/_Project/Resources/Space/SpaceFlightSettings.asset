@@ -35,7 +35,7 @@ MonoBehaviour:
     bodyClearanceRadii: 1.02
     flightAssist: 1
     assistDamping: 1.5
-    fuelPerMinute: 0
+    fuelPerMinute: 5
     boostMultiplier: 2.5
     boostRampSeconds: 0.5
     boostReleaseSeconds: 1.2
@@ -50,7 +50,7 @@ MonoBehaviour:
     turnScale: 0.3
     decelSeconds: 2
     dropRadiusBodyRadii: 6
-    fuelScale: 0
+    fuelScale: 1
     maxInterstellarLy: 2
     accelSeconds: 2.5
     autoAlignDegPerSec: 25
@@ -63,6 +63,7 @@ MonoBehaviour:
     fuelPerCrystal: 10
     disengageDropsAlongRoute: 1
     dropNearPointOfInterestChance: 0.25
+    fullTankRangeAU: 25
   scale:
     metersPerAU: 2000000
     planetScale: 0.02

@@ -246,7 +246,7 @@ namespace DMI.Xenoarch.EditorTools
                 T(dflt.keys.thrustForward == UnityEngine.InputSystem.Key.W && dflt.keys.thrustReverse == UnityEngine.InputSystem.Key.S && dflt.keys.turnLeft == UnityEngine.InputSystem.Key.A &&
                   dflt.keys.turnRight == UnityEngine.InputSystem.Key.D && dflt.keys.rollLeft == UnityEngine.InputSystem.Key.Q && dflt.keys.rollRight == UnityEngine.InputSystem.Key.E && dflt.keys.strafeLeft == UnityEngine.InputSystem.Key.Z && dflt.keys.strafeRight == UnityEngine.InputSystem.Key.X && dflt.keys.toggleView == UnityEngine.InputSystem.Key.V,
                   "keys: W/S thrust, A/D turn, Q/E roll, Z/X strafe, V view (defaults)");
-                T(Mathf.Approximately(dflt.ion.fuelPerMinute, 0f), "ion drive is free (defaults)");
+                T(dflt.ion.fuelPerMinute > 0f && Mathf.Approximately(dflt.ftl.fullTankRangeAU, 25f), "ion burns fuel; a full FTL tank covers 25 AU (defaults)");
                 {
                     var K = dflt.keys; var KK = UnityEngine.InputSystem.Key.LeftShift;
                     T(K.sublight == KK && K.boost == KK, "keys: Left Shift tap = sublight toggle, hold = boost (defaults)");
