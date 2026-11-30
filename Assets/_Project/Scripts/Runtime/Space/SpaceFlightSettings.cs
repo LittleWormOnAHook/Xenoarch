@@ -225,6 +225,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("HOLD while piloting to spool FTL to a plotted or T-tagged destination. On foot, F still toggles the helmet lamps.")]
             public Key ftlJump = Key.F;
             [Tooltip("Call an emergency fuel freighter (anytime, at double the station fuel price).")] public Key emergencyFuel = Key.H;
+            [Tooltip("Open the freighter sell window (existing station prices) to raise credits.")] public Key emergencyFuelSell = Key.N;
         }
 
         [Serializable]

@@ -17,6 +17,7 @@ namespace DMI.Xenoarch.Economy
     /// </summary>
     public sealed class VendorTerminal : TerminalWindow
     {
+        public const string FreighterVendorId = "vendor.emergency.fuel.freighter";
         public VendorDefinition vendor;
         protected override string PanelId => "vendor." + (vendor != null ? vendor.Id : "none");
         protected override string BackgroundResource => "UI/Backgrounds/bg_vendor";
@@ -31,15 +32,34 @@ namespace DMI.Xenoarch.Economy
         /// <summary>What this vendor pays for one of the stack (0 = not interested).</summary>
         public int OfferFor(ItemStack st)
         {
-            if (vendor == null || st.IsEmpty) return 0;
-            var d = Def(st.itemId);
-            if (d == null || !vendor.buys.Contains(d.category)) return 0;
+            if (vendor != null && vendor.Id == FreighterVendorId) return BestExistingOffer(st, Session);
+            return OfferFor(vendor, st, Session);
+        }
+
+        public static int OfferFor(VendorDefinition vendor, ItemStack st, DMI.Xenoarch.Core.GameSession session)
+        {
+            if (vendor == null || session == null || st.IsEmpty) return 0;
+            var d = st.itemId != null && session.Items.TryGetItem(st.itemId, out var def) ? def : null;
+            if (d == null || vendor.buys == null || !vendor.buys.Contains(d.category)) return 0;
+            float rate = vendor.buyMultiplier * (1f + vendor.bonusPerRank * session.Economy.Rank);
             if (!string.IsNullOrEmpty(st.instanceId))
             {
-                var a = Session.Artifacts.Get(st.instanceId);
-                if (a != null) return Mathf.Max(1, Mathf.RoundToInt(Session.Artifacts.Value(a) * Rate));
+                var a = session.Artifacts.Get(st.instanceId);
+                if (a != null) return Mathf.Max(1, Mathf.RoundToInt(session.Artifacts.Value(a) * rate));
             }
-            return Mathf.Max(d.baseValue > 0 ? 1 : 0, Mathf.RoundToInt(d.baseValue * Rate));
+            return Mathf.Max(d.baseValue > 0 ? 1 : 0, Mathf.RoundToInt(d.baseValue * rate));
+        }
+
+        /// <summary>Best offer among authored station vendors (the freighter pays standard market rates).</summary>
+        public static int BestExistingOffer(ItemStack st, DMI.Xenoarch.Core.GameSession session)
+        {
+            int best = 0;
+            foreach (var v in VendorDefinition.All())
+            {
+                if (v == null || v.Id == FreighterVendorId) continue;
+                best = Mathf.Max(best, OfferFor(v, st, session));
+            }
+            return best;
         }
 
         string Name(ItemStack st)
@@ -195,7 +215,8 @@ namespace DMI.Xenoarch.Economy
                     shown++;
                 }
                 if (shown == 0) Text(sellCol, "Nothing in your backpack this vendor wants.", "xa-term__dim");
-                Text(sellCol, $"Pays {Rate * 100f:0}% of value (rank bonus included).", "xa-term__dim");
+                if (vendor.Id == FreighterVendorId) Text(sellCol, "Pays standard station rates for each item.", "xa-term__dim");
+                else Text(sellCol, $"Pays {Rate * 100f:0}% of value (rank bonus included).", "xa-term__dim");
             }
 
             var mid = ScrollCol(body, 1);

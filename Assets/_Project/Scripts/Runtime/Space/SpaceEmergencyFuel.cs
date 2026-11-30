@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Economy;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Inventory;
+using DMI.Xenoarch.Items;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +24,8 @@ namespace DMI.Xenoarch.SpaceFlight
         VisualElement _root, _card;
         Label _title, _eta, _dist, _hint;
         bool _built;
+        VendorTerminal _trade;
+        GameObject _tradeGo;
 
         static SpaceFlightSettings S => SpaceFlightSettings.Active;
         static SpaceFlightDirector D => SpaceFlightDirector.Instance;
@@ -45,11 +49,15 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var s = S;
             var kb = Keyboard.current;
-            if (s == null || kb == null || s.keys.emergencyFuel == Key.None) return;
+            if (s == null || kb == null) return;
             if (UIState.BlocksGameplay) return;
-            if (!kb[s.keys.emergencyFuel].wasPressedThisFrame) return;
-            
             if (SpaceStarMapHud.IsOpen) return;
+            if (s.keys.emergencyFuelSell != Key.None && kb[s.keys.emergencyFuelSell].wasPressedThisFrame)
+            {
+                OpenTrade();
+                return;
+            }
+            if (s.keys.emergencyFuel == Key.None || !kb[s.keys.emergencyFuel].wasPressedThisFrame) return;
             if (!TryCall(out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
             else Toast.Show(msg, 4f);
         }
@@ -83,7 +91,7 @@ namespace DMI.Xenoarch.SpaceFlight
             return p > 0f ? p : fallback;
         }
 
-        public static float UnitsToDeliver()
+        public static float WantedUnits()
         {
             var x = X;
             if (x == null || x.Ship == null) return 0f;
@@ -94,10 +102,38 @@ namespace DMI.Xenoarch.SpaceFlight
             return room;
         }
 
-        public static int CostFor(float units)
+        public static float UnitCost()
         {
             float mul = S != null ? Mathf.Max(0.01f, S.emergencyFuel.costMultiplier) : 2f;
-            return Mathf.CeilToInt(Mathf.Max(0f, units) * PricePerUnit() * mul);
+            return Mathf.Max(0.01f, PricePerUnit() * mul);
+        }
+
+        /// <summary>Units the player can actually buy now: min(wanted, floor(credits / unit cost)).</summary>
+        public static float UnitsToDeliver()
+        {
+            float wanted = WantedUnits();
+            if (wanted < 1f) return 0f;
+            var eco = Session?.Economy;
+            if (eco == null) return 0f;
+            int can = Mathf.FloorToInt(eco.Credits / UnitCost());
+            return Mathf.Max(0f, Mathf.Min(wanted, can));
+        }
+
+        public static int CostFor(float units)
+        {
+            return Mathf.CeilToInt(Mathf.Max(0f, units) * UnitCost());
+        }
+
+        public static bool HasSellable()
+        {
+            var session = Session;
+            if (session == null || session.Inventory == null) return false;
+            foreach (var st in session.Inventory.Slots)
+            {
+                if (st == null || st.IsEmpty) continue;
+                if (VendorTerminal.BestExistingOffer(st, session) > 0) return true;
+            }
+            return false;
         }
 
         public static bool CanCall(out string reason)
@@ -107,11 +143,15 @@ namespace DMI.Xenoarch.SpaceFlight
             var eco = Session?.Economy;
             if (x == null || x.Ship == null) { reason = "No ship."; return false; }
             if (x.Ship.emergencyFuelPending) { reason = "Emergency fuel is already inbound."; return false; }
-            float units = UnitsToDeliver();
-            if (units < 0.5f) { reason = "Tank is full."; return false; }
-            int cost = CostFor(units);
+            if (WantedUnits() < 0.5f) { reason = "Tank is full."; return false; }
             if (eco == null) { reason = "No accounts."; return false; }
-            if (!eco.CanAfford(cost)) { reason = $"Not enough credits ({cost} needed)"; return false; }
+            float units = UnitsToDeliver();
+            if (units < 1f)
+            {
+                reason = $"Not enough credits ({UnitCost():0} cr per unit)";
+                if (HasSellable()) reason += ". Press N to sell resources to the freighter.";
+                return false;
+            }
             return true;
         }
 
@@ -150,8 +190,52 @@ namespace DMI.Xenoarch.SpaceFlight
             ship.emergencyFuelCost = cost;
             x.NotifyChanged();
 
-            message = $"Emergency fuel called · {cost} cr · ETA {FmtEta(eta)} · {FmtDist(distM, s)} out.";
+            message = $"Emergency fuel called · {units:0} u · {cost} cr · ETA {FmtEta(eta)} · {FmtDist(distM, s)} out.";
             return true;
+        }
+
+        public void OpenTrade()
+        {
+            var session = Session;
+            if (session == null)
+            {
+                Toast.Show("No accounts.", 3f);
+                return;
+            }
+            if (_trade != null && _trade.IsOpen) return;
+            EnsureTrade();
+            if (_trade == null || _trade.vendor == null)
+            {
+                Toast.Show("Freighter trade is unavailable.", 3f);
+                return;
+            }
+            _trade.Open();
+            if (!_trade.IsOpen) Toast.Show("Couldn't open the freighter's trade window.", 3f);
+        }
+
+        void EnsureTrade()
+        {
+            if (_trade != null) return;
+            _tradeGo = new GameObject("[Emergency Fuel Freighter]");
+            Object.DontDestroyOnLoad(_tradeGo);
+            var v = ScriptableObject.CreateInstance<VendorDefinition>();
+            v.hideFlags = HideFlags.DontSave;
+            v.name = "Emergency Fuel Freighter";
+            v.SetIdForTooling(VendorTerminal.FreighterVendorId);
+            v.displayName = "Emergency Fuel Freighter";
+            v.kind = VendorKind.Trader;
+            v.greeting = "Standard station rates. Sell what you can, then call for fuel (H).";
+            v.buys = new List<ItemCategory>();
+            var seen = new HashSet<ItemCategory>();
+            foreach (var src in VendorDefinition.All())
+            {
+                if (src == null || src.buys == null) continue;
+                foreach (var c in src.buys)
+                    if (seen.Add(c)) v.buys.Add(c);
+            }
+            _trade = _tradeGo.AddComponent<VendorTerminal>();
+            _trade.vendor = v;
+            _trade.terminalName = "Emergency Fuel Freighter";
         }
 
         static bool TryPlaceFreighter(ExplorationService x, SpaceFlightSettings s, out SpaceVector3d pos, out float distM, out string why)
@@ -216,7 +300,9 @@ namespace DMI.Xenoarch.SpaceFlight
             x.Ship.emergencyFuelUnits = 0f;
             x.Ship.emergencyFuelArriveAt = 0f;
             x.NotifyChanged();
-            Toast.Show(units > 0f ? $"Emergency fuel delivered ({units:0.#} units)." : "Emergency fuel arrived.", 4f);
+            string msg = units > 0f ? $"Emergency fuel delivered ({units:0.#} units)." : "Emergency fuel arrived.";
+            if (HasSellable()) msg += " Press N to sell resources to the freighter.";
+            Toast.Show(msg, 5f);
         }
 
         public static float RemainingSeconds()
@@ -264,8 +350,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 _title.text = "EMERGENCY FUEL";
                 _eta.text = "ETA  " + FmtEta(RemainingSeconds());
                 _dist.text = FmtDist(RemainingMetres(), s) + " out";
-                _hint.text = "";
-                XenoarchUI.Show(_hint, false);
+                string sell = s != null ? s.keys.emergencyFuelSell.ToString() : "N";
+                _hint.text = HasSellable() ? sell + "  Sell resources" : "";
+                XenoarchUI.Show(_hint, HasSellable());
                 XenoarchUI.Show(_eta, true);
                 XenoarchUI.Show(_dist, true);
             }
@@ -274,12 +361,22 @@ namespace DMI.Xenoarch.SpaceFlight
                 float units = UnitsToDeliver();
                 int cost = CostFor(units);
                 string key = s != null ? s.keys.emergencyFuel.ToString() : "H";
-                XenoarchUI.Show(_card, units >= 0.5f);
+                string sell = s != null ? s.keys.emergencyFuelSell.ToString() : "N";
+                bool canCall = units >= 1f;
+                bool show = canCall || WantedUnits() >= 0.5f;
+                XenoarchUI.Show(_card, show);
                 _title.text = "EMERGENCY FUEL";
                 _eta.text = "";
                 _dist.text = "";
-                _hint.text = units >= 0.5f ? $"{key}  Call  ·  {cost} cr" : "";
-                XenoarchUI.Show(_hint, units >= 0.5f);
+                if (canCall)
+                    _hint.text = HasSellable()
+                        ? $"{key}  Call  ·  {units:0} u  ·  {cost} cr   ·   {sell}  Sell"
+                        : $"{key}  Call  ·  {units:0} u  ·  {cost} cr";
+                else
+                    _hint.text = HasSellable()
+                        ? $"{sell}  Sell resources  ·  {UnitCost():0} cr / u"
+                        : $"Need {UnitCost():0} cr per unit";
+                XenoarchUI.Show(_hint, show);
                 XenoarchUI.Show(_eta, false);
                 XenoarchUI.Show(_dist, false);
             }
