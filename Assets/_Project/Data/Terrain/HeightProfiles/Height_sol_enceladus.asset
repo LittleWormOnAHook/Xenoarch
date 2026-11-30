@@ -17,16 +17,16 @@ MonoBehaviour:
   shape: 20
   heightmapResolution: 1025
   relief: 48
-  frequency: 0.0036
+  frequency: 0.00125
   octaves: 5
   persistence: 0.5
   lacunarity: 2.03
   ridgeWeight: 0.4
-  warp: 0
+  warp: 0.8
   terraceSteps: 0
   cliffSharpness: 0
   mesaCoverage: 0
-  canyonDepth: 0.7
+  canyonDepth: 0.35
   craterDensity: 0.12
   peakDensity: 0.08
   rimHeight: 12

@@ -116,7 +116,9 @@ namespace DMI.Xenoarch.EditorTools
             return ProceduralPlanetType.Ice;
         }
 
-        public static void CaptureShots()
+        public static void CaptureShots() => CaptureShots(null);
+
+        public static void CaptureShots(string onlyId)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
@@ -129,6 +131,11 @@ namespace DMI.Xenoarch.EditorTools
             int n = 0;
             foreach (var id in BodyIds)
             {
+                if (!string.IsNullOrEmpty(onlyId)
+                    && !id.Equals(onlyId, StringComparison.OrdinalIgnoreCase)
+                    && !id.EndsWith("." + onlyId, StringComparison.OrdinalIgnoreCase)
+                    && (id.IndexOf(onlyId, StringComparison.OrdinalIgnoreCase) < 0))
+                    continue;
                 var body = config != null && config.galaxy != null ? config.galaxy.FindBody(id) : null;
                 if (body == null || string.IsNullOrEmpty(body.sceneName)) { log.AppendLine(id + ": no body"); continue; }
                 string scenePath = "Assets/_Project/Scenes/Sol/" + body.sceneName + ".unity";

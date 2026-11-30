@@ -47,7 +47,12 @@ namespace DMI.Xenoarch.EditorTools
             else if (cmd.Equals("versions", StringComparison.OrdinalIgnoreCase)) RepairDiggerVersions();
             else if (cmd.Equals("health", StringComparison.OrdinalIgnoreCase)) CheckDiggerHealth();
             else if (cmd.Equals("wave1", StringComparison.OrdinalIgnoreCase)) XenoarchWave1Bake.Rebake();
-            else if (cmd.Equals("shots", StringComparison.OrdinalIgnoreCase)) XenoarchWave1Bake.CaptureShots();
+            else if (cmd.StartsWith("shots", StringComparison.OrdinalIgnoreCase))
+            {
+                string rest = cmd.Length > 5 ? cmd.Substring(5).Trim().TrimStart(':', '-', ' ') : "";
+                if (string.IsNullOrEmpty(rest)) XenoarchWave1Bake.CaptureShots();
+                else XenoarchWave1Bake.CaptureShots(rest);
+            }
             else if (string.IsNullOrEmpty(cmd) || cmd.Equals("all", StringComparison.OrdinalIgnoreCase)) BakeAll();
             else if (cmd.StartsWith("body.sol.", StringComparison.OrdinalIgnoreCase)
                      || Array.Exists(XenoarchWave1Bake.BodyIds, id => id.Equals(cmd, StringComparison.OrdinalIgnoreCase)))

@@ -260,10 +260,24 @@ namespace DMI.Xenoarch.Galaxy
 
         float Crevasses(float x, float z)
         {
-            float flow = 0.4f + (Fbm(x, z, frequency * 0.6f, 4) - 0.5f) * 0.25f;
-            float c = Mathf.Abs(Mathf.Sin((x * 0.8f + z * 0.2f) * frequency * 40f + N(x, z, frequency, 6f, 2f) * 4f));
-            float cut = Mathf.Pow(1f - Mathf.Clamp01(c * 1.25f), Mathf.Lerp(8f, 4.5f, canyonDepth));
-            float ridges = Ridge(x, z, frequency * 2.2f) * 0.08f * ridgeWeight;
+            // warp = 0 keeps the original parallel cuts bit-identical. Nonzero warp meanders a single
+            // family of crevasses, softens their walls, and breaks them into bands of tiger stripes
+            // separated by quieter ice so the surface does not read as a regular washboard.
+            float px = Wx(x, z), pz = Wz(x, z);
+            float flow = 0.4f + (Fbm(px, pz, frequency * 0.6f, 4) - 0.5f) * 0.25f;
+            float phase = N(px, pz, frequency, 6f, 2f) * (4f + 28f * warp);
+            float c = Mathf.Abs(Mathf.Sin((px * 0.8f + pz * 0.2f) * frequency * 40f + phase));
+            float sharp = Mathf.Lerp(8f, 4.5f, canyonDepth);
+            if (warp > 0.01f) sharp = Mathf.Lerp(sharp, 1.4f, Mathf.Clamp01(warp));
+            float width = warp > 0.01f ? 1.15f : 1.25f;
+            float cut = Mathf.Pow(1f - Mathf.Clamp01(c * width), sharp);
+            if (warp > 0.01f)
+            {
+                // High threshold: quieter rolling ice between concentrated tiger-stripe bands.
+                float cover = Mathf.SmoothStep(0.52f, 0.88f, Fbm(px, pz, frequency * 0.28f, 3));
+                cut *= cover;
+            }
+            float ridges = Ridge(px, pz, frequency * 2.2f) * 0.08f * ridgeWeight;
             return Mathf.Clamp01(flow + ridges - cut * Mathf.Lerp(0.22f, 0.48f, canyonDepth));
         }
 
