@@ -34,6 +34,8 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public static float VisualRadiusFallback()
         {
+            if (TonysMoonLanding.LandingSurfaceRadius > 1000f)
+                return TonysMoonLanding.LandingSurfaceRadius;
             var d = SpaceFlightDirector.Instance;
             if (d != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out _, out float r) && r > 1f)
                 return r;

@@ -9,9 +9,10 @@ using UnityEngine.UI;
 namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
-    /// Tony's Moon hybrid landing: G lands the ship where it currently is (raycast onto the moon sphere), a short
-    /// auto-descent and fade, then a Digger patch under the feet. The airlock walks the player out onto that patch.
-    /// Takeoff reverses the fade and unloads the patch. Does not use the shuttle or a fixed pad.
+    /// Tony's Moon hybrid landing: G auto-lands only when the ship is within autoLandMaxAltitudeM of the rendered
+    /// surface (default 100 m). Descent samples the Planet Forge / close-up height so the belly sits a few metres
+    /// above the visual ground. The entry veil is not replayed. The airlock walks the player out onto a surface patch.
+    /// Takeoff lifts off that same surface. Does not use the shuttle or a fixed pad.
     /// </summary>
     public sealed class TonysMoonLanding : MonoBehaviour
     {
@@ -21,6 +22,57 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool IsDescending => Instance != null && Instance._busy;
         public static float LandingLatitude { get; private set; }
         public static float LandingLongitude { get; private set; }
+        /// <summary>Rendered surface radius (metres) at the touchdown point, including Planet Forge displacement.</summary>
+        public static float LandingSurfaceRadius { get; private set; }
+
+        public static float AutoLandMaxAltitudeM
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float m = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 100f;
+                return Mathf.Max(5f, m);
+            }
+        }
+
+        public static float TouchdownClearanceM
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float m = s != null && s.approachScale != null ? s.approachScale.touchdownClearanceM : 3f;
+                return Mathf.Clamp(m, 0.5f, 20f);
+            }
+        }
+
+        /// <summary>Displaced close-up surface radius along a direction from the moon's centre, in metres.</summary>
+        public static float SampledSurfaceRadius(Vector3 dirFromCentre)
+        {
+            if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
+            var sample = TonysMoonPlanetForgeHook.SampleSurfaceRadius;
+            if (sample != null)
+            {
+                float r = sample(dirFromCentre.normalized);
+                if (r > 100f) return r;
+            }
+            return TonysMoonApproach.CloseUpRadiusMeters;
+        }
+
+        /// <summary>Altitude of the ship above the rendered lunar surface, in metres (negative if below).</summary>
+        public static bool TryAltitude(SpaceAnchor anchor, out float altitudeM)
+        {
+            altitudeM = float.PositiveInfinity;
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || anchor == null) return false;
+            var radial = d.Origin.Focus - anchor.position;
+            if (radial.SqrMagnitude < 1.0) return false;
+            float surface = SampledSurfaceRadius(radial.Normalized.ToVector3());
+            altitudeM = (float)(radial.Magnitude - surface);
+            return true;
+        }
+
+        public static bool IsWithinAutoLandRange(SpaceAnchor anchor) =>
+            TryAltitude(anchor, out float alt) && alt <= AutoLandMaxAltitudeM;
 
         public static bool IsBody(CelestialBodyDefinition b) => TonysMoonIds.IsBody(b);
         public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId);
@@ -61,6 +113,11 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d == null || d.Origin == null || d.Pilot == null) return false;
             var block = BodyGates.LandingBlock(XenoarchRuntime.Session, body);
             if (block != null) { Toast.Show(block, 5f); return false; }
+            if (!TryAltitude(anchor, out float alt) || alt > AutoLandMaxAltitudeM)
+            {
+                Toast.Show($"Descend below {AutoLandMaxAltitudeM:0} m to land", 4f);
+                return false;
+            }
             self.StartCoroutine(self.Descent(body, anchor));
             return true;
         }
@@ -103,12 +160,14 @@ namespace DMI.Xenoarch.SpaceFlight
             var radial = (from - centre);
             if (radial.SqrMagnitude < 1.0) radial = new SpaceVector3d(0, 1, 0);
             var dir = radial.Normalized;
-            TonysMoonApproach.Instance?.EnsureClose();
-            float R = TonysMoonApproach.CloseUpRadiusMeters;
+            // Already inside the close-up shell when G is allowed; never replay the atmosphere/entry veil.
+            TonysMoonApproach.Instance?.EnsureClose(playFx: false);
             // Lat/lon from the current ship position, not a fixed pad.
             SurfaceCoord(dir.ToVector3(), out float lat, out float lon);
             LandingLatitude = lat;
             LandingLongitude = lon;
+            float surfaceR = SampledSurfaceRadius(dir.ToVector3());
+            LandingSurfaceRadius = surfaceR;
             TonysMoonWorld.Ensure();
 
             var up = dir.ToVector3();
@@ -116,8 +175,10 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(fromRot * Vector3.right, up);
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.right);
             var landRot = Quaternion.LookRotation(fwd.normalized, up);
-            double hover = R + TonysMoonIds.ShipHover + 24.0;
-            double touch = R + TonysMoonIds.ShipHover;
+            if (d.Builder != null) d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+            float belly = d.Builder != null ? Mathf.Max(0.5f, d.Builder.ShipModelBottom) : TonysMoonIds.ShipHover;
+            double touch = surfaceR + belly + TouchdownClearanceM;
+            double hover = touch + 16.0;
             var hoverPos = centre + dir * hover;
             var touchPos = centre + dir * touch;
 
@@ -125,12 +186,12 @@ namespace DMI.Xenoarch.SpaceFlight
             d.SetMode(SpaceFlightMode.Docking);
             Toast.Show($"Landing on {TonysMoonIds.DisplayName}…", 3f);
 
-            float dur = Mathf.Clamp((float)SpaceVector3d.Distance(from, hoverPos) / 80f + 3f, 4f, 14f);
-            yield return Fly(o, p, d, from, fromRot, hoverPos, landRot, dur * 0.7f);
-            var fx = TonysMoonEntryFx.Instance;
-            if (fx != null) StartCoroutine(fx.PlayAirlessEntry(Mathf.Max(2.2f, dur * 0.45f)));
-            else yield return StartCoroutine(Fade(1f));
-            yield return Fly(o, p, d, o.Focus, o.FocusRotation, touchPos, landRot, Mathf.Max(1.4f, dur * 0.35f));
+            float remaining = (float)SpaceVector3d.Distance(from, touchPos);
+            float dur = Mathf.Clamp(remaining / 40f + 1.2f, 1.2f, 8f);
+            // Already inside the 100 m gate: only dip to a short hover if we are still above it.
+            if ((from - centre).Magnitude > hover + 2.0)
+                yield return Fly(o, p, d, from, fromRot, hoverPos, landRot, Mathf.Max(0.6f, dur * 0.4f));
+            yield return Fly(o, p, d, o.Focus, o.FocusRotation, touchPos, landRot, Mathf.Max(0.8f, dur * 0.6f));
 
             d.CaptureOrbit(body);
             var x = XenoarchRuntime.Session?.Exploration;
@@ -146,7 +207,6 @@ namespace DMI.Xenoarch.SpaceFlight
             d.SetMode(SpaceFlightMode.Docked);
             d.StoreShipPose();
             Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Use the airlock to go outside, or press R then G to take off.", 6f);
-            if (TonysMoonEntryFx.Instance == null) yield return StartCoroutine(Fade(0f));
             _busy = false;
         }
 
@@ -168,8 +228,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out float r))
             {
                 var dir = SurfaceDir(LandingLatitude, LandingLongitude);
-                float R = TonysMoonApproach.CloseUpRadiusMeters;
-                // Short automatic lift, then the player takes over.
+                float R = LandingSurfaceRadius > 1000f ? LandingSurfaceRadius : SampledSurfaceRadius(dir);
+                // Short automatic lift off the rendered surface, then the player takes over.
                 hover = centre + SpaceVector3d.From(dir * (R + 140f));
                 var fwd = Vector3.Cross(dir, Vector3.up);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(dir, Vector3.right);
@@ -181,6 +241,7 @@ namespace DMI.Xenoarch.SpaceFlight
             yield return Fly(o, p, d, from, fromRot, hover, look, 2.2f);
 
             IsTouchedDown = false;
+            LandingSurfaceRadius = 0f;
             var x = XenoarchRuntime.Session?.Exploration;
             x?.SetLanded(false, false);
             p.HaltMotion();

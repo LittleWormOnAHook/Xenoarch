@@ -11,7 +11,11 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         /// <summary>Create a close-up Planet Forge sphere. Args: parent, radius metres. Returns the root, or null on failure.</summary>
         public static Func<Transform, float, GameObject> Create;
+        /// <summary>Sample the displaced surface radius (metres) along a direction from the close-up sphere's centre. Null when no close-up is active.</summary>
+        public static Func<Vector3, float> SampleSurfaceRadius;
         public static string LastError;
         public static bool Ready => Create != null;
+
+        public static void ClearSurfaceQuery() => SampleSurfaceRadius = null;
     }
 }

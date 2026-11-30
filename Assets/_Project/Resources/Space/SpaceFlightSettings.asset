@@ -291,6 +291,10 @@ MonoBehaviour:
     approachShellRadii: 5
     dropRadii: 6
     parkOrbitRadii: 1.6
+    approachShellAltitudeKm: 25
+    dropAltitudeKm: 80
+    autoLandMaxAltitudeM: 100
+    touchdownClearanceM: 3
   starTracers:
     enabled: 1
     count: 80

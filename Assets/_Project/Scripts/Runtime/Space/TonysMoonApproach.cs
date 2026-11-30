@@ -26,13 +26,27 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
-        public static float ApproachShellMeters
+        public static float ApproachShellAltitudeMeters
         {
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float mul = s != null && s.approachScale != null ? s.approachScale.approachShellRadii : 5f;
-                return CloseUpRadiusMeters * Mathf.Max(1.2f, mul);
+                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 25f;
+                return Mathf.Max(1000f, km * 1000f);
+            }
+        }
+
+        /// <summary>Centre-distance at which the far impostor swaps to the close-up sphere (close-up radius + surface altitude).</summary>
+        public static float ApproachShellMeters => CloseUpRadiusMeters + ApproachShellAltitudeMeters;
+
+        public static float SublightDropAltitudeMeters
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float km = s != null && s.approachScale != null ? s.approachScale.dropAltitudeKm : 80f;
+                float alt = Mathf.Max(2000f, km * 1000f);
+                return Mathf.Max(alt, ApproachShellAltitudeMeters + 10000f);
             }
         }
 
@@ -52,8 +66,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public static float SublightDropDistance(string bodyId, float farRadius, SpaceFlightSettings s)
         {
             float r = NavigationRadius(bodyId, farRadius);
-            if (TonysMoonIds.IsBody(bodyId) && s != null && s.approachScale != null)
-                return r * s.approachScale.dropRadii;
+            if (TonysMoonIds.IsBody(bodyId))
+                return r + SublightDropAltitudeMeters;
             return r * (s != null ? s.sublight.dropRadiusBodyRadii : 6f);
         }
 
@@ -112,12 +126,12 @@ namespace DMI.Xenoarch.SpaceFlight
             else if (IsClose && dist > shell * 1.2f) RestoreFar(playFx: true);
         }
 
-        public void EnsureClose()
+        public void EnsureClose(bool playFx = true)
         {
-            if (!IsClose) EnterClose();
+            if (!IsClose) EnterClose(playFx);
         }
 
-        void EnterClose()
+        void EnterClose(bool playFx = true)
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Builder == null) return;
@@ -146,11 +160,15 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_follower == null) _follower = _closeRoot.AddComponent<CloseUpFollower>();
             _follower.body = _anchor;
 
+            // Landing must never replay the entry veil. Mark the swap consumed even when playFx is false.
             if (!_swapFx)
             {
                 _swapFx = true;
-                var fx = TonysMoonEntryFx.Instance;
-                if (fx != null) StartCoroutine(fx.Play(AtmosphereEntryCatalog.AirlessLight, 2.4f));
+                if (playFx)
+                {
+                    var fx = TonysMoonEntryFx.Instance;
+                    if (fx != null) StartCoroutine(fx.Play(AtmosphereEntryCatalog.AirlessLight, 2.4f));
+                }
             }
             Debug.Log($"[Xenoarch] Tony's Moon: swapped to close-up ({CloseUpSource}, radius {CloseUpRadiusMeters:0} m).");
         }

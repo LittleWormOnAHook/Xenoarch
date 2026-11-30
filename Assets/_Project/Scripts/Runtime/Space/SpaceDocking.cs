@@ -124,7 +124,11 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending) return;
             var found = Find(d, o, b, s);
-            if (found.kind == TargetKind.None) return;
+            if (found.kind == TargetKind.None)
+            {
+                MaybeToastTonysMoonTooHigh(s);
+                return;
+            }
             Nearby = found;
             if (p.SublightEngaged || p.SublightSpeed > 0f) { SublightBlocking = true; return; }
             Candidate = found;
@@ -137,6 +141,22 @@ namespace DMI.Xenoarch.SpaceFlight
                 else
                     Begin(Candidate, d, p, o, b, s);
             }
+        }
+
+        void MaybeToastTonysMoonTooHigh(SpaceFlightSettings s)
+        {
+            if (!TonysMoonApproach.IsClose) return;
+            if (D != null && D.Pilot != null && (D.Pilot.SublightEngaged || D.Pilot.SublightSpeed > 0f)) return;
+            var kb = Keyboard.current;
+            bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
+            if (kb == null || blocked || s == null || s.keys.landOrDock == Key.None || !kb[s.keys.landOrDock].wasPressedThisFrame)
+                return;
+            var d = D;
+            if (d == null || d.Builder == null || !d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null)
+                return;
+            if (!TonysMoonLanding.TryAltitude(a, out float alt) || alt <= TonysMoonLanding.AutoLandMaxAltitudeM)
+                return;
+            Toast.Show($"Descend below {TonysMoonLanding.AutoLandMaxAltitudeM:0} m to land", 4f);
         }
 
         // ---------------------------------------------------------------- candidate search
@@ -200,10 +220,26 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (a == null || a.kind != SpaceAnchor.Kind.Body || a.radius <= 0f) continue;
                 if (HasRuntimeDocks(b, a.id)) continue; // TradeHub etc: never load body.sceneName (TradeHub_Sol)
                 double dist = SpaceVector3d.Distance(a.position, ship);
+                var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
+                if (TonysMoonLanding.IsBody(a.id) || TonysMoonLanding.IsBody(def))
+                {
+                    // [G] LAND only within autoLandMaxAltitudeM of the rendered surface.
+                    if (!TonysMoonLanding.TryAltitude(a, out float alt) || alt > TonysMoonLanding.AutoLandMaxAltitudeM)
+                        continue;
+                    if (alt >= best.distance) continue;
+                    best = new Target
+                    {
+                        kind = TargetKind.Orbit,
+                        name = def != null ? def.displayName : a.displayName,
+                        distance = System.Math.Max(0.0, alt),
+                        body = def,
+                        anchor = a
+                    };
+                    continue;
+                }
                 if (dist > a.radius * s.docking.orbitPromptRadii) continue;
                 double surf = dist - a.radius;
                 if (surf >= best.distance) continue;
-                var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
                 bool station = def != null && def.kind == CelestialKind.Station && def.HasLanding;
                 best = new Target { kind = station ? TargetKind.DataStation : TargetKind.Orbit, name = def != null ? def.displayName : a.displayName, distance = surf, body = def, anchor = a };
             }

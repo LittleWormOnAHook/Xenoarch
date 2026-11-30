@@ -65,6 +65,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     height = MakeProceduralHeight();
                     ownedHeight = true;
                 }
+                height = EnsureReadableHeight(height, ref ownedHeight);
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
                 landscape.HeightRange = Mathf.Clamp(radius * 0.008f, 400f, 4000f);
@@ -72,10 +73,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var biome = SgtLandscapeBiome.Create(layer, landscape.transform);
                 biome.Color = true;
                 biome.Variation = 0.28f;
+                // Color / variation only. Displace stays off so the same heightmap is not applied twice
+                // (landscape.HeightTex already displaces the sphere).
                 biome.Layers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeLayer
                 {
                     Enabled = true,
-                    Displace = true,
+                    Displace = false,
                     HeightTexture = height,
                     HeightMidpoint = 0.5f,
                     HeightRange = landscape.HeightRange,
@@ -89,6 +92,10 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     var hold = root.AddComponent<OwnedTexture>();
                     hold.texture = height;
                 }
+
+                var query = root.AddComponent<SurfaceRadiusQuery>();
+                query.landscape = landscape;
+                TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
 
                 landscape.MarkForRebuild();
                 return root;
@@ -132,6 +139,67 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             hook.Sync();
         }
 
+        static bool IsSgtReadableHeight(Texture2D t)
+        {
+            if (t == null || !t.isReadable) return false;
+            var f = t.format;
+            return f == TextureFormat.R16 || f == TextureFormat.R8 || f == TextureFormat.Alpha8;
+        }
+
+        /// <summary>
+        /// SGT only samples R8 / R16 / Alpha8 readable textures. An unreadable or RGB heightmap is treated as 0,
+        /// which with midpoint 0.5 sinks the whole moon by HeightRange/2 (up to 2 km) — the ship then "lands" far above the visual surface.
+        /// </summary>
+        static Texture2D EnsureReadableHeight(Texture2D src, ref bool owned)
+        {
+            if (IsSgtReadableHeight(src)) return src;
+            var copy = src != null ? CopyAsR8(src) : MakeProceduralHeight();
+            owned = true;
+            return copy;
+        }
+
+        static Texture2D CopyAsR8(Texture2D src)
+        {
+            int w = Mathf.Clamp(src.width, 32, 2048);
+            int h = Mathf.Clamp(src.height, 32, 2048);
+            var dst = new Texture2D(w, h, TextureFormat.R8, false, true);
+            dst.name = "Tony's Moon Height (readable)";
+            dst.wrapMode = TextureWrapMode.Repeat;
+            dst.filterMode = FilterMode.Bilinear;
+            dst.hideFlags = HideFlags.HideAndDontSave;
+            if (src.isReadable)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    float v = (y + 0.5f) / h;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = (x + 0.5f) / w;
+                        float s = src.GetPixelBilinear(u, v).grayscale;
+                        dst.SetPixel(x, y, new Color(s, s, s, 1f));
+                    }
+                }
+                dst.Apply(false, false);
+                return dst;
+            }
+
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.R8, RenderTextureReadWrite.Linear);
+            var prev = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(src, rt);
+                RenderTexture.active = rt;
+                dst.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                dst.Apply(false, false);
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+            }
+            return dst;
+        }
+
         static Texture2D LoadExampleHeightmap()
         {
 #if UNITY_EDITOR
@@ -148,7 +216,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static Texture2D MakeProceduralHeight()
         {
             const int size = 512;
-            var t = new Texture2D(size, size, TextureFormat.RGB24, false, true);
+            // R8 + readable: SgtSphereLandscape HeightData only loads R8 / R16 / Alpha8.
+            var t = new Texture2D(size, size, TextureFormat.R8, false, true);
             t.name = "Tony's Moon Height (runtime)";
             t.wrapMode = TextureWrapMode.Repeat;
             t.filterMode = FilterMode.Bilinear;
@@ -167,6 +236,32 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             t.SetPixels(px);
             t.Apply(false, false);
             return t;
+        }
+
+        /// <summary>CPU sample of the same height formula SGT uses: radius + (sample - midpoint) * range.</summary>
+        sealed class SurfaceRadiusQuery : MonoBehaviour
+        {
+            public SgtSphereLandscape landscape;
+
+            void OnDestroy()
+            {
+                TonysMoonPlanetForgeHook.ClearSurfaceQuery();
+            }
+
+            public float Sample(Vector3 dirFromCentre)
+            {
+                if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
+                if (landscape == null) return 0f;
+                if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
+                dirFromCentre.Normalize();
+                float r = landscape.Radius;
+                var tex = landscape.HeightTex;
+                if (tex == null || !tex.isReadable) return r;
+                float u = Mathf.Atan2(dirFromCentre.z, dirFromCentre.x) / (Mathf.PI * 2f) + 0.5f;
+                float v = Mathf.Asin(Mathf.Clamp(dirFromCentre.y, -1f, 1f)) / Mathf.PI + 0.5f;
+                float s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
+                return r + (s - landscape.HeightMidpoint) * landscape.HeightRange;
+            }
         }
 
         sealed class OwnedTexture : MonoBehaviour
