@@ -60,6 +60,8 @@ namespace DMI.Xenoarch.Excavation
             var root = rig.Root;
             if (root.GetComponent<DigTool>() == null) root.gameObject.AddComponent<DigTool>();
             DepthProbeTool.Ensure(root);
+            if (root.GetComponent<DMI.Xenoarch.Exploration.SurfaceScannerTool>() == null)
+                root.gameObject.AddComponent<DMI.Xenoarch.Exploration.SurfaceScannerTool>();
             if (root.GetComponent<HeldToolVisuals>() == null) root.gameObject.AddComponent<HeldToolVisuals>();
             PlayerLighting.Ensure(root);
             _done = root;

@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace DMI.Xenoarch.Exploration
 {
     /// <summary>
-    /// Handheld surface scanner (on the player). Equip with 1 / D-pad up when the scanner item is in the inventory,
-    /// pulse with LMB / RT. A pulse reads the strongest archaeological signal within range and depth (stats from
+    /// Handheld surface scanner (on the player). Tap 1 / D-pad up to pulse (equips first if holstered); hold 1
+    /// to toggle refined scan at a fenced dig site. LMB / RT also pulses. A pulse reads the strongest archaeological signal within range and depth (stats from
     /// <see cref="SurfaceScannerDefinition"/>): strength, approx. distance and bearing, depth; accuracy adds error.
     /// Detected sites reach "surface signal"; within the pinpoint radius they are pinpointed and marked (persisted).
     /// </summary>
@@ -128,7 +128,8 @@ namespace DMI.Xenoarch.Exploration
             if (_clearAt > 0f && Time.time >= _clearAt) SetText(ReadyText, false);
             if (UIState.BlocksGameplay) { _keyDownAt = -1f; return; }
             var kb = Keyboard.current; var gp = Gamepad.current; var mouse = Mouse.current;
-            // Tap 1 = equip / holster (on release). Hold 1 = toggle the refined scanner at a fenced dig site (ZEN-9B).
+            // Tap 1 = pulse (equips first if holstered). Hold 1 = toggle refined scan at a fenced dig site.
+            // Switching to another tool holsters it. LMB / RT still pulse while equipped.
             if ((kb != null && kb.digit1Key.wasPressedThisFrame) || (gp != null && gp.dpad.up.wasPressedThisFrame)) { _keyDownAt = Time.time; _holdHandled = false; }
             bool keyHeld = (kb != null && kb.digit1Key.isPressed) || (gp != null && gp.dpad.up.isPressed);
             if (_keyDownAt >= 0f && keyHeld && !_holdHandled && Time.time - _keyDownAt >= RefineHoldSeconds) { _holdHandled = true; ToggleRefined(); }
@@ -136,9 +137,20 @@ namespace DMI.Xenoarch.Exploration
             {
                 if (!_holdHandled)
                 {
-                    if (!HasItem && !Equipped) Debug.Log("[Xenoarch] No handheld scanner in inventory");
-                    SetEquipped(!Equipped);
-                    if (!Equipped) Refined = false;
+                    if (!HasItem && !Equipped)
+                    {
+                        Debug.Log("[Xenoarch] No handheld scanner in inventory");
+                        Toast.Show("You don't have a handheld scanner in inventory.", 3f);
+                    }
+                    else
+                    {
+                        if (!Equipped) SetEquipped(true);
+                        if (Equipped)
+                        {
+                            if (Time.time >= _cooldownUntil) Pulse();
+                            else { SetText($"Scanner recharging: tap again in {Mathf.Max(0.1f, _cooldownUntil - Time.time):0.0} s."); Beep(0.6f, 1); }
+                        }
+                    }
                 }
                 _keyDownAt = -1f;
             }

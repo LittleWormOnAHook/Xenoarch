@@ -25,6 +25,7 @@ namespace DMI.Xenoarch.Player
         string _shownKey;
         bool _held;
         Vector3 _appliedPos, _appliedEuler, _appliedScale;
+        Vector3 _catalogPos, _catalogEuler, _catalogScale;
 
         void Awake()
         {
@@ -179,7 +180,7 @@ namespace DMI.Xenoarch.Player
             var entry = _catalog.EntryFor(id, HeldToolCatalog.MkFor(id));
             if (entry == null) return;
             if (PoseEditPaused) return;
-            bool catalogChanged = entry.slotPosition != _appliedPos || entry.slotEuler != _appliedEuler || entry.slotScale != _appliedScale;
+            bool catalogChanged = entry.slotPosition != _catalogPos || entry.slotEuler != _catalogEuler || entry.slotScale != _catalogScale;
             if (catalogChanged) ApplyPose(inst, id, HeldToolCatalog.MkFor(id));
             ApplyUseVibration(inst, entry);
         }
@@ -211,12 +212,64 @@ namespace DMI.Xenoarch.Player
             {
                 entry.ApplyTo(inst.transform);
                 if (align != null) align.CopyFrom(entry);
-                _appliedPos = entry.slotPosition;
-                _appliedEuler = entry.slotEuler;
-                _appliedScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                _catalogPos = entry.slotPosition;
+                _catalogEuler = entry.slotEuler;
+                _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                FitHeldVisual(inst);
                 return;
             }
             if (align != null) align.ApplyTo(inst.transform);
+            FitHeldVisual(inst);
+        }
+
+        static void ApplyHeldLayer(GameObject inst, Transform slot)
+        {
+            if (inst == null || slot == null) return;
+            int layer = slot.gameObject.layer;
+            var trs = inst.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < trs.Length; i++) trs[i].gameObject.layer = layer;
+        }
+
+        /// <summary>Copy the hand-slot layer, and if a prefab's pivot/pose leaves the mesh far from the hand or behind
+        /// the view, pull it back into a typical held position and shrink oversized models. Catalog pose still wins when
+        /// it already sits in the hand (so a captured grip is kept).</summary>
+        void FitHeldVisual(GameObject inst)
+        {
+            var slot = _arms != null ? _arms.RightSlot : null;
+            if (inst == null || slot == null) return;
+            ApplyHeldLayer(inst, slot);
+            var rends = inst.GetComponentsInChildren<Renderer>(true);
+            if (rends == null || rends.Length == 0) return;
+            for (int i = 0; i < rends.Length; i++) if (rends[i] != null) rends[i].enabled = true;
+            var b = rends[0].bounds;
+            bool any = false;
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] == null || !rends[i].enabled) continue;
+                if (!any) { b = rends[i].bounds; any = true; }
+                else b.Encapsulate(rends[i].bounds);
+            }
+            if (!any) return;
+            float size = b.size.magnitude;
+            if (size > 0.7f)
+            {
+                inst.transform.localScale *= 0.45f / size;
+                any = false;
+                for (int i = 0; i < rends.Length; i++)
+                {
+                    if (rends[i] == null || !rends[i].enabled) continue;
+                    if (!any) { b = rends[i].bounds; any = true; }
+                    else b.Encapsulate(rends[i].bounds);
+                }
+                if (!any) return;
+            }
+            var desired = slot.TransformPoint(new Vector3(0.03f, -0.01f, 0.06f));
+            var delta = desired - b.center;
+            if (delta.sqrMagnitude > 0.25f * 0.25f) inst.transform.position += delta;
+            var t = inst.transform;
+            _appliedPos = t.localPosition;
+            _appliedEuler = t.localEulerAngles;
+            _appliedScale = t.localScale;
         }
 
         void ApplyUseVibration(GameObject inst, HeldToolEntry entry)
@@ -282,12 +335,16 @@ namespace DMI.Xenoarch.Player
             {
                 align.CopyFrom(entry);
                 entry.ApplyTo(inst.transform);
-                _appliedPos = entry.slotPosition;
-                _appliedEuler = entry.slotEuler;
-                _appliedScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                _catalogPos = entry.slotPosition;
+                _catalogEuler = entry.slotEuler;
+                _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                FitHeldVisual(inst);
             }
             else
+            {
                 align.ApplyTo(inst.transform);
+                FitHeldVisual(inst);
+            }
             if (SonicTools.KindOf(itemId) != SonicToolKind.None)
                 SonicHeldModel.EnsureMuzzle(inst);
             foreach (var col in inst.GetComponentsInChildren<Collider>(true)) col.enabled = false;
