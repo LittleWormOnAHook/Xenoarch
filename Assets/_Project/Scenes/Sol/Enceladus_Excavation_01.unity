@@ -154,7 +154,7 @@ MonoBehaviour:
   siteHint: {x: 0, y: 0, z: 0}
   autoPlaced: 1
   relaxedPick: 0
-  autoPosition: {x: 0, y: 10.688296, z: -40}
+  autoPosition: {x: 0, y: 14.445705, z: -40}
   hasSiteHint: 0
 --- !u!4 &6082842
 Transform:
@@ -165,7 +165,7 @@ Transform:
   m_GameObject: {fileID: 6082840}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 10.688296, z: -40}
+  m_LocalPosition: {x: 0, y: 14.445705, z: -40}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -206,7 +206,7 @@ MonoBehaviour:
   siteHint: {x: 0, y: 0, z: 0}
   autoPlaced: 1
   relaxedPick: 0
-  autoPosition: {x: 6.860776, y: 6.3509927, z: 115.529396}
+  autoPosition: {x: 6.860776, y: 14.980407, z: 115.529396}
   hasSiteHint: 0
 --- !u!4 &205978628
 Transform:
@@ -217,7 +217,7 @@ Transform:
   m_GameObject: {fileID: 205978626}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.8384922, z: 0, w: 0.54491365}
-  m_LocalPosition: {x: 6.860776, y: 6.3509927, z: 115.529396}
+  m_LocalPosition: {x: 6.860776, y: 14.980407, z: 115.529396}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -580,7 +580,7 @@ Transform:
   m_GameObject: {fileID: 653718818}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 10.788297, z: -40}
+  m_LocalPosition: {x: 0, y: 14.545706, z: -40}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -646,7 +646,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Digger.Core::Digger.Modules.Core.Sources.DiggerSystem
   master: {fileID: 451888662}
   guid: 18e98dfcdbc1ce84585de75ecd69640e
-  version: 2
+  version: 3
   basePathData: Assets\DiggerData\Scenes\Enceladus_Excavation_01\18e98dfcdbc1ce84585de75ecd69640e
   cutter: {fileID: 1244849082}
   heightmapScale: {x: 0.25, y: 1, z: 0.25}
@@ -658,12 +658,14 @@ MonoBehaviour:
   Terrain: {fileID: 556885173}
   Materials:
   - {fileID: 2100000, guid: fb4a67180514952429210d1b31af5ca5, type: 2}
+  - {fileID: 2100000, guid: d33b788edcc13dc49886ce9180463577, type: 2}
   materialType: 2
   terrainTextures:
   - {fileID: 2800000, guid: 2ad315257f7fede49a2dd05a91b568c5, type: 3}
   - {fileID: 2800000, guid: ec8517733f03e31479d9b9229430108e, type: 3}
   - {fileID: 2800000, guid: 9dc7ec68744981649a97961e58ae8e4c, type: 3}
   - {fileID: 2800000, guid: a8bad2e772c3bdb468d578e04d1b2e5d, type: 3}
+  - {fileID: 2800000, guid: d01d70f056f38c8449744d008c38b0f9, type: 2}
   chunksInStreamingAssets: []
   persistenceSubPath: 
   ShowDebug: 0

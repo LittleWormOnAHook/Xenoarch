@@ -253,7 +253,7 @@ Transform:
   m_GameObject: {fileID: 411370177}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 10.036476, z: -40}
+  m_LocalPosition: {x: 0, y: 15.833016, z: -40}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -416,7 +416,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Digger.Core::Digger.Modules.Core.Sources.DiggerSystem
   master: {fileID: 952562998}
   guid: 8910f215258e5134789a6cf3ee02b623
-  version: 2
+  version: 3
   basePathData: Assets\DiggerData\Scenes\Europa_Excavation_01\8910f215258e5134789a6cf3ee02b623
   cutter: {fileID: 630485604}
   heightmapScale: {x: 0.25, y: 1, z: 0.25}
@@ -428,12 +428,14 @@ MonoBehaviour:
   Terrain: {fileID: 297762629}
   Materials:
   - {fileID: 2100000, guid: 6b02028f95d163a4e8d419d5b14a112d, type: 2}
+  - {fileID: 2100000, guid: 1576e60d31c1a9348ae26340ae6dcb5e, type: 2}
   materialType: 2
   terrainTextures:
   - {fileID: 2800000, guid: 2ad315257f7fede49a2dd05a91b568c5, type: 3}
   - {fileID: 2800000, guid: ec8517733f03e31479d9b9229430108e, type: 3}
   - {fileID: 2800000, guid: 9dc7ec68744981649a97961e58ae8e4c, type: 3}
   - {fileID: 2800000, guid: a8bad2e772c3bdb468d578e04d1b2e5d, type: 3}
+  - {fileID: 2800000, guid: 6d6f16d630b33a140b9719a2e9dae406, type: 2}
   chunksInStreamingAssets: []
   persistenceSubPath: 
   ShowDebug: 0
@@ -475,7 +477,7 @@ MonoBehaviour:
   siteHint: {x: 0, y: 0, z: 0}
   autoPlaced: 1
   relaxedPick: 0
-  autoPosition: {x: 95, y: 10.176943, z: 110}
+  autoPosition: {x: 95, y: 16.147043, z: 110}
   hasSiteHint: 0
 --- !u!4 &785564180
 Transform:
@@ -486,7 +488,7 @@ Transform:
   m_GameObject: {fileID: 785564178}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.47185796, z: -0, w: 0.8816746}
-  m_LocalPosition: {x: 95, y: 10.176943, z: 110}
+  m_LocalPosition: {x: 95, y: 16.147043, z: 110}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -653,7 +655,7 @@ MonoBehaviour:
   siteHint: {x: 0, y: 0, z: 0}
   autoPlaced: 1
   relaxedPick: 0
-  autoPosition: {x: 98.74627, y: 9.290853, z: -139.46068}
+  autoPosition: {x: 98.74627, y: 14.8229265, z: -139.46068}
   hasSiteHint: 0
 --- !u!4 &1823193928
 Transform:
@@ -664,7 +666,7 @@ Transform:
   m_GameObject: {fileID: 1823193926}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.8384922, z: 0, w: 0.54491365}
-  m_LocalPosition: {x: 98.74627, y: 9.290853, z: -139.46068}
+  m_LocalPosition: {x: 98.74627, y: 14.8229265, z: -139.46068}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -705,7 +707,7 @@ MonoBehaviour:
   siteHint: {x: 0, y: 0, z: 0}
   autoPlaced: 1
   relaxedPick: 0
-  autoPosition: {x: 0, y: 9.936476, z: -40}
+  autoPosition: {x: 0, y: 15.733016, z: -40}
   hasSiteHint: 0
 --- !u!4 &2002413352
 Transform:
@@ -716,7 +718,7 @@ Transform:
   m_GameObject: {fileID: 2002413350}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 9.936476, z: -40}
+  m_LocalPosition: {x: 0, y: 15.733016, z: -40}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

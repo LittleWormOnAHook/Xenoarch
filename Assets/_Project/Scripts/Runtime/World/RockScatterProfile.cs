@@ -44,6 +44,7 @@ namespace DMI.Xenoarch.World
             [Tooltip("Scattered rocks over the body's surface map rectangle.")] [Min(0)] public int count = 160;
             [Tooltip("Share of big scattered rocks that get a small group (2-4) around them.")] [Range(0f, 1f)] public float clusterShare = 0.35f;
             [Tooltip("Multiplies the base colour of the rock materials.")] public Color tint = Color.white;
+            [Tooltip("Metallic sheen on scattered rocks (metal-rich dressing flag on rocky worlds; not a planet type).")] public bool metalRichDressing;
             [Min(0.1f)] public float sizeMultiplier = 1f;
             [Tooltip("Steepest ground a scattered rock may sit on (deg).")] public float maxSlope = 30f;
             [Tooltip("Rock clusters at the foot of cliffs and on slopes.")] [Min(0)] public int slopeClusters = 40;
@@ -84,6 +85,7 @@ namespace DMI.Xenoarch.World
             {
                 bodyId = bodyId, count = fallback.count, clusterShare = fallback.clusterShare, sizeMultiplier = fallback.sizeMultiplier,
                 maxSlope = fallback.maxSlope, tint = Color.Lerp(Color.white, mapColor, fallbackTintFromMap),
+                metalRichDressing = fallback.metalRichDressing,
                 slopeClusters = fallback.slopeClusters, clusterRocks = fallback.clusterRocks, cliffSlope = fallback.cliffSlope, clusterMaxSlope = fallback.clusterMaxSlope,
             };
         }

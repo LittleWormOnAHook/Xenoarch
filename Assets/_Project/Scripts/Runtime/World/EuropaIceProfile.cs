@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DMI.Xenoarch.World
 {
     /// <summary>
-    /// Runtime Europa ice dressing: chunky rugged formations and cracked ice shelves. Placed by
+    /// Shared ice dressing for frozen worlds (Europa, Enceladus): chunky rugged formations and cracked ice shelves. Placed by
     /// <see cref="EuropaIceDirector"/> under a transient root (never saved). Materials come from the
     /// ambientCG Ice002 / Ice004 textures when the setup script has run; otherwise a procedural URP Lit
     /// fallback is used. Wide ranges are intentional; tick <see cref="useExtremePreset"/> to push counts
@@ -16,9 +16,10 @@ namespace DMI.Xenoarch.World
     {
         public const string ResourcePath = "World/EuropaIceProfile";
         public const string EuropaBodyId = "body.sol.europa";
+        public const string EnceladusBodyId = "body.sol.enceladus";
 
-        [Tooltip("Bodies that receive this ice dressing (default: Europa only).")]
-        public List<string> bodyIds = new List<string> { EuropaBodyId };
+        [Tooltip("Bodies that receive this ice dressing (default: Europa and Enceladus).")]
+        public List<string> bodyIds = new List<string> { EuropaBodyId, EnceladusBodyId };
 
         [Tooltip("When on, the director uses the Extreme values below instead of the default fields.")]
         public bool useExtremePreset;

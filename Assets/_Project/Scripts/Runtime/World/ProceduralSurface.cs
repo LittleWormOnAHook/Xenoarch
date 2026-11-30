@@ -96,6 +96,7 @@ namespace DMI.Xenoarch.World
                 for (int x = 0; x < res; x++)
                     h[z, x] = rec.Height(-half + x * step, -half + z * step) / top;
             data.SetHeights(0, 0, h);
+            RoverTerrainCorridors.Apply(data, rec);
 
             if (cutHoles)
             {
@@ -128,17 +129,34 @@ namespace DMI.Xenoarch.World
                     // 0 low/regolith, 1 high or soil (kept low on the surface: soil is for dig walls), last rock, optional crust/ice patches.
                     int rockIdx = n > 2 ? 2 : n - 1;
                     int patchIdx = n > 3 ? 3 : -1;
+                    int lineaIdx = IndexOfLayer(layers, "Linea"), sulfurIdx = IndexOfLayer(layers, "Sulfur");
+                    if (lineaIdx == patchIdx) patchIdx = -1;
+                    if (sulfurIdx == patchIdx) patchIdx = -1;
                     float patch = 0f;
                     if (patchIdx >= 0)
                     {
                         float nzp = Mathf.PerlinNoise(rec.seed + nx * 9f, rec.seed + nz * 9f) * 0.7f + Mathf.PerlinNoise(rec.seed * 2 + nx * 31f, nz * 31f) * 0.3f;
                         patch = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.68f, nzp)) * (1f - rock) * 0.85f;
                     }
-                    float remain = 1f - rock - patch;
+                    float streak = 0f;
+                    if (lineaIdx >= 0 && rock < 0.55f)
+                    {
+                        float band = Mathf.Abs(Mathf.Sin((nx * 2.2f + nz * 8.5f) * 6.28f + Mathf.PerlinNoise(nx * 4f, rec.seed * 0.01f) * 2.4f));
+                        streak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.09f, 0.02f, band)) * (1f - rock) * 0.8f;
+                    }
+                    float sulfur = 0f;
+                    if (sulfurIdx >= 0 && steep < 16f)
+                    {
+                        float s = Mathf.PerlinNoise(rec.seed + nx * 7f, nz * 7f);
+                        sulfur = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 0.7f, s)) * (1f - rock) * 0.72f;
+                    }
+                    float remain = Mathf.Max(0f, 1f - rock - patch - streak - sulfur);
                     a[z, x, 0] = remain * (generated ? (1f - hi) : 1f);
                     if (n > 1) a[z, x, 1] = generated ? remain * hi : 0f; // catalog slot 1 is usually dig-wall soil, not painted on the surface
                     if (rockIdx >= 0) a[z, x, rockIdx] += rock;
                     if (patchIdx >= 0) a[z, x, patchIdx] += patch;
+                    if (lineaIdx >= 0) a[z, x, lineaIdx] += streak;
+                    if (sulfurIdx >= 0) a[z, x, sulfurIdx] += sulfur;
                 }
             data.SetAlphamaps(0, 0, a);
             return data;
@@ -152,6 +170,14 @@ namespace DMI.Xenoarch.World
                 foreach (var l in entry.layers) if (l != null) list.Add(l);
             if (entry != null && entry.generateIceLayer && list.Count < 8)
                 list.Add(Layer("Ice", entry.iceColor, rec.seed + 9, 0.08f, 14f));
+            if (rec.type == ProceduralPlanetType.Ice && list.Count < 8)
+            {
+                var linea = rec.bodyId != null && rec.bodyId.IndexOf("europa", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    ? new Color(0.55f, 0.32f, 0.28f) : new Color(0.7f, 0.76f, 0.82f);
+                list.Add(Layer("Linea", linea, rec.seed + 11, 0.10f, 22f));
+            }
+            if (rec.type == ProceduralPlanetType.Volcanic && list.Count < 8)
+                list.Add(Layer("Sulfur", new Color(0.92f, 0.78f, 0.22f), rec.seed + 13, 0.14f, 16f));
             if (list.Count >= 2) { generated = false; return list.ToArray(); }
             generated = true;
             return new[]
@@ -189,6 +215,15 @@ namespace DMI.Xenoarch.World
                 specular = Color.black,
                 smoothnessSource = TerrainLayerSmoothnessSource.Constant,
             };
+        }
+
+
+        static int IndexOfLayer(TerrainLayer[] layers, string name)
+        {
+            if (layers == null || string.IsNullOrEmpty(name)) return -1;
+            for (int i = 0; i < layers.Length; i++)
+                if (layers[i] != null && layers[i].name.IndexOf(name, System.StringComparison.OrdinalIgnoreCase) >= 0) return i;
+            return -1;
         }
 
         static float Tile(float u, float v, float ox, float oz, float f)

@@ -46,7 +46,16 @@ namespace DMI.Xenoarch.EditorTools
             else if (cmd.Equals("repair", StringComparison.OrdinalIgnoreCase)) RepairBakedDigger();
             else if (cmd.Equals("versions", StringComparison.OrdinalIgnoreCase)) RepairDiggerVersions();
             else if (cmd.Equals("health", StringComparison.OrdinalIgnoreCase)) CheckDiggerHealth();
+            else if (cmd.Equals("wave1", StringComparison.OrdinalIgnoreCase)) XenoarchWave1Bake.Rebake();
+            else if (cmd.Equals("shots", StringComparison.OrdinalIgnoreCase)) XenoarchWave1Bake.CaptureShots();
             else if (string.IsNullOrEmpty(cmd) || cmd.Equals("all", StringComparison.OrdinalIgnoreCase)) BakeAll();
+            else if (cmd.StartsWith("body.sol.", StringComparison.OrdinalIgnoreCase)
+                     || Array.Exists(XenoarchWave1Bake.BodyIds, id => id.Equals(cmd, StringComparison.OrdinalIgnoreCase)))
+            {
+                var waveLog = new StringBuilder();
+                if (XenoarchWave1Bake.RebakeOne(cmd, waveLog)) Log(waveLog.ToString());
+                else Log("wave 1 rebake failed for " + cmd + "\n" + waveLog);
+            }
             else BakeBody(cmd);
         }
 
@@ -180,11 +189,11 @@ namespace DMI.Xenoarch.EditorTools
                 var getPersisted = systemT.GetMethod("GetLastPersistedVersion",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
                 if (getPersisted == null) { Log("Digger GetLastPersistedVersion not found"); return; }
-                string[] scenes = Directory.Exists(ScenesFolder) ? Directory.GetFiles(ScenesFolder, "Surface_*.unity") : Array.Empty<string>();
+                var scenes = DiggerSceneFiles();
                 int fixedScenes = 0, ok = 0, skipped = 0;
                 foreach (var file in scenes)
                 {
-                    string path = ToAssetPath(file);
+                    string path = file;
                     string name = Path.GetFileNameWithoutExtension(path);
                     if (IsUserOpenScene(path)) { log.AppendLine($"{name}: open in the Editor, skipped (close it and re-run)"); skipped++; continue; }
                     var existing = SceneManager.GetSceneByPath(path);
@@ -243,9 +252,7 @@ namespace DMI.Xenoarch.EditorTools
             var getPersisted = systemT.GetMethod("GetLastPersistedVersion", flags);
             var basePath = systemT.GetProperty("BasePathData", flags);
             var paths = new List<string>();
-            if (Directory.Exists(ScenesFolder)) paths.AddRange(Directory.GetFiles(ScenesFolder, "Surface_*.unity").Select(ToAssetPath).OrderBy(p => p));
-            foreach (var refName in new[] { "Moon_Excavation_01", "Mars_Excavation_01" })
-                paths.AddRange(AssetDatabase.FindAssets(refName + " t:Scene").Select(AssetDatabase.GUIDToAssetPath).Where(p => Path.GetFileNameWithoutExtension(p) == refName));
+            paths.AddRange(DiggerSceneFiles());
             var log = new StringBuilder();
             int healthy = 0, broken = 0;
             foreach (var path in paths)
@@ -428,11 +435,17 @@ namespace DMI.Xenoarch.EditorTools
             }
         }
 
-        static bool RebakeTerrain(CelestialBodyDefinition b, string scenePath, StringBuilder log)
+        public static bool RebakeExisting(CelestialBodyDefinition b, string scenePath, ProceduralPlanetRecipe rec, StringBuilder log)
+            => RebakeTerrain(b, scenePath, log, rec);
+
+        public static bool IsOpenUserScene(string path) => IsUserOpenScene(path);
+
+        static bool RebakeTerrain(CelestialBodyDefinition b, string scenePath, StringBuilder log, ProceduralPlanetRecipe rec = null)
         {
-            var rec = ProceduralGalaxy.Recipe(b.Id);
+            rec ??= ProceduralGalaxy.Recipe(b.Id);
             if (rec == null) { log.AppendLine($"{b.Id}: no recipe"); return false; }
             var previous = SceneManager.GetActiveScene();
+            bool leaveOpen = IsUserOpenScene(scenePath);
             var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
             try
             {
@@ -458,18 +471,24 @@ namespace DMI.Xenoarch.EditorTools
                 UnityEngine.Object.DestroyImmediate(fresh);
                 int snapped = SnapSurfaceObjects(scene, terrain);
                 int digger = SyncDiggerInScene(scene, log);
+                int repaired = RepairDiggerVersionOnLoadedScene(scene, scenePath, log);
                 var profile = PlanetHeightCatalog.For(b.Id);
                 string shape = profile != null ? profile.shape.ToString() : "legacy-noise";
                 // Do not move or delete anything except a baked rock root if we had written one (runtime scatter uses this name only when present).
-                log.AppendLine($"{b.displayName}: terrain refreshed ({dst.heightmapResolution} res, {dst.size.y:0} m relief, {shape}, {n} layers: {names}), snapped {snapped} object(s), Digger sync {digger}");
+                log.AppendLine($"{b.displayName}: terrain refreshed ({dst.heightmapResolution} res, {dst.size.y:0} m relief, {shape}, {n} layers: {names}), snapped {snapped} object(s), Digger sync {digger}, version repair {repaired}");
                 EditorSceneManager.MarkSceneDirty(scene);
-                if (!IsUserOpenScene(scenePath)) EditorSceneManager.SaveScene(scene, scenePath);
+                if (!leaveOpen)
+                {
+                    if (!EditorSceneManager.SaveScene(scene, scenePath))
+                        log.AppendLine(b.displayName + ": SaveScene failed");
+                }
+                else log.AppendLine(b.displayName + ": open user scene, terrain asset saved, scene left unsaved for you");
                 return true;
             }
             finally
             {
                 if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
-                if (scene.IsValid() && scene.isLoaded && !IsUserOpenScene(scenePath)) EditorSceneManager.CloseScene(scene, true);
+                if (scene.IsValid() && scene.isLoaded && !leaveOpen) EditorSceneManager.CloseScene(scene, true);
             }
         }
 
@@ -511,11 +530,20 @@ namespace DMI.Xenoarch.EditorTools
             {
                 foreach (var d in root.GetComponentsInChildren(systemT, true))
                 {
-                    init.Invoke(null, new object[] { d, true });
-                    // Digger's forced Init bumps DiggerSystem.version and writes current_version.asset; dirty it so the
-                    // scene keeps the same number, or Play hits Digger's editor undo path and never loads chunks (t293u).
-                    EditorUtility.SetDirty(d);
-                    n++;
+                    try
+                    {
+                        init.Invoke(null, new object[] { d, true });
+                        // Digger's forced Init bumps DiggerSystem.version and writes current_version.asset; dirty it so the
+                        // scene keeps the same number, or Play hits Digger's editor undo path and never loads chunks (t293u).
+                        EditorUtility.SetDirty(d);
+                        n++;
+                    }
+                    catch (Exception e)
+                    {
+                        var inner = e is System.Reflection.TargetInvocationException ti && ti.InnerException != null ? ti.InnerException : e;
+                        log?.AppendLine(scene.name + ": Digger Init failed: " + inner.GetType().Name + ": " + inner.Message);
+                        Debug.LogWarning("[Xenoarch] Digger Init failed in " + scene.name + ": " + inner);
+                    }
                 }
             }
             if (n > 0) EditorSceneManager.MarkSceneDirty(scene);
@@ -599,8 +627,60 @@ namespace DMI.Xenoarch.EditorTools
             var e = reg.entries.FirstOrDefault(x => x != null && x.bodyId == b.Id);
             if (e == null) { e = new BakedPlanetRegistry.Entry(); reg.entries.Add(e); }
             e.bodyId = b.Id; e.sceneName = sceneName; e.scenePath = scenePath;
+            var cfg = AssetDatabase.LoadAssetAtPath<XenoarchConfig>(XenoarchSetup.ConfigPath);
+            if (cfg != null && cfg.galaxy != null) e.galaxySeed = cfg.galaxy.seed;
             EditorUtility.SetDirty(reg);
             BakedPlanetRegistry.UnloadCache();
+        }
+
+        static List<string> DiggerSceneFiles()
+        {
+            var paths = new List<string>();
+            if (Directory.Exists(ScenesFolder))
+                paths.AddRange(Directory.GetFiles(ScenesFolder, "Surface_*.unity").Select(ToAssetPath));
+            const string solFolder = "Assets/_Project/Scenes/Sol";
+            if (Directory.Exists(solFolder))
+                paths.AddRange(Directory.GetFiles(solFolder, "*_Excavation_01.unity").Select(ToAssetPath));
+            foreach (var refName in new[] { "Moon_Excavation_01", "Mars_Excavation_01" })
+                paths.AddRange(AssetDatabase.FindAssets(refName + " t:Scene").Select(AssetDatabase.GUIDToAssetPath)
+                    .Where(p => Path.GetFileNameWithoutExtension(p) == refName));
+            return paths.Distinct().OrderBy(p => p).ToList();
+        }
+
+        /// <summary>
+        /// Copies DiggerSystem persisted version into the loaded scene (t293u). Does not save or close the scene.
+        /// Called automatically after Rebake Terrain Only / Wave 1 Sol rebake.
+        /// </summary>
+        public static int RepairDiggerVersionOnLoadedScene(Scene scene, string path, StringBuilder log)
+        {
+            var systemT = FindType("Digger.Modules.Core.Sources.DiggerSystem");
+            if (systemT == null) { log?.AppendLine("Digger not installed"); return 0; }
+            var getPersisted = systemT.GetMethod("GetLastPersistedVersion",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            if (getPersisted == null) { log?.AppendLine("Digger GetLastPersistedVersion not found"); return 0; }
+            string name = string.IsNullOrEmpty(path) ? scene.name : Path.GetFileNameWithoutExtension(path);
+            int changed = 0, ok = 0;
+            foreach (var root in scene.GetRootGameObjects())
+            foreach (var d in root.GetComponentsInChildren(systemT, true))
+            {
+                long persisted = Convert.ToInt64(getPersisted.Invoke(d, null));
+                var so = new SerializedObject(d);
+                var prop = so.FindProperty("version");
+                if (prop == null) { log?.AppendLine($"{name}: Digger version field not found"); continue; }
+                if (persisted <= 0 || prop.longValue == persisted)
+                {
+                    log?.AppendLine($"{name}: Digger version {prop.longValue}/{persisted} ok");
+                    ok++;
+                    continue;
+                }
+                log?.AppendLine($"{name}: Digger version {prop.longValue} -> {persisted}");
+                prop.longValue = persisted;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(d);
+                changed++;
+            }
+            if (changed > 0) EditorSceneManager.MarkSceneDirty(scene);
+            return changed;
         }
 
         static void RegisterBuildSettings(StringBuilder log)
@@ -755,6 +835,8 @@ namespace DMI.Xenoarch.EditorTools
             if (layers == null || layers.Length == 0) return;
             var ice = EnsureIceTerrainLayer();
             bool changed = false;
+            string folder = string.IsNullOrEmpty(terrainPath) ? "Assets/_Project/Data/Terrain/Sol" : Path.GetDirectoryName(terrainPath).Replace((char)92, '/');
+            string stem = string.IsNullOrEmpty(terrainPath) ? "Proc" : Path.GetFileNameWithoutExtension(terrainPath);
             for (int i = 0; i < layers.Length; i++)
             {
                 if (layers[i] == null)
@@ -765,12 +847,38 @@ namespace DMI.Xenoarch.EditorTools
                 }
                 if (!string.IsNullOrEmpty(AssetDatabase.GetAssetPath(layers[i]))) continue;
                 if (layers[i].name != null && layers[i].name.IndexOf("Ice", StringComparison.OrdinalIgnoreCase) >= 0)
-                { layers[i] = ice; changed = true; }
+                { layers[i] = ice; changed = true; continue; }
+                string safe = (layers[i].name ?? "Layer").Replace(" ", "_").Replace("/", "_");
+                layers[i] = PersistUnsavedLayer(layers[i], folder + "/" + stem + "_" + safe + ".asset");
+                changed = true;
             }
             if (!changed) return;
             data.terrainLayers = layers;
             EditorUtility.SetDirty(data);
             if (!string.IsNullOrEmpty(terrainPath)) AssetDatabase.SaveAssetIfDirty(data);
+        }
+
+        static TerrainLayer PersistUnsavedLayer(TerrainLayer src, string assetPath)
+        {
+            if (src == null) return src;
+            var tex = src.diffuseTexture;
+            if (tex != null && string.IsNullOrEmpty(AssetDatabase.GetAssetPath(tex)))
+            {
+                var texCopy = UnityEngine.Object.Instantiate(tex);
+                texCopy.name = tex.name;
+                texCopy.hideFlags = HideFlags.None;
+                string texPath = assetPath.Substring(0, assetPath.Length - 6) + "_diffuse.asset";
+                if (AssetDatabase.LoadAssetAtPath<Texture2D>(texPath) != null) AssetDatabase.DeleteAsset(texPath);
+                AssetDatabase.CreateAsset(texCopy, texPath);
+                tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            }
+            var layer = UnityEngine.Object.Instantiate(src);
+            layer.name = src.name;
+            layer.hideFlags = HideFlags.None;
+            layer.diffuseTexture = tex;
+            if (AssetDatabase.LoadAssetAtPath<TerrainLayer>(assetPath) != null) AssetDatabase.DeleteAsset(assetPath);
+            AssetDatabase.CreateAsset(layer, assetPath);
+            return AssetDatabase.LoadAssetAtPath<TerrainLayer>(assetPath);
         }
 
         static bool RemapDiggerFolder(string scenePath, StringBuilder log)

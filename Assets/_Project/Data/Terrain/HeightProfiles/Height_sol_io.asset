@@ -16,24 +16,24 @@ MonoBehaviour:
   description: Io landing region
   shape: 17
   heightmapResolution: 1025
-  relief: 110
+  relief: 120
   frequency: 0.0028
   octaves: 5
   persistence: 0.5
   lacunarity: 2.03
-  ridgeWeight: 0
+  ridgeWeight: 0.25
   warp: 0
   terraceSteps: 0
   cliffSharpness: 0
   mesaCoverage: 0
   canyonDepth: 0
-  craterDensity: 0.2
-  peakDensity: 0.25
+  craterDensity: 0.15
+  peakDensity: 0.4
   rimHeight: 12
   rimStart: 0.82
   noiseOffset: {x: 16.473001, y: 39.962}
   seedOffset: 39969
-  flattenRadius: 22
+  flattenRadius: 26
   flattenFalloff: 2.2
   futureRockPrefabs: 1
   futureVegetation: 0

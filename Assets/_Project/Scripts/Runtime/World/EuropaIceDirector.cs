@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace DMI.Xenoarch.World
 {
     /// <summary>
-    /// Runtime Europa ice dressing: chunky rugged formations, pressure ridges and cracked ice shelves.
+    /// Shared runtime ice dressing (Europa, Enceladus): chunky rugged formations, pressure ridges and cracked ice shelves.
     /// Built under a new "[Xenoarch Europa Ice]" root that is never saved. Keeps clear of dig sites, fences,
     /// landing zones, the base zone, walking corridors, caches, resource nodes, player spawns and any existing
     /// non-terrain collider, so placed scene objects are never touched. Data: Resources/World/EuropaIceProfile.

@@ -16,24 +16,24 @@ MonoBehaviour:
   description: Europa landing region
   shape: 21
   heightmapResolution: 1025
-  relief: 35
-  frequency: 0.0022
+  relief: 42
+  frequency: 0.0024
   octaves: 5
   persistence: 0.5
   lacunarity: 2.03
-  ridgeWeight: 0
+  ridgeWeight: 0.55
   warp: 0
   terraceSteps: 0
   cliffSharpness: 0
   mesaCoverage: 0
   canyonDepth: 0
-  craterDensity: 0.08
+  craterDensity: 0.06
   peakDensity: 0.05
   rimHeight: 12
   rimStart: 0.82
   noiseOffset: {x: 6.1370006, y: 8.359}
   seedOffset: 8361
-  flattenRadius: 22
+  flattenRadius: 24
   flattenFalloff: 2.2
   futureRockPrefabs: 1
   futureVegetation: 0

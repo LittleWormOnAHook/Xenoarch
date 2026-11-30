@@ -463,7 +463,8 @@ namespace DMI.Xenoarch.Galaxy
 
         static void ApplyBakedScene(CelestialBodyDefinition b)
         {
-            if (b == null || !BakedPlanetRegistry.TryGetScene(b.Id, out var scene)) return;
+            int seed = _done != null ? _done.seed : 0;
+            if (b == null || !BakedPlanetRegistry.TryGetScene(b.Id, out var scene, seed)) return;
             b.sceneName = scene;
             foreach (var s in _sites) if (s != null && s.bodyId == b.Id) s.sceneName = scene;
         }

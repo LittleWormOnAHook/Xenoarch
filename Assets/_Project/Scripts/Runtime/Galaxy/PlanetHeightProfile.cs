@@ -124,7 +124,7 @@ namespace DMI.Xenoarch.Galaxy
                 case HeightShapeKind.IceSheetNunataks: return IceSheet(x, z);
                 case HeightShapeKind.FrozenFjords: return Fjords(x, z);
                 case HeightShapeKind.CrevassedGlacier: return Crevasses(x, z);
-                case HeightShapeKind.RollingIce: return 0.4f + (Fbm(x, z, frequency, octaves) - 0.5f) * 0.35f + Ridge(x, z, frequency * 3f) * 0.06f;
+                case HeightShapeKind.RollingIce: return 0.4f + (Fbm(x, z, frequency, octaves) - 0.5f) * 0.35f + Ridge(x, z, frequency * 3f) * (0.04f + 0.22f * ridgeWeight);
                 default: return Fbm(x, z, frequency, octaves);
             }
         }
@@ -262,8 +262,9 @@ namespace DMI.Xenoarch.Galaxy
         {
             float flow = 0.4f + (Fbm(x, z, frequency * 0.6f, 4) - 0.5f) * 0.25f;
             float c = Mathf.Abs(Mathf.Sin((x * 0.8f + z * 0.2f) * frequency * 40f + N(x, z, frequency, 6f, 2f) * 4f));
-            float cut = Mathf.Pow(1f - Mathf.Clamp01(c * 1.25f), 8f);
-            return Mathf.Clamp01(flow - cut * 0.22f);
+            float cut = Mathf.Pow(1f - Mathf.Clamp01(c * 1.25f), Mathf.Lerp(8f, 4.5f, canyonDepth));
+            float ridges = Ridge(x, z, frequency * 2.2f) * 0.08f * ridgeWeight;
+            return Mathf.Clamp01(flow + ridges - cut * Mathf.Lerp(0.22f, 0.48f, canyonDepth));
         }
 
         float Craters(float baseH, float x, float z, float scale)

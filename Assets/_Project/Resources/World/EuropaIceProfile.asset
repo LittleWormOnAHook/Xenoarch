@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.World.EuropaIceProfile
   bodyIds:
   - body.sol.europa
+  - body.sol.enceladus
   useExtremePreset: 0
   formationCount: 96
   ridgeCount: 8

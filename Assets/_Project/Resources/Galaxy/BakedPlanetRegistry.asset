@@ -61,21 +61,28 @@ MonoBehaviour:
   - bodyId: body.g93ce5fd0.p0
     sceneName: Surface_g93ce5fd0_p0
     scenePath: Assets/_Project/Scenes/Generated/Surface_g93ce5fd0_p0.unity
+    galaxySeed: 1337
   - bodyId: body.g93ce5fd0.p1
     sceneName: Surface_g93ce5fd0_p1
     scenePath: Assets/_Project/Scenes/Generated/Surface_g93ce5fd0_p1.unity
+    galaxySeed: 1337
   - bodyId: body.g93ce5fd0.p2
     sceneName: Surface_g93ce5fd0_p2
     scenePath: Assets/_Project/Scenes/Generated/Surface_g93ce5fd0_p2.unity
+    galaxySeed: 1337
   - bodyId: body.g94ce6163.p0
     sceneName: Surface_g94ce6163_p0
     scenePath: Assets/_Project/Scenes/Generated/Surface_g94ce6163_p0.unity
+    galaxySeed: 1337
   - bodyId: body.g94ce6163.p1
     sceneName: Surface_g94ce6163_p1
     scenePath: Assets/_Project/Scenes/Generated/Surface_g94ce6163_p1.unity
+    galaxySeed: 1337
   - bodyId: body.g95ce62f6.p0
     sceneName: Surface_g95ce62f6_p0
     scenePath: Assets/_Project/Scenes/Generated/Surface_g95ce62f6_p0.unity
+    galaxySeed: 1337
   - bodyId: body.g95ce62f6.p1
     sceneName: Surface_g95ce62f6_p1
     scenePath: Assets/_Project/Scenes/Generated/Surface_g95ce62f6_p1.unity
+    galaxySeed: 1337

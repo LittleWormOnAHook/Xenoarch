@@ -16,24 +16,24 @@ MonoBehaviour:
   description: Enceladus landing region
   shape: 20
   heightmapResolution: 1025
-  relief: 40
-  frequency: 0.0034
+  relief: 48
+  frequency: 0.0036
   octaves: 5
   persistence: 0.5
   lacunarity: 2.03
-  ridgeWeight: 0
+  ridgeWeight: 0.4
   warp: 0
   terraceSteps: 0
   cliffSharpness: 0
   mesaCoverage: 0
-  canyonDepth: 0
+  canyonDepth: 0.7
   craterDensity: 0.12
   peakDensity: 0.08
   rimHeight: 12
   rimStart: 0.82
   noiseOffset: {x: 13.175001, y: 42.77}
   seedOffset: 42775
-  flattenRadius: 22
+  flattenRadius: 24
   flattenFalloff: 2.2
   futureRockPrefabs: 1
   futureVegetation: 0

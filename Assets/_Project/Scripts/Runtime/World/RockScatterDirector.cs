@@ -22,7 +22,7 @@ namespace DMI.Xenoarch.World
     {
         public const string RootName = "[Xenoarch Rocks]";
         RockScatterProfile _profile;
-        readonly Dictionary<(Material, Color), Material> _tinted = new Dictionary<(Material, Color), Material>();
+        readonly Dictionary<(Material, Color, bool), Material> _tinted = new Dictionary<(Material, Color, bool), Material>();
 
         void OnEnable() => SceneManager.sceneLoaded += OnLoaded;
         void OnDisable() => SceneManager.sceneLoaded -= OnLoaded;
@@ -195,7 +195,7 @@ namespace DMI.Xenoarch.World
             float sink = k.sink + (float)rng.NextDouble() * 0.1f;
             var go = Instantiate(kind.prefab, new Vector3(x, y - sz * sink, z), rot, c.root);
             go.transform.localScale = Vector3.one * sz * (0.85f + (float)rng.NextDouble() * 0.3f);
-            Tint(go, c.cfg.tint);
+            Tint(go, c.cfg.tint, c.cfg.metalRichDressing);
             if (!k.collider) foreach (var col in go.GetComponentsInChildren<Collider>()) DestroyImmediate(col);
             var lod = go.GetComponentInChildren<LODGroup>();   // boulder: the real 4-level group is on the "Mesh" child
             if (lod != null) { var l = lod.GetLODs(); if (l.Length > 0) { l[l.Length - 1].screenRelativeTransitionHeight = Mathf.Min(k.cullScreenSize, l.Length > 1 ? l[l.Length - 2].screenRelativeTransitionHeight * 0.9f : 1f); lod.SetLODs(l); lod.RecalculateBounds(); } }
@@ -243,7 +243,7 @@ namespace DMI.Xenoarch.World
             return false;
         }
 
-        void Tint(GameObject go, Color tint)
+        void Tint(GameObject go, Color tint, bool metalRich = false)
         {
             foreach (var mr in go.GetComponentsInChildren<MeshRenderer>())
             {
@@ -251,11 +251,16 @@ namespace DMI.Xenoarch.World
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var m = mats[i]; if (m == null) continue;
-                    if (!_tinted.TryGetValue((m, tint), out var t))
+                    if (!_tinted.TryGetValue((m, tint, metalRich), out var t))
                     {
                         t = new Material(m) { name = m.name + " (tinted)", enableInstancing = true };
                         if (t.HasProperty("_BaseColor")) t.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
-                        _tinted[(m, tint)] = t;
+                        if (metalRich)
+                        {
+                            if (t.HasProperty("_Metallic")) t.SetFloat("_Metallic", Mathf.Max(t.GetFloat("_Metallic"), 0.55f));
+                            if (t.HasProperty("_Smoothness")) t.SetFloat("_Smoothness", Mathf.Max(t.GetFloat("_Smoothness"), 0.45f));
+                        }
+                        _tinted[(m, tint, metalRich)] = t;
                     }
                     mats[i] = t;
                 }
