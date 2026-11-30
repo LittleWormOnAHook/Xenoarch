@@ -468,6 +468,18 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(5f, 500f)] public float autoLandMaxAltitudeM = 100f;
             [Tooltip("Belly / gear clearance (metres) above the rendered surface at touchdown.")]
             [Range(0.5f, 20f)] public float touchdownClearanceM = 3f;
+            [Tooltip("After G takeoff, lift straight up this many metres above the rendered surface (about 2-3 ship heights), then hand back manual control.")]
+            [Range(4f, 80f)] public float takeoffHoverHeightM = 12f;
+            [Tooltip("Automatic takeoff lift duration (seconds).")]
+            [Range(0.5f, 6f)] public float takeoffSeconds = 1.8f;
+            [Tooltip("Automatic G landing: time (seconds) to descend vertically onto the surface after levelling.")]
+            [Range(1f, 6f)] public float touchdownSeconds = 2.5f;
+            [Tooltip("Ion speed cap (m/s) while flying inside the close-up approach shell (low-altitude planetary cruise).")]
+            [Range(10f, 400f)] public float planetaryCruiseSpeed = 80f;
+            [Tooltip("Duration (seconds) of the space-to-surface approach veil, and the speed ramp down to planetary cruise.")]
+            [Range(1f, 12f)] public float entryDurationSeconds = 5f;
+            [Tooltip("Duration (seconds) of the surface-to-space exit boundary cue.")]
+            [Range(0.4f, 6f)] public float exitDurationSeconds = 1.4f;
         }
 
         [Serializable]
@@ -606,6 +618,12 @@ namespace DMI.Xenoarch.SpaceFlight
                 approachScale.dropAltitudeKm = approachScale.approachShellAltitudeKm + 10f;
             approachScale.autoLandMaxAltitudeM = Mathf.Clamp(approachScale.autoLandMaxAltitudeM, 5f, 500f);
             approachScale.touchdownClearanceM = Mathf.Clamp(approachScale.touchdownClearanceM, 0.5f, 20f);
+            approachScale.takeoffHoverHeightM = Mathf.Clamp(approachScale.takeoffHoverHeightM, 4f, 80f);
+            approachScale.takeoffSeconds = Mathf.Clamp(approachScale.takeoffSeconds, 0.5f, 6f);
+            approachScale.touchdownSeconds = Mathf.Clamp(approachScale.touchdownSeconds, 1f, 6f);
+            approachScale.planetaryCruiseSpeed = Mathf.Clamp(approachScale.planetaryCruiseSpeed, 10f, 400f);
+            approachScale.entryDurationSeconds = Mathf.Clamp(approachScale.entryDurationSeconds, 1f, 12f);
+            approachScale.exitDurationSeconds = Mathf.Clamp(approachScale.exitDurationSeconds, 0.4f, 6f);
         }
     }
 }

@@ -90,11 +90,39 @@ namespace DMI.Xenoarch.SpaceFlight
             label = "h2-he"
         };
 
+        /// <summary>Subtle bright/clear boundary flash when leaving an airless body back into space.</summary>
+        public static AtmosphereEntryLook AirlessExit => new AtmosphereEntryLook
+        {
+            veilColor = new Color(0.92f, 0.90f, 0.86f, 1f),
+            veilAlpha = 0.42f,
+            vignetteColor = new Color(0.88f, 0.84f, 0.76f, 1f),
+            vignetteIntensity = 0.16f,
+            shakeScale = 0.28f,
+            label = "airless-exit"
+        };
+
         public static AtmosphereEntryLook ForBody(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
         {
             if (body != null && DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(body))
                 return AirlessLight;
             return ForAtmosphere(body != null && body.environment != null ? body.environment.atmosphere : null);
+        }
+
+        /// <summary>Exit-boundary look. Airless bodies stay a brief bright/clear cue; atmospheric worlds get a brighter cloud/flash of their entry colour.</summary>
+        public static AtmosphereEntryLook ExitForBody(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
+        {
+            var entry = ForBody(body);
+            if (entry.label == AirlessLight.label || entry.label == AirlessExit.label)
+                return AirlessExit;
+            return new AtmosphereEntryLook
+            {
+                veilColor = Color.Lerp(entry.veilColor, Color.white, 0.55f),
+                veilAlpha = Mathf.Min(1.2f, entry.veilAlpha * 1.15f),
+                vignetteColor = Color.Lerp(entry.vignetteColor, Color.white, 0.4f),
+                vignetteIntensity = entry.vignetteIntensity * 0.7f,
+                shakeScale = entry.shakeScale * 0.45f,
+                label = entry.label + "-exit"
+            };
         }
 
         public static AtmosphereEntryLook ForAtmosphere(string atmosphere)

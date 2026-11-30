@@ -45,6 +45,34 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
+        public static float TakeoffHoverHeightM
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float m = s != null && s.approachScale != null ? s.approachScale.takeoffHoverHeightM : 12f;
+                return Mathf.Clamp(m, 4f, 80f);
+            }
+        }
+
+        static float TakeoffSeconds
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                return s != null && s.approachScale != null ? Mathf.Clamp(s.approachScale.takeoffSeconds, 0.5f, 6f) : 1.8f;
+            }
+        }
+
+        static float TouchdownSeconds
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                return s != null && s.approachScale != null ? Mathf.Clamp(s.approachScale.touchdownSeconds, 1f, 6f) : 2.5f;
+            }
+        }
+
         /// <summary>Displaced close-up surface radius along a direction from the moon's centre, in metres.</summary>
         public static float SampledSurfaceRadius(Vector3 dirFromCentre)
         {
@@ -178,20 +206,17 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d.Builder != null) d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
             float belly = d.Builder != null ? Mathf.Max(0.5f, d.Builder.ShipModelBottom) : TonysMoonIds.ShipHover;
             double touch = surfaceR + belly + TouchdownClearanceM;
-            double hover = touch + 16.0;
-            var hoverPos = centre + dir * hover;
             var touchPos = centre + dir * touch;
 
             p.BeginAutopilot();
+            p.HaltMotion();
             d.SetMode(SpaceFlightMode.Docking);
             Toast.Show($"Landing on {TonysMoonIds.DisplayName}…", 3f);
 
-            float remaining = (float)SpaceVector3d.Distance(from, touchPos);
-            float dur = Mathf.Clamp(remaining / 40f + 1.2f, 1.2f, 8f);
-            // Already inside the 100 m gate: only dip to a short hover if we are still above it.
-            if ((from - centre).Magnitude > hover + 2.0)
-                yield return Fly(o, p, d, from, fromRot, hoverPos, landRot, Mathf.Max(0.6f, dur * 0.4f));
-            yield return Fly(o, p, d, o.Focus, o.FocusRotation, touchPos, landRot, Mathf.Max(0.8f, dur * 0.6f));
+            // Kill forward drift, auto-level pitch/roll in place, then descend straight down onto the surface.
+            yield return Fly(o, p, d, from, fromRot, from, landRot, 0.45f);
+            yield return Fly(o, p, d, o.Focus, landRot, touchPos, landRot, TouchdownSeconds);
+            yield return TouchdownSettle(o, p, d, touchPos, landRot, up);
 
             d.CaptureOrbit(body);
             var x = XenoarchRuntime.Session?.Exploration;
@@ -216,10 +241,6 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
-            var fx = TonysMoonEntryFx.Instance;
-            if (fx != null) StartCoroutine(fx.PlayAirlessLift(1.6f));
-            else yield return StartCoroutine(Fade(1f));
-
             TonysMoonVisit.EndIfActive();
             var from = o != null ? o.Focus : default;
             var fromRot = o != null ? o.FocusRotation : Quaternion.identity;
@@ -229,16 +250,19 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var dir = SurfaceDir(LandingLatitude, LandingLongitude);
                 float R = LandingSurfaceRadius > 1000f ? LandingSurfaceRadius : SampledSurfaceRadius(dir);
-                // Short automatic lift off the rendered surface, then the player takes over.
-                hover = centre + SpaceVector3d.From(dir * (R + 140f));
-                var fwd = Vector3.Cross(dir, Vector3.up);
+                // Straight up, 0° pitch, about two to three ship heights, then the player takes over.
+                float lift = Mathf.Max(TakeoffHoverHeightM, (d.Builder.ShipModelBottom + TouchdownClearanceM) + 2f);
+                hover = centre + SpaceVector3d.From(dir * (R + lift));
+                var fwd = Vector3.ProjectOnPlane(fromRot * Vector3.forward, dir);
+                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(fromRot * Vector3.right, dir);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(dir, Vector3.right);
                 look = Quaternion.LookRotation(fwd.normalized, dir);
             }
 
             p.BeginAutopilot();
+            p.HaltMotion();
             d.SetMode(SpaceFlightMode.Docking);
-            yield return Fly(o, p, d, from, fromRot, hover, look, 2.2f);
+            yield return Fly(o, p, d, from, fromRot, hover, look, TakeoffSeconds);
 
             IsTouchedDown = false;
             LandingSurfaceRadius = 0f;
@@ -248,9 +272,33 @@ namespace DMI.Xenoarch.SpaceFlight
             p.EndAutopilot();
             d.SetMode(SpaceFlightMode.Flying);
             d.StoreShipPose();
-            Toast.Show($"You're clear of {TonysMoonIds.DisplayName}. You have the controls.", 4f);
-            if (fx == null) yield return StartCoroutine(Fade(0f));
+            Toast.Show("You have the controls.", 3f);
             _busy = false;
+        }
+
+        IEnumerator TouchdownSettle(SpaceFloatingOrigin o, SpaceShipPilot p, SpaceFlightDirector d,
+            SpaceVector3d pos, Quaternion rot, Vector3 up)
+        {
+            var fx = TonysMoonEntryFx.Instance;
+            if (fx != null) StartCoroutine(fx.PlayTouchdownThud());
+            if (o == null || p == null) yield break;
+            const float dur = 0.22f;
+            const float amp = 0.22f;
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float y = -Mathf.Sin(Mathf.Clamp01(t / dur) * Mathf.PI) * amp;
+                o.Focus = pos + SpaceVector3d.From(up * y);
+                o.FocusRotation = rot;
+                p.SetExternalMotion(Vector3.zero, rot);
+                if (d != null) d.StoreShipPose();
+                yield return null;
+            }
+            o.Focus = pos;
+            o.FocusRotation = rot;
+            p.HaltMotion();
+            if (d != null) d.StoreShipPose();
         }
 
         IEnumerator Fly(SpaceFloatingOrigin o, SpaceShipPilot p, SpaceFlightDirector d,

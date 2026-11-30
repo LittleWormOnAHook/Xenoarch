@@ -59,6 +59,38 @@ namespace DMI.Xenoarch.SpaceFlight
             return Play(AtmosphereEntryCatalog.AirlessLight, Mathf.Max(0.4f, seconds), 0.55f, 0.5f);
         }
 
+        /// <summary>Brief boundary flash when leaving the close-up shell back into space.</summary>
+        public IEnumerator PlayExit(AtmosphereEntryLook look, float seconds)
+        {
+            return Play(look, Mathf.Max(0.4f, seconds), 1f, 0.45f);
+        }
+
+        /// <summary>Sharp, short camera bob used at the instant of touchdown. No veil.</summary>
+        public IEnumerator PlayTouchdownThud(float seconds = 0.22f, float shakeDeg = 1.6f)
+        {
+            seconds = Mathf.Clamp(seconds, 0.08f, 0.6f);
+            Ensure();
+            float t = 0f;
+            while (t < seconds)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = 1f - Mathf.Clamp01(t / seconds);
+                k *= k; // crisp decay
+                _shake = shakeDeg * k;
+                _hazeA = 0f;
+                _vigA = 0f;
+                if (_haze != null)
+                {
+                    var c = _haze.color;
+                    _haze.color = new Color(c.r, c.g, c.b, 0f);
+                    _haze.raycastTarget = false;
+                }
+                if (_vig != null) _vig.intensity.Override(0f);
+                yield return null;
+            }
+            _shake = 0f;
+        }
+
         /// <summary>Play a composition-driven entry veil. <paramref name="peakMul"/> scales the peak (1 = the profile's authored strength; keep Tony's Moon at 1, light).</summary>
         public IEnumerator Play(AtmosphereEntryLook look, float seconds, float peakMul = 1f, float shakeDeg = 1.1f)
         {

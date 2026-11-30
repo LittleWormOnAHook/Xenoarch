@@ -295,6 +295,12 @@ MonoBehaviour:
     dropAltitudeKm: 80
     autoLandMaxAltitudeM: 100
     touchdownClearanceM: 3
+    takeoffHoverHeightM: 12
+    takeoffSeconds: 1.8
+    touchdownSeconds: 2.5
+    planetaryCruiseSpeed: 80
+    entryDurationSeconds: 5
+    exitDurationSeconds: 1.4
   starTracers:
     enabled: 1
     count: 80

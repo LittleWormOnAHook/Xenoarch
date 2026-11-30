@@ -427,6 +427,8 @@ namespace DMI.Xenoarch.SpaceFlight
             local.y = Mathf.Clamp(local.y, -side, side);
             // Forward top speed rises with boost; above it (boost released) the extra speed bleeds off smoothly, no snap.
             float maxF = ion.maxSpeed * boostMul;
+            float approachCap = TonysMoonApproach.IonSpeedLimit;
+            if (approachCap > 0f) maxF = Mathf.Min(maxF, approachCap * Mathf.Max(1f, boostMul));
             if (local.z > maxF) local.z = Mathf.Lerp(local.z, maxF, 1f - Mathf.Exp(-dt * 3f / Mathf.Max(0.05f, ion.boostReleaseSeconds)));
             local.z = Mathf.Max(local.z, -ion.maxSpeed * ion.reverseMaxFraction);
             if (SublightSpeed > 0f)
@@ -470,9 +472,21 @@ namespace DMI.Xenoarch.SpaceFlight
                 var a = kv.Value;
                 if (a == null || (a.kind != SpaceAnchor.Kind.Body && a.kind != SpaceAnchor.Kind.Star) || a.radius <= 0f) continue;
                 var off = pos - a.position;
-                double min = a.radius * clearance + 5.0, dist = off.Magnitude;
-                if (dist >= min || dist < 1e-6) continue;
+                double dist = off.Magnitude;
+                if (dist < 1e-6) continue;
                 var n = off / dist;
+                // Close-up Tony's Moon: keep-out is a few metres above the displaced visual surface, not 1.02 * 500 km
+                // (that would park the ship 10 km up and undo a 12 m takeoff / 100 m landing gate).
+                double min = a.radius * clearance + 5.0;
+                if (TonysMoonIds.IsBody(a.id) && TonysMoonApproach.IsClose)
+                {
+                    float surface = TonysMoonLanding.SampledSurfaceRadius(n.ToVector3());
+                    float belly = 2f;
+                    var built = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+                    if (built != null) belly = Mathf.Max(1f, built.ShipModelBottom);
+                    min = surface + belly;
+                }
+                if (dist >= min) continue;
                 pos = a.position + n * min;
                 var nv = n.ToVector3();
                 float inward = Vector3.Dot(Velocity, nv);
