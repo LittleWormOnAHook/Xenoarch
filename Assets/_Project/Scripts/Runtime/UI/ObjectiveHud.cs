@@ -88,7 +88,8 @@ namespace DMI.Xenoarch.UI
             if (!any && sides.Count == 0) { XenoarchUI.Show(_panel, false); return; }
 
             _panel.Clear();
-            _panel.style.top = HudLayout.TopStart;
+            // 24 px top-left in flight / visor-down; stay under the helmet pods when the visor is up.
+            _panel.style.top = HudLayout.TopInset > 0f ? HudLayout.TopStart : HudLayout.Margin;
             _panel.style.left = HudLayout.Margin;
             _panel.style.scale = new Scale(new Vector2(0.75f, 0.75f));
             _panel.style.transformOrigin = new TransformOrigin(0, 0);

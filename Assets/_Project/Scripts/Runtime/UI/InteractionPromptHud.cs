@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Inventory;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Vehicles;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -154,21 +155,32 @@ namespace DMI.Xenoarch.UI
             foreach (var c in e.Children()) IgnorePicking(c);
         }
 
+        static bool Piloting
+        {
+            get
+            {
+                var d = SpaceFlightDirector.Instance;
+                return d != null && d.Pilot != null && d.Pilot.Controlling;
+            }
+        }
+
         void ApplyLayout(bool helmet)
         {
             EnsureHelmetBars();
+            bool piloting = Piloting;
             if (_bottom != null)
             {
                 // Helmet off: the original full-width bottom bar. Helmet on: hide it so nothing is left
-                // sitting on the visor glass (t169u stray fragments).
-                XenoarchUI.Show(_bottom, !helmet);
+                // sitting on the visor glass (t169u stray fragments). Hide entirely while piloting so
+                // the hotbar and keybind strip never overlap INTEGRITY / RESERVES (approved t647u mockup).
+                XenoarchUI.Show(_bottom, !helmet && !piloting);
                 _bottom.style.bottom = 0;
                 _bottom.style.paddingLeft = new StyleLength(StyleKeyword.Null);
             }
             if (_helmetLeft == null) return;
-            XenoarchUI.Show(_helmetLeft, helmet);
-            XenoarchUI.Show(_helmetRight, helmet);
-            if (!helmet) return;
+            XenoarchUI.Show(_helmetLeft, helmet && !piloting);
+            XenoarchUI.Show(_helmetRight, helmet && !piloting);
+            if (!helmet || piloting) return;
             var g = HudLayout.HelmetHotbar();
             // Anchor both clusters to the bottom corners so they stay inside the dark crescent.
             _helmetLeft.style.left = g.xLeft;

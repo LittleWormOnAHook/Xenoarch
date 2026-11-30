@@ -714,13 +714,14 @@ namespace DMI.Xenoarch.SpaceFlight
             PlacePowerLabel(_scanLab, 2, W, H, sy, arcS, arcTop);
             PlacePowerLabel(_shdLab, 3, W, H, sy, arcS, arcTop);
 
-            // Corner plates
+            // Corner plates: 24 px outer/bottom margins, mirrored 300x168 (approved t647u mockup).
+            float marginX = HudLayout.Margin * sx, marginY = HudLayout.Margin * sy;
             float plW = 300f * plateS * sx, plH = 168f * plateS * sy;
-            _leftPlate.style.left = 56f * sx;
-            _leftPlate.style.top = 820f * sy;
+            _leftPlate.style.left = marginX;
+            _leftPlate.style.top = H - marginY - plH;
             _leftPlate.style.width = plW; _leftPlate.style.height = plH;
-            _rightPlate.style.left = W - 56f * sx - plW;
-            _rightPlate.style.top = 820f * sy;
+            _rightPlate.style.left = W - marginX - plW;
+            _rightPlate.style.top = H - marginY - plH;
             _rightPlate.style.width = plW; _rightPlate.style.height = plH;
 
             _shieldName.style.left = 16f * plateS; _shieldName.style.top = 36f * plateS;

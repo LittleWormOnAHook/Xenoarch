@@ -369,7 +369,6 @@ namespace DMI.Xenoarch.SpaceFlight
             var x = X;
             var s = S;
             bool pending = x != null && x.Ship != null && x.Ship.emergencyFuelPending;
-            bool piloting = D != null && D.Pilot != null && D.Pilot.Controlling && !UIState.BlocksGameplay;
             if (pending)
             {
                 XenoarchUI.Show(_card, true);
@@ -382,31 +381,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 XenoarchUI.Show(_eta, true);
                 XenoarchUI.Show(_dist, true);
             }
-            else if (piloting)
-            {
-                float units = UnitsToDeliver();
-                int cost = CostFor(units);
-                string sell = s != null ? s.keys.emergencyFuelSell.ToString() : "N";
-                bool canCall = units >= 1f;
-                bool show = canCall || WantedUnits() >= 0.5f;
-                XenoarchUI.Show(_card, show);
-                _title.text = "EMERGENCY FUEL";
-                _eta.text = "";
-                _dist.text = "";
-                if (canCall)
-                    _hint.text = HasSellable()
-                        ? $"Inventory: Call  ·  {units:0} u  ·  {cost} cr   ·   {sell}  Sell"
-                        : $"Inventory: Call  ·  {units:0} u  ·  {cost} cr";
-                else
-                    _hint.text = HasSellable()
-                        ? $"{sell}  Sell resources  ·  {UnitCost():0} cr / u"
-                        : $"Need {UnitCost():0} cr per unit";
-                XenoarchUI.Show(_hint, show);
-                XenoarchUI.Show(_eta, false);
-                XenoarchUI.Show(_dist, false);
-            }
             else
             {
+                // Hidden during normal flight; the idle Inventory: Call card must not occupy top-right (t644u / t647u).
                 XenoarchUI.Show(_card, false);
             }
         }
@@ -431,10 +408,11 @@ namespace DMI.Xenoarch.SpaceFlight
 
             _card = new VisualElement { pickingMode = PickingMode.Ignore };
             _card.style.position = Position.Absolute;
-            _card.style.right = 24;
-            _card.style.top = 96;
-            _card.style.minWidth = 220;
-            _card.style.maxWidth = 280;
+            _card.style.right = HudLayout.Margin;
+            _card.style.top = HudLayout.Margin;
+            _card.style.width = 300;
+            _card.style.minWidth = 300;
+            _card.style.maxWidth = 300;
             _card.style.paddingLeft = 12;
             _card.style.paddingRight = 12;
             _card.style.paddingTop = 8;
