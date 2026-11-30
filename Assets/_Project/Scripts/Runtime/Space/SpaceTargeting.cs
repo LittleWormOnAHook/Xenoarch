@@ -232,10 +232,15 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var c in _cands)
             {
                 if (c.type != SpaceTarget.Type.System) continue;
-                var col = SpaceSystemBuilder.StarColor(c.system.stellarClass) * t.starPointBrightness;
+                // Distant systems are brighter pinpoints than the Milky Way backdrop, placed by galactic direction.
+                float bright = Mathf.Max(2.8f, t.starPointBrightness * 1.85f);
+                var col = SpaceSystemBuilder.StarColor(c.system.stellarClass) * bright;
                 if (!c.systemUnlocked) col = Color.Lerp(col, new Color(0.55f, 0.55f, 0.6f), 0.8f) * t.lockedStarDim;
+                int hid = c.id != null ? c.id.GetHashCode() : i;
+                float tw = 0.88f + 0.12f * Mathf.Sin(Time.time * (1.6f + (hid & 7) * 0.17f) + (hid & 31));
+                col *= tw;
                 col.a = 1f;
-                float deg = t.starPointSizeDeg * (c == Locked ? 1.6f : c.system == plottedSys ? 1.4f : 1f);
+                float deg = t.starPointSizeDeg * 1.35f * (c == Locked ? 1.6f : c.system == plottedSys ? 1.4f : 1f);
                 ref var pt = ref _starBuf[i++];
                 pt.position = cp + c.direction * r;
                 pt.startSize = StarPointSize(r, deg);

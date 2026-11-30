@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DMI.Xenoarch.Core;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -50,6 +51,8 @@ namespace DMI.Xenoarch.SpaceFlight
             rig.SpaceCamera.cullingMask = 1 << layer;
             rig.SpaceCamera.clearFlags = CameraClearFlags.Skybox;
             rig.SpaceCamera.depth = -10f;
+            var sky = rig.gameObject.GetComponent<Skybox>() ?? rig.gameObject.AddComponent<Skybox>();
+            sky.material = ResolveMilkyWaySky();
             rig._spaceData = rig.SpaceCamera.GetUniversalAdditionalCameraData();
             rig._spaceData.renderType = CameraRenderType.Base;
             rig._spaceData.renderPostProcessing = false;
@@ -100,6 +103,23 @@ namespace DMI.Xenoarch.SpaceFlight
             Interior = null; _interiorData = null;
         }
 
+        /// <summary>Milky Way-only backdrop for the space camera. Painted orbit skies (Earth-like kit skies)
+        /// stay off this camera; real planets are the in-scene bodies.</summary>
+        public static Material ResolveMilkyWaySky()
+        {
+            var session = XenoarchRuntime.Session;
+            var cfg = session != null ? session.Config : null;
+            if (cfg == null)
+            {
+                var loaded = Resources.Load<XenoarchConfig>("XenoarchConfig");
+                cfg = loaded;
+            }
+            if (cfg != null && cfg.defaultSpaceSkybox != null) return cfg.defaultSpaceSkybox;
+            var sys = session != null ? session.Exploration?.CurrentSystem : null;
+            if (sys != null && sys.spaceSkybox != null) return sys.spaceSkybox;
+            return null;
+        }
+
         void OnDestroy() => Unbind();
 
         void LateUpdate()
@@ -112,6 +132,10 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
             SpaceCamera.farClipPlane = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
+            var sky = GetComponent<Skybox>() ?? gameObject.AddComponent<Skybox>();
+            var milky = ResolveMilkyWaySky();
+            if (milky != null && sky.material != milky) sky.material = milky;
+            SpaceCamera.clearFlags = CameraClearFlags.Skybox;
             if (_thirdPerson)
             {
                 SpaceCamera.fieldOfView = _chaseFov;
