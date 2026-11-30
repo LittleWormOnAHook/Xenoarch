@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -649,6 +650,7 @@ namespace DMI.Xenoarch.Ship
             var x = XenoarchRuntime.Session?.Exploration;
             var seq = ShipFtlSequence.Active;
             bool jumping = seq != null && seq.Running;
+            var live = SpaceFlightReadout.Capture();
             var ship = x?.Ship;
             var here = x?.CurrentBody;
             var hereSys = x?.CurrentSystem;
@@ -687,7 +689,7 @@ namespace DMI.Xenoarch.Ship
                     : seq.CurrentPhase == ShipFtlSequence.Phase.Drop ? "DROP-OUT" : "CRUISE";
                 etaText = FormatEta(etaSec);
                 statusLeft = $"●  LIVE   •   FTL IN PROGRESS   •   JUMP CLOCK  {FormatEta(seq.JumpElapsed)} / {FormatEta(seq.JumpDuration)}";
-                statusRight = "●  LIVE   •   DRIVE ONLINE   •   STARDATE  2187.03.05";
+                statusRight = "●  LIVE   •   DRIVE ONLINE   •   STARDATE  " + SpaceFlightReadout.NA;
             }
             else
             {
@@ -703,7 +705,7 @@ namespace DMI.Xenoarch.Ship
                 stage = "IDLE";
                 etaText = plotted != null ? "READY" : "—";
                 statusLeft = "●  LIVE   •   DRIVE IDLE   •   AWAITING COURSE";
-                statusRight = "●  LIVE   •   DRIVE STANDBY   •   STARDATE  2187.03.05";
+                statusRight = "●  LIVE   •   DRIVE STANDBY   •   STARDATE  " + SpaceFlightReadout.NA;
             }
 
             float fuel = ship != null ? ship.fuel : 0f, cap = ship != null && ship.fuelCapacity > 0f ? ship.fuelCapacity : 100f;
@@ -731,8 +733,8 @@ namespace DMI.Xenoarch.Ship
             }
             else
             {
-                Set(Ll.speed, "0 c");
-                Set(Ll.speedSub, "0 ly/hr");
+                Set(Ll.speed, live.speedText);
+                Set(Ll.speedSub, live.speedUnit);
             }
             if (interstellar || totalLy >= 0.01f)
             {
@@ -751,11 +753,11 @@ namespace DMI.Xenoarch.Ship
             if (Ll.progress.userData is VisualElement barFill) barFill.style.width = Length.Percent(barT * 100f);
             Set(Ll.stage, stage, jumping && seq.CurrentPhase == ShipFtlSequence.Phase.Jump ? C.Green : C.Yellow);
             Set(Ll.window, jumping ? "FWD LOCK" : "READY", C.Cyan);
-            Set(Ll.heading, "142.7°");
-            Set(Ll.swirl, jumping ? "1.2 rad/s" : "0.0 rad/s");
+            Set(Ll.heading, live.hasPose ? SpaceFlightReadout.FormatHeading(live.headingDeg) : SpaceFlightReadout.NA);
+            Set(Ll.swirl, SpaceFlightReadout.NA);
             _left.g0.SetValue(barT, $"{Mathf.RoundToInt(barT * 100f)}");
-            _left.g1.SetValue(jumping ? 0.91f : 1f, jumping ? "91" : "100");
-            _left.g2.SetValue(jumping ? Mathf.Clamp01(0.55f + 0.4f * env) : 0.12f, jumping ? Mathf.RoundToInt((0.55f + 0.4f * env) * 100f).ToString() : "12");
+            _left.g1.SetValue(0f, SpaceFlightReadout.NA);
+            _left.g2.SetValue(0f, SpaceFlightReadout.NA);
             float amp = jumping ? 0.85f : 0.22f;
             if (_left.waveA != null) { _left.waveA.Amplitude = amp; _left.waveA.MarkDirtyRepaint(); }
             if (_left.waveB != null) { _left.waveB.Amplitude = jumping ? 0.7f : 0.18f; _left.waveB.MarkDirtyRepaint(); }
@@ -770,16 +772,16 @@ namespace DMI.Xenoarch.Ship
             Set(Lr.range, $"{rangeLy:0.0} ly");
             Set(Lr.rangeSub, rangeLy > 0f ? "NAV DRIVE FITTED" : "IN-SYSTEM ONLY");
             if (Lr.range.userData is VisualElement rb) rb.style.width = Length.Percent(rangeLy > 0f ? 100f : 8f);
-            Set(Lr.core, $"{coreK} K   {Mathf.RoundToInt(coreT * 100f)}%");
-            Set(Lr.coreSub, "DISPLAY-ONLY");
-            if (Lr.core.userData is VisualElement cb) cb.style.width = Length.Percent(coreT * 100f);
-            Set(Lr.energy, $"{Mathf.RoundToInt(pwrT * 100f)}%");
-            Set(Lr.energySub, "DISPLAY-ONLY");
-            if (Lr.energy.userData is VisualElement eb) eb.style.width = Length.Percent(pwrT * 100f);
-            Set(Lr.coords, $"X  {FmtAxis(gal.x)}       Y  {FmtAxis(gal.y)}       Z  {FmtAxis(gal.z)}");
+            Set(Lr.core, SpaceFlightReadout.NA);
+            Set(Lr.coreSub, SpaceFlightReadout.NA);
+            if (Lr.core.userData is VisualElement cb) cb.style.width = Length.Percent(0f);
+            Set(Lr.energy, SpaceFlightReadout.NA);
+            Set(Lr.energySub, SpaceFlightReadout.NA);
+            if (Lr.energy.userData is VisualElement eb) eb.style.width = Length.Percent(0f);
+            Set(Lr.coords, live.coordsText);
             _right.g0.SetValue(fuelT, Mathf.RoundToInt(fuelT * 100f).ToString());
-            _right.g1.SetValue(coreT, Mathf.RoundToInt(coreT * 100f).ToString());
-            _right.g2.SetValue(pwrT, Mathf.RoundToInt(pwrT * 100f).ToString());
+            _right.g1.SetValue(0f, SpaceFlightReadout.NA);
+            _right.g2.SetValue(0f, SpaceFlightReadout.NA);
             if (_right.spectrum != null) { _right.spectrum.Hot = jumping; _right.spectrum.MarkDirtyRepaint(); }
         }
 

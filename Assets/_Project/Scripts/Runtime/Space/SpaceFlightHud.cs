@@ -18,8 +18,7 @@ namespace DMI.Xenoarch.SpaceFlight
     /// fuel from <see cref="ShipState"/>; shields from ship.shieldDamage vs <see cref="SpaceFlightSettings.ShieldSettings.capacity"/>;
     /// target name, range, type and landable from <see cref="SpaceTargeting"/> / <see cref="SpaceTargetHud"/> sources.
     ///
-    /// PLACEHOLDER: hull integrity and the ION / SUB / SCAN / SHD power segments have no game systems yet. Values come
-    /// from <see cref="FlightHudPlaceholders"/> and must be replaced when those systems exist.
+    /// Hull, shields, and ION / SUB / SCAN / SHD power segments have no game systems yet and display "--".
     /// </summary>
     [DefaultExecutionOrder(225)]
     public sealed class SpaceFlightHud : MonoBehaviour
@@ -588,51 +587,26 @@ namespace DMI.Xenoarch.SpaceFlight
             var tg = d.Targeting;
             var x = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
             var f = _frame;
-            f.sublight = p.SublightEngaged || p.SublightLevel > 0.02f;
-            f.heading = Heading(d);
+            var live = SpaceFlightReadout.Capture();
+            f.sublight = live.sublight;
+            f.heading = live.headingDeg;
             float ionMax = Mathf.Max(1f, s.ion.maxSpeed);
-            float fwd = Mathf.Abs(p.SublightSpeed > 1f ? p.SublightSpeed : p.ForwardSpeed);
-            if (p.SublightSpeed <= 1f) fwd = Mathf.Max(fwd, p.Speed);
-            f.speedMps = p.SublightEngaged || p.SublightSpeed > 1f ? p.SublightSpeed : p.ForwardSpeed;
-            f.speed01 = f.sublight ? Mathf.Clamp01(Mathf.Max(p.SublightLevel, p.SublightSpeed > 1f ? 0.5f : 0f)) : Mathf.Clamp01(Mathf.Abs(f.speedMps) / ionMax);
-            f.throttle01 = Mathf.Clamp01(Mathf.Abs(p.Thrust.z) * (p.Boost > 0.05f ? 1f : 1f));
-            if (p.Boost > 0.05f) f.throttle01 = Mathf.Max(f.throttle01, p.Boost);
-            f.boost = p.Boost;
-
-            // PLACEHOLDER power allocation — no system exists yet.
-            if (f.sublight)
-            {
-                f.powerIon = FlightHudPlaceholders.PowerIonSublight;
-                f.powerSub = FlightHudPlaceholders.PowerSubSublight;
-                f.powerScan = FlightHudPlaceholders.PowerScanSublight;
-                f.powerShd = FlightHudPlaceholders.PowerShdSublight;
-            }
-            else
-            {
-                f.powerIon = FlightHudPlaceholders.PowerIon;
-                f.powerSub = FlightHudPlaceholders.PowerSub;
-                f.powerScan = FlightHudPlaceholders.PowerScan;
-                f.powerShd = FlightHudPlaceholders.PowerShd;
-            }
-
-            f.showShields = s.hud.showShields;
-            float cap = Mathf.Max(0.001f, s.shields.capacity);
-            float dmg = x != null ? Mathf.Max(0f, x.Ship.shieldDamage) : 0f;
-            f.shield01 = f.showShields ? Mathf.Clamp01(1f - dmg / cap) : 0f;
-            f.hull01 = FlightHudPlaceholders.Hull01;   // PLACEHOLDER: no hull-HP stat
-            if (x != null)
-            {
-                float tank = Mathf.Max(0.001f, x.Ship.fuelCapacity);
-                f.fuel01 = Mathf.Clamp01(x.Ship.fuel / tank);
-                f.fuel = x.Ship.fuel;
-                f.fuelCap = x.Ship.fuelCapacity;
-            }
-            else { f.fuel01 = 0f; f.fuel = 0f; f.fuelCap = 0f; }
-            f.spool01 = Mathf.Clamp01(p.SublightCharge);
-            if (p.SublightEngaged && p.SublightLevel > f.spool01) f.spool01 = Mathf.Clamp01(p.SublightLevel);
-            f.cruiseLocked = p.CruiseLocked;
-            f.cruiseTarget = p.SublightTargetName;
-            f.offTargetWarn = p.OffTargetWarningVisible;
+            f.speedMps = live.speedMps;
+            f.speed01 = f.sublight ? Mathf.Clamp01(Mathf.Max(p != null ? p.SublightLevel : 0f, live.speedMps > 1f ? 0.5f : 0f)) : Mathf.Clamp01(Mathf.Abs(f.speedMps) / ionMax);
+            f.throttle01 = live.throttle01;
+            f.boost = live.boost;
+            // No power, hull, or shield systems yet.
+            f.powerIon = f.powerSub = f.powerScan = f.powerShd = 0f;
+            f.showShields = true;
+            f.shield01 = 0f;
+            f.hull01 = 0f;
+            f.fuel01 = live.fuel01;
+            f.fuel = live.fuel;
+            f.fuelCap = live.fuelCap;
+            f.spool01 = live.spool01;
+            f.cruiseLocked = live.cruiseLocked;
+            f.cruiseTarget = live.cruiseTarget;
+            f.offTargetWarn = p != null && p.OffTargetWarningVisible;
 
             // Target plate: locked, else tagged destination. Same sources as SpaceTargetHud.
             var target = tg != null ? (tg.Locked ?? tg.TaggedTarget()) : null;
@@ -844,10 +818,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 _traceLab.text = $"RESIDUE TRACE  {1.8f + f.signal * 4.2f:0.0} Hz";
             }
 
-            _shieldVal.text = f.showShields ? Mathf.RoundToInt(f.shield01 * 100f).ToString() : "—";
-            _hullVal.text = Mathf.RoundToInt(f.hull01 * 100f).ToString();
-            _shieldName.style.display = f.showShields ? DisplayStyle.Flex : DisplayStyle.None;
-            _shieldVal.style.display = f.showShields ? DisplayStyle.Flex : DisplayStyle.None;
+            _shieldVal.text = SpaceFlightReadout.NA;
+            _hullVal.text = SpaceFlightReadout.NA;
+            _shieldName.style.display = DisplayStyle.Flex;
+            _shieldVal.style.display = DisplayStyle.Flex;
 
             string fuel = $"{Mathf.RoundToInt(f.fuel01 * 100f)}%   {f.fuel:0} / {f.fuelCap:0}";
             if (fuel != _fuelShown) { _fuelShown = fuel; _fuelVal.text = fuel; }
