@@ -422,8 +422,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             [Tooltip("Runtime URP Volume stack (bloom, tonemapping, grading). No package install.")]
             public bool enabled = true;
-            [Tooltip("1P cockpit / window view of space: clear, dark, minimal bloom, no haze, no baseline vignette.")]
-            public bool spaceCockpitClear = true;
+            [Tooltip("Opt-in runtime 1P cockpit volume (clear/bright, exposure 0). Leave off so walking the ship and sitting at the helm share Ship_Starter's authored darker volume (VP_CC_Profile_A_2018). 3P chase and planet surfaces are unaffected.")]
+            public bool spaceCockpitClear = false;
             [Tooltip("3P chase: stronger bloom and a more cinematic grade.")]
             public bool spaceChaseCinematic = true;
             [Tooltip("On surfaces, add light fog only for worlds with an atmosphere that don't already have environment or weather fog.")]
@@ -522,9 +522,12 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             get
             {
-                if (_active != null) return _active;
-                _active = Resources.Load<SpaceFlightSettings>(ResourcePath);
-                if (_active == null) { _active = CreateInstance<SpaceFlightSettings>(); _active.name = "SpaceFlightSettings (defaults)"; _active.hideFlags = HideFlags.DontSave; }
+                if (_active == null)
+                {
+                    _active = Resources.Load<SpaceFlightSettings>(ResourcePath);
+                    if (_active == null) { _active = CreateInstance<SpaceFlightSettings>(); _active.name = "SpaceFlightSettings (defaults)"; _active.hideFlags = HideFlags.DontSave; }
+                }
+                if (_active.approachScale == null) _active.approachScale = new ApproachScaleSettings();
                 return _active;
             }
         }

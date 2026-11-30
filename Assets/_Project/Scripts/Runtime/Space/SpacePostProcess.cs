@@ -10,7 +10,8 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// Runtime URP Volume stack (no package install, nothing saved into scenes). Switches by view and location:
-    /// 1P cockpit / window view of space stays clear and dark (minimal bloom, no haze, no baseline vignette);
+    /// Inside the ship, 1P walking and 1P helm both use Ship_Starter's authored volume (VP_CC_Profile_A_2018)
+    /// unless <see cref="SpaceFlightSettings.PostProcessSettings.spaceCockpitClear"/> is explicitly enabled.
     /// 3P chase turns the stack up; surfaces keep existing environment volumes and weather fog, with a light
     /// fallback fog only on worlds that warrant an atmosphere and don't already have one.
     /// The star-heat vignette is a separate higher-priority volume owned by <see cref="SpaceSolarHeat"/>.
@@ -81,9 +82,12 @@ namespace DMI.Xenoarch.SpaceFlight
             bool third = flying && d.Pilot != null && d.Pilot.Controlling && SpaceShipPilot.ThirdPerson;
             bool surface = !flying && IsSurfaceScene();
 
+            // 1P cockpit (and walking aboard) stay on the authored ship volume. The runtime
+            // VP_SpaceCockpit override is opt-in via spaceCockpitClear and is off by default
+            // so taking the helm no longer jumps brightness. 3P chase and surfaces are unchanged.
             View want = View.Off;
             if (flying && third && (p == null || p.spaceChaseCinematic)) want = View.Chase;
-            else if (flying && (p == null || p.spaceCockpitClear)) want = View.Cockpit;
+            else if (flying && p != null && p.spaceCockpitClear) want = View.Cockpit;
             else if (surface) want = View.Surface;
 
             EnsureViewVolume();

@@ -283,6 +283,11 @@ MonoBehaviour:
     buzzerClip: {fileID: 8300000, guid: 939a6adb6afa51b4abdf17e97af02b5d, type: 3}
   postProcess:
     enabled: 1
-    spaceCockpitClear: 1
+    spaceCockpitClear: 0
     spaceChaseCinematic: 1
     surfaceFogFallback: 1
+  approachScale:
+    closeUpRadiusKm: 500
+    approachShellRadii: 5
+    dropRadii: 6
+    parkOrbitRadii: 1.6

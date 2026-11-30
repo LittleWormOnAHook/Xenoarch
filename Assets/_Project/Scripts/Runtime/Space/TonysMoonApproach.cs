@@ -21,7 +21,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 280f;
+                float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 500f;
                 return Mathf.Max(1000f, km * 1000f);
             }
         }

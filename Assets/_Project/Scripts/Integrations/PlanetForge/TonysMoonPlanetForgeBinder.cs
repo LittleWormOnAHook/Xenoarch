@@ -45,6 +45,19 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
+                var mat = ResolveLandscapeMaterial();
+                if (mat == null)
+                {
+                    Object.Destroy(root);
+                    TonysMoonPlanetForgeHook.LastError = "SGT Landscape material/shader missing";
+                    return null;
+                }
+                landscape.Material = mat;
+                landscape.CastShadows = false;
+                landscape.ReceiveShadows = false;
+                landscape.CompressBounds = false;
+                root.AddComponent<OwnedMaterial>().material = mat;
+                HookSpaceCameraObserver(landscape);
                 Texture2D height = LoadExampleHeightmap();
                 bool ownedHeight = false;
                 if (height == null)
@@ -77,6 +90,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     hold.texture = height;
                 }
 
+                landscape.MarkForRebuild();
                 return root;
             }
             catch (System.Exception e)
@@ -84,6 +98,38 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 TonysMoonPlanetForgeHook.LastError = e.Message;
                 return null;
             }
+        }
+
+        const string LandscapeMatPath = "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape/Required/Shaders/SGT_Landscape_Sphere.mat";
+
+        static Material ResolveLandscapeMaterial()
+        {
+#if UNITY_EDITOR
+            var src = AssetDatabase.LoadAssetAtPath<Material>(LandscapeMatPath);
+            if (src != null)
+            {
+                var inst = new Material(src);
+                inst.name = "Tony's Moon Landscape (runtime)";
+                inst.hideFlags = HideFlags.HideAndDontSave;
+                return inst;
+            }
+#endif
+            var shader = Shader.Find("Space Graphics Toolkit/Landscape");
+            if (shader == null) return null;
+            var m = new Material(shader);
+            m.name = "Tony's Moon Landscape (runtime)";
+            m.hideFlags = HideFlags.HideAndDontSave;
+            m.EnableKeyword("_SGT_SHAPE_SPHERE");
+            return m;
+        }
+
+        static void HookSpaceCameraObserver(SgtSphereLandscape landscape)
+        {
+            if (landscape == null) return;
+            var hook = landscape.gameObject.GetComponent<SpaceCameraObserver>();
+            if (hook == null) hook = landscape.gameObject.AddComponent<SpaceCameraObserver>();
+            hook.landscape = landscape;
+            hook.Sync();
         }
 
         static Texture2D LoadExampleHeightmap()
@@ -129,6 +175,46 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             void OnDestroy()
             {
                 if (texture != null) Destroy(texture);
+            }
+        }
+
+        sealed class OwnedMaterial : MonoBehaviour
+        {
+            public Material material;
+            void OnDestroy()
+            {
+                if (material != null) Destroy(material);
+            }
+        }
+
+        /// <summary>
+        /// SgtLandscape LOD and bounds fall back to Camera.main, which is the ship-interior camera
+        /// (short far clip, cabin position). Drive LOD from SpaceCamera instead, without modifying CW.
+        /// </summary>
+        [DefaultExecutionOrder(-50)]
+        sealed class SpaceCameraObserver : MonoBehaviour
+        {
+            public SgtSphereLandscape landscape;
+
+            void LateUpdate() => Sync();
+
+            public void Sync()
+            {
+                if (landscape == null) landscape = GetComponent<SgtSphereLandscape>();
+                if (landscape == null) return;
+                Transform space = null;
+                var d = SpaceFlightDirector.Instance;
+                if (d != null && d.CameraRig != null && d.CameraRig.SpaceCamera != null)
+                    space = d.CameraRig.SpaceCamera.transform;
+                var list = landscape.Observers;
+                if (space == null)
+                {
+                    if (list.Count > 0) list.Clear();
+                    return;
+                }
+                if (list.Count == 1 && list[0] == space) return;
+                list.Clear();
+                list.Add(space);
             }
         }
     }

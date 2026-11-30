@@ -82,6 +82,13 @@ namespace DMI.Xenoarch.SpaceFlight
             _spaceData.cameraStack.Add(interior);
             foreach (var c in _movedOverlays) if (c != null) _spaceData.cameraStack.Add(c);
             SpaceCamera.targetDisplay = interior.targetDisplay;
+            // When SpaceCamera is the Base camera, it owns the URP volume stack for the combined
+            // interior+space image. Match Interior so 1P helm sees the same volumes as walking
+            // (Ship_Starter's global VP_CC_Profile_A_2018 lives on Default, layer mask bit 0).
+            _spaceData.volumeLayerMask = _interiorData.volumeLayerMask;
+            _spaceData.volumeTrigger = _interiorData.volumeTrigger != null
+                ? _interiorData.volumeTrigger
+                : interior.transform;
 
             // Cockpit basis: the helm's window direction is the ship's nose.
             var helm = FindAnyObjectByType<DMI.Xenoarch.Ship.CockpitHelm>();
