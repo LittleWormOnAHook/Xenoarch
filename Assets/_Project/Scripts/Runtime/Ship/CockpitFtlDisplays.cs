@@ -772,9 +772,9 @@ namespace DMI.Xenoarch.Ship
             Set(Lr.range, $"{rangeLy:0.0} ly");
             Set(Lr.rangeSub, rangeLy > 0f ? "NAV DRIVE FITTED" : "IN-SYSTEM ONLY");
             if (Lr.range.userData is VisualElement rb) rb.style.width = Length.Percent(rangeLy > 0f ? 100f : 8f);
-            Set(Lr.core, SpaceFlightReadout.NA);
-            Set(Lr.coreSub, SpaceFlightReadout.NA);
-            if (Lr.core.userData is VisualElement cb) cb.style.width = Length.Percent(0f);
+            Set(Lr.core, live.hasCoreTemp ? live.coreTempText : SpaceFlightReadout.NA);
+            Set(Lr.coreSub, live.hasCoreTemp ? live.coreTempSub : SpaceFlightReadout.NA);
+            if (Lr.core.userData is VisualElement cb) cb.style.width = Length.Percent((live.hasCoreTemp ? live.coreTemp01 : 0f) * 100f);
             Set(Lr.energy, SpaceFlightReadout.NA);
             Set(Lr.energySub, SpaceFlightReadout.NA);
             if (Lr.energy.userData is VisualElement eb) eb.style.width = Length.Percent(0f);

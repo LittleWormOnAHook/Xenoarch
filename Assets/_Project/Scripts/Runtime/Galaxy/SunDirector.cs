@@ -117,6 +117,7 @@ namespace DMI.Xenoarch.Galaxy
                 float areaK = (v.angularDiameterDeg * v.angularDiameterDeg) / (drawDeg * drawDeg); // keep total light for a clamped point
                 _discMat.SetColor("_Color", v.color * discBrightness * areaK);
                 _discMat.SetFloat("_Glow", Mathf.Lerp(0.6f, 1.4f, Mathf.Clamp01(k)));
+                if (_discMat.HasProperty("_Granulation")) _discMat.SetFloat("_Granulation", 1f);
                 mr.sharedMaterial = _discMat;
                 _disc = dgo.transform;
             }

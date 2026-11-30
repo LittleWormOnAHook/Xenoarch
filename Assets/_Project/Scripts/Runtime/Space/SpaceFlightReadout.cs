@@ -7,16 +7,18 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// One live snapshot for the flight HUD, cockpit console screens, and other ship readouts.
-    /// Fields with no game system yet (hull, shields, power allocation, stardate, swirl, core, energy)
-    /// are exposed as <see cref="NA"/> rather than a fabricated number.
+    /// Fields with no game system yet (hull, power allocation, stardate, swirl, energy)
+    /// are exposed as <see cref="NA"/> rather than a fabricated number. Shields and core temperature
+    /// come from the star-heat / shield-hazard system when it is live.
     /// </summary>
     public struct SpaceFlightReadout
     {
         public const string NA = "--";
 
         public float headingDeg, speedMps, throttle01, boost, fuel, fuelCap, fuel01, fuelCommit, spool01, etaSec;
-        public bool sublight, ftl, cruiseLocked, hasTarget, hasPose;
-        public string cruiseTarget, driveLabel, speedText, speedUnit, coordsText, etaText, targetName;
+        public float coreTempC, coreTemp01, shield, shieldCap, shield01;
+        public bool sublight, ftl, cruiseLocked, hasTarget, hasPose, hasCoreTemp, hasShields;
+        public string cruiseTarget, driveLabel, speedText, speedUnit, coordsText, etaText, targetName, coreTempText, coreTempSub, shieldText;
         public Vector3 galactic;
         public SpaceVector3d heliocentric;
 
@@ -126,6 +128,25 @@ namespace DMI.Xenoarch.SpaceFlight
             else if (x != null && x.CurrentSystem != null)
                 r.coordsText = $"X  {FmtAxis(r.galactic.x)}       Y  {FmtAxis(r.galactic.y)}       Z  {FmtAxis(r.galactic.z)}";
             else r.coordsText = NA;
+
+            // Shields: existing ShipState.shieldDamage vs capacity. Temp: live star-heat when flying.
+            if (s != null && s.shields != null && x != null)
+            {
+                r.shieldCap = Mathf.Max(1f, s.shields.capacity);
+                r.shield = Mathf.Max(0f, r.shieldCap - Mathf.Max(0f, x.Ship.shieldDamage));
+                r.shield01 = Mathf.Clamp01(r.shield / r.shieldCap);
+                r.hasShields = true;
+                r.shieldText = $"{r.shield:0}/{r.shieldCap:0}";
+            }
+            var heat = SpaceSolarHeat.Instance;
+            if (heat != null && (heat.InWarning || heat.InDanger || heat.Heat01 > 0.02f))
+            {
+                r.hasCoreTemp = true;
+                r.coreTempC = heat.HullTempC;
+                r.coreTemp01 = heat.Heat01;
+                r.coreTempText = r.coreTempC >= 100f ? $"{r.coreTempC:0} C" : $"{r.coreTempC:0.0} C";
+                r.coreTempSub = heat.InDanger ? "CRITICAL" : (heat.InWarning ? "WARNING" : "NOMINAL");
+            }
 
             return r;
         }

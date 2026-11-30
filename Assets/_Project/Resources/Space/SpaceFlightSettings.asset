@@ -270,3 +270,19 @@ MonoBehaviour:
     - 0.02
     - 0.08
     - 0.25
+  solarHeat:
+    warningRadiusAU: 0.4
+    dangerRadiusAU: 0.12
+    maxTempC: 1800
+    nominalTempC: 22
+    shieldDrainPerSecond: 12
+    vignetteMax: 0.42
+    vignetteColor: {r: 1, g: 0.32, b: 0.08, a: 1}
+    noseGlowColor: {r: 1, g: 0.18, b: 0.04, a: 1}
+    buzzerEnabled: 1
+    buzzerClip: {fileID: 8300000, guid: 939a6adb6afa51b4abdf17e97af02b5d, type: 3}
+  postProcess:
+    enabled: 1
+    spaceCockpitClear: 1
+    spaceChaseCinematic: 1
+    surfaceFogFallback: 1

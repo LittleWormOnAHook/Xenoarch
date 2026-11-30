@@ -61,6 +61,7 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceAlertLights>();  // "Alert Light" emission by drive state
             gameObject.AddComponent<SpaceFtlPilotJump>(); // hold F while piloting to jump
             gameObject.AddComponent<SpaceEmergencyFuel>(); // H: emergency fuel freighter
+            gameObject.AddComponent<SpaceSolarHeat>();     // star proximity heat, shields, buzzer
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

@@ -595,10 +595,11 @@ namespace DMI.Xenoarch.SpaceFlight
             f.speed01 = f.sublight ? Mathf.Clamp01(Mathf.Max(p != null ? p.SublightLevel : 0f, live.speedMps > 1f ? 0.5f : 0f)) : Mathf.Clamp01(Mathf.Abs(f.speedMps) / ionMax);
             f.throttle01 = live.throttle01;
             f.boost = live.boost;
-            // No power, hull, or shield systems yet.
+            // Power and hull still have no systems. Shields are the star-heat / hazard pool.
             f.powerIon = f.powerSub = f.powerScan = f.powerShd = 0f;
-            f.showShields = true;
-            f.shield01 = 0f;
+            f.showShields = live.hasShields;
+            f.shield01 = live.shield01;
+            f.shieldText = live.shieldText;
             f.hull01 = 0f;
             f.fuel01 = live.fuel01;
             f.fuel = live.fuel;
@@ -818,7 +819,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _traceLab.text = $"RESIDUE TRACE  {1.8f + f.signal * 4.2f:0.0} Hz";
             }
 
-            _shieldVal.text = SpaceFlightReadout.NA;
+            _shieldVal.text = f.showShields && !string.IsNullOrEmpty(f.shieldText) ? f.shieldText : SpaceFlightReadout.NA;
             _hullVal.text = SpaceFlightReadout.NA;
             _shieldName.style.display = DisplayStyle.Flex;
             _shieldVal.style.display = DisplayStyle.Flex;
@@ -896,6 +897,7 @@ namespace DMI.Xenoarch.SpaceFlight
             public string cruiseTarget;
             public float powerIon, powerSub, powerScan, powerShd;
             public float shield01, hull01, fuel01, fuel, fuelCap, spool01, signal;
+            public string shieldText;
             public float arcLocalCy, arcScale;
             public SpaceTarget target;
         }

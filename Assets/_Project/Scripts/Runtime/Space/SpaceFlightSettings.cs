@@ -393,9 +393,41 @@ namespace DMI.Xenoarch.SpaceFlight
         [Serializable]
         public sealed class ShieldSettings
         {
-            [Tooltip("No combat, but shields exist (hazards: asteroids, collisions).")] [Range(0f, 100000f)] public float capacity = 100f;
+            [Tooltip("No combat, but shields exist (hazards: asteroids, collisions, star heat).")] [Range(0f, 100000f)] public float capacity = 100f;
             [Range(0f, 10000f)] public float regenPerSecond = 5f;
             [Range(0f, 120f)] public float regenDelaySeconds = 3f;
+        }
+
+        [Serializable]
+        public sealed class SolarHeatSettings
+        {
+            [Tooltip("Warning starts closer than this to the star (AU at Sol luminosity; scaled by sqrt(L) for other stars).")]
+            [Range(0.01f, 80f)] public float warningRadiusAU = 0.4f;
+            [Tooltip("Critical / danger radius (AU at Sol luminosity).")]
+            [Range(0.001f, 40f)] public float dangerRadiusAU = 0.12f;
+            [Range(-270f, 20000f)] public float maxTempC = 1800f;
+            [Range(-270f, 200f)] public float nominalTempC = 22f;
+            [Tooltip("Shield points drained per second in the danger zone (warning drains 35% of this).")]
+            [Range(0f, 10000f)] public float shieldDrainPerSecond = 12f;
+            [Range(0f, 1f)] public float vignetteMax = 0.42f;
+            public Color vignetteColor = new Color(1f, 0.32f, 0.08f, 1f);
+            public Color noseGlowColor = new Color(1f, 0.18f, 0.04f, 1f);
+            public bool buzzerEnabled = true;
+            [Tooltip("Loops while inside the warning or danger zone. Defaults to Pro Sound sci-fi_alarm_warning_loop_01.")]
+            public AudioClip buzzerClip;
+        }
+
+        [Serializable]
+        public sealed class PostProcessSettings
+        {
+            [Tooltip("Runtime URP Volume stack (bloom, tonemapping, grading). No package install.")]
+            public bool enabled = true;
+            [Tooltip("1P cockpit / window view of space: clear, dark, minimal bloom, no haze, no baseline vignette.")]
+            public bool spaceCockpitClear = true;
+            [Tooltip("3P chase: stronger bloom and a more cinematic grade.")]
+            public bool spaceChaseCinematic = true;
+            [Tooltip("On surfaces, add light fog only for worlds with an atmosphere that don't already have environment or weather fog.")]
+            public bool surfaceFogFallback = true;
         }
 
         [Serializable]
@@ -464,6 +496,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public StationSettings stations = new StationSettings();
         public AsteroidSettings asteroids = new AsteroidSettings();
         public ShieldSettings shields = new ShieldSettings();
+        public SolarHeatSettings solarHeat = new SolarHeatSettings();
+        public PostProcessSettings postProcess = new PostProcessSettings();
         public RevealSettings reveal = new RevealSettings();
         public HudSettings hud = new HudSettings();
         public PlanetMeshSettings planetMesh = new PlanetMeshSettings();

@@ -58,8 +58,10 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var b in sys.AllBodies) if (b.kind == CelestialKind.Star) { starBody = b; break; }
             double starR = starBody != null && starBody.radiusKm > 0f ? starBody.radiusKm * 1000.0 : (sys.starRadiusSolar > 0f ? sys.starRadiusSolar : 1f) * 696000.0 * 1000.0;
             starR = System.Math.Max(sc.minBodyRadius, starR * sc.starScale);
+            var starColor = StarColor(sys.stellarClass);
             Star = MakeSphereAnchor(starBody != null ? starBody.Id : sys.Id + ".star", starBody != null ? starBody.displayName : sys.displayName,
                 SpaceAnchor.Kind.Star, SpaceVector3d.Zero, (float)starR, StarMaterial(sys.stellarClass), null, 1f);
+            SpaceStarVisual.Attach(Star, starColor);
             if (starBody != null) { Bodies[starBody.Id] = Star; _pos[starBody.Id] = SpaceVector3d.Zero; }
             var lightGo = new GameObject("Star Light");
             lightGo.transform.SetParent(transform, false);
@@ -561,9 +563,18 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static Material StarMaterial(string stellarClass)
         {
-            if (_unlit == null) _unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var m = new Material(_unlit) { name = "SpaceStar (runtime)" };
-            m.SetColor("_BaseColor", StarColor(stellarClass) * 4f);
+            var color = StarColor(stellarClass);
+            var sh = Shader.Find("Xenoarch/StarPlasma");
+            if (sh == null)
+            {
+                if (_unlit == null) _unlit = Shader.Find("Universal Render Pipeline/Unlit");
+                sh = _unlit;
+            }
+            var m = new Material(sh) { name = "SpaceStar (runtime)" };
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color * 4f);
+            if (m.HasProperty("_Brightness")) m.SetFloat("_Brightness", 8f);
+            if (m.HasProperty("_Granulation")) m.SetFloat("_Granulation", 1f);
             return m;
         }
 
