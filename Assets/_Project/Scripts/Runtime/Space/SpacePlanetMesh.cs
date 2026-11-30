@@ -10,7 +10,7 @@ namespace DMI.Xenoarch.SpaceFlight
     public static class SpacePlanetMesh
     {
         const int MinSeg = 8;
-        const int MaxSeg = 256;
+        const int MaxSeg = 512;
         static readonly Dictionary<int, Mesh> Cache = new Dictionary<int, Mesh>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -129,6 +129,8 @@ namespace DMI.Xenoarch.SpaceFlight
         int _current = -1;
         float _next;
         int _frame;
+        /// <summary>When set, used once the body fills enough of the view (close approach / orbit). 0 = settings only.</summary>
+        public int closeUpResolution;
 
         void Awake() => _mf = GetComponent<MeshFilter>();
 
@@ -155,6 +157,8 @@ namespace DMI.Xenoarch.SpaceFlight
             var cam = ResolveCamera();
             float screen = cam != null ? ScreenHeight(cam) : 1f;
             int want = SpacePlanetMesh.Pick(pm, screen);
+            if (closeUpResolution > 0 && screen >= 0.18f)
+                want = SpacePlanetMesh.ClampSeg(Mathf.Max(want, closeUpResolution));
             if (!force && want == _current) return;
             _current = want;
             _mf.sharedMesh = SpacePlanetMesh.Get(want);

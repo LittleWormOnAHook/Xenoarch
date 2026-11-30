@@ -280,9 +280,11 @@ namespace DMI.Xenoarch.SpaceFlight
             if (tagged != null && !tOn) Edge(_arrowTag, cam, tagged, W, H, gold, TagLabel(tg, tagged, s)); else Hide(_arrowTag);
             if (locked != null && !bOn && locked != tagged) Edge(_arrowLock, cam, locked, W, H, Teal, locked.name); else Hide(_arrowLock);
 
-            // LOCKED brackets on star points without nav data.
+            // Grey "NO NAV" brackets on star points without nav data. Hidden while a local body is locked
+            // so they are not mistaken for empty target locks after a drop-out.
             int used = 0;
-            if (s.targeting.showStarPoints)
+            bool hideStarLocks = locked != null && locked.type == SpaceTarget.Type.Body;
+            if (s.targeting.showStarPoints && !hideStarLocks)
                 foreach (var c in tg.Candidates)
                 {
                     if (used >= s.targeting.maxLockedBrackets) break;
@@ -290,7 +292,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (!Project(cam, c, W, H, out var sp)) continue;
                     var v = Pool(_lockedPool, used++, SmallBracket, PaintSmallBracket);
                     Place(v, sp, SmallBracket, Grey, -1f);
-                    ShowLabel(v, sp + new Vector2(-SmallBracket * 0.5f, SmallBracket * 0.5f + 2f), Grey, "LOCKED");
+                    ShowLabel(v, sp + new Vector2(-SmallBracket * 0.5f, SmallBracket * 0.5f + 2f), Grey, "NO NAV");
                 }
             for (int i = used; i < _lockedPool.Count; i++) Hide(_lockedPool[i]);
 

@@ -86,7 +86,11 @@ namespace DMI.Xenoarch.SpaceFlight
             dim = false;
             if (_active) return null;
             if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
-                return $"Press [{KeyName(S.keys.landOrDock)}] to take off from {TonysMoonIds.DisplayName}";
+            {
+                if (D.Pilot != null && D.Pilot.Controlling)
+                    return $"Press [{KeyName(S.keys.landOrDock)}] to take off from {TonysMoonIds.DisplayName}";
+                return $"Press [{KeyName(S.keys.takeControls)}] to take the helm, then [{KeyName(S.keys.landOrDock)}] to take off";
+            }
             if (Candidate.kind != TargetKind.None)
                 return $"Press [{KeyName(S.keys.landOrDock)}] to {(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body) ? "land here" : Verb(Candidate.kind))} — {Candidate.name}";
             if (SublightBlocking && Nearby.kind != TargetKind.None)
@@ -112,7 +116,7 @@ namespace DMI.Xenoarch.SpaceFlight
             Candidate = default; Nearby = default; SublightBlocking = false;
             var kbTakeoff = Keyboard.current;
             bool blockedTakeoff = UIState.BlocksGameplay || UIState.ConsoleCursor;
-            if (p.Controlling && d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.IsTouchedDown
+            if (d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.IsTouchedDown
                 && kbTakeoff != null && !blockedTakeoff && s.keys.landOrDock != Key.None && kbTakeoff[s.keys.landOrDock].wasPressedThisFrame)
             {
                 TonysMoonLanding.BeginTakeoff();

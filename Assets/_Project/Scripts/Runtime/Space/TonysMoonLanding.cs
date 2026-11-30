@@ -74,6 +74,12 @@ namespace DMI.Xenoarch.SpaceFlight
                 Toast.Show("Return to the ship before takeoff.", 4f);
                 return false;
             }
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Pilot == null || !d.Pilot.Controlling)
+            {
+                Toast.Show("Press R to take the helm, then G to take off.", 4f);
+                return false;
+            }
             self.StartCoroutine(self.Takeoff());
             return true;
         }
@@ -120,8 +126,10 @@ namespace DMI.Xenoarch.SpaceFlight
 
             float dur = Mathf.Clamp((float)SpaceVector3d.Distance(from, hoverPos) / 80f + 3f, 4f, 14f);
             yield return Fly(o, p, d, from, fromRot, hoverPos, landRot, dur * 0.7f);
-            yield return StartCoroutine(Fade(1f));
-            yield return Fly(o, p, d, o.Focus, o.FocusRotation, touchPos, landRot, Mathf.Max(1.2f, dur * 0.3f));
+            var fx = TonysMoonEntryFx.Instance;
+            if (fx != null) StartCoroutine(fx.PlayAirlessEntry(Mathf.Max(2.2f, dur * 0.45f)));
+            else yield return StartCoroutine(Fade(1f));
+            yield return Fly(o, p, d, o.Focus, o.FocusRotation, touchPos, landRot, Mathf.Max(1.4f, dur * 0.35f));
 
             d.CaptureOrbit(body);
             var x = XenoarchRuntime.Session?.Exploration;
@@ -136,8 +144,8 @@ namespace DMI.Xenoarch.SpaceFlight
             p.ReleaseControls();
             d.SetMode(SpaceFlightMode.Docked);
             d.StoreShipPose();
-            Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Leave the seat and use the airlock to go out onto the surface.", 6f);
-            yield return StartCoroutine(Fade(0f));
+            Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Use the airlock to go outside, or press R then G to take off.", 6f);
+            if (TonysMoonEntryFx.Instance == null) yield return StartCoroutine(Fade(0f));
             _busy = false;
         }
 
@@ -147,32 +155,39 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
-            var body = XenoarchRuntime.Session?.Exploration?.CurrentBody;
-            yield return StartCoroutine(Fade(1f));
-            TonysMoonVisit.EndIfActive();
-            IsTouchedDown = false;
-            var x = XenoarchRuntime.Session?.Exploration;
-            x?.SetLanded(false, false);
+            var fx = TonysMoonEntryFx.Instance;
+            if (fx != null) StartCoroutine(fx.PlayAirlessLift(1.6f));
+            else yield return StartCoroutine(Fade(1f));
 
+            TonysMoonVisit.EndIfActive();
+            var from = o != null ? o.Focus : default;
+            var fromRot = o != null ? o.FocusRotation : Quaternion.identity;
+            SpaceVector3d hover = from;
+            Quaternion look = fromRot;
             if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out float r))
             {
                 var dir = SurfaceDir(LandingLatitude, LandingLongitude);
                 float R = Mathf.Max(10f, r);
-                var hover = centre + SpaceVector3d.From(dir * (R + 80f));
-                var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(-(dir), Vector3.up).normalized.sqrMagnitude > 1e-4f
-                    ? Vector3.ProjectOnPlane(-(dir), dir /* unused */) : Vector3.forward, dir);
-                // Face along the tangent, up = radial.
+                // Short automatic lift, then the player takes over.
+                hover = centre + SpaceVector3d.From(dir * (R + 140f));
                 var fwd = Vector3.Cross(dir, Vector3.up);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(dir, Vector3.right);
                 look = Quaternion.LookRotation(fwd.normalized, dir);
-                o.Focus = hover;
-                o.FocusRotation = look;
-                d.StoreShipPose();
             }
-            p?.EndAutopilot();
-            d?.SetMode(SpaceFlightMode.Flying);
-            Toast.Show($"In flight over {TonysMoonIds.DisplayName}.", 4f);
-            yield return StartCoroutine(Fade(0f));
+
+            p.BeginAutopilot();
+            d.SetMode(SpaceFlightMode.Docking);
+            yield return Fly(o, p, d, from, fromRot, hover, look, 2.2f);
+
+            IsTouchedDown = false;
+            var x = XenoarchRuntime.Session?.Exploration;
+            x?.SetLanded(false, false);
+            p.HaltMotion();
+            p.EndAutopilot();
+            d.SetMode(SpaceFlightMode.Flying);
+            d.StoreShipPose();
+            Toast.Show($"You're clear of {TonysMoonIds.DisplayName}. You have the controls.", 4f);
+            if (fx == null) yield return StartCoroutine(Fade(0f));
             _busy = false;
         }
 

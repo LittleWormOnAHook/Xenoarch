@@ -239,6 +239,24 @@ namespace DMI.Xenoarch.SpaceFlight
         /// Puts the ship in orbit of the current body: on the day side, <c>parkOrbitRadii</c> out, turned so the planet
         /// sits where the orbit view framed it (its window offset). In memory only: F1 writes nothing to the save.
         /// </summary>
+        /// <summary>After a sublight / FTL drop at a body: snap into a close day-side park, face the body, and lock it
+        /// so arrival puts the world in view instead of empty sky.</summary>
+        public void ArriveInView(string bodyId)
+        {
+            var x = X;
+            if (string.IsNullOrEmpty(bodyId) || _builder == null || x == null) return;
+            var body = x.Galaxy != null ? x.Galaxy.FindBody(bodyId) : null;
+            if (body == null && _builder.StarSystem != null) body = _builder.StarSystem.FindBody(bodyId);
+            if (body == null) return;
+            if (!_builder.TryGetBodyPosition(bodyId, out _, out _)) return;
+            if (Pilot != null) Pilot.HaltMotion();
+            CaptureOrbit(body);
+            Park();
+            if (Pilot != null && Pilot.Controlling) SetMode(SpaceFlightMode.Flying);
+            if (Targeting != null) Targeting.ForceLockBody(bodyId);
+            StoreShipPose();
+        }
+
         public void Park()
         {
             var x = X; if (x == null || _builder == null || _origin == null) return;

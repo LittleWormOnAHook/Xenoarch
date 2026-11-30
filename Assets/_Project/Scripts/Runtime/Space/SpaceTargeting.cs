@@ -72,7 +72,38 @@ namespace DMI.Xenoarch.SpaceFlight
         static SpaceFlightSettings S => SpaceFlightSettings.Active;
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
 
-        public void ResetState() { Hovered = Locked = null; _dwellTarget = null; _dwell = 0f; LockProgress = 0f; TaggedLocal = null; }
+        public void ResetState() { Hovered = Locked = null; _dwellTarget = null; _dwell = 0f; LockProgress = 0f; TaggedLocal = null; _pendingLockId = null; }
+
+        string _pendingLockId;
+
+        /// <summary>Put the lock brackets on a local body (used after arriving at a destination).</summary>
+        public void ForceLockBody(string bodyId)
+        {
+            if (string.IsNullOrEmpty(bodyId)) return;
+            _pendingLockId = bodyId;
+            TryApplyPendingLock();
+        }
+
+        void TryApplyPendingLock()
+        {
+            if (string.IsNullOrEmpty(_pendingLockId)) return;
+            foreach (var c in _live)
+            {
+                if (c == null) continue;
+                bool match = c.id == _pendingLockId
+                    || (c.body != null && c.body.Id == _pendingLockId)
+                    || (c.anchor != null && c.anchor.id == _pendingLockId);
+                if (!match) continue;
+                Locked = c;
+                Hovered = c;
+                LockProgress = 0f;
+                _dwellTarget = null;
+                _dwell = 0f;
+                _pendingLockId = null;
+                StampState();
+                return;
+            }
+        }
 
         void LateUpdate()
         {
@@ -206,6 +237,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 foreach (var k in _drop) _byKey.Remove(k);
             }
             if (Locked != null && !_live.Contains(Locked)) Locked = null;
+            TryApplyPendingLock();
             if (TaggedLocal != null && !_live.Contains(TaggedLocal)) TaggedLocal = null;
             if (Hovered != null && !_live.Contains(Hovered)) Hovered = null;
             if (_dwellTarget != null && !_live.Contains(_dwellTarget)) { _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }

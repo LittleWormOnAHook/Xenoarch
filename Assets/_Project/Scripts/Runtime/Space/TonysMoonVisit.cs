@@ -36,8 +36,19 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fpc == null) { Toast.Show("Leave the seat first.", 3f); return false; }
             var go = new GameObject("[Tony's Moon Visit]");
             var v = go.AddComponent<TonysMoonVisit>();
-            if (!v.Build(fpc)) { Object.Destroy(go); return false; }
-            return true;
+            try
+            {
+                if (!v.Build(fpc)) { Object.Destroy(go); return false; }
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Xenoarch] Tony's Moon airlock failed: " + e.Message);
+                try { v.Leave(silent: true); } catch { /* best effort */ }
+                if (go != null) Object.Destroy(go);
+                Toast.Show("Airlock couldn't open onto the surface. Try again.", 5f);
+                return false;
+            }
         }
 
         bool Build(FirstPersonController fpc)
@@ -58,23 +69,18 @@ namespace DMI.Xenoarch.SpaceFlight
             _scene = SceneManager.CreateScene("TonysMoon_Visit_" + Time.frameCount);
             SceneManager.MoveGameObjectToScene(gameObject, _scene);
 
-            // Template (edit-time Digger terrain) must be loaded for SetupRuntimeTerrain.
-            LoadTemplate();
-
+            // Dig sites / Digger template are on hold this pass: the patch is walkable only.
             var rot = Quaternion.identity; // visit scene is Y-up, like other surfaces
             int seed = WorldSeedState.Current;
             float lat = TonysMoonLanding.LandingLatitude;
             float lon = TonysMoonLanding.LandingLongitude;
             _tile = TonysMoonPatch.Build(transform, origin, rot, lat, lon, seed, layer);
-            if (_tile.terrain != null)
-                SceneManager.MoveGameObjectToScene(_tile.terrain.gameObject, _scene);
+            // Terrain is parented to this visit root (already moved into _scene). Do not MoveGameObjectToScene
+            // a child — Unity throws "Gameobject is not a root in a scene" (that was the airlock no-op).
 
-            AttachDigger(seed, lat, lon);
             PlaceMarkers(layer);
             AddSun(layer, s);
             AddReturnConsole(layer);
-
-            gameObject.AddComponent<SiteMarkerDirector>();
 
             _gravityBefore = Physics.gravity;
             _haveGravity = true;
@@ -87,7 +93,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var stand = _tile.shipStand + Vector3.up * 1.2f;
             fpc.Teleport(stand, _tile.shipRot);
             Active = this;
-            Toast.Show($"Out on {TonysMoonIds.DisplayName}. Dig where you like on this patch. Use Return to Ship when you're done.", 6f);
+            Toast.Show($"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
             return true;
         }
 

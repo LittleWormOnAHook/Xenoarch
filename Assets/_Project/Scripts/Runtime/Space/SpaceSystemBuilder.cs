@@ -263,7 +263,10 @@ namespace DMI.Xenoarch.SpaceFlight
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            go.AddComponent<SpacePlanetLod>();
+            var lod = go.AddComponent<SpacePlanetLod>();
+            var bodyAnchor = parent != null ? parent.GetComponentInParent<SpaceAnchor>() : null;
+            if (lod != null && bodyAnchor != null && bodyAnchor.id == DMI.Xenoarch.Galaxy.TonysMoonIds.BodyId)
+                lod.closeUpResolution = 384;
             return go;
         }
 

@@ -131,6 +131,15 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Controlling || !CanFly() || D == null) return;
             var xs = XenoarchRuntime.Session?.Exploration;
+            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsOnSurface)
+            {
+                // R takes the helm on Tony's Moon; G then lifts off. Do not undock or switch to free flight yet.
+                Controlling = true;
+                UIState.FlightInputCaptured = true;
+                D.SetDrive(SpaceDrive.Ion);
+                _camInit = false;
+                return;
+            }
             if (xs != null && (xs.Ship.landed || xs.Ship.docked))
             {
                 DMI.Xenoarch.UI.Toast.Show(xs.Ship.docked ? "Docked: undock from the Navigation Terminal first." : "Landed: take off from the Navigation Terminal first.", 4f);
@@ -696,6 +705,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (dist - stop > dropR) continue;
                 SublightEta = -1f;
                 DropSublight($"Sublight: dropping out near {a.displayName}.");
+                if (D != null) D.ArriveInView(kv.Key);
                 return;
             }
             void Dock(SpaceDockPoints dk)
@@ -726,7 +736,16 @@ namespace DMI.Xenoarch.SpaceFlight
 
         // ---------------------------------------------------------------- F3 autopilot hooks (SpaceDocking)
 
+        public void HaltMotion()
+        {
+            Velocity = Vector3.zero;
+            ForwardSpeed = 0f;
+            AngularVelocity = Vector3.zero;
+            Thrust = Vector3.zero;
+        }
+
         public void BeginAutopilot()
+
         {
             AutopilotActive = true;
             CruiseLocked = false;
