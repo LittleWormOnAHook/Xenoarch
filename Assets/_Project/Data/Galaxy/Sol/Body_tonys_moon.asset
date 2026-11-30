@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 231f0a4ab68843c19b09ae27fc26806b, type: 3}
+  m_Name: Body_tonys_moon
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.CelestialBodyDefinition
+  id: body.sol.tonys_moon
+  displayName: Tony's Moon
+  kind: 3
+  parentId: 
+  orbitAU: 3.05
+  orbitPeriodDays: 1945
+  radiusKm: 280
+  rotationPeriodHours: 11.4
+  gravityG: 0.045
+  environment: {fileID: 11400000, guid: 403e79012d5a2014b98c03d96eeb8f72, type: 2}
+  sceneName: TonysMoon_Surface
+  arrivalSpawnId: default
+  discoveredByDefault: 1
+  archaeologicalPotential: 0.55
+  seed: 77001
+  mapColor: {r: 0.72, g: 0.62, b: 0.52, a: 1}
+  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitView: {fileID: 0}
+  description: A small airless moon in the outer asteroid belt. Fly it, land anywhere,
+    and dig on the patch that loads under the ship.
+  surfaceMap: {fileID: 0}
+  surfaceMapRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  baseLanding: {x: 0, y: 0, z: 0}
+  hasBaseLanding: 0

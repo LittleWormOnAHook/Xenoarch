@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6770eddc2c30cc94bad8a50effb2e6aa, type: 3}
+  m_Name: Artifact_tonys_moon_seal
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Artifacts.ArtifactDefinition
+  id: artifact.sol.tonys_moon.seal
+  displayName: Belt Seal
+  description: A small stamped seal from a cache on Tony's Moon.
+  icon: {fileID: 0}
+  category: 7
+  maxStack: 1
+  uniqueInstance: 0
+  mass: 1
+  baseValue: 0
+  worldPrefab: {fileID: 0}
+  unidentifiedName: Unidentified object
+  researchedDescription: A small stamped seal from a cache on Tony's Moon.
+  civilizationId: 
+  artifactCategory: 12
+  rarity: 0
+  material: Pitted alloy
+  ageEstimate: Unknown
+  fragility: 0.4
+  historicalSignificance: 0.3
+  technologicalSignificance: 0.1
+  buriedCondition: 0.85
+  researchOps: 000000000100000002000000030000000400000005000000
+  translation: []
+  setId: 
+  fragmentOf: 
+  installTarget: 0
+  installBonus: 1
+  shape: 1
+  tint: {r: 0.6, g: 0.62, b: 0.66, a: 1}
+  size: 0.18
+  progression: 0
+  releaseWhen: []
+  progressionNote: 

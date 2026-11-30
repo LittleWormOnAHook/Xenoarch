@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f7798dee2c64a39a4fd3f1e23129145, type: 3}
+  m_Name: Site_site_sol_tonys_moon_dig
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition
+  id: site.sol.tonys_moon.dig
+  displayName: Tony's Dig
+  bodyId: body.sol.tonys_moon
+  sceneName: TonysMoon_Surface
+  position: {x: 0, y: 0, z: 0}
+  radius: 4
+  depth: 1.6
+  difficulty: 2
+  orbitalPassesNeeded: 1
+  signalStrength: 0.75
+  seed: 77001
+  artifactTableId: 
+  description: The main dig on Tony's Moon. Its map position is rolled from the per-save
+    world seed.
+  cellSize: 0.25
+  style: {fileID: 11400000, guid: d108ad1e1fdf7ef46944c53edee0976a, type: 2}
+  artifacts:
+  - artifactId: artifact.sol.tonys_moon.tablet
+    cell: {x: 6, y: 2, z: 8}
+    footprint: 1
+  gateFact: 
+  isSurveyCache: 0
+  landingHint: {x: 0, y: 0, z: 0}
+  hasLandingHint: 0
+  hasSurfaceCoord: 1
+  surfaceLatitude: 0
+  surfaceLongitude: 0
