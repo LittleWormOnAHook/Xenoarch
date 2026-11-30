@@ -13,7 +13,7 @@ namespace DMI.Xenoarch.SpaceFlight
     /// Seated in a cockpit chair, press R (keys.takeControls) to take the controls; R again hands them back (the ship
     /// holds position, flight assist brings it to rest). While flying:
     ///  W/S forward / reverse thrust, A/D turn (yaw), Q/E roll, Z/X strafe, Space/Ctrl up/down, optional pitch keys.
-    ///  Left Shift: TAP toggles sublight (F3 flies it), HOLD = ion boost (forward, smooth ramp, multiplier in settings).
+    ///  Left Shift: TAP toggles sublight (F3 flies it). HOLD ~1-2 s while already in sublight with a T-tagged target locks auto-cruise (throttle held, auto-realign, drop at arrival). HOLD without a target = ion boost.
     ///  V toggles 1P cockpit ⇄ 3P chase (remembered). Mouse up / down pitches the nose (smoothed, eases out when the
     ///  mouse stops). 1P: mouse left / right still looks around the cockpit (no RMB steering); hold C to look up / down
     ///  without pitching. 3P: mouse left / right orbits the camera (eases back behind); hold RMB for full virtual-stick
@@ -66,6 +66,12 @@ namespace DMI.Xenoarch.SpaceFlight
         public string SublightTargetName { get; private set; }
         /// <summary>Seconds left on a gold route at cruise (estimate), else -1.</summary>
         public float SublightEta { get; private set; } = -1f;
+        /// <summary>Auto-cruise is locked: throttle stays up toward the T-tagged target until arrival or a cancel.</summary>
+        public bool CruiseLocked { get; private set; }
+        /// <summary>Unscaled time until which the red SHIP OFF TARGET warning should flash (0 = inactive).</summary>
+        public float OffTargetWarningUntil { get; private set; }
+        /// <summary>True on the visible half of each 1 Hz flash while the off-target warning is running.</summary>
+        public bool OffTargetWarningVisible => Time.unscaledTime < OffTargetWarningUntil && (Time.unscaledTime % 1f) < 0.5f;
         /// <summary>F3 automatic approach (landing / docking / orbit capture) owns the pose; input is ignored.</summary>
         public bool AutopilotActive { get; private set; }
         float _subCharge, _subRamp, _subCruise, _fuelAcc;
@@ -81,7 +87,8 @@ namespace DMI.Xenoarch.SpaceFlight
             return d.Builder != null && d.Builder.TryGetBodyPosition(_subTargetId, out p, out r);
         }
         public event Action<bool> SublightToggled;
-        float _boostKeyTime, _subKeyTime;
+        float _boostKeyTime, _subKeyTime, _cruiseSteerAt, _sublightGraceUntil;
+        bool _shiftBoostLogged;
 
         Vector2 _stick;           // 3P RMB virtual stick, -1..1
         float _mousePitch;        // mouse Y pitch command, -1..1 (eases back to 0)
@@ -101,7 +108,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ResetMotion()
         {
             Velocity = Vector3.zero; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
-            _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; SublightEngaged = false; _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
+            _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; SublightEngaged = false; CruiseLocked = false; OffTargetWarningUntil = 0f; _sublightGraceUntil = 0f; _shiftBoostLogged = false; _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
         }
 
         // ---------------------------------------------------------------- controls on / off
@@ -199,21 +206,62 @@ namespace DMI.Xenoarch.SpaceFlight
                 var k = s.keys;
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
                 turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollLeft, k.rollRight));
-                // Left Shift by default: TAP (released within sublightTapSeconds) toggles sublight, HOLD boosts while held.
-                // Once a press outlasts the tap window it is a hold, so releasing it can never toggle sublight.
-                float tap = k.sublightTapSeconds;
-                if (k.boost == k.sublight)
+                // Shared Shift key: TAP (< sublightTapSeconds, min 0.25s) toggles sublight.
+                // A press longer than the tap window is a hold and never toggles.
+                // While already in sublight / spooling, a hold never applies ion boost and never resets the spool.
+                // HOLD ~1-2 s in sublight with a T-tagged target = auto-cruise lock.
+                // HOLD without a target, and not in sublight, = ion boost.
+                float tap = Mathf.Max(0.25f, k.sublightTapSeconds);
+                float cruiseHold = Mathf.Max(tap + 0.05f, s.sublight.cruiseLockHoldSeconds);
+                bool inSubOrSpool = SublightEngaged || CruiseLocked || (Drive == SpaceDrive.Sublight && (_subCharge > 0f || _subRamp > 0f));
+                void TickShift(ref float heldFor, Key key, bool isBoostKey)
                 {
-                    if (Held(kb, k.boost)) { _boostKeyTime += dt; boostHeld = _boostKeyTime > tap; }
-                    else { if (_boostKeyTime > 0f && _boostKeyTime <= tap) ToggleSublight(); _boostKeyTime = 0f; }
+                    if (Held(kb, key))
+                    {
+                        heldFor += dt;
+                        if (inSubOrSpool || CruiseLocked)
+                        {
+                            // Never ion-boost while spooling or cruising; a long hold may lock cruise.
+                            if (!CruiseLocked && HasCruiseDestination() && heldFor >= cruiseHold) EngageCruise();
+                            if (_shiftBoostLogged) { ShiftDiag($"boost suppressed (in sublight/spool, held {heldFor:0.00}s)"); _shiftBoostLogged = false; }
+                        }
+                        else if (isBoostKey && heldFor > tap)
+                        {
+                            boostHeld = true;
+                            if (!_shiftBoostLogged) { _shiftBoostLogged = true; ShiftDiag($"hold -> ion boost ({heldFor:0.00}s, sublight={SublightEngaged})"); }
+                        }
+                    }
+                    else
+                    {
+                        if (heldFor > 0f && heldFor <= tap)
+                        {
+                            if (SublightEngaged && Time.unscaledTime < _sublightGraceUntil)
+                                ShiftDiag($"tap ignored (grace {(_sublightGraceUntil - Time.unscaledTime):0.00}s left, would have toggled off)");
+                            else
+                            {
+                                ShiftDiag($"tap {heldFor:0.00}s -> toggle sublight (now {(!SublightEngaged ? "on" : "off")})");
+                                ToggleSublight();
+                            }
+                        }
+                        else if (heldFor > tap)
+                            ShiftDiag($"hold released {heldFor:0.00}s (cruise={CruiseLocked}, boost={boostHeld})");
+                        heldFor = 0f;
+                        _shiftBoostLogged = false;
+                    }
                 }
+                if (k.boost == k.sublight) TickShift(ref _boostKeyTime, k.boost, true);
                 else
                 {
-                    boostHeld = Held(kb, k.boost);
-                    if (Held(kb, k.sublight)) _subKeyTime += dt;
-                    else { if (_subKeyTime > 0f && _subKeyTime <= tap) ToggleSublight(); _subKeyTime = 0f; }
+                    if (Held(kb, k.boost) && !inSubOrSpool && !CruiseLocked)
+                    {
+                        boostHeld = true;
+                        if (!_shiftBoostLogged) { _shiftBoostLogged = true; ShiftDiag("hold -> ion boost (separate key)"); }
+                    }
+                    else if (!Held(kb, k.boost)) _shiftBoostLogged = false;
+                    TickShift(ref _subKeyTime, k.sublight, false);
                 }
                 if (boostHeld) thrustIn.z = 1f;   // boost always drives forward
+                if (CruiseLocked && Pressed(kb, k.tagTarget)) CancelCruise("Cruise cancelled.", dropSublight: true);
                 if (Pressed(kb, k.toggleView)) ThirdPerson = !ThirdPerson;
                 third = ThirdPerson;
 
@@ -305,12 +353,34 @@ namespace DMI.Xenoarch.SpaceFlight
 
             var rot = o.FocusRotation;
             rot = rot * Quaternion.Euler(-AngularVelocity.x * dt, AngularVelocity.y * dt, AngularVelocity.z * dt);
-            // Gold route: ease the nose toward the plotted body while the pilot isn't steering.
-            if (SublightEngaged && sub.autoAlignDegPerSec > 0f && _subTargetId != null && turnIn.sqrMagnitude < 0.0004f &&
-                TrySubTarget(out var tgt, out _))
+            // Gold route / cruise: ease the nose toward the target. Cruise lock realigns after a short delay
+            // even if you just steered (A/D, Q/E, mouse, strafe); free sublight only aligns while you aren't steering.
+            // Steering does not cancel cruise. A heading break past cruiseBreakAngleDeg does, and releases throttle.
+            bool cruiseSteer = CruiseLocked && (turnIn.sqrMagnitude > 0.0004f || Mathf.Abs(thrustIn.x) > 0.01f);
+            if (cruiseSteer) _cruiseSteerAt = Time.unscaledTime;
+            if (_subTargetId != null && TrySubTarget(out var tgt, out _))
             {
                 var dir = (tgt - o.Focus).Normalized.ToVector3();
-                if (dir.sqrMagnitude > 0.5f) rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), sub.autoAlignDegPerSec * dt);
+                if (dir.sqrMagnitude > 0.5f)
+                {
+                    float offDeg = Vector3.Angle(rot * Vector3.forward, dir);
+                    if (CruiseLocked)
+                    {
+                        if (offDeg > sub.cruiseWarnAngleDeg) PulseOffTargetWarning(sub);
+                        if (offDeg > sub.cruiseBreakAngleDeg)
+                        {
+                            PulseOffTargetWarning(sub);
+                            CancelCruise("Cruise cancelled: off course.", dropSublight: true);
+                        }
+                        else if (!cruiseSteer && Time.unscaledTime - _cruiseSteerAt >= sub.cruiseRealignDelay)
+                        {
+                            float rate = sub.cruiseRealignDegPerSec > 0f ? sub.cruiseRealignDegPerSec : sub.autoAlignDegPerSec;
+                            if (rate > 0f) rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), rate * dt);
+                        }
+                    }
+                    else if (SublightEngaged && sub.autoAlignDegPerSec > 0f && turnIn.sqrMagnitude < 0.0004f)
+                        rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), sub.autoAlignDegPerSec * dt);
+                }
             }
             rot = Quaternion.Normalize(rot);
 
@@ -462,6 +532,51 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d == null || d.Origin == null || d.Builder == null || !Controlling || AutopilotActive) return;
             if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
             var o = d.Origin;
+            BindSublightTarget();
+            // Bodies we are already inside the drop radius of don't drop us until we've left them.
+            _subIgnoreId = null;
+            foreach (var kv in d.Builder.Bodies)
+            {
+                var a = kv.Value;
+                if (a == null || a.radius <= 0f) continue;
+                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * s.sublight.dropRadiusBodyRadii) { _subIgnoreId = kv.Key; break; }
+            }
+            SublightEngaged = true; _subCharge = 0f;
+            _sublightGraceUntil = Time.unscaledTime + 0.35f;
+            d.SetDrive(SpaceDrive.Sublight);
+            ShiftDiag($"sublight engaged drive={d.Drive} target={SublightTargetName ?? "free"} cruise={_subCruise:0} m/s grace=0.35s");
+            d.SetMode(SpaceFlightMode.SublightCruise);
+            DMI.Xenoarch.UI.Toast.Show(SublightTargetName != null ? $"Sublight spooling: {SublightTargetName} (gold route, ~{SublightEta:0} s at x{d.SublightMultiplier:0.#} FTL time)" : "Sublight spooling.", 3f);
+            if (s.general.verboseLog) Debug.Log($"[Space] Sublight engaged: cruise {_subCruise:0} m/s, target {(SublightTargetName ?? "free")}");
+            SublightToggled?.Invoke(true);
+        }
+
+        void DropSublight(string message)
+        {
+            if (!SublightEngaged) return;
+            ShiftDiag($"sublight dropped (was cruise={CruiseLocked}): {message ?? "silent"}");
+            SublightEngaged = false;
+            CruiseLocked = false;
+            _subCharge = 0f;
+            if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
+            SublightToggled?.Invoke(false);
+        }
+
+        bool HasCruiseDestination()
+        {
+            var d = D;
+            if (d == null || d.Origin == null || d.Builder == null) return false;
+            if (d.Targeting != null && d.Targeting.TryGetTaggedLocal(out _, out _, out _)) return true;
+            var plotted = XenoarchRuntime.Session?.Exploration?.PlottedBody;
+            return plotted != null && d.Builder.TryGetBodyPosition(plotted.Id, out _, out _);
+        }
+
+        /// <summary>Bind the current T-tagged station / asteroid, else the plotted body, as the sublight / cruise target.</summary>
+        bool BindSublightTarget()
+        {
+            var d = D; var s = S; var x = XenoarchRuntime.Session?.Exploration;
+            if (d == null || d.Origin == null || d.Builder == null) return false;
+            var o = d.Origin;
             // Gold route: a body plotted in this system sets the cruise so the trip takes FTL time × the sublight multiplier.
             _subTargetId = null; _subTargetLocal = false; SublightTargetName = null; SublightEta = -1f;
             var plotted = x != null ? x.PlottedBody : null;
@@ -488,30 +603,36 @@ namespace DMI.Xenoarch.SpaceFlight
             else _subCruise = s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60f;
             _subCruise = Mathf.Max(_subCruise, s.ion.maxSpeed * 2f);
             if (_subTargetLocal && dist > 1.0) SublightEta = (float)(dist / System.Math.Max(1.0, _subCruise));
-            // Bodies we are already inside the drop radius of don't drop us until we've left them.
-            _subIgnoreId = null;
-            foreach (var kv in d.Builder.Bodies)
-            {
-                var a = kv.Value;
-                if (a == null || a.radius <= 0f) continue;
-                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * s.sublight.dropRadiusBodyRadii) { _subIgnoreId = kv.Key; break; }
-            }
-            SublightEngaged = true; _subCharge = 0f;
-            d.SetDrive(SpaceDrive.Sublight);
-            d.SetMode(SpaceFlightMode.SublightCruise);
-            DMI.Xenoarch.UI.Toast.Show(SublightTargetName != null ? $"Sublight spooling: {SublightTargetName} (gold route, ~{SublightEta:0} s at x{d.SublightMultiplier:0.#} FTL time)" : "Sublight spooling.", 3f);
-            if (s.general.verboseLog) Debug.Log($"[Space] Sublight engaged: cruise {_subCruise:0} m/s, target {(SublightTargetName ?? "free")}");
-            SublightToggled?.Invoke(true);
+            return _subTargetId != null;
         }
 
-        void DropSublight(string message)
+        void EngageCruise()
         {
-            if (!SublightEngaged) return;
-            SublightEngaged = false;
-            _subCharge = 0f;
-            if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
-            SublightToggled?.Invoke(false);
+            if (CruiseLocked || !SublightEngaged || AutopilotActive) return;
+            if (!BindSublightTarget() || _subTargetId == null) return;
+            CruiseLocked = true;
+            _cruiseSteerAt = 0f;
+            ShiftDiag($"cruise locked -> {SublightTargetName ?? "target"} eta={SublightEta:0.0}s");
+            DMI.Xenoarch.UI.Toast.Show(SublightTargetName != null ? $"Cruise locked: {SublightTargetName}." : "Cruise locked.", 2.5f);
         }
+
+        void CancelCruise(string message, bool dropSublight)
+        {
+            if (!CruiseLocked && !(dropSublight && SublightEngaged)) return;
+            ShiftDiag($"cruise cancelled drop={dropSublight}: {message}");
+            CruiseLocked = false;
+            if (dropSublight) DropSublight(message);
+            else if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
+        }
+
+        void PulseOffTargetWarning(SpaceFlightSettings.SublightSettings sub)
+        {
+            float dur = Mathf.Max(0.5f, sub.cruiseWarnSeconds);
+            if (Time.unscaledTime >= OffTargetWarningUntil)
+                OffTargetWarningUntil = Time.unscaledTime + dur;
+        }
+
+        static void ShiftDiag(string msg) => UnityEngine.Debug.Log("[ShiftDiag] " + msg);
 
         const float StationAheadDot = 0.7f;
 
@@ -558,6 +679,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void BeginAutopilot()
         {
             AutopilotActive = true;
+            CruiseLocked = false;
             if (SublightEngaged) DropSublight(null);
             _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f;
             BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; _mousePitch = 0f; _stick = Vector2.zero;
@@ -592,6 +714,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var tg = D != null ? D.Targeting : null;
             int pkey = (third ? 1 : 0) | (AutopilotActive ? 2 : 0) | (SublightEngaged ? 4 : 0) | (SublightLevel > 0f ? 8 : 0) | (Boost > 0.05f ? 16 : 0)
+                       | (CruiseLocked ? 1 << 20 : 0) | (OffTargetWarningVisible ? 1 << 21 : 0)
                        | ((tg != null ? tg.StateStamp : 0) << 5);
             if (pkey == _promptKey && Time.unscaledTime < _promptAt && _promptText != null
                 && ReferenceEquals(InteractionPromptHud.IdlePrompt, _promptText) && InteractionPromptHud.ForceIdlePrompt) return;
@@ -613,6 +736,8 @@ namespace DMI.Xenoarch.SpaceFlight
             string speed = SublightLevel > 0f
                 ? $"SUBLIGHT {(SublightSpeed > 0f ? FormatSpeed(SublightSpeed) : "SPOOLING")}{(SublightTargetName != null ? $"  → {SublightTargetName}{(SublightEta >= 0f ? $" {SublightEta:0} s" : "")}" : "")}"
                 : $"ION {Mathf.Abs(ForwardSpeed):0} m/s{(Boost > 0.05f ? "  BOOST" : "")}";
+            if (OffTargetWarningVisible) speed = "SHIP OFF TARGET  ·  " + speed;
+            else if (CruiseLocked) speed = $"CRUISE → {SublightTargetName ?? "target"}  ·  " + speed;
             var dock = D != null ? D.Docking : null;
             string land = dock != null ? dock.PromptFragment() : null;
             if (AutopilotActive)
@@ -625,8 +750,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!string.IsNullOrEmpty(tgtFrag)) speed = $"{speed}  ·  {tgtFrag}";
             if (!string.IsNullOrEmpty(land)) speed = $"{speed}  ·  {land}";
             string shift = k.boost == k.sublight
-                ? $"{KeyName(k.boost)}: tap sublight / hold boost"
-                : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.boost)}: boost";
+                ? $"{KeyName(k.boost)}: tap sublight / hold cruise (T target) or boost"
+                : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.sublight)}: cruise  ·  Hold {KeyName(k.boost)}: boost";
             string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  {KeyName(k.rollLeft)}/{KeyName(k.rollRight)} roll  ·  {KeyName(k.strafeLeft)}/{KeyName(k.strafeRight)} strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
             InteractionPromptHud.IdlePrompt = third
                 ? $"{common}  ·  Hold RMB: steer  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"

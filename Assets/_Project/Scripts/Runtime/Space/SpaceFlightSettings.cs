@@ -81,6 +81,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Header("F3 flight feel")]
             [Tooltip("After the spool (charge), seconds to ramp from ion speed up to cruise (log ramp, Starfield-style whoosh).")] [Range(0f, 60f)] public float accelSeconds = 2.5f;
             [Tooltip("With a course plotted in this system, sublight turns the nose toward it at this rate (deg/s) while you aren't steering. 0 = off.")] [Range(0f, 360f)] public float autoAlignDegPerSec = 25f;
+            [Tooltip("Hold Shift this long (s) while already in sublight with a T-tagged target to lock auto-cruise. Shorter holds without a target are still boost.")] [Range(0.25f, 5f)] public float cruiseLockHoldSeconds = 1.5f;
+            [Tooltip("After a steering input during cruise lock, wait this long (s) before easing the nose back toward the target.")] [Range(0f, 5f)] public float cruiseRealignDelay = 0.35f;
+            [Tooltip("Cruise-lock realign rate (deg/s). 0 = use Auto Align Deg Per Sec.")] [Range(0f, 360f)] public float cruiseRealignDegPerSec = 40f;
+            [Tooltip("Cruise lock cancels (and throttle releases) if the nose is more than this many degrees off the target.")] [Range(1f, 180f)] public float cruiseBreakAngleDeg = 30f;
+            [Tooltip("Red SHIP OFF TARGET warning starts when the nose is more than this many degrees off the cruise target.")] [Range(0f, 180f)] public float cruiseWarnAngleDeg = 5f;
+            [Tooltip("Seconds the SHIP OFF TARGET warning flashes (once per second).")] [Range(0.5f, 15f)] public float cruiseWarnSeconds = 3f;
             [Tooltip("Holding reverse thrust (S) drops out of sublight.")] public bool reverseDisengages = true;
             [Tooltip("Stations / landable asteroids drop you out at max(this, popup range) metres.")] [Range(100f, 1.0e7f)] public float stationDropDistance = 6000f;
             [Tooltip("3P: extra FOV at full sublight speed.")] [Range(0f, 60f)] public float fovKick = 14f;
@@ -169,9 +175,9 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key pitchDown = Key.None;
             [Tooltip("Q = roll left (counter-clockwise from the cockpit).")] public Key rollLeft = Key.Q;
             [Tooltip("E = roll right (clockwise from the cockpit).")] public Key rollRight = Key.E;
-            [Tooltip("HOLD = ion boost while held (kicks in once the press outlasts Sublight Tap Seconds when it shares a key with Sublight).")] public Key boost = Key.LeftShift;
-            [Tooltip("TAP = toggle sublight (F3 flies it). A press longer than Sublight Tap Seconds is a hold and never toggles.")] public Key sublight = Key.LeftShift;
-            [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.2f;
+            [Tooltip("HOLD = ion boost while held (kicks in once the press outlasts Sublight Tap Seconds when it shares a key with Sublight). While already in sublight with a T-tagged target, a longer hold locks auto-cruise instead.")] public Key boost = Key.LeftShift;
+            [Tooltip("TAP = toggle sublight (F3 flies it). A press longer than Sublight Tap Seconds is a hold and never toggles. In sublight with a T-tagged target, hold Cruise Lock Hold Seconds to lock auto-cruise.")] public Key sublight = Key.LeftShift;
+            [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost, or cruise lock when already in sublight with a target).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.25f;
             [Tooltip("1P cockpit / 3P chase toggle.")] public Key toggleView = Key.V;
             [Tooltip("Tag the locked target as the destination (PlotCourse).")] public Key tagTarget = Key.T;
             [Tooltip("Accept the Land / Dock prompt. G by default: F toggles the helmet light, and G sits right next to it and is free everywhere else.")] public Key landOrDock = Key.G;
@@ -396,6 +402,8 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Overall size of the star map overlay (1 = the approved mockup at 1920×1080).")]
             [Range(0.5f, 2.5f)] public float starMapScale = 1f;
             [Range(0f, 1f)] public float starMapOpacity = 0.92f;
+            [Tooltip("System-map orbit radius spacing. 1 = compact log scale; higher values spread rings more evenly so planets are clearly separated. Wide range.")]
+            [Range(0.25f, 8f)] public float starMapOrbitSpacing = 3.5f;
             [Tooltip("Hold Tab this many seconds to close the star map (Esc and the map key also close it).")]
             [Range(0.15f, 2f)] public float starMapHoldExitSeconds = 0.45f;
         }

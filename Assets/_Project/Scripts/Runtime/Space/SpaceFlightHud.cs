@@ -37,7 +37,7 @@ namespace DMI.Xenoarch.SpaceFlight
         UIDocument _doc;
         VisualElement _root, _headingVe, _plate, _waveVe, _reticleVe, _arcVe, _leftPlate, _leftBars, _rightPlate, _rightDial;
         Label _headingLab, _kickLab, _nameLab, _metaLab, _traceLab, _markLab;
-        Label _speedLab, _unitLab, _modeLab, _thrLab, _ionLab, _subLab, _scanLab, _shdLab;
+        Label _speedLab, _unitLab, _modeLab, _thrLab, _ionLab, _subLab, _scanLab, _shdLab, _warnLab;
         Label _shieldName, _shieldVal, _hullName, _hullVal, _fuelTitle, _fuelVal, _spoolTitle, _spoolVal, _spoolState, _watermark;
         bool _built;
 
@@ -157,6 +157,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 lab.style.position = Position.Absolute;
                 _root.Add(lab);
             }
+            _warnLab = L(22f, XenoarchPalette.WarnText, true, TextAnchor.MiddleCenter);
+            _warnLab.style.position = Position.Absolute;
+            _warnLab.style.display = DisplayStyle.None;
+            _root.Add(_warnLab);
 
             _leftPlate = MakePlate();
             _leftBars = E();
@@ -626,6 +630,9 @@ namespace DMI.Xenoarch.SpaceFlight
             else { f.fuel01 = 0f; f.fuel = 0f; f.fuelCap = 0f; }
             f.spool01 = Mathf.Clamp01(p.SublightCharge);
             if (p.SublightEngaged && p.SublightLevel > f.spool01) f.spool01 = Mathf.Clamp01(p.SublightLevel);
+            f.cruiseLocked = p.CruiseLocked;
+            f.cruiseTarget = p.SublightTargetName;
+            f.offTargetWarn = p.OffTargetWarningVisible;
 
             // Target plate: locked, else tagged destination. Same sources as SpaceTargetHud.
             var target = tg != null ? (tg.Locked ?? tg.TaggedTarget()) : null;
@@ -720,6 +727,12 @@ namespace DMI.Xenoarch.SpaceFlight
             _thrLab.style.left = (W - labW) * 0.5f; _thrLab.style.top = 1014f * sy;
             _thrLab.style.width = labW; _thrLab.style.height = 16f * arcS * sy;
             _thrLab.style.fontSize = 13f * arcS;
+            float warnW = 720f * scale;
+            _warnLab.style.left = (W - warnW) * 0.5f;
+            _warnLab.style.top = H * 0.5f - 140f * scale;
+            _warnLab.style.width = warnW;
+            _warnLab.style.height = 32f * scale;
+            _warnLab.style.fontSize = 22f * scale;
 
             PlacePowerLabel(_ionLab, 0, W, H, sy, arcS, arcTop);
             PlacePowerLabel(_subLab, 1, W, H, sy, arcS, arcTop);
@@ -796,7 +809,9 @@ namespace DMI.Xenoarch.SpaceFlight
             FormatSpeed(f.speedMps, f.sublight, out string speed, out string unit);
             if (speed != _speedShown) { _speedShown = speed; _speedLab.text = speed; }
             if (unit != _unitShown) { _unitShown = unit; _unitLab.text = unit; }
-            string mode = f.sublight
+            string mode = f.cruiseLocked
+                ? (string.IsNullOrEmpty(f.cruiseTarget) ? "CRUISE" : $"CRUISE → {f.cruiseTarget}")
+                : f.sublight
                 ? (f.spool01 >= 0.99f && Mathf.Abs(f.speedMps) > 1f ? "SUBLIGHT CRUISE" : "SUBLIGHT SPOOL")
                 : (f.boost > 0.05f ? "ION BOOST" : "ION CRUISE");
             if (mode != _modeShown)
@@ -838,13 +853,25 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fuel != _fuelShown) { _fuelShown = fuel; _fuelVal.text = fuel; }
             string spool = $"{Mathf.RoundToInt(f.spool01 * 100f)}%";
             if (spool != _spoolShown) { _spoolShown = spool; _spoolVal.text = spool; }
-            string st = f.sublight ? (f.spool01 >= 0.99f ? "CRUISE" : "SPOOLING") : "STANDBY";
+            string st = f.cruiseLocked ? "CRUISE LOCK" : f.sublight ? (f.spool01 >= 0.99f ? "CRUISE" : "SPOOLING") : "STANDBY";
             if (st != _spoolStateShown)
             {
                 _spoolStateShown = st;
                 _spoolState.text = st;
-                var col = f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Secondary;
+                var col = f.sublight || f.cruiseLocked ? XenoarchPalette.Primary : XenoarchPalette.Secondary;
                 _spoolVal.style.color = col; _spoolState.style.color = col;
+            }
+
+            if (f.offTargetWarn)
+            {
+                _warnLab.text = "SHIP OFF TARGET";
+                _warnLab.style.color = XenoarchPalette.WarnText;
+                _warnLab.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                _warnLab.text = "";
+                _warnLab.style.display = DisplayStyle.None;
             }
         }
 
@@ -891,7 +918,8 @@ namespace DMI.Xenoarch.SpaceFlight
         sealed class Frame
         {
             public float heading, speedMps, speed01, throttle01, boost;
-            public bool sublight, hasTarget, showShields;
+            public bool sublight, hasTarget, showShields, cruiseLocked, offTargetWarn;
+            public string cruiseTarget;
             public float powerIon, powerSub, powerScan, powerShd;
             public float shield01, hull01, fuel01, fuel, fuelCap, spool01, signal;
             public float arcLocalCy, arcScale;

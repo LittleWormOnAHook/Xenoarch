@@ -32,7 +32,7 @@ namespace DMI.Xenoarch.UI
         public static Quaternion DefaultCam(float yaw, float pitch) => Quaternion.Euler(pitch, -yaw, 0f);
         static Quaternion Normalize(Quaternion q) { float m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); return m < 1e-6f ? Quaternion.identity : new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m); }
 
-        public struct Item { public string id, label; public Vector3 pos; public Color color; public float size; public bool selected, here, dim, alwaysLabel; }
+        public struct Item { public string id, label; public Vector3 pos; public Color color; public float size; public bool selected, here, dim, alwaysLabel; public int labelPriority; }
         public struct Ring { public Vector3 centre; public float radius; public Color color; }
         public struct Line { public Vector3 a, b; public Color color; }
 
@@ -41,6 +41,12 @@ namespace DMI.Xenoarch.UI
         public readonly List<Line> Lines = new List<Line>();
         public float Extent = 1f;
         public ViewState State;
+        /// <summary>Player ship marker. When AtLocation, a compact chevron/arc is drawn beside the body instead of the full icon.</summary>
+        public bool HasShip, ShipAtLocation;
+        public Vector3 ShipPos, ShipAnchor;
+        public float ShipHeading;
+        public Color ShipColor = XenoarchPalette.Primary;
+        public float ShipAnchorRadius = 6f;
         public event Action<string> Clicked;
         /// <summary>Raised after a double-click focused a body.</summary>
         public event Action<string> Focused;
@@ -100,6 +106,7 @@ namespace DMI.Xenoarch.UI
         void Relayout()
         {
             if (float.IsNaN(contentRect.width) || contentRect.width < 4f) return;
+            _places.Clear();
             int li = 0;
             for (int ii = 0; ii < Items.Count; ii++)
             {
@@ -107,15 +114,80 @@ namespace DMI.Xenoarch.UI
                 bool hov = ii == _hover;
                 if (string.IsNullOrEmpty(it.label)) continue;
                 if (!(hov || it.alwaysLabel || it.selected || it.here || State.zoom >= 1.6f)) continue;
-                if (li >= _labels.Count) { var l = new Label { pickingMode = PickingMode.Ignore }; l.AddToClassList("xa-map-label"); _labels.Add(l); Add(l); }
+                if (li >= _labels.Count)
+                {
+                    var l = new Label { pickingMode = PickingMode.Ignore };
+                    l.AddToClassList("xa-map-label");
+                    l.style.position = Position.Absolute;
+                    l.style.fontSize = 10f;
+                    l.style.unityTextAlign = TextAnchor.MiddleLeft;
+                    l.style.overflow = Overflow.Visible;
+                    _labels.Add(l); Add(l);
+                }
                 var lbl = _labels[li++];
-                var p = ToScreen(it.pos, out _);
+                var p = ToScreen(it.pos, out float depth);
+                bool onScreen = contentRect.Contains(p) && !float.IsNaN(p.x) && depth >= -0.001f;
                 lbl.text = (it.here ? "> " : "") + it.label;
-                lbl.style.left = p.x + it.size * 0.5f + 3f; lbl.style.top = p.y - 8f;
+                lbl.style.position = Position.Absolute;
+                lbl.style.fontSize = 10f;
+                float ox = Mathf.Max(5f, it.size * 0.5f + 5f);
+                lbl.style.left = p.x + ox;
+                lbl.style.top = p.y - 7f;
                 lbl.style.color = hov ? XenoarchPalette.Highlight : it.here ? XenoarchPalette.Primary : it.selected ? XenoarchPalette.Highlight : XenoarchPalette.A(XenoarchPalette.Text, it.dim ? 0.45f : 0.85f);
-                lbl.style.display = contentRect.Contains(p) ? DisplayStyle.Flex : DisplayStyle.None;
+                lbl.style.display = onScreen ? DisplayStyle.Flex : DisplayStyle.None;
+                if (onScreen)
+                {
+                    int pri = (hov || it.selected || it.here) ? 1000 : it.labelPriority;
+                    _places.Add(new LabelPlace { index = li - 1, item = ii, marker = p, offset = ox, depth = depth, priority = pri, text = lbl.text, hover = hov });
+                }
             }
             for (int i = li; i < _labels.Count; i++) _labels[i].style.display = DisplayStyle.None;
+            DeclutterLabels();
+            PlaceYouLabel();
+        }
+
+        Label _youLab;
+        void PlaceYouLabel()
+        {
+            if (_youLab == null)
+            {
+                _youLab = new Label { pickingMode = PickingMode.Ignore, text = "YOU" };
+                _youLab.AddToClassList("xa-map-label");
+                _youLab.style.position = Position.Absolute;
+                _youLab.style.fontSize = 8f;
+                _youLab.style.unityFontStyleAndWeight = FontStyle.Bold;
+                _youLab.style.color = XenoarchPalette.Primary;
+                Add(_youLab);
+            }
+            if (!HasShip || ShipAtLocation) { _youLab.style.display = DisplayStyle.None; return; }
+            var s = ToScreen(ShipPos, out float depth);
+            if (!contentRect.Contains(s) || depth < -0.001f) { _youLab.style.display = DisplayStyle.None; return; }
+            _youLab.style.display = DisplayStyle.Flex;
+            _youLab.style.left = s.x + 12f;
+            _youLab.style.top = s.y - 6f;
+        }
+
+        struct LabelPlace { public int index, item, priority; public Vector2 marker; public float offset, depth; public string text; public bool hover; }
+        readonly List<LabelPlace> _places = new List<LabelPlace>();
+
+        void DeclutterLabels()
+        {
+            _places.Sort((a, b) => b.priority.CompareTo(a.priority));
+            var kept = new List<Rect>();
+            foreach (var pl in _places)
+            {
+                var lbl = _labels[pl.index];
+                float w = Mathf.Max(12f, 10f * 0.56f * (pl.text != null ? pl.text.Length : 1) + 4f);
+                var rect = new Rect(pl.marker.x + pl.offset - 1f, pl.marker.y - 8f, w, 14f);
+                bool overlap = false;
+                for (int k = 0; k < kept.Count; k++)
+                    if (rect.Overlaps(kept[k])) { overlap = true; break; }
+                bool force = pl.priority >= 1000;
+                if (overlap && !force)
+                    lbl.style.display = DisplayStyle.None;
+                else
+                    kept.Add(rect);
+            }
         }
 
         void Draw(MeshGenerationContext ctx)
@@ -161,6 +233,26 @@ namespace DMI.Xenoarch.UI
                     p2.lineWidth = 2f; p2.strokeColor = it.selected ? XenoarchPalette.Highlight : XenoarchPalette.Primary;
                     p2.BeginPath(); p2.Arc(s, rad + 4f, 0f, 360f); p2.Stroke(); p2.lineWidth = 1f;
                 }
+            }
+            DrawLabelLeaders(p2);
+            DrawShip(p2);
+        }
+
+        void DrawLabelLeaders(Painter2D p2)
+        {
+            p2.lineWidth = 1f;
+            for (int i = 0; i < _places.Count; i++)
+            {
+                var pl = _places[i];
+                if (pl.index < 0 || pl.index >= _labels.Count) continue;
+                if (_labels[pl.index].style.display == DisplayStyle.None) continue;
+                var it = Items[pl.item];
+                float rad = Mathf.Max(2f, it.size * 0.5f);
+                var to = pl.marker + new Vector2(pl.offset - 1f, 0f);
+                var from = pl.marker + new Vector2(rad + 1f, 0f);
+                if ((to - from).sqrMagnitude < 4f) continue;
+                p2.strokeColor = XenoarchPalette.A(pl.hover || it.selected || it.here ? XenoarchPalette.Highlight : XenoarchPalette.Frame, 0.7f);
+                p2.BeginPath(); p2.MoveTo(from); p2.LineTo(to); p2.Stroke();
             }
         }
 
@@ -289,6 +381,61 @@ namespace DMI.Xenoarch.UI
                 dirty = true;
             }
             if (dirty) Rebuild();
+            else if (HasShip) MarkDirtyRepaint();   // gold ring pulse
+        }
+
+        void DrawShip(Painter2D p2)
+        {
+            if (!HasShip) return;
+            var gold = ShipColor.a > 0.01f ? ShipColor : XenoarchPalette.Primary;
+            float pulse = 0.4f + 0.6f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f)); // ~1 Hz
+            if (ShipAtLocation)
+            {
+                var a = ToScreen(ShipAnchor, out float depth);
+                if (!contentRect.Contains(a) || depth < -0.001f) return;
+                float rad = Mathf.Max(3f, ShipAnchorRadius);
+                p2.lineWidth = 1.2f;
+                p2.strokeColor = XenoarchPalette.A(gold, 0.35f + 0.55f * pulse);
+                p2.BeginPath(); p2.Arc(a, rad + 4f, -70f, 50f); p2.Stroke(); // partial arc, leaves the label side open
+                // Tiny chevron offset opposite the usual label (to the left of the dot).
+                var c = a + new Vector2(-(rad + 8f), 1f);
+                p2.lineWidth = 1.1f;
+                p2.strokeColor = XenoarchPalette.A(gold, 0.55f + 0.4f * pulse);
+                p2.BeginPath();
+                p2.MoveTo(c + new Vector2(3.2f, -3.6f));
+                p2.LineTo(c + new Vector2(0f, 4.2f));
+                p2.LineTo(c + new Vector2(-3.2f, -3.6f));
+                p2.Stroke();
+                return;
+            }
+            var s = ToScreen(ShipPos, out float d2);
+            if (!contentRect.Contains(s) || d2 < -0.001f) return;
+            float sc = 9f;
+            // Top-down silhouette: nose along ship heading in XZ, projected through the same camera as the dots.
+            Vector3 F(float x, float z)
+            {
+                float cs = Mathf.Cos(ShipHeading), sn = Mathf.Sin(ShipHeading);
+                return ShipPos + new Vector3(x * cs + z * sn, 0f, -x * sn + z * cs) * (sc / Mathf.Max(1f, Scale));
+            }
+            Vector2 P(float x, float z) => ToScreen(F(x, z), out _);
+            p2.lineWidth = 1.2f;
+            p2.strokeColor = XenoarchPalette.A(gold, 0.75f + 0.25f * pulse);
+            p2.BeginPath();
+            p2.MoveTo(P(0f, 1.05f));          // nose
+            p2.LineTo(P(0.28f, 0.25f));
+            p2.LineTo(P(0.62f, -0.15f));      // right wing
+            p2.LineTo(P(0.22f, -0.12f));
+            p2.LineTo(P(0.28f, -0.75f));      // right tail
+            p2.LineTo(P(0f, -0.48f));
+            p2.LineTo(P(-0.28f, -0.75f));
+            p2.LineTo(P(-0.22f, -0.12f));
+            p2.LineTo(P(-0.62f, -0.15f));
+            p2.LineTo(P(-0.28f, 0.25f));
+            p2.ClosePath();
+            p2.Stroke();
+            p2.lineWidth = 1.15f;
+            p2.strokeColor = XenoarchPalette.A(gold, 0.35f + 0.6f * pulse);
+            p2.BeginPath(); p2.Arc(s, sc + 4f, 0f, 360f); p2.Stroke();
         }
     }
 }

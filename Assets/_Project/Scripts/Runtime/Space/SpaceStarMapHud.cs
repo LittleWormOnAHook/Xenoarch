@@ -626,6 +626,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 });
             }
             _mapCap.text = $"GALACTIC PLANE  ·  FTL RANGE {(x.FtlRangeLy > 0f ? x.FtlRangeLy.ToString("0.#") + " ly" : "—")}";
+            PlaceShipOnGalaxyMap(x);
         }
 
         void FillSystem(ExplorationService x, StarSystemDefinition sys)
@@ -653,47 +654,142 @@ namespace DMI.Xenoarch.SpaceFlight
                     }
                 }
             }
-            float R(float au) => au <= 0f ? 0f : Mathf.Log(1f + au * 4f) / Mathf.Log(1f + maxAU * 4f);
+            float spacing = Mathf.Clamp(S != null ? S.hud.starMapOrbitSpacing : 3.5f, 0.25f, 8f);
+            float LogR(float au) => au <= 0f ? 0f : Mathf.Log(1f + au * 4f) / Mathf.Log(1f + maxAU * 4f);
             var placed = new Dictionary<string, Vector3>();
-            var ordered = new List<CelestialBodyDefinition>();
-            foreach (var b in sys.AllBodies) if (b != null && string.IsNullOrEmpty(b.parentId)) ordered.Add(b);
-            foreach (var b in sys.AllBodies) if (b != null && !string.IsNullOrEmpty(b.parentId)) ordered.Add(b);
-            foreach (var b in ordered)
+            var helio = new List<CelestialBodyDefinition>();
+            var children = new List<CelestialBodyDefinition>();
+            foreach (var b in sys.AllBodies)
             {
-                bool child = !string.IsNullOrEmpty(b.parentId);
-                Vector3 p;
-                if (!child)
-                {
-                    float r = R(b.orbitAU);
-                    if (r > 0f) _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.32f) });
-                    float ang = (Mathf.Abs(b.seed) % 360) * Mathf.Deg2Rad;
-                    p = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
-                }
-                else
-                {
-                    placed.TryGetValue(b.parentId, out var pp);
-                    int idx = 0; foreach (var s in sys.AllBodies) { if (s == b) break; if (s.parentId == b.parentId) idx++; }
-                    float ang = idx * 2.1f + 0.6f, rr = 0.035f + idx * 0.012f;
-                    p = pp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rr;
-                    _map.Rings.Add(new MapView3D.Ring { centre = pp, radius = rr, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.16f) });
-                }
-                placed[b.Id] = p;
-                bool known = x.IsDiscovered(b.Id);
-                _map.Items.Add(new MapView3D.Item
-                {
-                    id = b.Id, pos = p, label = known ? b.displayName : "?",
-                    color = known ? (b.mapColor.a > 0.01f ? b.mapColor : XenoarchPalette.Text) : XenoarchPalette.Secondary,
-                    size = b.kind == CelestialKind.Star ? 22f : child ? 6f : b.kind == CelestialKind.Belt ? 5f : 10f,
-                    selected = b.Id == _selectedBodyId, here = b.Id == x.Ship.currentBodyId, dim = !known, alwaysLabel = !child
-                });
+                if (b == null) continue;
+                if (string.IsNullOrEmpty(b.parentId)) helio.Add(b); else children.Add(b);
             }
+            helio.Sort((a, c) => a.orbitAU.CompareTo(c.orbitAU));
+            int ringCount = 0; foreach (var b in helio) if (b.orbitAU > 0f) ringCount++;
+            int ring = 0;
+            foreach (var b in helio)
+            {
+                float logR = LogR(b.orbitAU);
+                float evenR = b.orbitAU <= 0f || ringCount <= 0 ? 0f : (ring + 1) / (float)(ringCount + 0.15f);
+                float t = Mathf.InverseLerp(1f, 8f, spacing);
+                float r = Mathf.Lerp(logR, evenR, t);
+                if (b.orbitAU > 0f) ring++;
+                if (r > 0f) _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.32f) });
+                // Golden-angle phase so neighbouring orbits are not stacked on one line; seed adds a small unique jitter.
+                int rank = Mathf.Max(0, ring - 1);
+                float ang = (rank * 137.508f + (Mathf.Abs(b.seed) % 47)) * Mathf.Deg2Rad;
+                var p = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
+                placed[b.Id] = p;
+                AddBodyItem(x, b, p, child: false);
+            }
+            foreach (var b in children)
+            {
+                placed.TryGetValue(b.parentId, out var pp);
+                int idx = 0; foreach (var s in children) { if (s == b) break; if (s.parentId == b.parentId) idx++; }
+                float ang = idx * 2.1f + 0.6f, rr = 0.045f + idx * 0.016f;
+                var p = pp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rr;
+                _map.Rings.Add(new MapView3D.Ring { centre = pp, radius = rr, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.16f) });
+                placed[b.Id] = p;
+                AddBodyItem(x, b, p, child: true);
+            }
+            PlaceShipOnSystemMap(x, sys, placed, LogR, spacing, maxAU, ringCount);
             // gold sublight route in the current system
             var gold = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
             var from = x.CurrentBody;
             var to = !string.IsNullOrEmpty(_selectedBodyId) ? x.Galaxy.FindBody(_selectedBodyId) : null;
             if (from != null && to != null && from != to && sys == x.CurrentSystem && placed.TryGetValue(from.Id, out var a) && placed.TryGetValue(to.Id, out var bpos))
                 _map.Lines.Add(new MapView3D.Line { a = a, b = bpos, color = gold });
-            _mapCap.text = (sys.displayName ?? "SYSTEM").ToUpperInvariant() + "  ·  LOG ORBITS  ·  MOONS EXAGGERATED";
+            _mapCap.text = (sys.displayName ?? "SYSTEM").ToUpperInvariant() + "  ·  ORBITS  ·  MOONS EXAGGERATED";
+        }
+
+        void AddBodyItem(ExplorationService x, CelestialBodyDefinition b, Vector3 p, bool child)
+        {
+            bool known = x.IsDiscovered(b.Id);
+            int pri = b.kind == CelestialKind.Star ? 80 : child ? (b.kind == CelestialKind.Station ? 35 : 20) : b.kind == CelestialKind.Station ? 45 : b.kind == CelestialKind.Belt ? 15 : 60;
+            bool always = !child && b.kind != CelestialKind.Belt;
+            _map.Items.Add(new MapView3D.Item
+            {
+                id = b.Id, pos = p, label = known ? b.displayName : "?",
+                color = known ? (b.mapColor.a > 0.01f ? b.mapColor : XenoarchPalette.Text) : XenoarchPalette.Secondary,
+                size = b.kind == CelestialKind.Star ? 22f : child ? 6f : b.kind == CelestialKind.Belt ? 5f : 10f,
+                selected = b.Id == _selectedBodyId, here = b.Id == x.Ship.currentBodyId, dim = !known,
+                alwaysLabel = always, labelPriority = pri
+            });
+        }
+
+        void ConfigureShipMarker(Vector3 pos, float heading, bool atLocation, Vector3 anchor, float anchorRadius)
+        {
+            _map.HasShip = true;
+            _map.ShipPos = pos;
+            _map.ShipHeading = heading;
+            _map.ShipAtLocation = atLocation;
+            _map.ShipAnchor = atLocation ? anchor : pos;
+            _map.ShipAnchorRadius = anchorRadius;
+            _map.ShipColor = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
+        }
+
+        void ClearShipMarker() { _map.HasShip = false; _map.ShipAtLocation = false; }
+
+        /// <summary>System map: same radius mapping as the bodies. Docked / landed / inside a body's arrival
+        /// radius uses a compact gold chevron and arc beside the body, never over the planet dot or its label.</summary>
+        void PlaceShipOnSystemMap(ExplorationService x, StarSystemDefinition sys,
+            Dictionary<string, Vector3> placed, System.Func<float, float> logR, float spacing, float maxAU, int ringCount)
+        {
+            ClearShipMarker();
+            if (x == null || sys == null || sys != x.CurrentSystem) return;
+            string hereId = x.Ship.currentBodyId;
+            var d = SpaceFlightDirector.Instance;
+            bool parked = d != null && d.Mode == SpaceFlightMode.Parked;
+            if (!string.IsNullOrEmpty(hereId) && placed.TryGetValue(hereId, out var at))
+            {
+                float rad = 6f;
+                for (int i = 0; i < _map.Items.Count; i++) if (_map.Items[i].id == hereId) { rad = Mathf.Max(4f, _map.Items[i].size * 0.5f); break; }
+                ConfigureShipMarker(at, ShipMapHeading(d), true, at, rad);
+                return;
+            }
+            if (d == null || d.Origin == null) return;
+            var focus = d.Origin.Focus;
+            float mAU = Mathf.Max(1f, S != null ? S.scale.metersPerAU : 2e6f);
+            float au = (float)(focus.Magnitude / mAU);
+            var fv = (focus.Magnitude > 1.0 ? focus.Normalized : new SpaceVector3d(1, 0, 0)).ToVector3();
+            float ang = Mathf.Atan2(fv.z, fv.x);
+            float log = logR(au);
+            float even = au <= 0f || ringCount <= 0 || maxAU <= 0f ? 0f : Mathf.Clamp01(au / maxAU) * (ringCount / (ringCount + 0.15f));
+            float blend = Mathf.InverseLerp(1f, 8f, spacing);
+            float r = Mathf.Lerp(log, even, blend);
+            var pos = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
+            string nearId = null; float nearD = float.MaxValue; Vector3 nearP = pos; float nearRad = 6f;
+            const float arrive = 0.035f;
+            for (int i = 0; i < _map.Items.Count; i++)
+            {
+                var it = _map.Items[i];
+                if (string.IsNullOrEmpty(it.id)) continue;
+                float dist = (it.pos - pos).magnitude;
+                float rad = Mathf.Max(4f, it.size * 0.5f);
+                if (dist < arrive && dist < nearD) { nearD = dist; nearId = it.id; nearP = it.pos; nearRad = rad; }
+            }
+            bool atLoc = parked || nearId != null;
+            ConfigureShipMarker(atLoc ? nearP : pos, ShipMapHeading(d), atLoc, atLoc ? nearP : pos, nearRad);
+        }
+
+        void PlaceShipOnGalaxyMap(ExplorationService x)
+        {
+            ClearShipMarker();
+            if (x == null || string.IsNullOrEmpty(x.Ship.currentSystemId)) return;
+            for (int i = 0; i < _map.Items.Count; i++)
+            {
+                var it = _map.Items[i];
+                if (it.id != x.Ship.currentSystemId) continue;
+                ConfigureShipMarker(it.pos, 0f, true, it.pos, Mathf.Max(4f, it.size * 0.5f));
+                return;
+            }
+        }
+
+        static float ShipMapHeading(SpaceFlightDirector d)
+        {
+            if (d == null || d.Origin == null) return 0f;
+            var f = d.Origin.FocusRotation * Vector3.forward;
+            return Mathf.Atan2(f.x, f.z);
         }
 
         // ---------------------------------------------------------------- panels
