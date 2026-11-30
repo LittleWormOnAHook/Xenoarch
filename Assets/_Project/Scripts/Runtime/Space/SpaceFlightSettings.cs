@@ -450,6 +450,19 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         [Serializable]
+        public sealed class ApproachScaleSettings
+        {
+            [Tooltip("Close-up visual radius of Tony's Moon in km (the large flight-scale sphere after the approach swap). The listed lore radius stays 280 km; the far/distance impostor stays at planetScale. Wide range so you can stress-test later dwarf (150-300) and rocky (400-800) sizes.")]
+            [Range(10f, 1000f)] public float closeUpRadiusKm = 280f;
+            [Tooltip("Swap from the cheap far impostor to the large close-up sphere when the ship is this many close-up radii from the body.")]
+            [Range(1.2f, 20f)] public float approachShellRadii = 5f;
+            [Tooltip("Drop out of sublight this many close-up radii from Tony's Moon.")]
+            [Range(1.5f, 30f)] public float dropRadii = 6f;
+            [Tooltip("Park / ArriveInView distance from Tony's Moon, in close-up radii.")]
+            [Range(1.05f, 20f)] public float parkOrbitRadii = 1.6f;
+        }
+
+        [Serializable]
         public sealed class HudSettings
         {
             [Tooltip("Show the Survey Suite flight HUD while at the helm (1P cockpit and 3P chase).")]
@@ -501,6 +514,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public RevealSettings reveal = new RevealSettings();
         public HudSettings hud = new HudSettings();
         public PlanetMeshSettings planetMesh = new PlanetMeshSettings();
+        public ApproachScaleSettings approachScale = new ApproachScaleSettings();
 
         static SpaceFlightSettings _active;
         /// <summary>The project asset, or built-in defaults when Setup has not been run.</summary>
@@ -527,6 +541,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 planetMesh.lodResolutions = new[] { Mathf.Max(8, hi / 4), Mathf.Max(8, hi / 2), Mathf.Max(8, (hi * 3) / 4), hi };
             if (planetMesh.lodScreenHeights == null || planetMesh.lodScreenHeights.Length == 0)
                 planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
+            if (approachScale == null) approachScale = new ApproachScaleSettings();
+            approachScale.closeUpRadiusKm = Mathf.Clamp(approachScale.closeUpRadiusKm, 10f, 1000f);
+            approachScale.approachShellRadii = Mathf.Clamp(approachScale.approachShellRadii, 1.2f, 20f);
+            approachScale.dropRadii = Mathf.Clamp(approachScale.dropRadii, 1.5f, 30f);
+            approachScale.parkOrbitRadii = Mathf.Clamp(approachScale.parkOrbitRadii, 1.05f, 20f);
         }
     }
 }

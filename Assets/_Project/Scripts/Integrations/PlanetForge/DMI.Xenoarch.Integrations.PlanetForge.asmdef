@@ -1,0 +1,18 @@
+﻿{
+    "name": "DMI.Xenoarch.Integrations.PlanetForge",
+    "rootNamespace": "DMI.Xenoarch.Integrations.PlanetForge",
+    "references": [
+        "DMI.Xenoarch.Runtime",
+        "PlanetForge",
+        "SpaceGraphicsToolkit"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

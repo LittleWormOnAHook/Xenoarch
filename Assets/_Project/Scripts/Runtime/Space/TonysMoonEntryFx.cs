@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -20,6 +20,7 @@ namespace DMI.Xenoarch.SpaceFlight
         Volume _vol;
         Vignette _vig;
         float _shake, _hazeA, _vigA;
+        AtmosphereEntryLook _look = AtmosphereEntryCatalog.AirlessLight;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -50,7 +51,20 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public IEnumerator PlayAirlessEntry(float seconds)
         {
+            return Play(AtmosphereEntryCatalog.AirlessLight, seconds);
+        }
+
+        public IEnumerator PlayAirlessLift(float seconds)
+        {
+            return Play(AtmosphereEntryCatalog.AirlessLight, Mathf.Max(0.4f, seconds), 0.55f, 0.5f);
+        }
+
+        /// <summary>Play a composition-driven entry veil. <paramref name="peakMul"/> scales the peak (1 = the profile's authored strength; keep Tony's Moon at 1, light).</summary>
+        public IEnumerator Play(AtmosphereEntryLook look, float seconds, float peakMul = 1f, float shakeDeg = 1.1f)
+        {
+            _look = look;
             seconds = Mathf.Max(0.8f, seconds);
+            peakMul = Mathf.Max(0.05f, peakMul);
             Ensure();
             float half = seconds * 0.55f;
             float t = 0f;
@@ -59,25 +73,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 t += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(t / half);
                 float down = t < half ? u : 1f - Mathf.Clamp01((t - half) / Mathf.Max(0.1f, seconds - half));
-                // Peak in the middle of the descent so the swap is covered, then clear for touchdown.
-                if (t < half) Set(Mathf.SmoothStep(0f, 1f, u), 1.1f);
-                else Set(Mathf.SmoothStep(0f, 1f, down), 0.7f);
-                yield return null;
-            }
-            Set(0f, 0f);
-        }
-
-        public IEnumerator PlayAirlessLift(float seconds)
-        {
-            seconds = Mathf.Max(0.4f, seconds);
-            Ensure();
-            float t = 0f;
-            while (t < seconds)
-            {
-                t += Time.unscaledDeltaTime;
-                float u = Mathf.Clamp01(t / seconds);
-                float a = u < 0.45f ? u / 0.45f : 1f - (u - 0.45f) / 0.55f;
-                Set(Mathf.Clamp01(a) * 0.55f, 0.5f);
+                float amount = (t < half ? Mathf.SmoothStep(0f, 1f, u) : Mathf.SmoothStep(0f, 1f, down)) * peakMul;
+                Set(amount, t < half ? shakeDeg : shakeDeg * 0.64f);
                 yield return null;
             }
             Set(0f, 0f);
@@ -86,18 +83,18 @@ namespace DMI.Xenoarch.SpaceFlight
         void Set(float amount, float shakeDeg)
         {
             _hazeA = amount;
-            _vigA = amount * 0.35f;
-            _shake = amount * shakeDeg;
+            _vigA = amount * _look.vignetteIntensity;
+            _shake = amount * shakeDeg * _look.shakeScale;
             if (_haze != null)
             {
-                // Dust/haze, not a hard black cut. Pale tan, denser in the middle of the pass.
-                _haze.color = new Color(0.55f, 0.48f, 0.38f, Mathf.Clamp01(amount * 0.82f));
+                var c = _look.veilColor;
+                _haze.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(amount * _look.veilAlpha));
                 _haze.raycastTarget = amount > 0.6f;
             }
             if (_vig != null)
             {
                 _vig.intensity.Override(_vigA);
-                _vig.color.Override(new Color(0.72f, 0.48f, 0.28f, 1f));
+                _vig.color.Override(_look.vignetteColor);
             }
         }
 

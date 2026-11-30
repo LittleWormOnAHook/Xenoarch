@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
@@ -103,7 +103,8 @@ namespace DMI.Xenoarch.SpaceFlight
             var radial = (from - centre);
             if (radial.SqrMagnitude < 1.0) radial = new SpaceVector3d(0, 1, 0);
             var dir = radial.Normalized;
-            float R = Mathf.Max(10f, anchor.radius * Mathf.Max(0.05f, anchor.ImpostorFactor));
+            TonysMoonApproach.Instance?.EnsureClose();
+            float R = TonysMoonApproach.CloseUpRadiusMeters;
             // Lat/lon from the current ship position, not a fixed pad.
             SurfaceCoord(dir.ToVector3(), out float lat, out float lon);
             LandingLatitude = lat;
@@ -167,7 +168,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out float r))
             {
                 var dir = SurfaceDir(LandingLatitude, LandingLongitude);
-                float R = Mathf.Max(10f, r);
+                float R = TonysMoonApproach.CloseUpRadiusMeters;
                 // Short automatic lift, then the player takes over.
                 hover = centre + SpaceVector3d.From(dir * (R + 140f));
                 var fwd = Vector3.Cross(dir, Vector3.up);

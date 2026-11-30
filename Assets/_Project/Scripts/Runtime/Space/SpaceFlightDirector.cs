@@ -274,7 +274,11 @@ namespace DMI.Xenoarch.SpaceFlight
             var toStar = (SpaceVector3d.Zero - body).Normalized.ToVector3();
             if (toStar.sqrMagnitude < 0.5f) toStar = Vector3.right;
             var dir = Quaternion.Euler(0f, 25f + (seed & 0x3F), 0f) * toStar;
-            var pos = body + SpaceVector3d.From(dir) * (r * s.scale.parkOrbitRadii);
+            float parkR = TonysMoonApproach.NavigationRadius(_parkedBodyId, r);
+            float parkMul = DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(_parkedBodyId) && s.approachScale != null
+                ? s.approachScale.parkOrbitRadii
+                : s.scale.parkOrbitRadii;
+            var pos = body + SpaceVector3d.From(dir) * (parkR * parkMul);
             var toBody = (body - pos).Normalized.ToVector3();
             var def = x.CurrentBody != null ? x.CurrentBody.orbitView : null;
             var offset = def != null ? def.windowOffsetDeg : new Vector2(-18f, -32f);

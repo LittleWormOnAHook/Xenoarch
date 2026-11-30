@@ -146,7 +146,10 @@ namespace DMI.Xenoarch.SpaceFlight
             var o = SpaceFloatingOrigin.Instance;
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
-            SpaceCamera.farClipPlane = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
+            float far = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
+            if (TonysMoonApproach.IsClose)
+                far = Mathf.Max(far, TonysMoonApproach.CloseUpRadiusMeters * 0.9f + (float)s.scale.impostorDistance);
+            SpaceCamera.farClipPlane = far;
             ApplyMilkyWaySky();
             if (_thirdPerson)
             {

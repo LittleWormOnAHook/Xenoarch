@@ -570,12 +570,11 @@ namespace DMI.Xenoarch.SpaceFlight
             // Ignore every body we are already inside (the Sun's drop sphere reaches past 1 AU, so a single
             // first match would ignore the Sun and then immediately drop out near Earth).
             _subIgnoreIds.Clear();
-            float dropMul = s.sublight.dropRadiusBodyRadii;
             foreach (var kv in d.Builder.Bodies)
             {
                 var a = kv.Value;
                 if (a == null || a.radius <= 0f) continue;
-                if (SpaceVector3d.Distance(a.position, o.Focus) < a.radius * dropMul) _subIgnoreIds.Add(kv.Key);
+                if (SpaceVector3d.Distance(a.position, o.Focus) < TonysMoonApproach.SublightDropDistance(a, s)) _subIgnoreIds.Add(kv.Key);
             }
             var here = x != null ? x.Ship.currentBodyId : null;
             if (!string.IsNullOrEmpty(here)) _subIgnoreIds.Add(here);
@@ -631,7 +630,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             else if (plotted != null && d.Builder.TryGetBodyPosition(plotted.Id, out var tp, out float tr))
             {
-                dist = System.Math.Max(0.0, SpaceVector3d.Distance(tp, o.Focus) - tr * s.sublight.dropRadiusBodyRadii);
+                dist = System.Math.Max(0.0, SpaceVector3d.Distance(tp, o.Focus) - TonysMoonApproach.SublightDropDistance(plotted.Id, tr, s));
                 _subTargetId = plotted.Id; SublightTargetName = plotted.displayName;
             }
             if (_subTargetId != null && !_subTargetLocal && dist > 1.0)
@@ -691,7 +690,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var a = kv.Value;
                 if (a == null || a.radius <= 0f) continue;
                 var off = a.position - pos;
-                double dist = off.Magnitude, dropR = a.radius * sub.dropRadiusBodyRadii;
+                double dist = off.Magnitude, dropR = TonysMoonApproach.SublightDropDistance(a, s);
                 if (_subIgnoreIds.Contains(kv.Key))
                 {
                     // Stay ignored until clearly outside the drop sphere plus stopping distance.
@@ -731,7 +730,7 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var dk in b.Stations) Dock(dk);
             foreach (var dk in b.LandableDocks) Dock(dk);
             if (SublightEngaged && _subTargetId != null && TrySubTarget(out var tp, out float tr))
-                SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, pos) - tr * sub.dropRadiusBodyRadii) / System.Math.Max(1.0, SublightSpeed));
+                SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, pos) - TonysMoonApproach.SublightDropDistance(_subTargetId, tr, s)) / System.Math.Max(1.0, SublightSpeed));
         }
 
         // ---------------------------------------------------------------- F3 autopilot hooks (SpaceDocking)
