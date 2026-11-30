@@ -53,7 +53,7 @@ namespace DMI.Xenoarch.SpaceFlight
             rig.SpaceCamera.depth = -10f;
             rig._spaceData = rig.SpaceCamera.GetUniversalAdditionalCameraData();
             rig._spaceData.renderType = CameraRenderType.Base;
-            rig._spaceData.renderPostProcessing = false;
+            rig._spaceData.renderPostProcessing = true;
             rig._spaceData.renderShadows = false;
             rig.ApplyMilkyWaySky();
             return rig;
