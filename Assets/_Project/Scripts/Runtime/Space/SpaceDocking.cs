@@ -69,7 +69,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 case TargetKind.Pad: return $"{key}: Land at {c.name} ({dist})";
                 case TargetKind.Port: return $"{key}: Dock at {c.name} port ({dist})";
                 case TargetKind.DataStation: return $"{key}: Dock at {c.name} ({dist})";
-                default: return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
+                default:
+                    if (c.body != null && TonysMoonLanding.IsBody(c.body))
+                        return $"{key}: Land here on {c.name} ({dist})";
+                    return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
             }
         }
 
@@ -82,8 +85,10 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             dim = false;
             if (_active) return null;
+            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
+                return $"Press [{KeyName(S.keys.landOrDock)}] to take off from {TonysMoonIds.DisplayName}";
             if (Candidate.kind != TargetKind.None)
-                return $"Press [{KeyName(S.keys.landOrDock)}] to {Verb(Candidate.kind)} — {Candidate.name}";
+                return $"Press [{KeyName(S.keys.landOrDock)}] to {(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body) ? "land here" : Verb(Candidate.kind))} — {Candidate.name}";
             if (SublightBlocking && Nearby.kind != TargetKind.None)
             {
                 dim = true;
@@ -105,7 +110,15 @@ namespace DMI.Xenoarch.SpaceFlight
             if (DockedStation == null && DockedKind != TargetKind.None) ClearDocked();
 
             Candidate = default; Nearby = default; SublightBlocking = false;
-            if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running) return;
+            var kbTakeoff = Keyboard.current;
+            bool blockedTakeoff = UIState.BlocksGameplay || UIState.ConsoleCursor;
+            if (p.Controlling && d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.IsTouchedDown
+                && kbTakeoff != null && !blockedTakeoff && s.keys.landOrDock != Key.None && kbTakeoff[s.keys.landOrDock].wasPressedThisFrame)
+            {
+                TonysMoonLanding.BeginTakeoff();
+                return;
+            }
+            if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending) return;
             var found = Find(d, o, b, s);
             if (found.kind == TargetKind.None) return;
             Nearby = found;
@@ -114,7 +127,12 @@ namespace DMI.Xenoarch.SpaceFlight
             var kb = Keyboard.current;
             bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
             if (Candidate.kind != TargetKind.None && kb != null && !blocked && s.keys.landOrDock != Key.None && kb[s.keys.landOrDock].wasPressedThisFrame)
-                Begin(Candidate, d, p, o, b, s);
+            {
+                if (Candidate.kind == TargetKind.Orbit && TonysMoonLanding.IsBody(Candidate.body))
+                    TonysMoonLanding.BeginDescent(Candidate.body, Candidate.anchor);
+                else
+                    Begin(Candidate, d, p, o, b, s);
+            }
         }
 
         // ---------------------------------------------------------------- candidate search

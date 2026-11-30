@@ -18,7 +18,7 @@ namespace DMI.Xenoarch.Galaxy
         public const string ShuttleSpawn = "shuttle";
 
         /// <summary>Planets/moons are reached by shuttle from the airlock (the ship stays where it is); stations dock.</summary>
-        public static bool UsesShuttle(CelestialBodyDefinition b) => b != null && b.HasLanding && b.kind != CelestialKind.Station;
+        public static bool UsesShuttle(CelestialBodyDefinition b) => b != null && b.HasLanding && b.kind != CelestialKind.Station && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(b);
 
         /// <summary>Take the shuttle down to the current body, landing near <paramref name="siteId"/> (empty = base zone).</summary>
         public static bool TakeShuttle(string siteId, out string reason)

@@ -480,8 +480,17 @@ namespace DMI.Xenoarch.SpaceFlight
             if (near.body.hasBaseLanding) Mark(near.body.Id + ".base", "Base landing");
             foreach (var site in x.SitesOnBody(near.body.Id))
             {
-                if (site == null || !Revealed(x, site.Id)) continue;
+                if (site == null) continue;
+                if (!Revealed(x, site.Id) && !TonysMoonWorld.ShowOnHud(near.body.Id, site.Id)) continue;
                 Mark(site.Id, site.isSurveyCache ? "Cache site" : (string.IsNullOrEmpty(site.displayName) ? "Site" : site.displayName));
+            }
+            if (TonysMoonIds.IsBody(near.body.Id))
+            {
+                foreach (var poi in TonysMoonWorld.HudPois(near.body.Id))
+                {
+                    if (poi.isDigSite) continue; // already painted from the site registry when present
+                    Mark(poi.id, poi.label);
+                }
             }
             return used;
         }
@@ -489,6 +498,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Stable pseudo-random surface direction per id (biased toward the equator band so markers read well).</summary>
         static Vector3 SurfaceDir(string id)
         {
+            if (TonysMoonWorld.TrySurfaceDir(id, out var seeded)) return seeded;
             int h = SpaceFlightMath.StableHash(id ?? "");
             float lon = (h & 0xFFFF) / 65535f * 360f;
             float lat = (((h >> 16) & 0xFFFF) / 65535f - 0.5f) * 100f;

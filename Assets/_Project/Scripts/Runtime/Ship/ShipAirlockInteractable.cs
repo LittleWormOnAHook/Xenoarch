@@ -228,6 +228,8 @@ namespace DMI.Xenoarch.Ship
         {
             var sd = DockedSpaceStation() ?? ((X != null && X.Ship.docked) ? RuntimeStationForCurrentBody() : null);
             if (sd != null) return $"Exit to {sd.displayName}";
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface)
+                return $"Exit onto {DMI.Xenoarch.Galaxy.TonysMoonIds.DisplayName}";
             var x = X; var b = x?.CurrentBody;
             if (b == null) return "Airlock";
             if (ShipTravel.UsesShuttle(b)) return $"Take Shuttle to {b.displayName}";
@@ -239,6 +241,7 @@ namespace DMI.Xenoarch.Ship
         public float GetHoldDuration(in InteractionContext c)
         {
             if (DockedSpaceStation() != null) return 0.5f;
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface) return 0.5f;
             var x = X;
             if (x != null && x.Ship.docked && RuntimeStationForCurrentBody() != null) return 0.5f;
             return x != null && x.Ship.docked && !ShipTravel.UsesShuttle(x.CurrentBody) ? 0.5f : 0f;
@@ -275,6 +278,7 @@ namespace DMI.Xenoarch.Ship
             if (points != null && !SpaceStationVisit.IsActive)
                 return SpaceStationVisit.Enter(points, pad);
 
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryExitAirlock()) return true;
             var x = X;
             if (x == null) return false;
             if (ShipTravel.UsesShuttle(x.CurrentBody))
