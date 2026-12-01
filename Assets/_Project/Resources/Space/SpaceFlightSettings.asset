@@ -54,6 +54,12 @@ MonoBehaviour:
     maxInterstellarLy: 2
     accelSeconds: 2.5
     autoAlignDegPerSec: 25
+    cruiseLockHoldSeconds: 1.5
+    cruiseRealignDelay: 0.35
+    cruiseRealignDegPerSec: 40
+    cruiseBreakAngleDeg: 30
+    cruiseWarnAngleDeg: 5
+    cruiseWarnSeconds: 3
     reverseDisengages: 1
     stationDropDistance: 6000
     fovKick: 14
@@ -63,6 +69,8 @@ MonoBehaviour:
     fuelPerCrystal: 10
     disengageDropsAlongRoute: 1
     dropNearPointOfInterestChance: 0.25
+    holdSeconds: 3
+    boomSeconds: 1.25
     fullTankRangeAU: 25
   emergencyFuel:
     freighterSpeedMps: 100000
@@ -71,6 +79,15 @@ MonoBehaviour:
     fallbackPricePerUnit: 4
     minSpawnAU: 0.4
     maxSpawnAU: 30
+  alertLights:
+    stopped: {r: 1, g: 1, b: 1, a: 1}
+    stoppedIntensity: 1.2
+    ionAccel: {r: 0.15, g: 0.45, b: 1, a: 1}
+    ionIntensity: 2.5
+    sublight: {r: 1, g: 0.82, b: 0.15, a: 1}
+    sublightIntensity: 3
+    ftl: {r: 1, g: 0.12, b: 0.08, a: 1}
+    ftlIntensity: 4
   scale:
     metersPerAU: 2000000
     planetScale: 0.02
@@ -141,6 +158,10 @@ MonoBehaviour:
     disengage: 65
     takeControls: 32
     cockpitFreeLook: 17
+    starMap: 27
+    ftlJump: 20
+    emergencyFuel: 22
+    emergencyFuelSell: 28
   thrusters:
     enabled: 1
     nameContains: Particle_Afterburner
@@ -194,6 +215,16 @@ MonoBehaviour:
     lockBreakConeDeg: 8
     lockDwellSeconds: 0.6
     maxLockDistanceAU: 100
+    taggedBiasDeg: 1
+    inSystemBiasDeg: 0.5
+    showStarPoints: 1
+    starPointSizeDeg: 0.35
+    starPointBrightness: 1.5
+    lockedStarDim: 0.45
+    showTargetHud: 1
+    landingMarkerRadii: 8
+    maxLandingMarkers: 12
+    maxLockedBrackets: 6
   docking:
     landingPadPrefix: LandingX
     dockPortPrefix: Port
@@ -212,12 +243,23 @@ MonoBehaviour:
     visitOffset: {x: 5000, y: 0, z: 0}
     visitLayer: 29
     visitSunIntensity: 1.2
+    visitPruneColliders: 1
+    visitKeepRadius: 80
+    visitPathRadius: 30
+    visitVendors: 1
+    visitVendorDistance: 3.5
+    visitVendorArcDeg: 40
+    visitVendorLayouts: []
   stations:
     stationPrefabs:
     - {fileID: 8983944838544544560, guid: 6bfdb3b5f82991345bd9727f914d44a4, type: 3}
     - {fileID: 416646835945981034, guid: aa73ed0aa65b6c34b9aa95c11f4fc589, type: 3}
     - {fileID: 1735588115727800696, guid: 6ce56ce0dfcedda45bd9541e07af3619, type: 3}
     - {fileID: 2059976281359063128, guid: 05432fe8b94cce74899ed3301607b269, type: 3}
+    authoredStations:
+    - bodyId: body.sol.tradehub
+      prefab: {fileID: 0}
+      prefabName: P_Space_Base_Module_01_B
     stationsPerSystemMin: 1
     stationsPerSystemMax: 3
     stationScale: 1
@@ -225,6 +267,11 @@ MonoBehaviour:
     fuelChance: 0.5
     agxaChance: 0.25
     betweenOrbitsT: {x: 0.3, y: 0.7}
+    lodEnabled: 1
+    lodFullDetailScreenHeight: 0.03
+    lodStandInScreenHeight: 0.002
+    lodStandInFraction: 0.1
+    lodStandInMax: 60
   asteroids:
     asteroidPrefabs:
     - {fileID: 6989763347822546925, guid: fd5bc95733757af4fa18bcc9ff1b21eb, type: 3}
@@ -244,6 +291,27 @@ MonoBehaviour:
     regenDelaySeconds: 3
   hull:
     capacity: 100
+  solarHeat:
+    warningRadiusAU: 0.4
+    dangerRadiusAU: 0.12
+    maxTempC: 1800
+    nominalTempC: 22
+    shieldDrainPerSecond: 12
+    vignetteMax: 0.42
+    vignetteColor: {r: 1, g: 0.32, b: 0.08, a: 1}
+    noseGlowColor: {r: 1, g: 0.18, b: 0.04, a: 1}
+    buzzerEnabled: 1
+    buzzerClip: {fileID: 8300000, guid: 939a6adb6afa51b4abdf17e97af02b5d, type: 3}
+  postProcess:
+    enabled: 1
+    spaceCockpitClear: 0
+    spaceChaseCinematic: 1
+    surfaceFogFallback: 1
+    interiorVolumeProfile: {fileID: 11400000, guid: 8c02a4fb3be8f0a41874ec561b5a1f18, type: 2}
+    helm1PVolumeProfile: {fileID: 11400000, guid: 2194c4467dc18bf4fbde7c46c5c56298, type: 2}
+    space3PVolumeProfile: {fileID: 11400000, guid: 710a6ac1dcba6214ea790b404a841485, type: 2}
+    helm1PPriority: 5
+    space3PPriority: 10
   reveal:
     coastReveal: 1
     revealRadiusLy: 8
@@ -262,6 +330,11 @@ MonoBehaviour:
     routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
+    showStarMap: 1
+    starMapScale: 1
+    starMapOpacity: 0.92
+    starMapOrbitSpacing: 3.5
+    starMapHoldExitSeconds: 0.45
     showReticleMeters: 1
     gSensitivity: 1
     highGThreshold: 3
@@ -270,31 +343,11 @@ MonoBehaviour:
     meterNearBodyRadii: 12
   planetMesh:
     resolution: 72
-    lodResolutions:
-    - 16
-    - 32
-    - 48
-    - 72
+    lodResolutions: 10000000200000003000000048000000
     lodScreenHeights:
     - 0.02
     - 0.08
     - 0.25
-  solarHeat:
-    warningRadiusAU: 0.4
-    dangerRadiusAU: 0.12
-    maxTempC: 1800
-    nominalTempC: 22
-    shieldDrainPerSecond: 12
-    vignetteMax: 0.42
-    vignetteColor: {r: 1, g: 0.32, b: 0.08, a: 1}
-    noseGlowColor: {r: 1, g: 0.18, b: 0.04, a: 1}
-    buzzerEnabled: 1
-    buzzerClip: {fileID: 8300000, guid: 939a6adb6afa51b4abdf17e97af02b5d, type: 3}
-  postProcess:
-    enabled: 1
-    spaceCockpitClear: 0
-    spaceChaseCinematic: 1
-    surfaceFogFallback: 1
   approachScale:
     closeUpRadiusKm: 500
     approachShellRadii: 5

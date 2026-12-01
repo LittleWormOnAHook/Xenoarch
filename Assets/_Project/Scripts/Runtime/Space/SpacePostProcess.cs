@@ -96,7 +96,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // the whole helm view jump bright. A high-priority bloom clamp keeps the cabin grade and
             // leaves 3P chase / surfaces on their existing profiles.
             bool cabinProtect = flying && !third && (p == null || !p.spaceCockpitClear);
-            EnsureCabinProtect(cabinProtect);
+            EnsureCabinProtect(cabinProtect, p);
 
             EnsureViewVolume();
             if (want == View.Off)
@@ -111,8 +111,16 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 _view.enabled = true;
                 _view.weight = 1f;
-                var prof = want == View.Chase ? ChaseProfile() : want == View.Cockpit ? CockpitProfile() : SurfaceProfile();
+                VolumeProfile prof;
+                if (want == View.Chase)
+                    prof = (p != null && p.space3PVolumeProfile != null) ? p.space3PVolumeProfile : ChaseProfile();
+                else if (want == View.Cockpit)
+                    prof = CockpitProfile();
+                else
+                    prof = SurfaceProfile();
                 if (_view.sharedProfile != prof) _view.sharedProfile = prof;
+                if (want == View.Chase && p != null) _view.priority = p.space3PPriority;
+                else _view.priority = 10f;
             }
 
             if (want == View.Surface) ApplySurfaceFogFallback(p);
@@ -215,7 +223,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _view.priority = 10f;
         }
 
-        void EnsureCabinProtect(bool on)
+        void EnsureCabinProtect(bool on, SpaceFlightSettings.PostProcessSettings p)
         {
             if (on && _cabinProtect == null)
             {
@@ -226,9 +234,17 @@ namespace DMI.Xenoarch.SpaceFlight
                 // Above the authored ship volume (priority 1), below chase/cockpit (10) if those are on.
                 _cabinProtect.priority = 5f;
                 _cabinProtect.weight = 1f;
-                _cabinProtect.sharedProfile = ProtectProfile();
             }
-            if (_cabinProtect != null) _cabinProtect.enabled = on;
+            if (_cabinProtect != null)
+            {
+                if (on)
+                {
+                    var prof = (p != null && p.helm1PVolumeProfile != null) ? p.helm1PVolumeProfile : ProtectProfile();
+                    if (_cabinProtect.sharedProfile != prof) _cabinProtect.sharedProfile = prof;
+                    _cabinProtect.priority = p != null ? p.helm1PPriority : 5f;
+                }
+                _cabinProtect.enabled = on;
+            }
         }
 
         VolumeProfile ProtectProfile()

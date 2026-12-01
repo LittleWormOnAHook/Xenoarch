@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace DMI.Xenoarch.SpaceFlight
 {
@@ -397,6 +398,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 100000f)] public float capacity = 100f;
         }
 
+        [Serializable]
         public sealed class ShieldSettings
         {
             [Tooltip("No combat, but shields exist (hazards: asteroids, collisions, star heat).")] [Range(0f, 100000f)] public float capacity = 100f;
@@ -434,6 +436,18 @@ namespace DMI.Xenoarch.SpaceFlight
             public bool spaceChaseCinematic = true;
             [Tooltip("On surfaces, add light fog only for worlds with an atmosphere that don't already have environment or weather fog.")]
             public bool surfaceFogFallback = true;
+
+            [Header("Post-Processing Profiles")]
+            [Tooltip("Authored ship-interior grade used while walking the cabin. References VP_CC_Profile_A_2018; Edit Mode preview uses this asset as-is. This tool never rewrites that file.")]
+            public VolumeProfile interiorVolumeProfile;
+            [Tooltip("1P helm look (bloom protect + optional color/vignette). Applied while flying in first person, across every scene.")]
+            public VolumeProfile helm1PVolumeProfile;
+            [Tooltip("3P chase / space look. Applied while flying in third-person chase, across every scene.")]
+            public VolumeProfile space3PVolumeProfile;
+            [Tooltip("Priority of the 1P helm volume (above the authored cabin volume at 1, below 3P space).")]
+            public float helm1PPriority = 5f;
+            [Tooltip("Priority of the 3P space volume.")]
+            public float space3PPriority = 10f;
         }
 
         [Serializable]
