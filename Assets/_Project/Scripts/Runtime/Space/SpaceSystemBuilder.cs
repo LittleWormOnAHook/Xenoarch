@@ -32,6 +32,8 @@ namespace DMI.Xenoarch.SpaceFlight
         static Mesh _sphereMesh; // unused; planets use SpacePlanetMesh (kept so existing serialized refs are harmless)
         static Shader _lit, _unlit;
         int _layer;
+        /// <summary>URP rendering layer bit used so the space star directional cannot light cabin renderers (bit 0).</summary>
+        public const int SpaceLitRenderingLayer = 1 << 5;
 
         // ---------------------------------------------------------------- build
 
@@ -71,7 +73,11 @@ namespace DMI.Xenoarch.SpaceFlight
             StarLight.color = StarColor(sys.stellarClass);
             StarLight.intensity = 1.6f;
             StarLight.shadows = LightShadows.None;
+            // Space-layer + SpaceLit rendering layer only. URP has one main directional; if this
+            // light wins over the ship's shadowed sun it must still be unable to light cabin meshes.
             StarLight.cullingMask = 1 << _layer;
+            StarLight.renderingLayerMask = SpaceLitRenderingLayer;
+            if (RenderSettings.sun == StarLight) RenderSettings.sun = null;
 
             // Orbits from the shared layout (same phase + heliocentric radius as the system map).
             var helio = new List<CelestialBodyDefinition>();
@@ -250,6 +256,13 @@ namespace DMI.Xenoarch.SpaceFlight
             return a;
         }
 
+        public static void MarkSpaceLit(GameObject go)
+        {
+            if (go == null) return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.renderingLayerMask |= SpaceLitRenderingLayer;
+        }
+
         GameObject MakeSphere(string name, Material mat, float diameter, Transform parent)
         {
             var s = SpaceFlightSettings.Active;
@@ -261,6 +274,7 @@ namespace DMI.Xenoarch.SpaceFlight
             go.AddComponent<MeshFilter>().sharedMesh = SpacePlanetMesh.Get(res);
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
+            MarkSpaceLit(go);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             var lod = go.AddComponent<SpacePlanetLod>();
@@ -286,7 +300,11 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var l in inst.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
             foreach (var au in inst.GetComponentsInChildren<AudioSource>(true)) { au.playOnAwake = false; au.enabled = false; }
             foreach (var li in inst.GetComponentsInChildren<Light>(true)) li.cullingMask = 1 << _layer;
-            foreach (var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = _layer;
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = _layer;
+                MarkSpaceLit(t.gameObject);
+            }
             if (stripScripts != StripScripts.None) StripBehaviours(inst, stripScripts);
             if (stripColliders)
             {

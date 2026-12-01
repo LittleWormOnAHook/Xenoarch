@@ -82,13 +82,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _spaceData.cameraStack.Add(interior);
             foreach (var c in _movedOverlays) if (c != null) _spaceData.cameraStack.Add(c);
             SpaceCamera.targetDisplay = interior.targetDisplay;
-            // When SpaceCamera is the Base camera, it owns the URP volume stack for the combined
-            // interior+space image. Match Interior so 1P helm sees the same volumes as walking
-            // (Ship_Starter's global VP_CC_Profile_A_2018 lives on Default, layer mask bit 0).
-            _spaceData.volumeLayerMask = _interiorData.volumeLayerMask;
-            _spaceData.volumeTrigger = _interiorData.volumeTrigger != null
-                ? _interiorData.volumeTrigger
-                : interior.transform;
+            SyncFromInterior();
 
             // Cockpit basis: the helm's window direction is the ship's nose.
             var helm = FindAnyObjectByType<DMI.Xenoarch.Ship.CockpitHelm>();
@@ -96,6 +90,19 @@ namespace DMI.Xenoarch.SpaceFlight
             fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             _interiorBasisInv = Quaternion.Inverse(Quaternion.LookRotation(fwd.normalized, Vector3.up));
             _interiorPivot = helm != null ? helm.transform.position : interior.transform.position;
+        }
+
+        /// <summary>SpaceCamera is the URP Base camera in the stack, so it owns post-processing for the
+        /// combined interior+space image. Keep its volume mask/trigger and HDR flag matched to Interior
+        /// so 1P helm uses the same Ship_Starter volume as walking (VP_CC_Profile_A_2018, Default layer).</summary>
+        void SyncFromInterior()
+        {
+            if (_spaceData == null || _interiorData == null || Interior == null || SpaceCamera == null) return;
+            _spaceData.volumeLayerMask = _interiorData.volumeLayerMask;
+            _spaceData.volumeTrigger = _interiorData.volumeTrigger != null
+                ? _interiorData.volumeTrigger
+                : Interior.transform;
+            SpaceCamera.allowHDR = Interior.allowHDR;
         }
 
         public void Unbind()
@@ -150,6 +157,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (main != null && main != SpaceCamera && main != Interior) Bind(main);
             if (Interior == null) { SpaceCamera.enabled = false; return; }
             SpaceCamera.enabled = true;
+            SyncFromInterior();
             var o = SpaceFloatingOrigin.Instance;
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;

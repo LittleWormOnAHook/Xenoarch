@@ -21,8 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         public static SpacePostProcess Instance { get; private set; }
 
-        Volume _view;
-        VolumeProfile _cockpit, _chase, _surface;
+        Volume _view, _cabinProtect;
+        VolumeProfile _cockpit, _chase, _surface, _protect;
         bool _fogOurs;
         bool _savedFog;
         float _savedDensity;
@@ -68,6 +68,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (p != null && !p.enabled)
             {
                 if (_view != null) _view.enabled = false;
+                if (_cabinProtect != null) _cabinProtect.enabled = false;
                 RestoreFogIfOurs();
                 _current = View.Off;
                 return;
@@ -89,6 +90,13 @@ namespace DMI.Xenoarch.SpaceFlight
             if (flying && third && (p == null || p.spaceChaseCinematic)) want = View.Chase;
             else if (flying && p != null && p.spaceCockpitClear) want = View.Cockpit;
             else if (surface) want = View.Surface;
+
+            // 1P helm: the authored cabin volume (bloom threshold 0.8, intensity 1.2) is now applied
+            // to the stacked space+interior image. HDR sun/star pixels bloom into the cabin and make
+            // the whole helm view jump bright. A high-priority bloom clamp keeps the cabin grade and
+            // leaves 3P chase / surfaces on their existing profiles.
+            bool cabinProtect = flying && !third && (p == null || !p.spaceCockpitClear);
+            EnsureCabinProtect(cabinProtect);
 
             EnsureViewVolume();
             if (want == View.Off)
@@ -207,6 +215,39 @@ namespace DMI.Xenoarch.SpaceFlight
             _view.priority = 10f;
         }
 
+        void EnsureCabinProtect(bool on)
+        {
+            if (on && _cabinProtect == null)
+            {
+                var go = new GameObject("[Cabin Bloom Protect]");
+                go.transform.SetParent(transform, false);
+                _cabinProtect = go.AddComponent<Volume>();
+                _cabinProtect.isGlobal = true;
+                // Above the authored ship volume (priority 1), below chase/cockpit (10) if those are on.
+                _cabinProtect.priority = 5f;
+                _cabinProtect.weight = 1f;
+                _cabinProtect.sharedProfile = ProtectProfile();
+            }
+            if (_cabinProtect != null) _cabinProtect.enabled = on;
+        }
+
+        VolumeProfile ProtectProfile()
+        {
+            if (_protect != null) return _protect;
+            _protect = ScriptableObject.CreateInstance<VolumeProfile>();
+            _protect.name = "VP_CabinBloomProtect (runtime)";
+            _protect.hideFlags = HideFlags.HideAndDontSave;
+            var bl = _protect.Add<Bloom>(true);
+            // Authored VP_CC_Profile_A_2018 uses threshold 0.8 / intensity 1.2, which is fine in a dark
+            // cabin but washes the cockpit once HDR space (sun disc ~24) is in the same buffer.
+            bl.threshold.Override(1.8f);
+            bl.intensity.Override(0.28f);
+            bl.scatter.Override(0.55f);
+            bl.clamp.Override(12f);
+            bl.highQualityFiltering.Override(true);
+            return _protect;
+        }
+
         VolumeProfile CockpitProfile()
         {
             if (_cockpit != null) return _cockpit;
@@ -294,6 +335,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_cockpit != null) Destroy(_cockpit);
             if (_chase != null) Destroy(_chase);
             if (_surface != null) Destroy(_surface);
+            if (_protect != null) Destroy(_protect);
         }
     }
 }

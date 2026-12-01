@@ -90,7 +90,11 @@ namespace DMI.Xenoarch.Galaxy
                 _light.intensity = shipLightAtEarthFlux * k;
                 lgo.transform.rotation = Quaternion.LookRotation(-ShipSunDirection(), Vector3.up);
                 _ownsLight = true;
-                if (RenderSettings.sun == null) RenderSettings.sun = _light;
+                int spaceLayer = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active != null
+                    ? DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active.general.spaceLayer
+                    : 30;
+                _light.cullingMask = ~(1 << spaceLayer);
+                RenderSettings.sun = _light;
             }
             else if (scaleSceneLight && body != null && (body.kind == CelestialKind.Planet || body.kind == CelestialKind.Moon || body.kind == CelestialKind.DwarfPlanet))
             {
@@ -156,12 +160,26 @@ namespace DMI.Xenoarch.Galaxy
 
         static Light FindSceneSun(Scene scene)
         {
-            if (RenderSettings.sun != null && RenderSettings.sun.type == LightType.Directional && RenderSettings.sun.gameObject.scene == scene && RenderSettings.sun.isActiveAndEnabled)
+            if (IsCabinSunCandidate(RenderSettings.sun, scene))
                 return RenderSettings.sun;
             Light best = null;
             foreach (var l in FindObjectsByType<Light>())
-                if (l.type == LightType.Directional && l.isActiveAndEnabled && l.gameObject.scene == scene && (best == null || l.intensity > best.intensity)) best = l;
+                if (IsCabinSunCandidate(l, scene) && (best == null || l.intensity > best.intensity)) best = l;
             return best;
+        }
+
+        static bool IsCabinSunCandidate(Light l, Scene scene)
+        {
+            if (l == null || l.type != LightType.Directional || !l.isActiveAndEnabled) return false;
+            if (l.gameObject.scene != scene) return false;
+            if (l.name == "Star Light") return false;
+            int spaceLayer = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active != null
+                ? DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active.general.spaceLayer
+                : 30;
+            if (l.gameObject.layer == spaceLayer) return false;
+            // A light that only culls the space layer is the system star, not the cabin sun.
+            if (l.cullingMask == (1 << spaceLayer)) return false;
+            return true;
         }
 
         Vector3? _helmWindow;
@@ -169,6 +187,7 @@ namespace DMI.Xenoarch.Galaxy
         void LateUpdate()
         {
             if (_sun == null || _light == null) return;
+            if (_ownsLight && RenderSettings.sun != _light) RenderSettings.sun = _light;
             if (_ownsLight && OrbitViewDirector.HasSunOffset) _light.transform.rotation = Quaternion.LookRotation(-ShipSunDirection(), Vector3.up);
             var cam = Camera.main;
             Vector3 toSun = -_light.transform.forward;

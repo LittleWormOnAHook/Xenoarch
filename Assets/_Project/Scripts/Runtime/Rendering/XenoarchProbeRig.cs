@@ -159,8 +159,14 @@ namespace DMI.Xenoarch.Rendering
             p.nearClipPlane = near;
             p.farClipPlane = far;
             p.size = Vector3.one * size;
-            p.clearFlags = ReflectionProbeClearFlags.Skybox;
-            p.cullingMask = ~0;
+            // Solid colour, no space layer: capturing the Milky Way / HDR sun (or the space-scene star
+            // light) would brighten every cabin metal the moment the space view starts at the helm.
+            p.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            p.backgroundColor = new Color(0.02f, 0.02f, 0.025f, 1f);
+            int spaceLayer = 30;
+            var fs = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active;
+            if (fs != null) spaceLayer = fs.general.spaceLayer;
+            p.cullingMask = ~(1 << spaceLayer);
             p.enabled = true;
             return p;
         }
