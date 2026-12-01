@@ -10,7 +10,7 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// Tony's Moon hybrid landing: G auto-lands only when the ship is within autoLandMaxAltitudeM of the rendered
-    /// surface (default 100 m). Descent samples the Planet Forge / close-up height so the belly sits a few metres
+    /// surface (default 500 m AGL). Descent samples the Planet Forge / close-up height so the belly sits a few metres
     /// above the visual ground. The entry veil is not replayed. The airlock walks the player out onto a surface patch.
     /// Takeoff lifts off that same surface. Does not use the shuttle or a fixed pad.
     /// </summary>
@@ -30,7 +30,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float m = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 100f;
+                float m = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 500f;
                 return Mathf.Max(5f, m);
             }
         }

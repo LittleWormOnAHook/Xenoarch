@@ -115,6 +115,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_root != null) _root.style.translate = new Translate(0, 0);
             SetMeterDisplay(false);
             if (_glocVe != null) _glocVe.style.display = DisplayStyle.None;
+            HideAgl();
         }
 
         void SetMeterDisplay(bool on)

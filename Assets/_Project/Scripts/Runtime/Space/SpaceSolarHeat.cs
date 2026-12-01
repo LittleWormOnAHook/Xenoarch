@@ -99,6 +99,12 @@ namespace DMI.Xenoarch.SpaceFlight
             UpdateNoseGlow(d, h);
         }
 
+        public void DelayShieldRegen()
+        {
+            var s = SpaceFlightSettings.Active;
+            _regenTimer = s != null ? s.shields.regenDelaySeconds : 3f;
+        }
+
         void UpdateShields(ExplorationService x, SpaceFlightSettings s, SpaceFlightSettings.SolarHeatSettings h)
         {
             if (x == null || x.Ship == null || s == null) return;

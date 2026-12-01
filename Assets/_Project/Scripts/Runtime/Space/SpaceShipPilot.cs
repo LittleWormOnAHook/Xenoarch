@@ -489,8 +489,8 @@ namespace DMI.Xenoarch.SpaceFlight
             d.StoreShipPose();
         }
 
-        /// <summary>No crashes yet (shields and hazards come later): push the ship out of any planet, moon or star sphere
-        /// and drop the inward part of its velocity.</summary>
+        /// <summary>Hard floor against planets / moons / stars. Close-up Tony's Moon uses the displaced visual surface.
+        /// Fast impacts drain Shield then Hull (see SpaceShipIntegrity); auto-landing skips damage.</summary>
         SpaceVector3d KeepOutOfBodies(SpaceVector3d pos, SpaceSystemBuilder b, float clearance)
         {
             foreach (var kv in b.Bodies)
@@ -502,21 +502,27 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (dist < 1e-6) continue;
                 var n = off / dist;
                 // Close-up Tony's Moon: keep-out is a few metres above the displaced visual surface, not 1.02 * 500 km
-                // (that would park the ship 10 km up and undo a 12 m takeoff / 100 m landing gate).
+                // (that would park the ship 10 km up and undo a 12 m takeoff / 500 m landing gate).
                 double min = a.radius * clearance + 5.0;
                 if (TonysMoonIds.IsBody(a.id) && TonysMoonApproach.IsClose)
                 {
                     float surface = TonysMoonLanding.SampledSurfaceRadius(n.ToVector3());
                     float belly = 2f;
                     var built = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
-                    if (built != null) belly = Mathf.Max(1f, built.ShipModelBottom);
+                    if (built != null) belly = Mathf.Clamp(built.ShipModelBottom, 0.5f, 12f);
                     min = surface + belly;
                 }
                 if (dist >= min) continue;
-                pos = a.position + n * min;
                 var nv = n.ToVector3();
                 float inward = Vector3.Dot(Velocity, nv);
-                if (inward < 0f) Velocity -= nv * inward;
+                float into = inward < 0f ? -inward : 0f;
+                if (into > 0f && SpaceShipIntegrity.TryTerrainImpact(into, out float bounce))
+                {
+                    Velocity -= nv * inward;
+                    Velocity += nv * bounce;
+                }
+                else if (inward < 0f) Velocity -= nv * inward;
+                pos = a.position + n * min;
             }
             return pos;
         }

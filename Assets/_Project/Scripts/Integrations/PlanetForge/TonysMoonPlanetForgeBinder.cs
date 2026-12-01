@@ -49,7 +49,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 landscape.MinimumTriangleSize = Mathf.Max(280f, radius * 0.0006f);
                 var col = landscape.GetComponent<SgtLandscapeCollider>();
                 if (col == null) col = landscape.gameObject.AddComponent<SgtLandscapeCollider>();
-                col.MinimumTriangleSize = Mathf.Max(600f, landscape.MinimumTriangleSize * 2f);
+                // Match the visual LOD so the collider is not a coarser, lower shell the ship can slip under.
+                col.MinimumTriangleSize = landscape.MinimumTriangleSize;
                 var mat = ResolveLandscapeMaterial();
                 if (mat == null)
                 {
@@ -58,6 +59,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     return null;
                 }
                 landscape.Material = mat;
+                ApplyMoonTextures(mat);
                 landscape.CastShadows = false;
                 landscape.ReceiveShadows = false;
                 landscape.CompressBounds = false;
@@ -114,6 +116,24 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         }
 
         const string LandscapeMatPath = "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape/Required/Shaders/SGT_Landscape_Sphere.mat";
+        const string MoonAlbedoPath = "Assets/_Project/Art/Space/Sol/Moon_Albedo_8k.jpg";
+
+        static void ApplyMoonTextures(Material mat)
+        {
+            if (mat == null) return;
+#if UNITY_EDITOR
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(MoonAlbedoPath);
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_Albedo")) mat.SetTexture("_Albedo", albedo);
+                else if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                else if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+#endif
+            var tint = new Color(0.86f, 0.83f, 0.76f, 1f);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+        }
 
         static Material ResolveLandscapeMaterial()
         {
@@ -258,11 +278,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             {
                 if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
                 if (landscape == null) return;
-                // MarkForRebuild / ForceUpdateLOD / Rebuild / CompleteAllPendingJobs are the public
-                // SgtLandscape APIs (Execute() lives on the jobs, not the component).
-                landscape.MarkForRebuild();
+                // Refresh the visual / collider LOD at the ship without a full MarkForRebuild hitch every sample.
                 landscape.ForceUpdateLOD();
-                landscape.Rebuild();
                 landscape.CompleteAllPendingJobs();
                 var col = landscape.GetComponent<SgtLandscapeCollider>();
                 if (col == null) col = landscape.GetComponentInChildren<SgtLandscapeCollider>();
@@ -275,35 +292,58 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (landscape == null) return 0f;
                 if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
                 dirFromCentre.Normalize();
-                // World radius: the close-up root may be impostor-scaled while still approaching.
                 float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
                 float r = landscape.Radius * scale;
                 var dir = dirFromCentre;
                 var centre = landscape.transform.position;
-                float analytic = AnalyticRadius(dirFromCentre, r);
-
-                // Cast from well above the maximum displaced peak so the ray never starts inside a ridge
-                // (HeightRange is peak-to-trough; peaks sit at r + HeightRange * (1 - midpoint)).
                 float maxDisp = Mathf.Abs(landscape.HeightRange) * scale;
-                float span = r + maxDisp + 5000f;
-                var origin = centre + dir * span;
-                int mask = 1 << landscape.gameObject.layer;
-                float rayR = 0f;
-                if (Physics.Raycast(origin, -dir, out var hit, span + maxDisp + 5000f, mask, QueryTriggerInteraction.Ignore)
-                    || Physics.Raycast(origin, -dir, out hit, span + maxDisp + 5000f, ~0, QueryTriggerInteraction.Ignore))
-                {
-                    float live = Vector3.Distance(centre, hit.point);
-                    // Ignore hits that are clearly not the close-up surface (other ships, etc.).
-                    if (live > r - maxDisp - 1000f && live < r + maxDisp + 1000f)
-                        rayR = live;
-                }
+                // Heightmap (plus a small neighbourhood so a ridge next to the sample can't swallow the hull).
+                float analytic = NeighborhoodRadius(dir, r);
+                float surface = analytic > 100f ? analytic : r;
 
-                // The SgtLandscapeCollider can lag the visual LOD and sit near the undisplaced sphere.
-                // Always raise to the heightmap (and the live hit when it is higher) so the hull never
-                // ends up under a refined ridge.
-                float surface = Mathf.Max(r, analytic);
-                if (rayR > 100f) surface = Mathf.Max(surface, rayR);
+                // Inward from well above the peak, and outward from just above the centre so a ship
+                // already under the mesh still finds the visual / collider shell.
+                float above = r + maxDisp + 8000f;
+                if (TryRayRadius(centre + dir * above, -dir, above + maxDisp + 8000f, centre, r, maxDisp, out float hitR))
+                    surface = Mathf.Max(surface, hitR);
+                if (TryRayRadius(centre + dir * 25f, dir, above, centre, r, maxDisp, out hitR))
+                    surface = Mathf.Max(surface, hitR);
                 return surface;
+            }
+
+            bool TryRayRadius(Vector3 origin, Vector3 rayDir, float maxDist, Vector3 centre, float r, float maxDisp, out float worldR)
+            {
+                worldR = 0f;
+                bool any = false;
+                var hits = Physics.RaycastAll(origin, rayDir, maxDist, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var h = hits[i];
+                    if (h.collider == null) continue;
+                    bool onLandscape = landscape != null && (h.collider.transform == landscape.transform || h.collider.transform.IsChildOf(landscape.transform));
+                    if (!onLandscape && landscape != null && h.collider.gameObject.layer != landscape.gameObject.layer)
+                        continue;
+                    float live = Vector3.Distance(centre, h.point);
+                    if (live <= r - maxDisp - 2000f || live >= r + maxDisp + 2000f) continue;
+                    if (!any || live > worldR) { worldR = live; any = true; }
+                }
+                return any;
+            }
+
+            float NeighborhoodRadius(Vector3 dir, float worldRadius)
+            {
+                float best = AnalyticRadius(dir, worldRadius);
+                // ~120 m arc on the close-up sphere — covers the hull footprint.
+                float arc = 120f / Mathf.Max(worldRadius, 1f);
+                var tan = Vector3.Cross(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+                var bit = Vector3.Cross(dir, tan).normalized;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * 90f * Mathf.Deg2Rad;
+                    var d = (dir + (tan * Mathf.Cos(a) + bit * Mathf.Sin(a)) * arc).normalized;
+                    best = Mathf.Max(best, AnalyticRadius(d, worldRadius));
+                }
+                return best;
             }
 
             float AnalyticRadius(Vector3 dirFromCentre, float worldRadius)

@@ -214,6 +214,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _root.Add(_watermark);
 
             BuildMeters();
+            BuildAgl();
             _built = true;
         }
 
@@ -603,6 +604,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 OwnsTargetPlate = false;
                 HideMeters();
+                HideAgl();
                 XenoarchUI.Show(_root, false);
                 return;
             }
@@ -620,6 +622,16 @@ namespace DMI.Xenoarch.SpaceFlight
             Gather(d, s);
             Layout(W, H, sx, sy, scale, arcS, plateS, reticleS);
             TickMeters(d, s);
+            TickAgl(d, s, W, H, sx, sy, scale);
+            float jolt = SpaceShipIntegrity.ImpactJolt;
+            if (jolt > 0.01f)
+            {
+                float t = Time.unscaledTime * 38f;
+                float ox = (Mathf.PerlinNoise(t, 0.17f) * 2f - 1f) * jolt * 11f;
+                float oy = (Mathf.PerlinNoise(0.41f, t) * 2f - 1f) * jolt * 8f;
+                _root.style.translate = new Translate(ox, oy);
+            }
+            else _root.style.translate = new Translate(0, 0);
             RefreshLabels();
 
             OwnsTargetPlate = _frame.hasTarget;
@@ -649,7 +661,9 @@ namespace DMI.Xenoarch.SpaceFlight
             f.showShields = live.hasShields;
             f.shield01 = live.shield01;
             f.shieldText = live.shieldText;
-            f.hull01 = 0f;
+            f.showHull = live.hasHull;
+            f.hull01 = live.hull01;
+            f.hullText = live.hullText;
             f.fuel01 = live.fuel01;
             f.fuel = live.fuel;
             f.fuelCap = live.fuelCap;
@@ -891,7 +905,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
 
             _shieldVal.text = f.showShields && !string.IsNullOrEmpty(f.shieldText) ? f.shieldText : SpaceFlightReadout.NA;
-            _hullVal.text = SpaceFlightReadout.NA;
+            _hullVal.text = f.showHull && !string.IsNullOrEmpty(f.hullText) ? f.hullText : SpaceFlightReadout.NA;
             _shieldName.style.display = DisplayStyle.Flex;
             _shieldVal.style.display = DisplayStyle.Flex;
 
@@ -985,11 +999,11 @@ namespace DMI.Xenoarch.SpaceFlight
         sealed class Frame
         {
             public float heading, speedMps, speed01, throttle01, boost;
-            public bool sublight, hasTarget, showShields, cruiseLocked, offTargetWarn;
+            public bool sublight, hasTarget, showShields, showHull, cruiseLocked, offTargetWarn;
             public string cruiseTarget;
             public float powerIon, powerSub, powerScan, powerShd;
             public float shield01, hull01, fuel01, fuel, fuelCap, spool01, signal;
-            public string shieldText;
+            public string shieldText, hullText;
             public float arcLocalCy, arcScale;
             public SpaceTarget target;
         }

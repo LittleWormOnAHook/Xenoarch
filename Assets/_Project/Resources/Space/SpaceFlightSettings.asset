@@ -242,6 +242,8 @@ MonoBehaviour:
     capacity: 100
     regenPerSecond: 5
     regenDelaySeconds: 3
+  hull:
+    capacity: 100
   reveal:
     coastReveal: 1
     revealRadiusLy: 8
@@ -300,7 +302,8 @@ MonoBehaviour:
     parkOrbitRadii: 1.6
     approachShellAltitudeKm: 15
     dropAltitudeKm: 18
-    autoLandMaxAltitudeM: 100
+    autoLandMaxAltitudeM: 500
+    aglGaugeMaxM: 5000
     touchdownClearanceM: 3
     takeoffHoverHeightM: 12
     takeoffSeconds: 1.8

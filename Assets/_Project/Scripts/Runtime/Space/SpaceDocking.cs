@@ -71,7 +71,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 case TargetKind.DataStation: return $"{key}: Dock at {c.name} ({dist})";
                 default:
                     if (c.body != null && TonysMoonLanding.IsBody(c.body))
-                        return $"{key}: Land here on {c.name} ({dist})";
+                        return $"{key}: Auto-land on {c.name} ({dist})";
                     return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
             }
         }
@@ -92,7 +92,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 return $"Press [{KeyName(S.keys.takeControls)}] to take the helm, then [{KeyName(S.keys.landOrDock)}] to take off";
             }
             if (Candidate.kind != TargetKind.None)
-                return $"Press [{KeyName(S.keys.landOrDock)}] to {(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body) ? "land here" : Verb(Candidate.kind))} — {Candidate.name}";
+                return $"Press [{KeyName(S.keys.landOrDock)}] to {(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body) ? "auto-land" : Verb(Candidate.kind))} — {Candidate.name}";
             if (SublightBlocking && Nearby.kind != TargetKind.None)
             {
                 dim = true;

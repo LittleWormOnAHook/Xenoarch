@@ -172,6 +172,7 @@ namespace DMI.Xenoarch.Core
 
         public void ReturnToMainMenu()
         {
+            DMI.Xenoarch.SpaceFlight.SpaceShipIntegrity.ClearWreckFlag();
             _sessionActive = false;
             Time.timeScale = 1f;
             SceneLoader.NextTitle = "Main menu";
@@ -223,6 +224,11 @@ namespace DMI.Xenoarch.Core
 
         public bool SaveGame(string slot)
         {
+            if (DMI.Xenoarch.SpaceFlight.SpaceShipIntegrity.WreckInProgress)
+            {
+                Debug.Log("[Xenoarch] Save ignored: ship wreck in progress (do not write a 0-hull state).");
+                return false;
+            }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (SuppressSaves) { Debug.Log("[Xenoarch] Save suppressed (dev launch session)."); return false; }
 #endif
@@ -240,6 +246,7 @@ namespace DMI.Xenoarch.Core
 
         public bool LoadGame(string slot)
         {
+            DMI.Xenoarch.SpaceFlight.SpaceShipIntegrity.ClearWreckFlag();
             if (!_session.Saves.TryRead(slot, out var file, out var error)) { Debug.LogWarning($"[Xenoarch] Load failed: {error}"); return false; }
             Time.timeScale = 1f;
             _session.Saves.Apply(file); // state first, so scene objects read restored state in Awake/Start

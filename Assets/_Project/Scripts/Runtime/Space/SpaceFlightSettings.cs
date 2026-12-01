@@ -303,7 +303,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Header("Target HUD (F4 visuals, approved mockup F4_target_popup_mockup)")]
             [Tooltip("Lock brackets + ring, target popup, tag diamond, edge arrows, LOCKED brackets, landing-site markers. Off = the interim prompt-line text.")] public bool showTargetHud = true;
             [Tooltip("Landing-site markers show on a landable body within this many body radii.")] [Range(1f, 50f)] public float landingMarkerRadii = 8f;
-            [Range(0, 12)] public int maxLandingMarkers = 6;
+            [Range(0, 16)] public int maxLandingMarkers = 12;
             [Tooltip("Grey LOCKED brackets on star points of systems without nav data (max shown).")] [Range(0, 16)] public int maxLockedBrackets = 6;
         }
 
@@ -391,6 +391,12 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         [Serializable]
+        public sealed class HullSettings
+        {
+            [Tooltip("Hull points. Drained only after shields are gone (terrain impacts).")]
+            [Range(1f, 100000f)] public float capacity = 100f;
+        }
+
         public sealed class ShieldSettings
         {
             [Tooltip("No combat, but shields exist (hazards: asteroids, collisions, star heat).")] [Range(0f, 100000f)] public float capacity = 100f;
@@ -464,8 +470,10 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 500f)] public float approachShellAltitudeKm = 15f;
             [Tooltip("Drop out of sublight / FTL this many kilometres above the close-up surface. Kept a little farther out than the close-up swap.")]
             [Range(2f, 1000f)] public float dropAltitudeKm = 18f;
-            [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres.")]
-            [Range(5f, 500f)] public float autoLandMaxAltitudeM = 100f;
+            [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres (500 m).")]
+            [Range(5f, 500f)] public float autoLandMaxAltitudeM = 500f;
+            [Tooltip("Elevation popup gauge appears at or below this many metres AGL.")]
+            [Range(500f, 20000f)] public float aglGaugeMaxM = 5000f;
             [Tooltip("Belly / gear clearance (metres) above the rendered surface at touchdown.")]
             [Range(0.5f, 20f)] public float touchdownClearanceM = 3f;
             [Tooltip("After G takeoff, lift straight up this many metres above the rendered surface (about 2-3 ship heights), then hand back manual control.")]
@@ -547,6 +555,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public StationSettings stations = new StationSettings();
         public AsteroidSettings asteroids = new AsteroidSettings();
         public ShieldSettings shields = new ShieldSettings();
+        public HullSettings hull = new HullSettings();
         public SolarHeatSettings solarHeat = new SolarHeatSettings();
         public PostProcessSettings postProcess = new PostProcessSettings();
         public RevealSettings reveal = new RevealSettings();
@@ -635,6 +644,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (approachScale.dropAltitudeKm < approachScale.approachShellAltitudeKm + 2f)
                 approachScale.dropAltitudeKm = approachScale.approachShellAltitudeKm + 2f;
             approachScale.autoLandMaxAltitudeM = Mathf.Clamp(approachScale.autoLandMaxAltitudeM, 5f, 500f);
+            approachScale.aglGaugeMaxM = Mathf.Clamp(approachScale.aglGaugeMaxM, 500f, 20000f);
             approachScale.touchdownClearanceM = Mathf.Clamp(approachScale.touchdownClearanceM, 0.5f, 20f);
             approachScale.takeoffHoverHeightM = Mathf.Clamp(approachScale.takeoffHoverHeightM, 4f, 80f);
             approachScale.takeoffSeconds = Mathf.Clamp(approachScale.takeoffSeconds, 0.5f, 6f);

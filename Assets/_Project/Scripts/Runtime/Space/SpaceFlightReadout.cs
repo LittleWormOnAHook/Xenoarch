@@ -16,9 +16,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public const string NA = "--";
 
         public float headingDeg, speedMps, throttle01, boost, fuel, fuelCap, fuel01, fuelCommit, spool01, etaSec;
-        public float coreTempC, coreTemp01, shield, shieldCap, shield01;
-        public bool sublight, ftl, cruiseLocked, hasTarget, hasPose, hasCoreTemp, hasShields;
-        public string cruiseTarget, driveLabel, speedText, speedUnit, coordsText, etaText, targetName, coreTempText, coreTempSub, shieldText;
+        public float coreTempC, coreTemp01, shield, shieldCap, shield01, hull, hullCap, hull01;
+        public bool sublight, ftl, cruiseLocked, hasTarget, hasPose, hasCoreTemp, hasShields, hasHull;
+        public string cruiseTarget, driveLabel, speedText, speedUnit, coordsText, etaText, targetName, coreTempText, coreTempSub, shieldText, hullText;
         public Vector3 galactic;
         public SpaceVector3d heliocentric;
 
@@ -129,14 +129,22 @@ namespace DMI.Xenoarch.SpaceFlight
                 r.coordsText = $"X  {FmtAxis(r.galactic.x)}       Y  {FmtAxis(r.galactic.y)}       Z  {FmtAxis(r.galactic.z)}";
             else r.coordsText = NA;
 
-            // Shields: existing ShipState.shieldDamage vs capacity. Temp: live star-heat when flying.
-            if (s != null && s.shields != null && x != null)
+            // Shields / hull: ShipState damage vs capacity. Temp: live star-heat when flying.
+            if (s != null && s.shields != null && x != null && x.Ship != null)
             {
                 r.shieldCap = Mathf.Max(1f, s.shields.capacity);
                 r.shield = Mathf.Max(0f, r.shieldCap - Mathf.Max(0f, x.Ship.shieldDamage));
                 r.shield01 = Mathf.Clamp01(r.shield / r.shieldCap);
                 r.hasShields = true;
                 r.shieldText = $"{r.shield:0}/{r.shieldCap:0}";
+            }
+            if (s != null && s.hull != null && x != null && x.Ship != null)
+            {
+                r.hullCap = Mathf.Max(1f, s.hull.capacity);
+                r.hull = Mathf.Max(0f, r.hullCap - Mathf.Max(0f, x.Ship.hullDamage));
+                r.hull01 = Mathf.Clamp01(r.hull / r.hullCap);
+                r.hasHull = true;
+                r.hullText = $"{r.hull:0}/{r.hullCap:0}";
             }
             var heat = SpaceSolarHeat.Instance;
             if (heat != null && (heat.InWarning || heat.InDanger || heat.Heat01 > 0.02f))

@@ -41,6 +41,8 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly Label[] _rowKey = new Label[4], _rowVal = new Label[4];
         readonly List<Painted> _lockedPool = new List<Painted>();
         readonly List<Painted> _markerPool = new List<Painted>();
+        readonly List<Painted> _poiArrowPool = new List<Painted>();
+        int _poiArrowUsed;
 
         SpaceTarget _popupFor; float _popupAt;
         static Color Teal => XenoarchPalette.Highlight;
@@ -206,10 +208,12 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static void PaintMarker(MeshGenerationContext ctx, Painted v)
         {
-            var p = ctx.painter2D; float s = MarkerSize, c = s * 0.5f;
-            p.strokeColor = v.color; p.lineWidth = 2f;
-            p.BeginPath(); p.Arc(new Vector2(c, 7f), 5.5f, 0f, 360f); p.Stroke();
-            p.BeginPath(); p.MoveTo(new Vector2(c, 12.5f)); p.LineTo(new Vector2(c, s - 1f)); p.Stroke();
+            var p = ctx.painter2D; float s = MarkerSize, c = s * 0.5f, o = c - 2.5f;
+            p.strokeColor = v.color; p.lineWidth = 1.2f; p.lineJoin = LineJoin.Miter;
+            p.BeginPath(); p.MoveTo(new Vector2(c, c - o)); p.LineTo(new Vector2(c + o, c)); p.LineTo(new Vector2(c, c + o)); p.LineTo(new Vector2(c - o, c)); p.ClosePath(); p.Stroke();
+            p.fillColor = v.color;
+            float i = 3.2f;
+            p.BeginPath(); p.MoveTo(new Vector2(c, c - i)); p.LineTo(new Vector2(c + i, c)); p.LineTo(new Vector2(c, c + i)); p.LineTo(new Vector2(c - i, c)); p.ClosePath(); p.Fill();
         }
 
         // ---------------------------------------------------------------- update
@@ -241,6 +245,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 Hide(_diamond); Hide(_arrowTag); Hide(_arrowLock);
                 for (int i = 0; i < _lockedPool.Count; i++) Hide(_lockedPool[i]);
                 for (int i = 0; i < _markerPool.Count; i++) Hide(_markerPool[i]);
+                for (int i = 0; i < _poiArrowPool.Count; i++) Hide(_poiArrowPool[i]);
                 UpdateDockBanner(W, H);
                 return;
             }
@@ -299,6 +304,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Landing-site markers on the nearest landable body.
             int mk = LandingMarkers(cam, tg, s, W, H);
             for (int i = mk; i < _markerPool.Count; i++) Hide(_markerPool[i]);
+            for (int i = _poiArrowUsed; i < _poiArrowPool.Count; i++) Hide(_poiArrowPool[i]);
 
             UpdateDockBanner(W, H);
         }
@@ -451,6 +457,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         int LandingMarkers(Camera cam, SpaceTargeting tg, SpaceFlightSettings s, float W, float H)
         {
+            _poiArrowUsed = 0;
             var x = XenoarchRuntime.Session?.Exploration;
             if (x == null || s.targeting.maxLandingMarkers <= 0) return 0;
             SpaceTarget near = null; double best = double.MaxValue;
@@ -467,17 +474,39 @@ namespace DMI.Xenoarch.SpaceFlight
             float r = a.radius * a.ImpostorFactor;
             var centre = a.transform.position;
             var camPos = cam.transform.position;
+            bool closeMoon = TonysMoonIds.IsBody(near.body.Id) && TonysMoonApproach.IsClose;
             void Mark(string id, string label)
             {
-                if (used >= s.targeting.maxLandingMarkers) return;
+                if (used + _poiArrowUsed >= s.targeting.maxLandingMarkers) return;
                 var dir = SurfaceDir(id);
-                var wp = centre + a.transform.rotation * dir * r;
+                var worldDir = (a.transform.rotation * dir).normalized;
+                float rad = r;
+                if (closeMoon)
+                {
+                    float sampled = TonysMoonLanding.SampledSurfaceRadius(worldDir);
+                    if (sampled > 100f) rad = sampled;
+                }
+                var wp = centre + worldDir * rad;
                 var nrm = (wp - centre).normalized;
-                if (Vector3.Dot(nrm, (camPos - wp).normalized) < 0.15f) return;   // far side of the planet
-                if (!ProjectWorld(cam, wp, W, H, out var sp)) return;
-                var v = Pool(_markerPool, used++, MarkerSize, PaintMarker);
-                Place(v, sp - new Vector2(0f, MarkerSize * 0.5f - 7f), MarkerSize, Teal, -1f);
-                ShowLabel(v, sp + new Vector2(10f, -14f), Teal, label);
+                bool farSide = Vector3.Dot(nrm, (camPos - wp).normalized) < 0.15f;
+                float dist = Vector3.Distance(camPos, wp);
+                string text = label + "\n" + FormatRange(dist);
+                var col = farSide ? XenoarchPalette.A(Teal, 0.45f) : Teal;
+                Vector2 sp = default;
+                bool onScreen = false;
+                if (!farSide) onScreen = ProjectWorld(cam, wp, W, H, out sp);
+                if (onScreen)
+                {
+                    var v = Pool(_markerPool, used++, MarkerSize, PaintMarker);
+                    Place(v, sp, MarkerSize, col, -1f);
+                    ShowLabel(v, sp + new Vector2(12f, -16f), col, text);
+                    if (v.lab != null) v.lab.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.9f) };
+                }
+                else
+                {
+                    var v = Pool(_poiArrowPool, _poiArrowUsed++, ArrowSize, PaintArrow);
+                    EdgeWorld(v, cam, wp, W, H, col, text);
+                }
             }
             if (near.body.hasBaseLanding) Mark(near.body.Id + ".base", "Base landing");
             foreach (var site in x.SitesOnBody(near.body.Id))
@@ -562,6 +591,38 @@ namespace DMI.Xenoarch.SpaceFlight
             if (v == null) return;
             if (v.el.style.display != DisplayStyle.None) v.el.style.display = DisplayStyle.None;
             if (v.lab != null && v.lab.style.display != DisplayStyle.None) v.lab.style.display = DisplayStyle.None;
+        }
+
+        static string FormatRange(float metres)
+        {
+            if (metres >= 1.0e6f) return $"{metres / 1000f:0} km";
+            if (metres >= 1000f) return $"{metres / 1000f:0.0} km";
+            return $"{metres:0} m";
+        }
+
+        /// <summary>Edge-clamped chevron toward a world point (same geometry as ScannerEdgeArrows / Edge).</summary>
+        static void EdgeWorld(Painted v, Camera cam, Vector3 wp, float W, float H, Color col, string label)
+        {
+            var local = cam.transform.InverseTransformPoint(wp);
+            var dir = new Vector2(local.x, -local.y);
+            if (local.z < 0f && dir.sqrMagnitude < 1e-6f) dir = new Vector2(0f, 1f);
+            if (dir.sqrMagnitude < 1e-8f) { Hide(v); return; }
+            dir.Normalize();
+            Vector2 cc = new Vector2(W * 0.5f, H * 0.5f);
+            // Keep clear of Objectives (UL), heading tape (top), Integrity (LL) and Reserves (LR).
+            float l = 72f, rgt = W - 72f, t = 130f, b = H - 130f;
+            float tx = dir.x > 1e-4f ? (rgt - cc.x) / dir.x : dir.x < -1e-4f ? (l - cc.x) / dir.x : float.MaxValue;
+            float ty = dir.y > 1e-4f ? (b - cc.y) / dir.y : dir.y < -1e-4f ? (t - cc.y) / dir.y : float.MaxValue;
+            var p = cc + dir * Mathf.Min(tx, ty);
+            if (v.color != col) { v.color = col; v.el.MarkDirtyRepaint(); }
+            v.el.style.display = DisplayStyle.Flex;
+            v.el.style.left = p.x - ArrowSize * 0.5f; v.el.style.top = p.y - ArrowSize * 0.5f;
+            float ang = Mathf.Atan2(dir.x, -dir.y) * Mathf.Rad2Deg;
+            v.el.style.rotate = new Rotate(new Angle(ang, AngleUnit.Degree));
+            var lp = p - dir * 36f;
+            ShowLabel(v, new Vector2(Mathf.Clamp(lp.x - 100f, 8f, W - 208f), lp.y - 18f), col, label);
+            v.lab.style.unityTextAlign = TextAnchor.MiddleCenter;
+            v.lab.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.9f) };
         }
 
         /// <summary>Edge arrow toward an off-screen target (same geometry as ScannerEdgeArrows: 0 = up, + = right).</summary>

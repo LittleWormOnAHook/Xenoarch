@@ -181,6 +181,7 @@ namespace DMI.Xenoarch.UI
                 else if (Time.unscaledTime >= _nextTimed) { Request(0f); _nextTimed = Time.unscaledTime + minutes * 60f; }
             }
             if (_pendingAt < 0f || Time.unscaledTime < _pendingAt) return;
+            if (DMI.Xenoarch.SpaceFlight.SpaceShipIntegrity.WreckInProgress) { _pendingAt = -1f; return; }
             if (XenoarchRuntime.Scenes == null || XenoarchRuntime.Scenes.IsLoading || UIState.BlocksGameplay || Time.timeScale == 0f) { _pendingAt = Time.unscaledTime + 2f; return; }
             _pendingAt = -1f;
             if (rt.SaveGame(SaveSlots.Auto)) Toast.Show("Autosaved.", 1.5f);
