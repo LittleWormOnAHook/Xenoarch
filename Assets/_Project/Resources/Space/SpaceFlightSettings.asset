@@ -19,12 +19,12 @@ MonoBehaviour:
     hideDuringFtlSequence: 1
     verboseLog: 0
   ion:
-    maxSpeed: 250
-    acceleration: 60
+    maxSpeed: 2000
+    acceleration: 480
     reverseFraction: 0.6
     reverseMaxFraction: 0.4
-    strafeAcceleration: 40
-    verticalAcceleration: 40
+    strafeAcceleration: 200
+    verticalAcceleration: 200
     yawRate: 45
     pitchRate: 35
     rollSpeed: 60
@@ -298,14 +298,14 @@ MonoBehaviour:
     approachShellRadii: 5
     dropRadii: 6
     parkOrbitRadii: 1.6
-    approachShellAltitudeKm: 25
-    dropAltitudeKm: 80
+    approachShellAltitudeKm: 15
+    dropAltitudeKm: 18
     autoLandMaxAltitudeM: 100
     touchdownClearanceM: 3
     takeoffHoverHeightM: 12
     takeoffSeconds: 1.8
     touchdownSeconds: 2.5
-    planetaryCruiseSpeed: 80
+    planetaryCruiseSpeed: 400
     approachSpeedTaperAltitudeM: 2000
     entryDurationSeconds: 5
     exitDurationSeconds: 1.4

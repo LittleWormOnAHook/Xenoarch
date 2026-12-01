@@ -108,6 +108,34 @@ namespace DMI.Xenoarch.SpaceFlight
             return ForAtmosphere(body != null && body.environment != null ? body.environment.atmosphere : null);
         }
 
+        /// <summary>True when the body has no atmosphere (or only a trace / vacuum). Entry/exit veils stay off.</summary>
+        public static bool IsAirless(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
+        {
+            if (body != null && DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(body)) return true;
+            var look = ForBody(body);
+            return look.label == AirlessLight.label || look.label == AirlessExit.label;
+        }
+
+        /// <summary>
+        /// Altitude (metres above the surface) where a descending ship first enters a visible atmosphere.
+        /// 0 = airless, never play the entry effect. Kept below the ~18 km sublight/FTL drop so the veil
+        /// is not confused with drive drop-out.
+        /// </summary>
+        public static float AtmosphereCeilingMeters(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
+        {
+            if (IsAirless(body)) return 0f;
+            var look = ForBody(body);
+            switch (look.label)
+            {
+                case "thin-co2": return 8000f;
+                case "dense-co2": return 16000f;
+                case "h2-he": return 16000f;
+                case "methane": return 12000f;
+                case "n2-o2": return 12000f;
+                default: return 12000f;
+            }
+        }
+
         /// <summary>Exit-boundary look. Airless bodies stay a brief bright/clear cue; atmospheric worlds get a brighter cloud/flash of their entry colour.</summary>
         public static AtmosphereEntryLook ExitForBody(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
         {

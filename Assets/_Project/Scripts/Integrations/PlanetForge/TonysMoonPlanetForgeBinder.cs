@@ -101,6 +101,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var query = root.AddComponent<SurfaceRadiusQuery>();
                 query.landscape = landscape;
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
+                TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
 
                 landscape.MarkForRebuild();
                 return root;
@@ -253,31 +254,69 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 TonysMoonPlanetForgeHook.ClearSurfaceQuery();
             }
 
+            public void Prepare()
+            {
+                if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
+                if (landscape == null) return;
+                // MarkForRebuild / ForceUpdateLOD / Rebuild / CompleteAllPendingJobs are the public
+                // SgtLandscape APIs (Execute() lives on the jobs, not the component).
+                landscape.MarkForRebuild();
+                landscape.ForceUpdateLOD();
+                landscape.Rebuild();
+                landscape.CompleteAllPendingJobs();
+                var col = landscape.GetComponent<SgtLandscapeCollider>();
+                if (col == null) col = landscape.GetComponentInChildren<SgtLandscapeCollider>();
+                if (col != null) col.MarkForRebuild();
+            }
+
             public float Sample(Vector3 dirFromCentre)
             {
                 if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
                 if (landscape == null) return 0f;
                 if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
                 dirFromCentre.Normalize();
-                float r = landscape.Radius;
+                // World radius: the close-up root may be impostor-scaled while still approaching.
+                float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
+                float r = landscape.Radius * scale;
                 var dir = dirFromCentre;
-                // Prefer a raycast against the live displaced mesh (SgtLandscapeCollider) so touchdown matches what you see.
                 var centre = landscape.transform.position;
-                float span = r + Mathf.Abs(landscape.HeightRange) + 400f;
+                float analytic = AnalyticRadius(dirFromCentre, r);
+
+                // Cast from well above the maximum displaced peak so the ray never starts inside a ridge
+                // (HeightRange is peak-to-trough; peaks sit at r + HeightRange * (1 - midpoint)).
+                float maxDisp = Mathf.Abs(landscape.HeightRange) * scale;
+                float span = r + maxDisp + 5000f;
                 var origin = centre + dir * span;
                 int mask = 1 << landscape.gameObject.layer;
-                if (Physics.Raycast(origin, -dir, out var hit, span * 2f, mask, QueryTriggerInteraction.Ignore))
+                float rayR = 0f;
+                if (Physics.Raycast(origin, -dir, out var hit, span + maxDisp + 5000f, mask, QueryTriggerInteraction.Ignore)
+                    || Physics.Raycast(origin, -dir, out hit, span + maxDisp + 5000f, ~0, QueryTriggerInteraction.Ignore))
                 {
                     float live = Vector3.Distance(centre, hit.point);
-                    if (live > 100f) return live;
+                    // Ignore hits that are clearly not the close-up surface (other ships, etc.).
+                    if (live > r - maxDisp - 1000f && live < r + maxDisp + 1000f)
+                        rayR = live;
                 }
+
+                // The SgtLandscapeCollider can lag the visual LOD and sit near the undisplaced sphere.
+                // Always raise to the heightmap (and the live hit when it is higher) so the hull never
+                // ends up under a refined ridge.
+                float surface = Mathf.Max(r, analytic);
+                if (rayR > 100f) surface = Mathf.Max(surface, rayR);
+                return surface;
+            }
+
+            float AnalyticRadius(Vector3 dirFromCentre, float worldRadius)
+            {
                 var tex = landscape.HeightTex;
-                if (tex == null || !tex.isReadable) return r;
+                if (tex == null || !tex.isReadable) return worldRadius;
+                // Same equirectangular UV SgtSphereLandscape.CalculateDetailCoords1 uses for displacement.
                 float u = Mathf.Atan2(dirFromCentre.z, dirFromCentre.x) / (Mathf.PI * 2f) + 0.5f;
                 float v = Mathf.Asin(Mathf.Clamp(dirFromCentre.y, -1f, 1f)) / Mathf.PI + 0.5f;
                 float s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).r;
-                if (s <= 0f) s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
-                return r + (s - landscape.HeightMidpoint) * landscape.HeightRange;
+                if (s <= 0.0001f) s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
+                float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
+                return worldRadius + (s - landscape.HeightMidpoint) * landscape.HeightRange * scale;
             }
         }
 

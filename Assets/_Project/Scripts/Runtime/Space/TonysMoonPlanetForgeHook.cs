@@ -13,9 +13,15 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Func<Transform, float, GameObject> Create;
         /// <summary>Sample the displaced surface radius (metres) along a direction from the close-up sphere's centre. Null when no close-up is active.</summary>
         public static Func<Vector3, float> SampleSurfaceRadius;
+        /// <summary>Force the close-up landscape + collider to rebuild at the current observer before a height sample.</summary>
+        public static Action PrepareSurfaceQuery;
         public static string LastError;
         public static bool Ready => Create != null;
 
-        public static void ClearSurfaceQuery() => SampleSurfaceRadius = null;
+        public static void ClearSurfaceQuery()
+        {
+            SampleSurfaceRadius = null;
+            PrepareSurfaceQuery = null;
+        }
     }
 }

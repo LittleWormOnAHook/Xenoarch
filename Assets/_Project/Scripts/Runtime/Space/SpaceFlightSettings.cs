@@ -36,12 +36,12 @@ namespace DMI.Xenoarch.SpaceFlight
         [Serializable]
         public sealed class IonSettings
         {
-            [Tooltip("Ion drive top speed (m/s).")] [Range(1f, 100000f)] public float maxSpeed = 250f;
-            [Tooltip("Forward thrust acceleration (m/s²).")] [Range(0.1f, 10000f)] public float acceleration = 60f;
+            [Tooltip("Ion drive top speed (m/s).")] [Range(1f, 100000f)] public float maxSpeed = 2000f;
+            [Tooltip("Forward thrust acceleration (m/s²).")] [Range(0.1f, 10000f)] public float acceleration = 480f;
             [Tooltip("Reverse thrust as a share of forward thrust.")] [Range(0f, 2f)] public float reverseFraction = 0.6f;
             [Tooltip("Max reverse speed as a share of max speed.")] [Range(0f, 1f)] public float reverseMaxFraction = 0.4f;
-            [Tooltip("Z/X strafe acceleration (m/s²).")] [Range(0f, 10000f)] public float strafeAcceleration = 40f;
-            [Tooltip("Vertical (up/down) acceleration (m/s²).")] [Range(0f, 10000f)] public float verticalAcceleration = 40f;
+            [Tooltip("Z/X strafe acceleration (m/s²).")] [Range(0f, 10000f)] public float strafeAcceleration = 200f;
+            [Tooltip("Vertical (up/down) acceleration (m/s²).")] [Range(0f, 10000f)] public float verticalAcceleration = 200f;
             [Tooltip("A/D turn rate (deg/s).")] [Range(1f, 720f)] public float yawRate = 45f;
             [Tooltip("Pitch rate (deg/s): 3P mouse steering and the optional pitch keys.")] [Range(1f, 720f)] public float pitchRate = 35f;
             [Tooltip("Max roll speed (deg/s). Q rolls right (clockwise), E rolls left.")] [Range(1f, 720f)]
@@ -460,10 +460,10 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1.5f, 30f)] public float dropRadii = 6f;
             [Tooltip("Park / ArriveInView distance from Tony's Moon, in close-up radii.")]
             [Range(1.05f, 20f)] public float parkOrbitRadii = 1.6f;
-            [Tooltip("Swap to the close-up sphere and play the approach veil when the ship is this many kilometres above the close-up surface (altitude, not distance from the body's centre). Tight enough that you fly visibly close to the moon first.")]
-            [Range(1f, 500f)] public float approachShellAltitudeKm = 25f;
-            [Tooltip("Drop out of sublight this many kilometres above the close-up surface. Kept farther out than the approach shell so you drop in space and fly in before the veil.")]
-            [Range(2f, 1000f)] public float dropAltitudeKm = 80f;
+            [Tooltip("Swap to the close-up sphere when the ship is this many kilometres above the close-up surface (altitude, not distance from the body's centre). Not tied to the atmosphere-entry veil.")]
+            [Range(1f, 500f)] public float approachShellAltitudeKm = 15f;
+            [Tooltip("Drop out of sublight / FTL this many kilometres above the close-up surface. Kept a little farther out than the close-up swap.")]
+            [Range(2f, 1000f)] public float dropAltitudeKm = 18f;
             [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres.")]
             [Range(5f, 500f)] public float autoLandMaxAltitudeM = 100f;
             [Tooltip("Belly / gear clearance (metres) above the rendered surface at touchdown.")]
@@ -474,11 +474,11 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.5f, 6f)] public float takeoffSeconds = 1.8f;
             [Tooltip("Automatic G landing: time (seconds) to descend vertically onto the surface after levelling.")]
             [Range(1f, 6f)] public float touchdownSeconds = 2.5f;
-            [Tooltip("Ion speed cap (m/s) while flying inside the close-up approach shell (low-altitude planetary cruise).")]
-            [Range(10f, 400f)] public float planetaryCruiseSpeed = 80f;
-            [Tooltip("Altitude (metres) above the close-up surface where approach speed begins tapering toward planetary cruise.")]
+            [Tooltip("Ion speed cap (m/s) only in the last approachSpeedTaperAltitudeM above the surface. Above that, full ion max (2 km/s) is allowed.")]
+            [Range(10f, 2000f)] public float planetaryCruiseSpeed = 400f;
+            [Tooltip("Altitude (metres) below which ion speed eases from ion max down to planetaryCruiseSpeed for a controlled landing. Above this, no extra cap.")]
             [Range(200f, 20000f)] public float approachSpeedTaperAltitudeM = 2000f;
-            [Tooltip("Duration (seconds) of the space-to-surface approach veil, and the speed ramp down to planetary cruise.")]
+            [Tooltip("Duration (seconds) of the atmosphere-entry veil (only when descending through a real atmosphere).")]
             [Range(1f, 12f)] public float entryDurationSeconds = 5f;
             [Tooltip("Duration (seconds) of the surface-to-space exit boundary cue.")]
             [Range(0.4f, 6f)] public float exitDurationSeconds = 1.4f;
@@ -632,14 +632,15 @@ namespace DMI.Xenoarch.SpaceFlight
             approachScale.parkOrbitRadii = Mathf.Clamp(approachScale.parkOrbitRadii, 1.05f, 20f);
             approachScale.approachShellAltitudeKm = Mathf.Clamp(approachScale.approachShellAltitudeKm, 1f, 500f);
             approachScale.dropAltitudeKm = Mathf.Clamp(approachScale.dropAltitudeKm, 2f, 1000f);
-            if (approachScale.dropAltitudeKm < approachScale.approachShellAltitudeKm + 10f)
-                approachScale.dropAltitudeKm = approachScale.approachShellAltitudeKm + 10f;
+            if (approachScale.dropAltitudeKm < approachScale.approachShellAltitudeKm + 2f)
+                approachScale.dropAltitudeKm = approachScale.approachShellAltitudeKm + 2f;
             approachScale.autoLandMaxAltitudeM = Mathf.Clamp(approachScale.autoLandMaxAltitudeM, 5f, 500f);
             approachScale.touchdownClearanceM = Mathf.Clamp(approachScale.touchdownClearanceM, 0.5f, 20f);
             approachScale.takeoffHoverHeightM = Mathf.Clamp(approachScale.takeoffHoverHeightM, 4f, 80f);
             approachScale.takeoffSeconds = Mathf.Clamp(approachScale.takeoffSeconds, 0.5f, 6f);
             approachScale.touchdownSeconds = Mathf.Clamp(approachScale.touchdownSeconds, 1f, 6f);
-            approachScale.planetaryCruiseSpeed = Mathf.Clamp(approachScale.planetaryCruiseSpeed, 10f, 400f);
+            approachScale.planetaryCruiseSpeed = Mathf.Clamp(approachScale.planetaryCruiseSpeed, 10f, 2000f);
+            approachScale.approachSpeedTaperAltitudeM = Mathf.Clamp(approachScale.approachSpeedTaperAltitudeM, 200f, 20000f);
             approachScale.entryDurationSeconds = Mathf.Clamp(approachScale.entryDurationSeconds, 1f, 12f);
             approachScale.exitDurationSeconds = Mathf.Clamp(approachScale.exitDurationSeconds, 0.4f, 6f);
         }

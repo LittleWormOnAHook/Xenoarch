@@ -31,7 +31,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 25f;
+                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 15f;
                 return Mathf.Max(1000f, km * 1000f);
             }
         }
@@ -42,39 +42,35 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Leave the close-up shell (and play the exit cue) once altitude exceeds this. Slightly above the entry altitude so the swap does not flicker.</summary>
         public static float ApproachExitAltitudeMeters => ApproachShellAltitudeMeters * 1.25f;
 
-        static float _capFrom, _capUntil, _capBlend;
-
-        /// <summary>Ion speed cap (m/s) inside the close-up shell. 0 = no extra cap (open space). During entry this ramps down from space speed to planetary cruise.</summary>
+        /// <summary>Ion speed cap (m/s) near the surface. 0 = no extra cap (full ion max, 2 km/s). Only tapers below ~2 km AGL so the 15–20 km approach stays brisk.</summary>
         public static float IonSpeedLimit
         {
             get
             {
                 if (!IsClose) return 0f;
                 var s = SpaceFlightSettings.Active;
-                float cruise = s != null && s.approachScale != null ? s.approachScale.planetaryCruiseSpeed : 80f;
+                float cruise = s != null && s.approachScale != null ? s.approachScale.planetaryCruiseSpeed : 400f;
                 cruise = Mathf.Max(10f, cruise);
-                if (_capBlend > 0.01f && Time.time < _capUntil)
-                {
-                    float u = 1f - Mathf.Clamp01((_capUntil - Time.time) / _capBlend);
-                    return Mathf.Lerp(_capFrom, cruise, Mathf.SmoothStep(0f, 1f, u));
-                }
-                return cruise;
+                float alt = CurrentAltitudeMeters();
+                float taper = s != null && s.approachScale != null ? s.approachScale.approachSpeedTaperAltitudeM : 2000f;
+                taper = Mathf.Max(200f, taper);
+                if (alt > taper) return 0f;
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(alt / taper));
+                float ionMax = s != null && s.ion != null ? s.ion.maxSpeed : 2000f;
+                float floor = Mathf.Min(cruise, ionMax);
+                return Mathf.Lerp(floor, ionMax, u);
             }
         }
 
-        static void BeginSpeedBlend(float fromSpeed, float seconds)
+        static float CurrentAltitudeMeters()
         {
-            var s = SpaceFlightSettings.Active;
-            float cruise = s != null && s.approachScale != null ? s.approachScale.planetaryCruiseSpeed : 80f;
-            cruise = Mathf.Max(10f, cruise);
-            _capFrom = Mathf.Max(fromSpeed, cruise);
-            _capBlend = Mathf.Max(0.4f, seconds);
-            _capUntil = Time.time + _capBlend;
-        }
-
-        static void ClearSpeedBlend()
-        {
-            _capFrom = _capUntil = _capBlend = 0f;
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || d.Builder == null) return float.PositiveInfinity;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return float.PositiveInfinity;
+            var radial = d.Origin.Focus - centre;
+            if (radial.SqrMagnitude < 1.0) return float.PositiveInfinity;
+            float surface = TonysMoonLanding.SampledSurfaceRadius(radial.Normalized.ToVector3());
+            return (float)(radial.Magnitude - surface);
         }
 
         static DMI.Xenoarch.Galaxy.CelestialBodyDefinition BodyDef()
@@ -106,9 +102,9 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.dropAltitudeKm : 80f;
+                float km = s != null && s.approachScale != null ? s.approachScale.dropAltitudeKm : 18f;
                 float alt = Mathf.Max(2000f, km * 1000f);
-                return Mathf.Max(alt, ApproachShellAltitudeMeters + 10000f);
+                return Mathf.Max(alt, ApproachShellAltitudeMeters + 2000f);
             }
         }
 
@@ -125,15 +121,13 @@ namespace DMI.Xenoarch.SpaceFlight
             return NavigationRadius(a.id, a.radius);
         }
 
-        /// <summary>Max drive drop-out altitude (metres): 0.1 AU, and never inside the close-up entry shell.</summary>
+        /// <summary>Max drive drop-out altitude (metres). Tight surface cap (~25 km) so arrivals are a short ion flight from touchdown, never the old 0.1 AU cruise.</summary>
         public static float DriveDropAltitudeMeters
         {
             get
             {
-                var s = SpaceFlightSettings.Active;
-                float au = s != null ? s.scale.metersPerAU : 2000000f;
-                float cap = Mathf.Max(1000f, 0.1f * au); // 0.1 AU
-                float floor = ApproachShellAltitudeMeters + 10000f; // stay outside the 25 km entry veil
+                float cap = 25000f;
+                float floor = ApproachShellAltitudeMeters + 2000f;
                 float want = TonysMoonIds.IsBody(TonysMoonIds.BodyId) ? SublightDropAltitudeMeters : cap;
                 return Mathf.Clamp(want, floor, cap);
             }
@@ -142,13 +136,11 @@ namespace DMI.Xenoarch.SpaceFlight
         public static float SublightDropDistance(string bodyId, float farRadius, SpaceFlightSettings s)
         {
             float r = NavigationRadius(bodyId, farRadius);
-            float au = s != null ? s.scale.metersPerAU : 2000000f;
-            float cap = Mathf.Max(1000f, 0.1f * au);
             if (TonysMoonIds.IsBody(bodyId))
                 return r + DriveDropAltitudeMeters;
-            // Cap large planets (r * 6 radii can be several AU) so drop-out is at most 0.1 AU from the surface.
+            // Tight surface-altitude cap (~25 km) so other bodies drop close-in, not 0.1 AU out.
             float byRadii = r * (s != null ? s.sublight.dropRadiusBodyRadii : 6f);
-            return Mathf.Min(byRadii, r + cap);
+            return Mathf.Min(byRadii, r + DriveDropAltitudeMeters);
         }
 
         public static float SublightDropDistance(SpaceAnchor a, SpaceFlightSettings s)
@@ -173,6 +165,9 @@ namespace DMI.Xenoarch.SpaceFlight
         CloseUpFollower _follower;
         float _farRadius = -1f;
         bool _swapFx;
+        bool _entryFxPlayed;
+        bool _havePrevAlt;
+        float _prevAlt;
         Renderer[] _farRenderers;
         bool[] _farWasEnabled;
         Behaviour[] _farLods;
@@ -204,6 +199,7 @@ namespace DMI.Xenoarch.SpaceFlight
             double alt = dist - CloseUpRadiusMeters;
             if (!IsClose && dist <= ApproachShellMeters) EnterClose();
             else if (IsClose && alt > ApproachExitAltitudeMeters) RestoreFar(playFx: true);
+            MaybePlayAtmosphereEntry((float)alt, d);
         }
 
         public void EnsureClose(bool playFx = true)
@@ -240,20 +236,11 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_follower == null) _follower = _closeRoot.AddComponent<CloseUpFollower>();
             _follower.body = _anchor;
 
-            // Landing must never replay the entry veil. Mark the swap consumed even when playFx is false.
+            // Close-up swap is not atmosphere entry. Never play the entry veil here — that used to fire
+            // at the same moment as (or right after) a Sublight/FTL drop-out. Airless moons stay clear.
             if (!_swapFx)
             {
                 _swapFx = true;
-                if (playFx)
-                {
-                    float dur = EntryDuration;
-                    var fx = TonysMoonEntryFx.Instance;
-                    var look = AtmosphereEntryCatalog.ForBody(BodyDef());
-                    if (fx != null) StartCoroutine(fx.Play(look, dur));
-                    var p = d.Pilot;
-                    BeginSpeedBlend(p != null ? p.Speed : 0f, dur);
-                }
-                else ClearSpeedBlend();
             }
             Debug.Log($"[Xenoarch] Tony's Moon: swapped to close-up ({CloseUpSource}, radius {CloseUpRadiusMeters:0} m).");
         }
@@ -271,12 +258,18 @@ namespace DMI.Xenoarch.SpaceFlight
             _farRadius = -1f;
             IsClose = false;
             CloseUpSource = null;
-            ClearSpeedBlend();
+            _entryFxPlayed = false;
+            _havePrevAlt = false;
+            // Exit cue only when leaving a real atmosphere, never for airless bodies or a plain close-up swap.
             if (playFx)
             {
-                var fx = TonysMoonEntryFx.Instance;
-                var look = AtmosphereEntryCatalog.ExitForBody(BodyDef());
-                if (fx != null) StartCoroutine(fx.PlayExit(look, ExitDuration));
+                var body = BodyDef();
+                if (!AtmosphereEntryCatalog.IsAirless(body))
+                {
+                    var fx = TonysMoonEntryFx.Instance;
+                    var look = AtmosphereEntryCatalog.ExitForBody(body);
+                    if (fx != null) StartCoroutine(fx.PlayExit(look, ExitDuration));
+                }
             }
             _swapFx = false;
         }
@@ -373,6 +366,36 @@ namespace DMI.Xenoarch.SpaceFlight
                 _farWasEnabled = null;
                 _farLods = null;
                 _farLodWasEnabled = null;
+            }
+        }
+
+        void MaybePlayAtmosphereEntry(float altitudeM, SpaceFlightDirector d)
+        {
+            if (!IsClose) { _havePrevAlt = false; return; }
+            if (!_havePrevAlt)
+            {
+                _prevAlt = altitudeM;
+                _havePrevAlt = true;
+                return;
+            }
+            float prev = _prevAlt;
+            _prevAlt = altitudeM;
+            if (_entryFxPlayed) return;
+            // Never fire on Sublight / FTL drop-out or while those drives are still spooling down.
+            if (d != null && d.Pilot != null && d.Pilot.SublightLevel > 0.01f) return;
+            var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
+            if (ftl != null && ftl.Running) return;
+            var body = BodyDef();
+            if (AtmosphereEntryCatalog.IsAirless(body)) return;
+            float ceiling = AtmosphereEntryCatalog.AtmosphereCeilingMeters(body);
+            if (ceiling <= 0f) return;
+            // Cross downward into the atmosphere shell.
+            if (prev > ceiling && altitudeM <= ceiling && altitudeM < prev)
+            {
+                _entryFxPlayed = true;
+                var fx = TonysMoonEntryFx.Instance;
+                var look = AtmosphereEntryCatalog.ForBody(body);
+                if (fx != null) StartCoroutine(fx.Play(look, EntryDuration));
             }
         }
 

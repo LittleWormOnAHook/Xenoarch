@@ -190,6 +190,13 @@ namespace DMI.Xenoarch.SpaceFlight
             var dir = radial.Normalized;
             // Already inside the close-up shell when G is allowed; never replay the atmosphere/entry veil.
             TonysMoonApproach.Instance?.EnsureClose(playFx: false);
+            // Let CloseUpFollower place the sphere and let SGT build high-LOD collider/visuals at this site
+            // before we sample height. A stale / coarse collider would park the ship under the ridges.
+            var prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
+            if (prepare != null) prepare();
+            yield return null;
+            yield return null;
+            if (prepare != null) prepare();
             // Lat/lon from the current ship position, not a fixed pad.
             SurfaceCoord(dir.ToVector3(), out float lat, out float lon);
             LandingLatitude = lat;
@@ -383,6 +390,40 @@ namespace DMI.Xenoarch.SpaceFlight
             _fade = img.GetComponent<Image>();
             _fade.color = new Color(0f, 0f, 0f, 0f);
             _fade.raycastTarget = false;
+        }
+
+        void LateUpdate()
+        {
+            // After touchdown, visual LOD can still refine upward. Keep the ship (and therefore the 1P
+            // helm / SpaceCamera, which is posed from Focus) on or above the rendered surface.
+            if (!IsTouchedDown || _busy) return;
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || d.Builder == null) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            var o = d.Origin;
+            var radial = o.Focus - centre;
+            if (radial.SqrMagnitude < 1.0) return;
+            var dir = radial.Normalized;
+            float surface = SampledSurfaceRadius(dir.ToVector3());
+            if (surface > 1000f) LandingSurfaceRadius = Mathf.Max(LandingSurfaceRadius, surface);
+            float belly = d.Builder != null ? Mathf.Clamp(d.Builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
+            double min = surface + belly + TouchdownClearanceM;
+            if (radial.Magnitude + 0.05 >= min) return;
+            var up = dir.ToVector3();
+            var pos = centre + dir * min;
+            o.Focus = pos;
+            d.StoreShipPose();
+            if (d.Builder != null)
+            {
+                var rot = o.FocusRotation;
+                var fwd = Vector3.ProjectOnPlane(rot * Vector3.forward, up);
+                if (fwd.sqrMagnitude > 1e-4f)
+                    rot = Quaternion.LookRotation(fwd.normalized, up);
+                o.FocusRotation = rot;
+                d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+                d.Builder.ShowShipModel(true);
+                d.Builder.PoseShipModel(o.FocusWorld, rot, Quaternion.identity);
+            }
         }
     }
 }
