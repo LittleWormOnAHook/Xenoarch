@@ -33,6 +33,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public SpaceVector3d Normalized { get { double m = Magnitude; return m > 1e-12 ? new SpaceVector3d(x / m, y / m, z / m) : Zero; } }
         public Vector3 ToVector3() => new Vector3((float)x, (float)y, (float)z);
         public static SpaceVector3d From(Vector3 v) => new SpaceVector3d(v.x, v.y, v.z);
+        public static double Dot(SpaceVector3d a, SpaceVector3d b) => a.x * b.x + a.y * b.y + a.z * b.z;
         public static SpaceVector3d operator +(SpaceVector3d a, SpaceVector3d b) => new SpaceVector3d(a.x + b.x, a.y + b.y, a.z + b.z);
         public static SpaceVector3d operator -(SpaceVector3d a, SpaceVector3d b) => new SpaceVector3d(a.x - b.x, a.y - b.y, a.z - b.z);
         public static SpaceVector3d operator *(SpaceVector3d a, double k) => new SpaceVector3d(a.x * k, a.y * k, a.z * k);

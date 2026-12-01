@@ -24,6 +24,16 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             WreckInProgress = false;
             ImpactJolt = 0f;
+            _impactGraceUntil = 0f;
+        }
+
+        /// <summary>Skip terrain-impact damage until this unscaled time (used after a Sublight drop-out clamp).</summary>
+        static float _impactGraceUntil;
+
+        /// <summary>Grant a short window where keep-out may still push the ship off a body without applying crash damage.</summary>
+        public static void GrantTerrainImpactGrace(float seconds = 0.5f)
+        {
+            _impactGraceUntil = Mathf.Max(_impactGraceUntil, Time.unscaledTime + Mathf.Max(0f, seconds));
         }
 
         const float SafeImpactSpeed = 12f;
@@ -79,6 +89,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d == null || d.Pilot == null) return false;
             if (d.Pilot.AutopilotActive || TonysMoonLanding.IsTouchedDown || TonysMoonLanding.IsDescending)
                 return false;
+            if (Time.unscaledTime < _impactGraceUntil) return false;
             if (d.Mode != SpaceFlightMode.Flying) return false;
             if (inwardSpeedMps < SafeImpactSpeed) return false;
             var self = Instance;

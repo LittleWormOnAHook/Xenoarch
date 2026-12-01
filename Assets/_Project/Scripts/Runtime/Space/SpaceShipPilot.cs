@@ -366,7 +366,7 @@ namespace DMI.Xenoarch.SpaceFlight
             SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, _subCruise), subE) : 0f;
             SublightLevel = Mathf.Max(_subCharge * 0.25f, subE);
             if (SublightLevel > 0f) { thrustIn.z = Mathf.Max(thrustIn.z, 1f); Boost = Mathf.Max(Boost, subE); }
-            if (SublightEngaged && _subRamp > 0f) CheckSublightDrop(o, d.Builder, s, x);
+            // Sublight drop-out is a swept test after Velocity is known, so a single frame cannot tunnel past the shell.
             float turnScaleNow = Mathf.Lerp(1f, sub.turnScale, Mathf.Max(_subCharge, subE));
             turnIn *= turnScaleNow;
 
@@ -467,6 +467,8 @@ namespace DMI.Xenoarch.SpaceFlight
             }
 
             var pos = o.Focus + SpaceVector3d.From(Velocity) * dt;
+            if ((SublightEngaged || SublightSpeed > ion.maxSpeed * 1.05f) && d.Builder != null)
+                TrySweepSublightDrop(o.Focus, ref pos, ref rot, d.Builder, s);
             if (x != null)
             {
                 if (SublightSpeed > 0f && sub.fuelScale > 0f)
@@ -842,66 +844,113 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static void ShiftDiag(string msg) => UnityEngine.Debug.Log("[ShiftDiag] " + msg);
 
-        const float StationAheadDot = 0.7f;
-
-        /// <summary>Drop out early enough that the log ramp-down ends at the drop radius (no overshoot).</summary>
-        void CheckSublightDrop(SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s, ExplorationService x)
+        /// <summary>
+        /// Swept drop-out against every eligible body's (or station's) drop shell, before the ship is
+        /// allowed to advance and before terrain keep-out. A single Sublight frame can cover tens of
+        /// kilometres, so a point test at the start of the step can miss the shell and slam the terrain.
+        /// On hit: clamp onto the outer surface, hard-cut to Ion approach speed, and grant a brief
+        /// impact-damage grace so this drop cannot wreck the ship.
+        /// </summary>
+        bool TrySweepSublightDrop(SpaceVector3d start, ref SpaceVector3d end, ref Quaternion rot, SpaceSystemBuilder b, SpaceFlightSettings s)
         {
+            if (b == null || s == null) return false;
             var sub = s.sublight;
-            var pos = o.Focus;
-            var fwd = o.FocusRotation * Vector3.forward;
-            double stop = SpaceFlightMath.SublightStopDistance(SublightSpeed, s.ion.maxSpeed, sub.decelSeconds);
+            var proposed = end;
             bool haveTarget = _subTargetId != null;
+            double bestT = double.PositiveInfinity;
+            SpaceVector3d bestHit = start, bestCenter = start;
+            string bestName = null;
+
             foreach (var kv in b.Bodies)
             {
                 var a = kv.Value;
                 if (a == null || a.radius <= 0f) continue;
-                var off = a.position - pos;
-                double dist = off.Magnitude, dropR = TonysMoonApproach.SublightDropDistance(a, s);
+                double dropR = TonysMoonApproach.SublightDropDistance(a, s);
+                double dist = SpaceVector3d.Distance(start, a.position);
                 if (_subIgnoreIds.Contains(kv.Key))
                 {
-                    // Stay ignored until clearly outside the drop sphere plus stopping distance.
-                    if (dist > dropR * 1.05 + stop) _subIgnoreIds.Remove(kv.Key);
-                    continue;
+                    if (dist > dropR * 1.05) _subIgnoreIds.Remove(kv.Key);
+                    else continue;
                 }
                 // With a bound destination, only arrive at that body — not at Earth / the Sun on the way out.
                 if (haveTarget && !_subTargetLocal && kv.Key != _subTargetId) continue;
                 if (haveTarget && _subTargetLocal) continue;
-                if (Vector3.Dot(fwd, off.Normalized.ToVector3()) <= 0.2f) continue;   // only what's ahead
-                if (dist - stop > dropR) continue;
-                SublightEta = -1f;
-                DropSublight($"Sublight: dropping out near {a.displayName}.");
-                // Only park-arrive when this body is the locked / plotted destination. Unlocked free sublight
-                // must not teleport the ship to whatever happens to sit ahead (that yanked Tony's Moon
-                // "back to 40 AU" when the player unlocked and steered).
-                if (haveTarget && !_subTargetLocal && kv.Key == _subTargetId && D != null)
-                    D.ArriveInView(kv.Key);
-                return;
+                if (!SpaceFlightMath.SegmentHitsSphere(start, proposed, a.position, dropR, out double tHit, out var hit))
+                    continue;
+                if (tHit >= bestT) continue;
+                bestT = tHit; bestHit = hit; bestCenter = a.position; bestName = a.displayName;
             }
-            void Dock(SpaceDockPoints dk)
+
+            void ConsiderDock(SpaceDockPoints dk)
             {
-                if (dk == null || !SublightEngaged) return;
-                // Going to a plotted body: don't drop at stations en route. Going to a tagged dock: only that dock.
+                if (dk == null) return;
                 if (haveTarget && !_subTargetLocal) return;
                 if (haveTarget && _subTargetLocal && dk.stationId != _subTargetId) return;
-                // True position from the anchor: the transform is impostor-placed (a station 2,000 km out sits ~68 km away).
                 var an = dk.Anchor;
-                var ap = an != null ? an.position : o.ToSpace(dk.transform.position);
-                var off = ap - pos;
-                double dist = off.Magnitude, dropR = System.Math.Max(sub.stationDropDistance, s.docking.popupRange);
+                var ap = an != null ? an.position : (D != null && D.Origin != null ? D.Origin.ToSpace(dk.transform.position) : start);
+                double dropR = System.Math.Max(sub.stationDropDistance, s.docking.popupRange);
+                double dist = SpaceVector3d.Distance(start, ap);
                 if (!string.IsNullOrEmpty(dk.stationId) && _subIgnoreIds.Contains(dk.stationId))
                 {
-                    if (dist > dropR * 1.05 + stop) _subIgnoreIds.Remove(dk.stationId);
-                    return;
+                    if (dist > dropR * 1.05) _subIgnoreIds.Remove(dk.stationId);
+                    else return;
                 }
-                if (dist - stop > dropR) return;
-                if (dist > dropR && Vector3.Dot(fwd, off.Normalized.ToVector3()) <= StationAheadDot) return;   // only what's ahead (~45°), unless already inside the drop radius
-                DropSublight($"Sublight: dropping out near {dk.displayName}.");
+                if (!SpaceFlightMath.SegmentHitsSphere(start, proposed, ap, dropR, out double tHit, out var hit))
+                    return;
+                if (tHit >= bestT) return;
+                bestT = tHit; bestHit = hit; bestCenter = ap; bestName = dk.displayName;
             }
-            foreach (var dk in b.Stations) Dock(dk);
-            foreach (var dk in b.LandableDocks) Dock(dk);
-            if (SublightEngaged && _subTargetId != null && TrySubTarget(out var tp, out float tr))
-                SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, pos) - TonysMoonApproach.SublightDropDistance(_subTargetId, tr, s)) / System.Math.Max(1.0, SublightSpeed));
+            if (b.Stations != null) foreach (var dk in b.Stations) ConsiderDock(dk);
+            if (b.LandableDocks != null) foreach (var dk in b.LandableDocks) ConsiderDock(dk);
+
+            if (double.IsPositiveInfinity(bestT))
+            {
+                if (SublightEngaged && _subTargetId != null && TrySubTarget(out var tp, out float tr))
+                    SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, start) - TonysMoonApproach.SublightDropDistance(_subTargetId, tr, s)) / System.Math.Max(1.0, SublightSpeed));
+                return false;
+            }
+
+            HardCutSublight(string.IsNullOrEmpty(bestName) ? "Sublight: dropping out." : ("Sublight: dropping out near " + bestName + "."));
+            end = bestHit;
+            var inward = (bestCenter - bestHit).Normalized;
+            var look = inward.ToVector3();
+            if (look.sqrMagnitude < 1e-6f) look = rot * Vector3.forward;
+            else look.Normalize();
+            var up = rot * Vector3.up;
+            if (Mathf.Abs(Vector3.Dot(up, look)) > 0.98f) up = rot * Vector3.right;
+            rot = Quaternion.LookRotation(look, up);
+            float cap = IonApproachCap();
+            Velocity = look * cap;
+            ForwardSpeed = cap;
+            AngularVelocity = Vector3.zero;
+            return true;
+        }
+
+        void HardCutSublight(string message)
+        {
+            if (SublightEngaged) DropSublight(message);
+            else if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
+            CruiseLocked = false;
+            _subCharge = 0f;
+            _subRamp = 0f;
+            SublightSpeed = 0f;
+            SublightLevel = 0f;
+            SublightEta = -1f;
+            var d = D;
+            if (d != null)
+            {
+                if (d.Drive == SpaceDrive.Sublight) d.SetDrive(SpaceDrive.Ion);
+                if (d.Mode == SpaceFlightMode.SublightCruise) d.SetMode(SpaceFlightMode.Flying);
+            }
+            SpaceShipIntegrity.GrantTerrainImpactGrace(0.5f);
+        }
+
+        float IonApproachCap()
+        {
+            float cap = S != null && S.ion != null ? S.ion.maxSpeed : 2000f;
+            float approach = TonysMoonApproach.IonSpeedLimit;
+            if (approach > 0f) cap = Mathf.Min(cap, approach);
+            return Mathf.Max(1f, cap);
         }
 
         // ---------------------------------------------------------------- F3 autopilot hooks (SpaceDocking)

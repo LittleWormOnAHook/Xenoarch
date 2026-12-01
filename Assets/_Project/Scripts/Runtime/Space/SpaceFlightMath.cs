@@ -80,6 +80,48 @@ namespace DMI.Xenoarch.SpaceFlight
             return decelSeconds * (v - v0) / Math.Log(v / v0);
         }
 
+        /// <summary>
+        /// True when <paramref name="start"/> is already inside the sphere, or the segment start→end
+        /// first enters it. <paramref name="tHit"/> is 0..1 along the segment. <paramref name="hit"/>
+        /// lies on the sphere surface (radial projection when starting inside).
+        /// </summary>
+        public static bool SegmentHitsSphere(SpaceVector3d start, SpaceVector3d end, SpaceVector3d center, double radius, out double tHit, out SpaceVector3d hit)
+        {
+            tHit = 0.0;
+            hit = start;
+            radius = Math.Max(0.0, radius);
+            var oc = start - center;
+            double r2 = radius * radius;
+            double c0 = oc.SqrMagnitude;
+            if (c0 <= r2)
+            {
+                double m = Math.Sqrt(c0);
+                hit = m > 1e-8 ? center + oc * (radius / m) : center + new SpaceVector3d(0.0, radius, 0.0);
+                return true;
+            }
+            var d = end - start;
+            double A = d.SqrMagnitude;
+            if (A < 1e-16) return false;
+            double B = 2.0 * SpaceVector3d.Dot(oc, d);
+            double C = c0 - r2;
+            double disc = B * B - 4.0 * A * C;
+            if (disc < 0.0) return false;
+            double sqrt = Math.Sqrt(disc);
+            double inv = 0.5 / A;
+            double t1 = (-B - sqrt) * inv;
+            double t2 = (-B + sqrt) * inv;
+            double t;
+            if (t1 >= 0.0 && t1 <= 1.0) t = t1;
+            else if (t2 >= 0.0 && t2 <= 1.0) t = t2;
+            else return false;
+            tHit = t;
+            hit = start + d * t;
+            var hc = hit - center;
+            double hm = hc.Magnitude;
+            if (hm > 1e-8) hit = center + hc * (radius / hm);
+            return true;
+        }
+
         /// <summary>Log-space speed blend (ion → cruise) for a 0..1 ramp.</summary>
         public static float LogLerp(float v0, float v1, float t)
         {
