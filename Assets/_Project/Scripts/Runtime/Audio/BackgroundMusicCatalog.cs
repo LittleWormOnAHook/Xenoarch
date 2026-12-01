@@ -16,13 +16,16 @@ namespace DMI.Xenoarch.Audio
         SurfaceVolcanic = 7,
         SurfaceRocky = 8,
         SurfaceBarren = 9,
-        SurfaceAncientRuins = 10
+        SurfaceAncientRuins = 10,
+        LoadingScreen = 11
     }
 
     /// <summary>
     /// Data-driven playlists and mix settings for <see cref="BackgroundMusicDirector"/>.
     /// Loaded from Resources so it works without scene or prefab edits. Vendor clip refs may be
     /// missing on a fresh clone that does not have Ancient Empires Music Pack; the director skips them.
+    /// Main menu / loading screens prefer a local <c>MainMenu_Intro</c> clip when present, and fall
+    /// back to the Ancient Empires menu tracks if that file is missing.
     /// </summary>
     [CreateAssetMenu(menuName = "Xenoarch/Audio/Background Music Catalog", fileName = "BackgroundMusicCatalog")]
     public sealed class BackgroundMusicCatalog : ScriptableObject
@@ -60,8 +63,8 @@ namespace DMI.Xenoarch.Audio
         [Min(0f)] public float trackEndFade = 2.5f;
         [Tooltip("Default silence between tracks on exploration / surface contexts.")]
         [Min(0f)] public float defaultSilenceGap = 7f;
-        [Tooltip("Silence between tracks on the main menu (usually shorter).")]
-        [Min(0f)] public float mainMenuSilenceGap = 1f;
+        [Tooltip("Silence between tracks on the main menu and loading screens (usually none).")]
+        [Min(0f)] public float mainMenuSilenceGap = 0f;
         public bool shuffleWithoutImmediateRepeat = true;
         [Tooltip("How close (metres) the player must be to a ruin object to switch to the Ancient Ruins playlist.")]
         public float ruinsRadius = 90f;
@@ -98,8 +101,40 @@ namespace DMI.Xenoarch.Audio
         {
             var p = GetPlaylist(context);
             if (p != null && p.silenceGap >= 0f) return p.silenceGap;
-            return context == MusicContext.MainMenu ? mainMenuSilenceGap : defaultSilenceGap;
+            return IsMenuOrLoading(context) ? mainMenuSilenceGap : defaultSilenceGap;
         }
+
+        public static bool IsMenuOrLoading(MusicContext context) =>
+            context == MusicContext.MainMenu || context == MusicContext.LoadingScreen;
+
+        public const string IntroClipName = "MainMenu_Intro";
+
+        /// <summary>
+        /// When a local MainMenu_Intro clip is present, use only that clip so the menu theme
+        /// is not shuffled with Ancient Empires fallbacks. If it is missing, keep every valid track.
+        /// </summary>
+        public static int CollectMenuTracks(AudioClip[] source, AudioClip[] buffer)
+        {
+            if (buffer == null) return 0;
+            AudioClip intro = null;
+            if (source != null)
+            {
+                for (int i = 0; i < source.Length; i++)
+                {
+                    var c = source[i];
+                    if (c != null && c.name == IntroClipName) { intro = c; break; }
+                }
+            }
+            if (intro != null)
+            {
+                buffer[0] = intro;
+                return 1;
+            }
+            return CollectValid(source, buffer);
+        }
+
+        public static bool IsIntroClip(AudioClip clip) =>
+            clip != null && clip.name == IntroClipName;
 
         /// <summary>Copies present (non-null) clips from a playlist or override into <paramref name="buffer"/>.</summary>
         public static int CollectValid(AudioClip[] source, AudioClip[] buffer)

@@ -15,6 +15,7 @@ namespace DMI.Xenoarch.Editor
     public static class BackgroundMusicCatalogBuilder
     {
         const string PackRoot = "Assets/AncientEmpiresMusicPack";
+        const string IntroPath = "Assets/_Project/Audio/Music/MainMenu_Intro.mp3";
         const string ResourcesAudio = "Assets/_Project/Resources/Audio";
         public const string CatalogPath = ResourcesAudio + "/BackgroundMusicCatalog.asset";
         const string PopulateTrigger = "Temp/xenoarch_populate_bgmusic.trigger";
@@ -53,7 +54,7 @@ namespace DMI.Xenoarch.Editor
             cat.crossfadeDuration = 3f;
             cat.trackEndFade = 2.5f;
             cat.defaultSilenceGap = 7f;
-            cat.mainMenuSilenceGap = 1f;
+            cat.mainMenuSilenceGap = 0f;
             cat.shuffleWithoutImmediateRepeat = true;
             cat.ruinsRadius = 90f;
             cat.playlists = BuildPlaylists(clips);
@@ -118,13 +119,46 @@ namespace DMI.Xenoarch.Editor
             };
         }
 
+        static AudioClip LoadIntro()
+        {
+            var intro = AssetDatabase.LoadAssetAtPath<AudioClip>(IntroPath);
+            if (intro != null) return intro;
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Audio/Music")) return null;
+            foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_Project/Audio/Music" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (clip != null && clip.name == BackgroundMusicCatalog.IntroClipName) return clip;
+            }
+            return null;
+        }
+
+        static BackgroundMusicCatalog.Playlist MenuOrFallback(MusicContext context, Dictionary<string, AudioClip> clips)
+        {
+            var fallback = new[]
+            {
+                "Ephesus the Golden City", "Via dei Fori Imperiali", "Tempel of Baalbek",
+                "Temple of Horus", "Ancient Delphi"
+            };
+            var intro = LoadIntro();
+            var list = new System.Collections.Generic.List<AudioClip>();
+            if (intro != null) list.Add(intro);
+            var rest = Tracks(clips, fallback);
+            for (int i = 0; i < rest.Length; i++)
+                if (rest[i] != null && !list.Contains(rest[i])) list.Add(rest[i]);
+            return new BackgroundMusicCatalog.Playlist
+            {
+                context = context,
+                silenceGap = 0f,
+                tracks = list.ToArray()
+            };
+        }
+
         static BackgroundMusicCatalog.Playlist[] BuildPlaylists(Dictionary<string, AudioClip> clips)
         {
             return new[]
             {
-                List(MusicContext.MainMenu, 1f, clips,
-                    "Ephesus the Golden City", "Via dei Fori Imperiali", "Tempel of Baalbek",
-                    "Temple of Horus", "Ancient Delphi"),
+                MenuOrFallback(MusicContext.MainMenu, clips),
                 List(MusicContext.ShipInterior, 8f, clips,
                     "The Secret of the Cathedral", "Ancient Delphi", "The Amberd Fortress",
                     "Shadows of Angkor Wat", "The Monasteries of Meteora", "Via dei Fori Imperiali"),
@@ -156,6 +190,7 @@ namespace DMI.Xenoarch.Editor
                     "Shadows of Angkor Wat", "Cave Temples of Badami", "Treasures of the Ellora caves",
                     "The Tomb of Ramses II", "Temple of Horus", "Ancient Delphi",
                     "Tempel of Baalbek", "Tiger's Nest"),
+                MenuOrFallback(MusicContext.LoadingScreen, clips),
             };
         }
 

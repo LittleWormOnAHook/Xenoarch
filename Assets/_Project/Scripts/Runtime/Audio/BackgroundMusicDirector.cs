@@ -245,6 +245,13 @@ namespace DMI.Xenoarch.Audio
             if (float.IsNaN(remain) || remain < 0f) remain = 0f;
             if (fadeOut > 0f && remain <= fadeOut && !_ending)
             {
+                var next = PickNext(_activeTracks);
+                // Menu / loading: crossfade into the next (often the same) clip with no dead air.
+                if (next != null && cat.SilenceGap(_context) <= 0.01f)
+                {
+                    StartFadeTo(next);
+                    return;
+                }
                 _ending = true;
                 // Fade to silence on the front deck, then gap, then the next track.
                 if (!StartFadeTo(null))
@@ -399,8 +406,10 @@ namespace DMI.Xenoarch.Audio
             bool sameCtx = _hasContext && ctx == _context;
             if (!force && sameCtx && sameList) return;
 
-            // If the current clip already belongs to the new playlist, keep it and just retarget.
-            bool keep = Front.clip != null && Front.isPlaying && Contains(tracks, Front.clip) && !_ending && !_inGap;
+            // If the current (or incoming) clip already belongs to the new playlist, keep it
+            // and just retarget — so MainMenu_Intro continues through MainMenu <-> LoadingScreen.
+            var current = PlayingClip();
+            bool keep = current != null && Contains(tracks, current) && !_ending && !_inGap;
             _context = ctx;
             _hasContext = true;
             _activeTracks = tracks ?? System.Array.Empty<AudioClip>();
@@ -454,7 +463,9 @@ namespace DMI.Xenoarch.Audio
                 var p = cat.GetPlaylist(context);
                 source = p != null ? p.tracks : null;
             }
-            int n = BackgroundMusicCatalog.CollectValid(source, _scratch);
+            int n = BackgroundMusicCatalog.IsMenuOrLoading(context)
+                ? BackgroundMusicCatalog.CollectMenuTracks(source, _scratch)
+                : BackgroundMusicCatalog.CollectValid(source, _scratch);
             if (n == 0) { tracks = System.Array.Empty<AudioClip>(); return; }
             var copy = new AudioClip[n];
             for (int i = 0; i < n; i++) copy[i] = _scratch[i];
@@ -466,6 +477,9 @@ namespace DMI.Xenoarch.Audio
             overrideTracks = null;
             var scene = SceneManager.GetActiveScene();
             string sceneName = scene.name ?? "";
+
+            if (LoadingVisible())
+                return MusicContext.LoadingScreen;
 
             if (sceneName == SceneNames.MainMenu || sceneName == SceneNames.Bootstrap)
                 return MusicContext.MainMenu;
@@ -522,6 +536,21 @@ namespace DMI.Xenoarch.Audio
             }
 
             return InferSurface(body, bodyId, sceneName);
+        }
+
+        static bool LoadingVisible()
+        {
+            if (SceneLoader.Busy) return true;
+            if (UIState.IsOpen(Panels.Loading)) return true;
+            var scenes = XenoarchRuntime.Scenes;
+            return scenes != null && scenes.IsLoading;
+        }
+
+        AudioClip PlayingClip()
+        {
+            if (_fading && Back.clip != null && Back.isPlaying) return Back.clip;
+            if (Front.clip != null && (Front.isPlaying || _fading)) return Front.clip;
+            return null;
         }
 
         static bool IsStationScene(string sceneName)

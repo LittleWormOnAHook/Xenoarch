@@ -15,12 +15,13 @@ MonoBehaviour:
   playlists:
   - context: 0
     tracks:
+    - {fileID: 8300000, guid: 87acd3f4fbfeb634bb0cfe43f98e9e16, type: 3}
     - {fileID: 8300000, guid: ab2f70d435705674cb36a42f58e7b114, type: 3}
     - {fileID: 8300000, guid: b64126486f9330e44bf3be065b806196, type: 3}
     - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
     - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
     - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
-    silenceGap: 1
+    silenceGap: 0
   - context: 1
     tracks:
     - {fileID: 8300000, guid: 0cded8d351397a0499dd745407ff0b92, type: 3}
@@ -112,6 +113,15 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
     - {fileID: 8300000, guid: 89aa1243498d2c84a8e9be3a690136ec, type: 3}
     silenceGap: 6
+  - context: 11
+    tracks:
+    - {fileID: 8300000, guid: 87acd3f4fbfeb634bb0cfe43f98e9e16, type: 3}
+    - {fileID: 8300000, guid: ab2f70d435705674cb36a42f58e7b114, type: 3}
+    - {fileID: 8300000, guid: b64126486f9330e44bf3be065b806196, type: 3}
+    - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
+    - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    silenceGap: 0
   bodyOverrides:
   - bodyId: body.sol.moon
     sceneName: Moon_Excavation_01
@@ -200,6 +210,6 @@ MonoBehaviour:
   crossfadeDuration: 3
   trackEndFade: 2.5
   defaultSilenceGap: 7
-  mainMenuSilenceGap: 1
+  mainMenuSilenceGap: 0
   shuffleWithoutImmediateRepeat: 1
   ruinsRadius: 90
