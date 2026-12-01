@@ -73,6 +73,11 @@ namespace DMI.Xenoarch.SpaceFlight
             return l;
         }
 
+        static void HardenPlateLabel(Label l)
+        {
+            l.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 1.25f, color = new Color(0f, 0f, 0f, 0.92f) };
+        }
+
         static void Round(VisualElement e, float r)
         {
             e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
@@ -171,13 +176,15 @@ namespace DMI.Xenoarch.SpaceFlight
             leftTitle.text = "INTEGRITY  ·  STRATA";
             leftTitle.style.position = Position.Absolute;
             leftTitle.style.left = 16f; leftTitle.style.top = 10f;
+            leftTitle.style.letterSpacing = 1f;
+            HardenPlateLabel(leftTitle);
             _leftPlate.Add(leftTitle);
             _shieldName = L(12f, XenoarchPalette.Text, true); _shieldName.text = "SHIELD";
             _shieldVal = L(13f, XenoarchPalette.Highlight, true, TextAnchor.MiddleRight);
             _hullName = L(12f, XenoarchPalette.Text, true); _hullName.text = "HULL";
             _hullVal = L(13f, XenoarchPalette.Primary, true, TextAnchor.MiddleRight);
             foreach (var lab in new[] { _shieldName, _shieldVal, _hullName, _hullVal })
-            { lab.style.position = Position.Absolute; _leftPlate.Add(lab); }
+            { lab.style.position = Position.Absolute; HardenPlateLabel(lab); _leftPlate.Add(lab); }
             _root.Add(_leftPlate);
 
             _rightPlate = MakePlate();
@@ -189,6 +196,8 @@ namespace DMI.Xenoarch.SpaceFlight
             rightTitle.text = "RESERVES  ·  SPOOL";
             rightTitle.style.position = Position.Absolute;
             rightTitle.style.left = 16f; rightTitle.style.top = 10f;
+            rightTitle.style.letterSpacing = 1f;
+            HardenPlateLabel(rightTitle);
             _rightPlate.Add(rightTitle);
             _fuelTitle = L(12f, XenoarchPalette.Text, true); _fuelTitle.text = "FUEL";
             _fuelVal = L(13f, XenoarchPalette.Highlight, true);
@@ -196,7 +205,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _spoolVal = L(13f, XenoarchPalette.Secondary, true);
             _spoolState = L(12f, XenoarchPalette.Secondary, true, TextAnchor.MiddleCenter);
             foreach (var lab in new[] { _fuelTitle, _fuelVal, _spoolTitle, _spoolVal, _spoolState })
-            { lab.style.position = Position.Absolute; _rightPlate.Add(lab); }
+            { lab.style.position = Position.Absolute; HardenPlateLabel(lab); _rightPlate.Add(lab); }
             _root.Add(_rightPlate);
 
             _watermark = L(13f, XenoarchPalette.A(XenoarchPalette.Primary, 0.35f), false, TextAnchor.MiddleCenter);
@@ -212,8 +221,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var e = E();
             e.style.position = Position.Absolute;
-            e.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.75f);
-            Round(e, 8f);
+            e.style.backgroundColor = Color.clear;
             e.generateVisualContent += PaintCornerBrackets;
             return e;
         }
@@ -444,10 +452,12 @@ namespace DMI.Xenoarch.SpaceFlight
             var p = ctx.painter2D;
             var rc = ctx.visualElement.contentRect;
             var f = _frame;
+            var cyan = XenoarchPalette.Highlight;
             void Bar(float y, float fill, Color col, bool show)
             {
                 float x = 0f, w = rc.width, h = 22f;
-                p.fillColor = XenoarchPalette.A(XenoarchPalette.PanelDark, 0.9f);
+                // Subtle dark track so the fill stays readable on bright planets, without a heavy opaque box.
+                p.fillColor = new Color(0f, 0.04f, 0.05f, 0.42f);
                 p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
                 p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Fill();
                 if (show)
@@ -466,7 +476,7 @@ namespace DMI.Xenoarch.SpaceFlight
                         p.LineTo(new Vector2(x + ww, y0 + slice)); p.LineTo(new Vector2(x, y0 + slice)); p.ClosePath(); p.Fill();
                     }
                 }
-                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.55f);
+                p.strokeColor = XenoarchPalette.A(cyan, 0.55f);
                 p.lineWidth = 1f;
                 p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
                 p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Stroke();
@@ -479,10 +489,19 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var p = ctx.painter2D;
             var f = _frame;
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
             // fuel vial
             float vx = 24f, vy = 42f, vw = 36f, vh = 100f;
-            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.8f);
-            p.lineWidth = 2f;
+            p.fillColor = new Color(0f, 0.04f, 0.05f, 0.42f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(vx + 2f, vy + 6f));
+            p.LineTo(new Vector2(vx + 2f, vy + vh - 6f));
+            p.LineTo(new Vector2(vx + vw - 2f, vy + vh - 6f));
+            p.LineTo(new Vector2(vx + vw - 2f, vy + 6f));
+            p.ClosePath(); p.Fill();
+            p.strokeColor = XenoarchPalette.A(cyan, 0.75f);
+            p.lineWidth = 1f;
             p.BeginPath();
             p.MoveTo(new Vector2(vx, vy + 6f));
             p.LineTo(new Vector2(vx, vy + vh - 6f));
@@ -494,10 +513,17 @@ namespace DMI.Xenoarch.SpaceFlight
             p.LineTo(new Vector2(vx + 6f, vy));
             p.Arc(new Vector2(vx + 6f, vy + 6f), 6f, 90f, 180f);
             p.ClosePath(); p.Stroke();
+            // Amber cap tick
+            p.strokeColor = XenoarchPalette.A(amber, 0.9f);
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(vx + 4f, vy - 3f));
+            p.LineTo(new Vector2(vx + vw - 4f, vy - 3f));
+            p.Stroke();
             float fillH = (vh - 6f) * Mathf.Clamp01(f.fuel01);
             if (fillH > 1f)
             {
-                p.fillColor = XenoarchPalette.A(XenoarchPalette.Highlight, 0.8f);
+                p.fillColor = XenoarchPalette.A(cyan, 0.85f);
                 float top = vy + vh - 3f - fillH;
                 p.BeginPath();
                 p.MoveTo(new Vector2(vx + 3f, top));
@@ -509,16 +535,18 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // sublight spool ring
             float sx = 230f, sy = 92f, sr = 40f;
-            var col = f.sublight || f.spool01 > 0.05f ? XenoarchPalette.Primary : XenoarchPalette.Secondary;
-            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.65f);
-            p.lineWidth = 2f;
+            var col = f.sublight || f.spool01 > 0.05f ? amber : XenoarchPalette.Secondary;
+            p.strokeColor = XenoarchPalette.A(cyan, 0.45f);
+            p.lineWidth = 1.25f;
             p.BeginPath(); p.Arc(new Vector2(sx, sy), sr, 0f, 360f); p.Stroke();
-            p.strokeColor = col; p.lineWidth = 5f; p.lineCap = LineCap.Butt;
-            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr - 6f, -90f, -90f + 360f * Mathf.Clamp01(f.spool01)); p.Stroke();
-            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.4f); p.lineWidth = 1f;
+            p.strokeColor = col; p.lineWidth = 3.5f; p.lineCap = LineCap.Butt;
+            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr - 5f, -90f, -90f + 360f * Mathf.Clamp01(f.spool01)); p.Stroke();
             for (int i = 0; i < 4; i++)
             {
                 float a = i * 90f * Mathf.Deg2Rad;
+                // 270° is up in this Painter2D convention; mark it with a short amber tick.
+                p.strokeColor = XenoarchPalette.A(i == 3 ? amber : cyan, i == 3 ? 0.9f : 0.5f);
+                p.lineWidth = 1f;
                 p.BeginPath();
                 p.MoveTo(new Vector2(sx + (sr - 14f) * Mathf.Cos(a), sy + (sr - 14f) * Mathf.Sin(a)));
                 p.LineTo(new Vector2(sx + (sr - 8f) * Mathf.Cos(a), sy + (sr - 8f) * Mathf.Sin(a)));
@@ -530,14 +558,27 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var p = ctx.painter2D;
             var rc = ctx.visualElement.contentRect;
-            float w = rc.width, h = rc.height, arm = 14f, m = 1f;
-            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.8f);
-            p.lineWidth = 2f;
+            float w = rc.width, h = rc.height, arm = 16f, m = 1f;
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            p.strokeColor = XenoarchPalette.A(cyan, 0.85f);
+            p.lineWidth = 1f;
             void Corner(float x, float y, float dx, float dy)
             {
                 p.BeginPath(); p.MoveTo(new Vector2(x + dx * arm, y)); p.LineTo(new Vector2(x, y)); p.LineTo(new Vector2(x, y + dy * arm)); p.Stroke();
             }
             Corner(m, m, 1, 1); Corner(w - m, m, -1, 1); Corner(m, h - m, 1, -1); Corner(w - m, h - m, -1, -1);
+
+            // Short amber ticks at the inner ends of the top brackets.
+            p.strokeColor = XenoarchPalette.A(amber, 0.9f);
+            p.lineWidth = 1f;
+            p.BeginPath(); p.MoveTo(new Vector2(m + arm, m)); p.LineTo(new Vector2(m + arm, m + 4f)); p.Stroke();
+            p.BeginPath(); p.MoveTo(new Vector2(w - m - arm, m)); p.LineTo(new Vector2(w - m - arm, m + 4f)); p.Stroke();
+
+            // Thin teal hairline under the 12 px header.
+            p.strokeColor = XenoarchPalette.A(cyan, 0.45f);
+            p.lineWidth = 1f;
+            p.BeginPath(); p.MoveTo(new Vector2(16f, 28f)); p.LineTo(new Vector2(w - 16f, 28f)); p.Stroke();
         }
 
         // ---------------------------------------------------------------- update
