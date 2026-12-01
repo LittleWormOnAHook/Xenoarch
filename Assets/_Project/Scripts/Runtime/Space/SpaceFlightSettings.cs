@@ -543,7 +543,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("1P helm star streaks outside the cockpit window (space layer only).")]
             public bool enabled = true;
             [Tooltip("How many streaks to keep in the pool.")]
-            [Range(0, 400)] public int count = 80;
+            [Range(0, 400)] public int count = 20;
             [Tooltip("Speed (m/s) below which the effect fades out.")]
             [Range(0f, 500f)] public float speedThreshold = 12f;
             [Tooltip("Log-scale reference for the most stretched sublight streaks (m/s).")]
@@ -561,7 +561,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Minimum distance in front of SpaceCamera (metres). Keeps streaks outside the cockpit.")]
             [Range(0.5f, 30f)] public float spawnNear = 2.5f;
             [Range(0.05f, 8f)] public float fadeSeconds = 0.55f;
-            public Color color = new Color(0.85f, 0.93f, 1f, 0.9f);
+            public Color color = new Color(0.85f, 0.93f, 1f, 0.225f);
         }
 
         static SpaceFlightSettings _active;

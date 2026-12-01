@@ -303,7 +303,7 @@ MonoBehaviour:
     exitDurationSeconds: 1.4
   starTracers:
     enabled: 1
-    count: 80
+    count: 20
     speedThreshold: 12
     sublightReferenceSpeed: 20000
     minLength: 2
@@ -316,4 +316,4 @@ MonoBehaviour:
     spawnDepth: 50
     spawnNear: 2.5
     fadeSeconds: 0.55
-    color: {r: 0.85, g: 0.93, b: 1, a: 0.9}
+    color: {r: 0.85, g: 0.93, b: 1, a: 0.225}

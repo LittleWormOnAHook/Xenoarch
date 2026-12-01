@@ -854,10 +854,31 @@ namespace DMI.Xenoarch.SpaceFlight
         static void FormatSpeed(float mps, bool sublight, out string speed, out string unit)
         {
             float a = Mathf.Abs(mps);
-            if (a >= 10000f) { speed = $"{a / 1000f:0.0}k"; unit = sublight ? "m/s  ·  FTL" : "m/s"; }
-            else if (a >= 1000f) { speed = $"{a / 1000f:0.0}k"; unit = "m/s"; }
-            else { speed = $"{a:0}"; unit = "m/s"; }
+            if (a >= 1000f) speed = $"{a / 1000f:0.0}k";
+            else speed = $"{a:0}";
+            if (TryWarpFactor(a, out float warp, out bool max))
+                unit = max ? "m/s  ·  WARP 6.0  MAX" : $"m/s  ·  WARP {warp:0.0}";
+            else if (a >= 10000f && sublight)
+                unit = "m/s  ·  FTL";
+            else
+                unit = "m/s";
             if (mps < -0.5f) speed = "−" + speed;
+        }
+
+        /// <summary>Incremental warp factor from true speed. 16 km/s = 1.0, 40 = 2.0, 100 = 3.0,
+        /// 200 = 4.0, just under 350 = 5.0, 350 km/s and above = 6.0 MAX.</summary>
+        static bool TryWarpFactor(float speedMps, out float warp, out bool max)
+        {
+            const float w1 = 16000f, w2 = 40000f, w3 = 100000f, w4 = 200000f, w5 = 350000f;
+            float a = Mathf.Abs(speedMps);
+            max = a >= w5;
+            if (a < w1) { warp = 0f; max = false; return false; }
+            if (max) { warp = 6f; return true; }
+            if (a < w2) warp = Mathf.Lerp(1f, 2f, Mathf.InverseLerp(w1, w2, a));
+            else if (a < w3) warp = Mathf.Lerp(2f, 3f, Mathf.InverseLerp(w2, w3, a));
+            else if (a < w4) warp = Mathf.Lerp(3f, 4f, Mathf.InverseLerp(w3, w4, a));
+            else warp = Mathf.Lerp(4f, 5f, Mathf.InverseLerp(w4, w5, a));
+            return true;
         }
 
         static string TargetMeta(SpaceTarget c, SpaceFlightSettings s, float signal)
