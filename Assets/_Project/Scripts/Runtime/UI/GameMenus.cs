@@ -20,6 +20,11 @@ namespace DMI.Xenoarch.UI
         public static float MasterVolume { get => PlayerPrefs.GetFloat(P + "masterVolume", 1f); set => PlayerPrefs.SetFloat(P + "masterVolume", Mathf.Clamp01(value)); }
         /// <summary>UI-only volume, applied on top of <see cref="MasterVolume"/> (no dedicated slider yet).</summary>
         public static float UiVolume { get => PlayerPrefs.GetFloat(P + "uiVolume", 1f); set => PlayerPrefs.SetFloat(P + "uiVolume", Mathf.Clamp01(value)); }
+        /// <summary>Music category volume, applied on the music decks on top of <see cref="MasterVolume"/> (which drives AudioListener.volume).</summary>
+        public static float MusicVolume { get => PlayerPrefs.GetFloat(P + "musicVolume", 1f); set => PlayerPrefs.SetFloat(P + "musicVolume", Mathf.Clamp01(value)); }
+        public static bool MusicMuted { get => PlayerPrefs.GetInt(P + "musicMuted", 0) == 1; set => PlayerPrefs.SetInt(P + "musicMuted", value ? 1 : 0); }
+        /// <summary>Fired after <see cref="Apply"/> so systems like background music can catch volume changes without clicks.</summary>
+        public static event Action Applied;
         public static bool Fullscreen { get => PlayerPrefs.GetInt(P + "fullscreen", Screen.fullScreen ? 1 : 0) == 1; set => PlayerPrefs.SetInt(P + "fullscreen", value ? 1 : 0); }
         public static bool VSync { get => PlayerPrefs.GetInt(P + "vsync", 1) == 1; set => PlayerPrefs.SetInt(P + "vsync", value ? 1 : 0); }
 
@@ -31,6 +36,7 @@ namespace DMI.Xenoarch.UI
             Screen.fullScreen = Fullscreen;
 #endif
             PlayerPrefs.Save();
+            Applied?.Invoke();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -298,6 +304,10 @@ namespace DMI.Xenoarch.UI
             var vol = new Slider("Master volume", 0f, 1f) { value = GameSettings.MasterVolume };
             vol.RegisterValueChangedCallback(e => { GameSettings.MasterVolume = e.newValue; GameSettings.Apply(); });
             p.Add(vol);
+            var music = new Slider("Music volume", 0f, 1f) { value = GameSettings.MusicVolume };
+            music.RegisterValueChangedCallback(e => { GameSettings.MusicVolume = e.newValue; GameSettings.Apply(); });
+            p.Add(music);
+            Toggle(p, "Mute music", GameSettings.MusicMuted, v => GameSettings.MusicMuted = v);
             Toggle(p, "Fullscreen", GameSettings.Fullscreen, v => GameSettings.Fullscreen = v);
             Toggle(p, "VSync", GameSettings.VSync, v => GameSettings.VSync = v);
             foreach (var c in p.Children()) { c.style.color = XenoarchPalette.Text; c.style.marginTop = 6; }

@@ -1,0 +1,205 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a203fbf45f24334a06321b2cd4fe3d0, type: 3}
+  m_Name: BackgroundMusicCatalog
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Audio.BackgroundMusicCatalog
+  playlists:
+  - context: 0
+    tracks:
+    - {fileID: 8300000, guid: ab2f70d435705674cb36a42f58e7b114, type: 3}
+    - {fileID: 8300000, guid: b64126486f9330e44bf3be065b806196, type: 3}
+    - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
+    - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    silenceGap: 1
+  - context: 1
+    tracks:
+    - {fileID: 8300000, guid: 0cded8d351397a0499dd745407ff0b92, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    - {fileID: 8300000, guid: db6d74430d1ffed4ebd6e12c7ede62eb, type: 3}
+    - {fileID: 8300000, guid: a5f29d01cbc3bc040ae9e3501c853800, type: 3}
+    - {fileID: 8300000, guid: 478725896fdf6884dae26c6e6a44fda7, type: 3}
+    - {fileID: 8300000, guid: b64126486f9330e44bf3be065b806196, type: 3}
+    silenceGap: 8
+  - context: 2
+    tracks:
+    - {fileID: 8300000, guid: 478725896fdf6884dae26c6e6a44fda7, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: 89aa1243498d2c84a8e9be3a690136ec, type: 3}
+    - {fileID: 8300000, guid: db6d74430d1ffed4ebd6e12c7ede62eb, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    - {fileID: 8300000, guid: ab2f70d435705674cb36a42f58e7b114, type: 3}
+    silenceGap: 6
+  - context: 3
+    tracks:
+    - {fileID: 8300000, guid: b64126486f9330e44bf3be065b806196, type: 3}
+    - {fileID: 8300000, guid: ab2f70d435705674cb36a42f58e7b114, type: 3}
+    - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
+    - {fileID: 8300000, guid: 0cded8d351397a0499dd745407ff0b92, type: 3}
+    - {fileID: 8300000, guid: db6d74430d1ffed4ebd6e12c7ede62eb, type: 3}
+    silenceGap: 3
+  - context: 4
+    tracks:
+    - {fileID: 8300000, guid: 1f38bc7d2d99c1746926ca3be74eefb1, type: 3}
+    - {fileID: 8300000, guid: b317346fee7a42146a7f5536e589c8ea, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: 9cfd7b230b4903847bd1da6fea7c2600, type: 3}
+    - {fileID: 8300000, guid: 0bc1a29a5cee7c9459a4d8635c90c113, type: 3}
+    - {fileID: 8300000, guid: 97828a1af6806a8478509cc343cb4dae, type: 3}
+    silenceGap: 5
+  - context: 5
+    tracks:
+    - {fileID: 8300000, guid: 9cfd7b230b4903847bd1da6fea7c2600, type: 3}
+    - {fileID: 8300000, guid: a9db347901b53a24d82495dfbb309eea, type: 3}
+    - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
+    - {fileID: 8300000, guid: 51e06901923d5ab4d8e632bb9c99df9e, type: 3}
+    - {fileID: 8300000, guid: 1f38bc7d2d99c1746926ca3be74eefb1, type: 3}
+    - {fileID: 8300000, guid: b317346fee7a42146a7f5536e589c8ea, type: 3}
+    silenceGap: 8
+  - context: 6
+    tracks:
+    - {fileID: 8300000, guid: 89aa1243498d2c84a8e9be3a690136ec, type: 3}
+    - {fileID: 8300000, guid: 478725896fdf6884dae26c6e6a44fda7, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: 0bc1a29a5cee7c9459a4d8635c90c113, type: 3}
+    - {fileID: 8300000, guid: b317346fee7a42146a7f5536e589c8ea, type: 3}
+    - {fileID: 8300000, guid: db6d74430d1ffed4ebd6e12c7ede62eb, type: 3}
+    silenceGap: 8
+  - context: 7
+    tracks:
+    - {fileID: 8300000, guid: a5f29d01cbc3bc040ae9e3501c853800, type: 3}
+    - {fileID: 8300000, guid: f31ad68d01a87e94a9952a150d60c39f, type: 3}
+    - {fileID: 8300000, guid: b3d608e08266de146b59a8ea1b16f476, type: 3}
+    - {fileID: 8300000, guid: 51e06901923d5ab4d8e632bb9c99df9e, type: 3}
+    - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    silenceGap: 8
+  - context: 8
+    tracks:
+    - {fileID: 8300000, guid: b317346fee7a42146a7f5536e589c8ea, type: 3}
+    - {fileID: 8300000, guid: 1f38bc7d2d99c1746926ca3be74eefb1, type: 3}
+    - {fileID: 8300000, guid: 0bc1a29a5cee7c9459a4d8635c90c113, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    - {fileID: 8300000, guid: db6d74430d1ffed4ebd6e12c7ede62eb, type: 3}
+    silenceGap: 8
+  - context: 9
+    tracks:
+    - {fileID: 8300000, guid: f31ad68d01a87e94a9952a150d60c39f, type: 3}
+    - {fileID: 8300000, guid: b3d608e08266de146b59a8ea1b16f476, type: 3}
+    - {fileID: 8300000, guid: a9db347901b53a24d82495dfbb309eea, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: 51e06901923d5ab4d8e632bb9c99df9e, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    silenceGap: 8
+  - context: 10
+    tracks:
+    - {fileID: 8300000, guid: a5f29d01cbc3bc040ae9e3501c853800, type: 3}
+    - {fileID: 8300000, guid: f31ad68d01a87e94a9952a150d60c39f, type: 3}
+    - {fileID: 8300000, guid: b3d608e08266de146b59a8ea1b16f476, type: 3}
+    - {fileID: 8300000, guid: 51e06901923d5ab4d8e632bb9c99df9e, type: 3}
+    - {fileID: 8300000, guid: c707a418dd33ac94a8140b91cac02971, type: 3}
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    - {fileID: 8300000, guid: 94f536ac352ef184eac69025c1993b6f, type: 3}
+    - {fileID: 8300000, guid: 89aa1243498d2c84a8e9be3a690136ec, type: 3}
+    silenceGap: 6
+  bodyOverrides:
+  - bodyId: body.sol.moon
+    sceneName: Moon_Excavation_01
+    context: 9
+    tracks: []
+  - bodyId: body.sol.mars
+    sceneName: Mars_Excavation_01
+    context: 5
+    tracks: []
+  - bodyId: body.sol.tonys_moon
+    sceneName: TonysMoon_Surface
+    context: 9
+    tracks:
+    - {fileID: 8300000, guid: dc46372c8b55f7447b12ca9b14591201, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+    - {fileID: 8300000, guid: f31ad68d01a87e94a9952a150d60c39f, type: 3}
+    - {fileID: 8300000, guid: 89aa1243498d2c84a8e9be3a690136ec, type: 3}
+    - {fileID: 8300000, guid: b3d608e08266de146b59a8ea1b16f476, type: 3}
+  - bodyId: body.sol.mercury
+    sceneName: Mercury_Excavation_01
+    context: 9
+    tracks: []
+  - bodyId: body.sol.venus
+    sceneName: Venus_Excavation_01
+    context: 7
+    tracks: []
+  - bodyId: body.sol.ceres
+    sceneName: Ceres_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.vesta
+    sceneName: Vesta_Excavation_01
+    context: 8
+    tracks: []
+  - bodyId: body.sol.psyche
+    sceneName: Psyche_Excavation_01
+    context: 9
+    tracks: []
+  - bodyId: body.sol.io
+    sceneName: Io_Excavation_01
+    context: 7
+    tracks:
+    - {fileID: 8300000, guid: a5f29d01cbc3bc040ae9e3501c853800, type: 3}
+    - {fileID: 8300000, guid: f31ad68d01a87e94a9952a150d60c39f, type: 3}
+    - {fileID: 8300000, guid: b3d608e08266de146b59a8ea1b16f476, type: 3}
+    - {fileID: 8300000, guid: 51e06901923d5ab4d8e632bb9c99df9e, type: 3}
+    - {fileID: 8300000, guid: 24e26f16f74b85e4f9fde7b534142698, type: 3}
+  - bodyId: body.sol.europa
+    sceneName: Europa_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.ganymede
+    sceneName: Ganymede_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.callisto
+    sceneName: Callisto_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.titan
+    sceneName: Titan_Excavation_01
+    context: 5
+    tracks:
+    - {fileID: 8300000, guid: 9cfd7b230b4903847bd1da6fea7c2600, type: 3}
+    - {fileID: 8300000, guid: a9db347901b53a24d82495dfbb309eea, type: 3}
+    - {fileID: 8300000, guid: b317346fee7a42146a7f5536e589c8ea, type: 3}
+    - {fileID: 8300000, guid: 0bc1a29a5cee7c9459a4d8635c90c113, type: 3}
+    - {fileID: 8300000, guid: 97828a1af6806a8478509cc343cb4dae, type: 3}
+  - bodyId: body.sol.enceladus
+    sceneName: Enceladus_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.miranda
+    sceneName: Miranda_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.triton
+    sceneName: Triton_Excavation_01
+    context: 6
+    tracks: []
+  - bodyId: body.sol.pluto
+    sceneName: Pluto_Excavation_01
+    context: 6
+    tracks: []
+  baseVolume: 0.55
+  crossfadeDuration: 3
+  trackEndFade: 2.5
+  defaultSilenceGap: 7
+  mainMenuSilenceGap: 1
+  shuffleWithoutImmediateRepeat: 1
+  ruinsRadius: 90
