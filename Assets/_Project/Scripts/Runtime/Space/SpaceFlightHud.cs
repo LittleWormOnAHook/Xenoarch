@@ -571,9 +571,10 @@ namespace DMI.Xenoarch.SpaceFlight
             float scale = Mathf.Max(0.5f, s.hud.scale);
             float arcS = scale * Mathf.Max(0.5f, s.hud.flightHudArcScale);
             float plateS = scale * Mathf.Max(0.5f, s.hud.flightHudPlateScale);
+            float reticleS = scale * Mathf.Max(0.5f, s.hud.flightHudReticleScale);
 
             Gather(d, s);
-            Layout(W, H, sx, sy, scale, arcS, plateS);
+            Layout(W, H, sx, sy, scale, arcS, plateS, reticleS);
             TickMeters(d, s);
             RefreshLabels();
 
@@ -638,7 +639,7 @@ namespace DMI.Xenoarch.SpaceFlight
             return Mathf.Repeat(yaw, 360f);
         }
 
-        void Layout(float W, float H, float sx, float sy, float scale, float arcS, float plateS)
+        void Layout(float W, float H, float sx, float sy, float scale, float arcS, float plateS, float reticleS)
         {
             var f = _frame;
             // Heading tape at the top centre.
@@ -690,48 +691,52 @@ namespace DMI.Xenoarch.SpaceFlight
             _reticleVe.style.top = ry - reticle * 0.5f;
             _reticleVe.style.width = reticle;
             _reticleVe.style.height = reticle;
-            _reticleVe.style.scale = new Scale(new Vector2(scale, scale));
+            _reticleVe.style.scale = new Scale(new Vector2(reticleS, reticleS));
             _reticleVe.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-            _markLab.style.left = rx + 88f * scale;
-            _markLab.style.top = ry - 8f * scale;
-            _markLab.style.fontSize = 11f * scale;
-            LayoutMeters(W, H, sx, sy, scale, rx, ry, hideReticle);
+            _markLab.style.left = rx + 88f * reticleS;
+            _markLab.style.top = ry - 8f * reticleS;
+            _markLab.style.fontSize = 11f * reticleS;
+            LayoutMeters(W, H, sx, sy, reticleS, rx, ry, hideReticle);
 
-            // Bottom sensor arc. Element covers the lower half; arc centre is at panel y=1168 (below the screen).
-            float arcTop = 700f * sy;
+            // Bottom sensor arc + speed cluster. Shrink toward the bottom of the 1080
+            // reference so a 0.70 scale keeps the numbers tucked under the smaller peak.
+            float arcMul = arcS / Mathf.Max(0.01f, scale);
+            float ArcY(float y1080) => (1080f + (y1080 - 1080f) * arcMul) * sy;
+            float arcCy = ArcY(1168f);
+            float arcTop = Mathf.Max(0f, Mathf.Min(ArcY(700f), arcCy - (390f + 24f) * arcS));
             _arcVe.style.left = 0; _arcVe.style.right = 0;
             _arcVe.style.top = arcTop;
             _arcVe.style.bottom = 0;
             _arcVe.style.scale = new Scale(Vector2.one);
-            f.arcLocalCy = 1168f * sy - arcTop;
+            f.arcLocalCy = arcCy - arcTop;
             f.arcScale = arcS;
 
-            // Speed / mode labels under the arc peak (mockup y=928).
+            // Speed / mode labels under the arc peak (mockup y=928, scaled with the arc).
             float labW = 360f * arcS * sx;
             _speedLab.style.left = (W - labW) * 0.5f;
-            _speedLab.style.top = 928f * sy;
+            _speedLab.style.top = ArcY(928f);
             _speedLab.style.width = labW; _speedLab.style.height = 56f * arcS * sy;
             _speedLab.style.fontSize = 54f * arcS;
-            _unitLab.style.left = (W - labW) * 0.5f; _unitLab.style.top = 980f * sy;
+            _unitLab.style.left = (W - labW) * 0.5f; _unitLab.style.top = ArcY(980f);
             _unitLab.style.width = labW; _unitLab.style.height = 18f * arcS * sy;
             _unitLab.style.fontSize = 16f * arcS;
-            _modeLab.style.left = (W - labW) * 0.5f; _modeLab.style.top = 998f * sy;
+            _modeLab.style.left = (W - labW) * 0.5f; _modeLab.style.top = ArcY(998f);
             _modeLab.style.width = labW; _modeLab.style.height = 16f * arcS * sy;
             _modeLab.style.fontSize = 13f * arcS;
-            _thrLab.style.left = (W - labW) * 0.5f; _thrLab.style.top = 1014f * sy;
+            _thrLab.style.left = (W - labW) * 0.5f; _thrLab.style.top = ArcY(1014f);
             _thrLab.style.width = labW; _thrLab.style.height = 16f * arcS * sy;
             _thrLab.style.fontSize = 13f * arcS;
-            float warnW = 720f * scale;
+            float warnW = 720f * reticleS;
             _warnLab.style.left = (W - warnW) * 0.5f;
-            _warnLab.style.top = H * 0.5f - 140f * scale;
+            _warnLab.style.top = H * 0.5f - 140f * reticleS;
             _warnLab.style.width = warnW;
-            _warnLab.style.height = 32f * scale;
-            _warnLab.style.fontSize = 22f * scale;
+            _warnLab.style.height = 32f * reticleS;
+            _warnLab.style.fontSize = 22f * reticleS;
 
-            PlacePowerLabel(_ionLab, 0, W, H, sy, arcS, arcTop);
-            PlacePowerLabel(_subLab, 1, W, H, sy, arcS, arcTop);
-            PlacePowerLabel(_scanLab, 2, W, H, sy, arcS, arcTop);
-            PlacePowerLabel(_shdLab, 3, W, H, sy, arcS, arcTop);
+            PlacePowerLabel(_ionLab, 0, W, H, sy, arcS, arcCy);
+            PlacePowerLabel(_subLab, 1, W, H, sy, arcS, arcCy);
+            PlacePowerLabel(_scanLab, 2, W, H, sy, arcS, arcCy);
+            PlacePowerLabel(_shdLab, 3, W, H, sy, arcS, arcCy);
 
             // Corner plates: 24 px outer/bottom margins, mirrored 300x168 (approved t647u mockup).
             float marginX = HudLayout.Margin * sx, marginY = HudLayout.Margin * sy;
@@ -759,20 +764,20 @@ namespace DMI.Xenoarch.SpaceFlight
             _spoolVal.style.left = 160f * plateS; _spoolVal.style.top = 46f * plateS;
             _spoolState.style.left = 190f * plateS; _spoolState.style.top = 136f * plateS; _spoolState.style.width = 80f * plateS;
 
-            _watermark.style.left = (W - 400f * scale * sx) * 0.5f;
-            _watermark.style.top = 1048f * sy;
-            _watermark.style.width = 400f * scale * sx;
-            _watermark.style.fontSize = 13f * scale;
+            _watermark.style.left = (W - 400f * arcS * sx) * 0.5f;
+            _watermark.style.top = ArcY(1048f);
+            _watermark.style.width = 400f * arcS * sx;
+            _watermark.style.fontSize = 13f * arcS;
         }
 
-        void PlacePowerLabel(Label lab, int index, float W, float H, float sy, float arcS, float arcTop)
+        void PlacePowerLabel(Label lab, int index, float W, float H, float sy, float arcS, float arcCy)
         {
             // Same geometry as PaintArc power segments, then put the label under the lowest point.
             const float midA = -90f, pSpan = 18f, pGap = 8f;
             float total = 4f * pSpan + 3f * pGap;
             float s0 = midA - total * 0.5f + index * (pSpan + pGap);
             float r = 310f * arcS, thick = 20f * arcS;
-            float cx = W * 0.5f, cy = 1168f * sy;
+            float cx = W * 0.5f, cy = arcCy;
             float maxY = -9999f, accX = 0f; int n = 0;
             for (int k = 0; k <= 2; k++)
             {

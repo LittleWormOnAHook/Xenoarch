@@ -250,8 +250,9 @@ MonoBehaviour:
     showFlightHud: 1
     scale: 1
     opacity: 0.9
-    flightHudArcScale: 1
+    flightHudArcScale: 0.7
     flightHudPlateScale: 1
+    flightHudReticleScale: 0.7
     showShields: 1
     primary: {r: 0.41, g: 0.87, b: 0.84, a: 1}
     warn: {r: 1, g: 0.75, b: 0.2, a: 1}
@@ -259,6 +260,12 @@ MonoBehaviour:
     routeGreen: {r: 0.3, g: 0.95, b: 0.45, a: 1}
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
+    showReticleMeters: 1
+    gSensitivity: 0.4
+    highGThreshold: 3
+    maxGDisplay: 6
+    gSmoothTime: 0.18
+    meterNearBodyRadii: 12
   planetMesh:
     resolution: 72
     lodResolutions:
@@ -316,4 +323,4 @@ MonoBehaviour:
     spawnDepth: 50
     spawnNear: 2.5
     fadeSeconds: 0.55
-    color: {r: 0.85, g: 0.93, b: 1, a: 0.225}
+    color: {r: 0.85, g: 0.93, b: 1, a: 0.1125}

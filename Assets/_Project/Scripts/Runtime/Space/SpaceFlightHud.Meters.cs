@@ -193,11 +193,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 lab.style.fontSize = 10f * sc;
             }
             PitchPos(rx, ry, sc, 30f, out float topx, out float topy, outward: true);
-            _pitchCap.style.left = topx - 18f * sc;
-            _pitchCap.style.top = topy - 20f * sc;
+            _pitchCap.style.left = topx - 24f * sc;
+            _pitchCap.style.top = topy - 28f * sc;
             _pitchCap.style.width = 48f * sc;
             _pitchCap.style.height = 14f * sc;
             _pitchCap.style.fontSize = 10f * sc;
+            // Hide the caption when the live pitch readout is already sitting on the +30 tick.
+            _pitchCap.style.display = Mathf.Abs(pitch - 30f) < 7f ? DisplayStyle.None : DisplayStyle.Flex;
 
             float pitchClamped = Mathf.Clamp(pitch, -30f, 30f);
             PitchPos(rx, ry, sc, pitchClamped, out float px, out float py, outward: true);
@@ -288,29 +290,33 @@ namespace DMI.Xenoarch.SpaceFlight
             _gTag.style.fontSize = 10f * sc;
             _gTag.style.unityTextAlign = TextAnchor.MiddleLeft;
 
-            float colX = barX + barW + 12f * sc;
+            float colX = barX + barW + 16f * sc;
             float colY = barTop + 4f * sc;
             PlacePair(_altLab, _altVal, "ALT", _meters.AltText, colX, colY, sc);
-            PlacePair(_vsLab, _vsVal, _meters.VsLabel, _meters.VsText, colX, colY + 16f * sc, sc);
-            PlacePair(_thrLabM, _thrVal, "THR", _meters.ThrText, colX, colY + 38f * sc, sc);
-            PlacePair(_dvLab, _dvVal, "\u0394V", _meters.DvText, colX, colY + 54f * sc, sc);
+            PlacePair(_vsLab, _vsVal, _meters.VsLabel, _meters.VsText, colX, colY + 22f * sc, sc);
+            PlacePair(_thrLabM, _thrVal, "THR", _meters.ThrText, colX, colY + 48f * sc, sc);
+            PlacePair(_dvLab, _dvVal, "\u0394V", _meters.DvText, colX, colY + 74f * sc, sc);
         }
 
         void PlacePair(Label lab, Label val, string name, string value, float x, float y, float sc)
         {
+            // Name column is wide enough for "DRIFT" so it no longer runs into the value.
+            const float nameW = 44f;
             lab.text = name;
             lab.style.left = x;
             lab.style.top = y;
-            lab.style.width = 28f * sc;
+            lab.style.width = nameW * sc;
             lab.style.height = 14f * sc;
             lab.style.fontSize = 10f * sc;
+            lab.style.unityTextAlign = TextAnchor.MiddleLeft;
             val.text = value;
             val.style.color = XenoarchPalette.Text;
-            val.style.left = x + 28f * sc;
+            val.style.left = x + (nameW + 4f) * sc;
             val.style.top = y - 1f * sc;
             val.style.width = 72f * sc;
             val.style.height = 14f * sc;
             val.style.fontSize = 10f * sc;
+            val.style.unityTextAlign = TextAnchor.MiddleLeft;
         }
 
         static void PitchPos(float cx, float cy, float sc, float pitch, out float x, out float y, bool outward)
@@ -550,11 +556,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 p.Fill();
             }
 
-            // THR micro-bar in the technical column (same row as the THR label).
-            float colX = barX + barW + 12f * sc;
+            // THR micro-bar sits under the THR value so it no longer covers "34%".
+            float colX = barX + barW + 16f * sc;
             float colY = barTop + 4f * sc;
-            float bx = colX + 28f * sc;
-            float by = colY + 42f * sc;
+            float bx = colX + 48f * sc;
+            float by = colY + 62f * sc;
             float mw = 36f * sc, mh = 4f * sc;
             p.strokeColor = XenoarchPalette.A(cyan, 0.4f);
             p.lineWidth = 1f;

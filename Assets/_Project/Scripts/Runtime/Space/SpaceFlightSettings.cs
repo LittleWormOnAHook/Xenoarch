@@ -490,10 +490,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Overall size of the flight HUD (1 = the approved mockup at 1920×1080).")]
             [Range(0.5f, 2.5f)] public float scale = 1f;
             [Range(0f, 1f)] public float opacity = 0.9f;
-            [Tooltip("Extra size for the bottom sensor arc and speed readout.")]
-            [Range(0.5f, 2f)] public float flightHudArcScale = 1f;
+            [Tooltip("Extra size for the bottom sensor arc and the mid-lower speed readout. 0.7 = 30% smaller than the approved mockup.")]
+            [Range(0.5f, 2f)] public float flightHudArcScale = 0.7f;
             [Tooltip("Extra size for the corner instrument plates (integrity / reserves).")]
             [Range(0.5f, 2f)] public float flightHudPlateScale = 1f;
+            [Tooltip("Extra size for the MARK reticle and its adjacent meters (pitch, bank, G, ALT / V/S, THR, ΔV). 0.7 = 30% smaller than the approved mockup.")]
+            [Range(0.5f, 2f)] public float flightHudReticleScale = 0.7f;
             public bool showShields = true;
             public Color primary = new Color(0.41f, 0.87f, 0.84f);
             public Color warn = new Color(1f, 0.75f, 0.2f);
@@ -515,8 +517,8 @@ namespace DMI.Xenoarch.SpaceFlight
             [Header("Reticle meters")]
             [Tooltip("Show the slim pitch tape, bank arc and G-force column around the MARK reticle while piloting.")]
             public bool showReticleMeters = true;
-            [Tooltip("Felt-G multiplier applied to |linear + centripetal| acceleration. 1 = true |a|/9.81.")]
-            [Range(0.1f, 5f)] public float gSensitivity = 1f;
+            [Tooltip("Felt-G multiplier applied to |linear + centripetal| acceleration. 1 = true |a|/9.81. 0.4 keeps full ion thrust under the 3G HIGH-G threshold; boost and hard turns can still exceed it.")]
+            [Range(0.1f, 5f)] public float gSensitivity = 0.4f;
             [Tooltip("G-force at which the HIGH-G readout and G-LOC tunnel start.")]
             [Range(1f, 6f)] public float highGThreshold = 3f;
             [Tooltip("Top of the G bar and the G-LOC tunnel's full strength.")]
@@ -575,7 +577,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Minimum distance in front of SpaceCamera (metres). Keeps streaks outside the cockpit.")]
             [Range(0.5f, 30f)] public float spawnNear = 2.5f;
             [Range(0.05f, 8f)] public float fadeSeconds = 0.55f;
-            public Color color = new Color(0.85f, 0.93f, 1f, 0.225f);
+            public Color color = new Color(0.85f, 0.93f, 1f, 0.1125f);
         }
 
         static SpaceFlightSettings _active;
