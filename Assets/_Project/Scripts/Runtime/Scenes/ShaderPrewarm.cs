@@ -282,6 +282,10 @@ namespace DMI.Xenoarch.Scenes
         {
             if (s == null || !s.isSupported) return false;
             string n = s.name;
+            // SGT Landscape is not SRP Batcher / GPU Resident Drawer compatible (_SGT_Occlusion
+            // lives outside UnityPerMaterial). Drawing it on a WarmQuad MeshRenderer throws
+            // BatchDrawCommand errors, so it is warmed (if at all) by the real close-up mesh.
+            if (n.StartsWith("Space Graphics Toolkit/Landscape")) return false;
             return !(n.StartsWith("Hidden/") || n.StartsWith("UI/") || n.Contains("Skybox") || n.Contains("Terrain") || n.StartsWith("TextMeshPro") || n.StartsWith("Sprites/Mask"));
         }
 
@@ -341,6 +345,7 @@ namespace DMI.Xenoarch.Scenes
                 r.sharedMaterial = m;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; // also requests the ShadowCaster variant
                 r.receiveShadows = true;
+                DMI.Xenoarch.Rendering.GpuDrivenRenderingUtil.Disallow(r);
             }
 
             public void End()

@@ -10,8 +10,8 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// Tony's Moon hybrid landing: G auto-lands only when the ship is within autoLandMaxAltitudeM of the rendered
-    /// surface (default 500 m AGL). Descent samples the Planet Forge / close-up height so the belly sits a few metres
-    /// above the visual ground. The entry veil is not replayed. The airlock walks the player out onto a surface patch.
+    /// surface (default 500 m AGL). Descent samples the Planet Forge / close-up height so the landing skids rest on the
+    /// visual ground. The entry veil is not replayed. The airlock walks the player out beside the hull onto the real surface.
     /// Takeoff lifts off that same surface. Does not use the shuttle or a fixed pad.
     /// </summary>
     public sealed class TonysMoonLanding : MonoBehaviour
@@ -43,6 +43,88 @@ namespace DMI.Xenoarch.SpaceFlight
                 float m = s != null && s.approachScale != null ? s.approachScale.touchdownClearanceM : 3f;
                 return Mathf.Clamp(m, 0.5f, 20f);
             }
+        }
+
+
+        /// <summary>Skid-to-ground contact tolerance after measuring the lowest landing-gear point (0-0.25 m). The old 3 m hover clearance is treated as the new default.</summary>
+        public static float SkidContactToleranceM
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float m = s != null && s.approachScale != null ? s.approachScale.touchdownClearanceM : 0.15f;
+                if (m > 0.5f) m = 0.15f;
+                return Mathf.Clamp(m, 0f, 0.25f);
+            }
+        }
+
+        /// <summary>Distance from the 3P ship pivot down to the lowest skid, along ship-local up.</summary>
+        public static float MeasureSkidOffset()
+        {
+            var builder = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+            var ship = builder != null ? builder.ShipModel : null;
+            if (ship == null)
+                return builder != null ? Mathf.Clamp(builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
+
+            float skid = 0f;
+            bool any = false;
+            var renderers = ship.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                var b = r.localBounds;
+                var c = b.center;
+                var e = b.extents;
+                for (int k = 0; k < 8; k++)
+                {
+                    var lp = c + new Vector3((k & 1) != 0 ? e.x : -e.x, (k & 2) != 0 ? e.y : -e.y, (k & 4) != 0 ? e.z : -e.z);
+                    var shipLocal = ship.InverseTransformPoint(r.transform.TransformPoint(lp));
+                    float depth = -shipLocal.y;
+                    if (!any || depth > skid) { skid = depth; any = true; }
+                }
+            }
+            return any ? Mathf.Clamp(skid, 0.2f, 12f) : Mathf.Clamp(builder.ShipModelBottom, 0.5f, 12f);
+        }
+
+        /// <summary>Highest displaced surface radius under a small rectangle around the hull, so a slope cannot swallow a skid.</summary>
+        public static float FootprintSurfaceRadius(Vector3 dir, Quaternion landRot)
+        {
+            if (dir.sqrMagnitude < 1e-8f) dir = Vector3.up;
+            dir.Normalize();
+            var up = landRot * Vector3.up;
+            if (up.sqrMagnitude < 1e-8f) up = dir;
+            up.Normalize();
+            var east = Vector3.ProjectOnPlane(landRot * Vector3.right, up);
+            var north = Vector3.ProjectOnPlane(landRot * Vector3.forward, up);
+            if (east.sqrMagnitude < 1e-6f) east = Vector3.Cross(up, Vector3.forward);
+            if (north.sqrMagnitude < 1e-6f) north = Vector3.Cross(east.normalized, up);
+            east.Normalize();
+            north.Normalize();
+            var builder = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+            float halfW = builder != null ? Mathf.Clamp(builder.ShipModelHalfWidth, 1f, 40f) : 8f;
+            float halfL = builder != null ? Mathf.Clamp(builder.ShipModelRadius * 0.65f, halfW, 50f) : 12f;
+            float best = SampledSurfaceRadius(dir);
+            float R = best > 100f ? best : Mathf.Max(1000f, TonysMoonApproach.CloseUpRadiusMeters);
+            float[] es = { 0f, -halfW, halfW };
+            float[] ns = { 0f, -halfL, halfL };
+            for (int i = 0; i < es.Length; i++)
+            {
+                for (int j = 0; j < ns.Length; j++)
+                {
+                    if (es[i] == 0f && ns[j] == 0f) continue;
+                    var worldDir = (dir * R + east * es[i] + north * ns[j]).normalized;
+                    float r = SampledSurfaceRadius(worldDir);
+                    if (r > best) best = r;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>World radius of the ship pivot at touchdown: max footprint surface + skid offset + contact tolerance.</summary>
+        public static float TouchdownRadius(Vector3 dir, Quaternion landRot)
+        {
+            return FootprintSurfaceRadius(dir, landRot) + MeasureSkidOffset() + SkidContactToleranceM;
         }
 
         public static float TakeoffHoverHeightM
@@ -211,9 +293,10 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.right);
             var landRot = Quaternion.LookRotation(fwd.normalized, up);
             if (d.Builder != null) d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
-            // Clamp the belly: raw prefab bounds can include exhaust/lights and park the ship hundreds of metres up.
-            float belly = d.Builder != null ? Mathf.Clamp(d.Builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
-            double touch = surfaceR + belly + TouchdownClearanceM;
+            // Sit the measured lowest skid on the highest surface under the hull footprint (0-0.25 m contact).
+            float surfaceFoot = FootprintSurfaceRadius(up, landRot);
+            if (surfaceFoot > 100f) { surfaceR = surfaceFoot; LandingSurfaceRadius = surfaceR; }
+            double touch = TouchdownRadius(up, landRot);
             var touchPos = centre + dir * touch;
 
             p.BeginAutopilot();
@@ -267,7 +350,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var dir = SurfaceDir(LandingLatitude, LandingLongitude);
                 float R = LandingSurfaceRadius > 1000f ? LandingSurfaceRadius : SampledSurfaceRadius(dir);
                 // Straight up, 0° pitch, about two to three ship heights, then the player takes over.
-                float lift = Mathf.Max(TakeoffHoverHeightM, (d.Builder.ShipModelBottom + TouchdownClearanceM) + 2f);
+                float lift = Mathf.Max(TakeoffHoverHeightM, MeasureSkidOffset() + 2f);
                 hover = centre + SpaceVector3d.From(dir * (R + lift));
                 var fwd = Vector3.ProjectOnPlane(fromRot * Vector3.forward, dir);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(fromRot * Vector3.right, dir);
@@ -396,7 +479,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             // After touchdown, visual LOD can still refine upward. Keep the ship (and therefore the 1P
             // helm / SpaceCamera, which is posed from Focus) on or above the rendered surface.
-            if (!IsTouchedDown || _busy) return;
+            if (!IsTouchedDown || _busy || TonysMoonVisit.IsActive) return;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
             if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
@@ -404,21 +487,20 @@ namespace DMI.Xenoarch.SpaceFlight
             var radial = o.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return;
             var dir = radial.Normalized;
-            float surface = SampledSurfaceRadius(dir.ToVector3());
-            if (surface > 1000f) LandingSurfaceRadius = Mathf.Max(LandingSurfaceRadius, surface);
-            float belly = d.Builder != null ? Mathf.Clamp(d.Builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
-            double min = surface + belly + TouchdownClearanceM;
-            if (radial.Magnitude + 0.05 >= min) return;
             var up = dir.ToVector3();
+            var rot = o.FocusRotation;
+            var fwd = Vector3.ProjectOnPlane(rot * Vector3.forward, up);
+            if (fwd.sqrMagnitude > 1e-4f)
+                rot = Quaternion.LookRotation(fwd.normalized, up);
+            float surface = FootprintSurfaceRadius(up, rot);
+            if (surface > 1000f) LandingSurfaceRadius = Mathf.Max(LandingSurfaceRadius, surface);
+            double min = TouchdownRadius(up, rot);
+            if (radial.Magnitude + 0.05 >= min) return;
             var pos = centre + dir * min;
             o.Focus = pos;
             d.StoreShipPose();
             if (d.Builder != null)
             {
-                var rot = o.FocusRotation;
-                var fwd = Vector3.ProjectOnPlane(rot * Vector3.forward, up);
-                if (fwd.sqrMagnitude > 1e-4f)
-                    rot = Quaternion.LookRotation(fwd.normalized, up);
                 o.FocusRotation = rot;
                 d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
                 d.Builder.ShowShipModel(true);

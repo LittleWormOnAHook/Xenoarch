@@ -109,6 +109,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 query.landscape = landscape;
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
                 TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
+                TonysMoonPlanetForgeHook.CloseUpRoot = root;
+                if (root.GetComponent<DisableGpuDrivenRendering>() == null)
+                    root.AddComponent<DisableGpuDrivenRendering>();
 
                 landscape.MarkForRebuild();
                 return root;
@@ -299,6 +302,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         {
             public SgtSphereLandscape landscape;
 
+            void OnEnable()
+            {
+                TonysMoonPlanetForgeHook.CloseUpRoot = gameObject;
+            }
+
             void OnDestroy()
             {
                 TonysMoonPlanetForgeHook.ClearSurfaceQuery();
@@ -442,6 +450,31 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         /// (short far clip, cabin position). Drive LOD from SpaceCamera instead, without modifying CW.
         /// </summary>
         [DefaultExecutionOrder(-50)]
+
+        /// <summary>
+        /// SGT Landscape is not SRP Batcher compatible, so GPU Resident Drawer / BatchRendererGroup
+        /// throws BatchDrawCommand errors on its runtime quads. Disable GPU-driven rendering on every
+        /// MeshRenderer SGT spawns, without editing Assets/Plugins/CW.
+        /// </summary>
+        sealed class DisableGpuDrivenRendering : MonoBehaviour
+        {
+            int _lastCount = -1;
+
+            void OnEnable() => _lastCount = -1;
+
+            void LateUpdate()
+            {
+                var rs = GetComponentsInChildren<MeshRenderer>(true);
+                if (rs.Length == _lastCount) return;
+                _lastCount = rs.Length;
+                for (int i = 0; i < rs.Length; i++)
+                {
+                    if (rs[i] != null)
+                        DMI.Xenoarch.Rendering.GpuDrivenRenderingUtil.Disallow(rs[i]);
+                }
+            }
+        }
+
         sealed class SpaceCameraObserver : MonoBehaviour
         {
             public SgtSphereLandscape landscape;

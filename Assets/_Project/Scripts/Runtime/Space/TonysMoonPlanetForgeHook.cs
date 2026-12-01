@@ -20,12 +20,16 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Assign Moon_Albedo_8k onto a material using the shader's real texture slots.</summary>
         public static Action<Material> ApplyMoonAlbedo;
         public static string LastError;
+        /// <summary>Runtime close-up root spawned by the Planet Forge binder, or null when swapped out.</summary>
+        public static GameObject CloseUpRoot;
+
         public static bool Ready => Create != null;
 
         public static void ClearSurfaceQuery()
         {
             SampleSurfaceRadius = null;
             PrepareSurfaceQuery = null;
+            CloseUpRoot = null;
         }
     }
 }
