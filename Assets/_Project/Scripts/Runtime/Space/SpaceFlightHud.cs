@@ -17,11 +17,12 @@ namespace DMI.Xenoarch.SpaceFlight
     /// Live data: speed / throttle / boost / sublight from <see cref="SpaceShipPilot"/>; heading from the ship pose;
     /// fuel from <see cref="ShipState"/>; shields from ship.shieldDamage vs <see cref="SpaceFlightSettings.ShieldSettings.capacity"/>;
     /// target name, range, type and landable from <see cref="SpaceTargeting"/> / <see cref="SpaceTargetHud"/> sources.
+    /// Reticle meters (pitch, bank, felt G, ALT / V/S, THR, ΔV) are live samples from <see cref="SpaceFlightMeters"/>.
     ///
     /// Hull, shields, and ION / SUB / SCAN / SHD power segments have no game systems yet and display "--".
     /// </summary>
     [DefaultExecutionOrder(225)]
-    public sealed class SpaceFlightHud : MonoBehaviour
+    public sealed partial class SpaceFlightHud : MonoBehaviour
     {
         /// <summary>True while this HUD is actually drawn this frame.</summary>
         public static bool Visible { get; private set; }
@@ -54,7 +55,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _doc.sortingOrder = 17;   // under SpaceTargetHud (18): lock brackets and the Land/Dock banner draw on top
         }
 
-        void OnDisable() { Visible = false; OwnsTargetPlate = false; }
+        void OnDisable() { Visible = false; OwnsTargetPlate = false; HideMeters(); }
 
         static VisualElement E() => new VisualElement { pickingMode = PickingMode.Ignore };
 
@@ -203,6 +204,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _watermark.style.position = Position.Absolute;
             _root.Add(_watermark);
 
+            BuildMeters();
             _built = true;
         }
 
@@ -556,6 +558,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!show)
             {
                 OwnsTargetPlate = false;
+                HideMeters();
                 XenoarchUI.Show(_root, false);
                 return;
             }
@@ -571,6 +574,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             Gather(d, s);
             Layout(W, H, sx, sy, scale, arcS, plateS);
+            TickMeters(d, s);
             RefreshLabels();
 
             OwnsTargetPlate = _frame.hasTarget;
@@ -691,6 +695,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _markLab.style.left = rx + 88f * scale;
             _markLab.style.top = ry - 8f * scale;
             _markLab.style.fontSize = 11f * scale;
+            LayoutMeters(W, H, sx, sy, scale, rx, ry, hideReticle);
 
             // Bottom sensor arc. Element covers the lower half; arc centre is at panel y=1168 (below the screen).
             float arcTop = 700f * sy;

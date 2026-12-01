@@ -1,0 +1,642 @@
+using DMI.Xenoarch.UI;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>Reticle-adjacent pitch / bank / G meters and the UITK over-3G G-LOC overlay.</summary>
+    public sealed partial class SpaceFlightHud
+    {
+        const float MeterW = 640f, MeterH = 480f;
+        const float PitchHalfH = 112f, PitchInset = 150f, PitchCurveR = 520f;
+        const float RollRadius = 112f;
+        const float GBarW = 7f, GBarH = 200f, GBarX = 138f, GBarTop = 100f;
+
+        readonly SpaceFlightMeters _meters = new SpaceFlightMeters();
+        VisualElement _meterVe, _glocVe;
+        Label _pitchCap, _pitchRead, _bankCap, _bankRead, _gCap, _gRead, _gTag;
+        Label _altLab, _altVal, _vsLab, _vsVal, _thrLabM, _thrVal, _dvLab, _dvVal;
+        readonly Label[] _pitchTicks = new Label[7];
+        readonly Label[] _rollTicks = new Label[3];
+        Label _gMaxLab, _gThreshLab, _gZeroLab;
+        bool _metersBuilt;
+        float _glocShown;
+
+        void BuildMeters()
+        {
+            if (_metersBuilt || _root == null || _doc == null) return;
+
+            _glocVe = E();
+            _glocVe.style.position = Position.Absolute;
+            _glocVe.style.left = 0; _glocVe.style.top = 0; _glocVe.style.right = 0; _glocVe.style.bottom = 0;
+            _glocVe.style.display = DisplayStyle.None;
+            _glocVe.generateVisualContent += PaintGloc;
+            // Sit behind the flight instruments so the centre reticle stays readable.
+            var docRoot = _doc.rootVisualElement;
+            docRoot.Insert(0, _glocVe);
+
+            _meterVe = E();
+            _meterVe.style.position = Position.Absolute;
+            _meterVe.generateVisualContent += PaintMeters;
+            // Behind the MARK reticle (already on _root) but above the bottom arc.
+            int idx = _root.IndexOf(_reticleVe);
+            if (idx >= 0) _root.Insert(idx, _meterVe);
+            else _root.Add(_meterVe);
+
+            _pitchCap = CapLab(); _pitchCap.text = "PITCH";
+            _pitchRead = L(14f, XenoarchPalette.Highlight, true, TextAnchor.MiddleRight);
+            _bankCap = CapLab(); _bankCap.text = "BANK";
+            _bankRead = L(11f, XenoarchPalette.Primary, true, TextAnchor.MiddleLeft);
+            _gCap = CapLab(); _gCap.text = "G";
+            _gRead = L(16f, XenoarchPalette.Highlight, true, TextAnchor.MiddleCenter);
+            _gTag = CapLab(); _gTag.text = "HIGH-G";
+            _gTag.style.color = XenoarchPalette.WarnText;
+            _gMaxLab = TickLab(); _gMaxLab.text = "6G";
+            _gThreshLab = TickLab(); _gThreshLab.text = "3.0"; _gThreshLab.style.color = XenoarchPalette.Primary;
+            _gZeroLab = TickLab(); _gZeroLab.text = "0G";
+            _altLab = CapLab(); _altLab.text = "ALT";
+            _altVal = TickLab();
+            _vsLab = CapLab(); _vsLab.text = "V/S";
+            _vsVal = TickLab();
+            _thrLabM = CapLab(); _thrLabM.text = "THR";
+            _thrVal = TickLab();
+            _dvLab = CapLab(); _dvLab.text = "\u0394V";
+            _dvVal = TickLab();
+
+            foreach (var lab in new[] { _pitchCap, _pitchRead, _bankCap, _bankRead, _gCap, _gRead, _gTag,
+                         _gMaxLab, _gThreshLab, _gZeroLab, _altLab, _altVal, _vsLab, _vsVal, _thrLabM, _thrVal, _dvLab, _dvVal })
+            {
+                lab.style.position = Position.Absolute;
+                _root.Add(lab);
+            }
+
+            for (int i = 0; i < _pitchTicks.Length; i++)
+            {
+                int p = 30 - i * 10;
+                var l = TickLab();
+                l.text = p == 0 ? "0" : (p > 0 ? $"+{p}" : $"{p}");
+                l.style.position = Position.Absolute;
+                l.style.unityTextAlign = TextAnchor.MiddleRight;
+                if (p == 0) l.style.color = XenoarchPalette.Primary;
+                _pitchTicks[i] = l;
+                _root.Add(l);
+            }
+            int[] banks = { -45, 0, 45 };
+            for (int i = 0; i < _rollTicks.Length; i++)
+            {
+                var l = TickLab();
+                l.text = banks[i] == 0 ? "0" : $"{banks[i]:+#;-#}\u00b0";
+                l.style.position = Position.Absolute;
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                if (banks[i] == 0) l.style.color = XenoarchPalette.Primary;
+                _rollTicks[i] = l;
+                _root.Add(l);
+            }
+
+            _metersBuilt = true;
+        }
+
+        Label CapLab() => L(10f, XenoarchPalette.Secondary, true, TextAnchor.MiddleLeft);
+        Label TickLab() => L(10f, XenoarchPalette.Text, true, TextAnchor.MiddleLeft);
+
+        void HideMeters()
+        {
+            _meters.Reset();
+            _glocShown = 0f;
+            if (_root != null) _root.style.translate = new Translate(0, 0);
+            SetMeterDisplay(false);
+            if (_glocVe != null) _glocVe.style.display = DisplayStyle.None;
+        }
+
+        void SetMeterDisplay(bool on)
+        {
+            if (!_metersBuilt) return;
+            var d = on ? DisplayStyle.Flex : DisplayStyle.None;
+            _meterVe.style.display = d;
+            foreach (var lab in new[] { _pitchCap, _pitchRead, _bankCap, _bankRead, _gCap, _gRead, _gTag,
+                         _gMaxLab, _gThreshLab, _gZeroLab, _altLab, _altVal, _vsLab, _vsVal, _thrLabM, _thrVal, _dvLab, _dvVal })
+                lab.style.display = d;
+            foreach (var l in _pitchTicks) l.style.display = d;
+            foreach (var l in _rollTicks) l.style.display = d;
+        }
+
+        void TickMeters(SpaceFlightDirector d, SpaceFlightSettings s)
+        {
+            if (!_metersBuilt) return;
+            _meters.Tick(d, s, Time.deltaTime);
+            _meterVe.MarkDirtyRepaint();
+            ApplyGloc(s);
+        }
+
+        void ApplyGloc(SpaceFlightSettings s)
+        {
+            float target = _meters.HighGStrength;
+            // Fade out a little slower than the rise so the tunnel eases off cleanly.
+            float k = target > _glocShown ? 8f : 5f;
+            _glocShown = Mathf.MoveTowards(_glocShown, target, Time.unscaledDeltaTime * k);
+            if (_glocShown < 0.01f)
+            {
+                _glocShown = 0f;
+                _glocVe.style.display = DisplayStyle.None;
+                _root.style.translate = new Translate(0, 0);
+                return;
+            }
+            _glocVe.style.display = DisplayStyle.Flex;
+            _glocVe.style.opacity = Mathf.Clamp01(s.hud.opacity);
+            _glocVe.MarkDirtyRepaint();
+
+            float amp = Mathf.Lerp(0.6f, 2f, _glocShown);
+            float t = Time.unscaledTime * 26f;
+            float ox = (Mathf.PerlinNoise(t, 0.31f) * 2f - 1f) * amp;
+            float oy = (Mathf.PerlinNoise(0.73f, t) * 2f - 1f) * amp;
+            _root.style.translate = new Translate(ox, oy);
+        }
+
+        void LayoutMeters(float W, float H, float sx, float sy, float scale, float rx, float ry, bool hide)
+        {
+            if (!_metersBuilt) return;
+            bool show = !hide && SpaceFlightSettings.Active != null && SpaceFlightSettings.Active.hud.showReticleMeters;
+            SetMeterDisplay(show);
+            if (!show) return;
+
+            float sc = scale;
+            float mw = MeterW * sc, mh = MeterH * sc;
+            _meterVe.style.left = rx - mw * 0.5f;
+            _meterVe.style.top = ry - mh * 0.5f;
+            _meterVe.style.width = mw;
+            _meterVe.style.height = mh;
+            _meterVe.style.scale = new Scale(Vector2.one);
+            _meterVe.style.translate = new Translate(0, 0);
+
+            // MARK sits under the reticle so it doesn't collide with the G column.
+            _markLab.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _markLab.style.left = rx - 40f * sc;
+            _markLab.style.top = ry + 96f * sc;
+            _markLab.style.width = 80f * sc;
+            _markLab.style.height = 14f * sc;
+            _markLab.style.fontSize = 11f * sc;
+
+            // Pitch ticks / caption / readout.
+            float pitch = _meters.PitchDeg;
+            for (int i = 0; i < _pitchTicks.Length; i++)
+            {
+                int p = 30 - i * 10;
+                PitchPos(rx, ry, sc, p, out float lx, out float ly, outward: true);
+                var lab = _pitchTicks[i];
+                bool hideTick = Mathf.Abs(p - pitch) < 7f;
+                lab.style.display = hideTick ? DisplayStyle.None : DisplayStyle.Flex;
+                float tw = 36f * sc;
+                lab.style.left = lx - tw - 2f * sc;
+                lab.style.top = ly - 7f * sc;
+                lab.style.width = tw;
+                lab.style.height = 14f * sc;
+                lab.style.fontSize = 10f * sc;
+            }
+            PitchPos(rx, ry, sc, 30f, out float topx, out float topy, outward: true);
+            _pitchCap.style.left = topx - 18f * sc;
+            _pitchCap.style.top = topy - 20f * sc;
+            _pitchCap.style.width = 48f * sc;
+            _pitchCap.style.height = 14f * sc;
+            _pitchCap.style.fontSize = 10f * sc;
+
+            float pitchClamped = Mathf.Clamp(pitch, -30f, 30f);
+            PitchPos(rx, ry, sc, pitchClamped, out float px, out float py, outward: true);
+            _pitchRead.text = $"{pitch:+0;-0}\u00b0";
+            _pitchRead.style.color = XenoarchPalette.Highlight;
+            _pitchRead.style.left = px - 64f * sc;
+            _pitchRead.style.top = py - 10f * sc;
+            _pitchRead.style.width = 52f * sc;
+            _pitchRead.style.height = 18f * sc;
+            _pitchRead.style.fontSize = 14f * sc;
+
+            // Bank ticks / caption / readout around the roll arc.
+            int[] banks = { -45, 0, 45 };
+            for (int i = 0; i < _rollTicks.Length; i++)
+            {
+                RollPos(rx, ry, sc, banks[i], RollRadius + 14f, out float bx, out float by);
+                var lab = _rollTicks[i];
+                lab.style.left = bx - 18f * sc;
+                lab.style.top = by - 8f * sc;
+                lab.style.width = 36f * sc;
+                lab.style.height = 14f * sc;
+                lab.style.fontSize = 10f * sc;
+            }
+            RollPos(rx, ry, sc, 0f, RollRadius + 28f, out float bcx, out float bcy);
+            _bankCap.style.left = bcx - 40f * sc;
+            _bankCap.style.top = bcy - 8f * sc;
+            _bankCap.style.width = 40f * sc;
+            _bankCap.style.height = 14f * sc;
+            _bankCap.style.fontSize = 10f * sc;
+            _bankRead.text = $"{_meters.BankDeg:+0;-0}\u00b0";
+            _bankRead.style.left = bcx + 4f * sc;
+            _bankRead.style.top = bcy - 8f * sc;
+            _bankRead.style.width = 40f * sc;
+            _bankRead.style.height = 14f * sc;
+            _bankRead.style.fontSize = 11f * sc;
+
+            // G bar labels and the compact technical column.
+            float barX = rx + GBarX * sc;
+            float barTop = ry - GBarTop * sc;
+            float barH = GBarH * sc;
+            float barW = GBarW * sc;
+            float thresh = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.hud.highGThreshold : 3f;
+            float maxG = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.hud.maxGDisplay : 6f;
+            _gMaxLab.text = $"{maxG:0}G";
+            _gThreshLab.text = thresh.ToString("0.0");
+            _gCap.style.left = barX + barW * 0.5f - 8f * sc;
+            _gCap.style.top = barTop - 22f * sc;
+            _gCap.style.width = 20f * sc;
+            _gCap.style.height = 14f * sc;
+            _gCap.style.fontSize = 10f * sc;
+            _gCap.style.unityTextAlign = TextAnchor.MiddleCenter;
+
+            _gMaxLab.style.left = barX - 28f * sc;
+            _gMaxLab.style.top = barTop - 6f * sc;
+            _gMaxLab.style.width = 24f * sc;
+            _gMaxLab.style.height = 14f * sc;
+            _gMaxLab.style.fontSize = 10f * sc;
+            _gMaxLab.style.unityTextAlign = TextAnchor.MiddleRight;
+
+            float yTh = barTop + barH * (1f - Mathf.Clamp01(thresh / Mathf.Max(0.01f, maxG)));
+            _gThreshLab.style.left = barX - 32f * sc;
+            _gThreshLab.style.top = yTh - 7f * sc;
+            _gThreshLab.style.width = 28f * sc;
+            _gThreshLab.style.height = 14f * sc;
+            _gThreshLab.style.fontSize = 10f * sc;
+            _gThreshLab.style.unityTextAlign = TextAnchor.MiddleRight;
+
+            _gZeroLab.style.left = barX - 28f * sc;
+            _gZeroLab.style.top = barTop + barH - 8f * sc;
+            _gZeroLab.style.width = 24f * sc;
+            _gZeroLab.style.height = 14f * sc;
+            _gZeroLab.style.fontSize = 10f * sc;
+            _gZeroLab.style.unityTextAlign = TextAnchor.MiddleRight;
+
+            _gRead.text = _meters.GText;
+            _gRead.style.color = _meters.HighG ? XenoarchPalette.WarnText : XenoarchPalette.Highlight;
+            _gRead.style.left = barX + barW * 0.5f - 40f * sc;
+            _gRead.style.top = barTop + barH + 10f * sc;
+            _gRead.style.width = 80f * sc;
+            _gRead.style.height = 20f * sc;
+            _gRead.style.fontSize = 16f * sc;
+
+            _gTag.style.display = _meters.HighG ? DisplayStyle.Flex : DisplayStyle.None;
+            _gTag.style.left = barX + barW * 0.5f + 28f * sc;
+            _gTag.style.top = barTop + barH + 14f * sc;
+            _gTag.style.width = 56f * sc;
+            _gTag.style.height = 14f * sc;
+            _gTag.style.fontSize = 10f * sc;
+            _gTag.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            float colX = barX + barW + 12f * sc;
+            float colY = barTop + 4f * sc;
+            PlacePair(_altLab, _altVal, "ALT", _meters.AltText, colX, colY, sc);
+            PlacePair(_vsLab, _vsVal, _meters.VsLabel, _meters.VsText, colX, colY + 16f * sc, sc);
+            PlacePair(_thrLabM, _thrVal, "THR", _meters.ThrText, colX, colY + 38f * sc, sc);
+            PlacePair(_dvLab, _dvVal, "\u0394V", _meters.DvText, colX, colY + 54f * sc, sc);
+        }
+
+        void PlacePair(Label lab, Label val, string name, string value, float x, float y, float sc)
+        {
+            lab.text = name;
+            lab.style.left = x;
+            lab.style.top = y;
+            lab.style.width = 28f * sc;
+            lab.style.height = 14f * sc;
+            lab.style.fontSize = 10f * sc;
+            val.text = value;
+            val.style.color = XenoarchPalette.Text;
+            val.style.left = x + 28f * sc;
+            val.style.top = y - 1f * sc;
+            val.style.width = 72f * sc;
+            val.style.height = 14f * sc;
+            val.style.fontSize = 10f * sc;
+        }
+
+        static void PitchPos(float cx, float cy, float sc, float pitch, out float x, out float y, bool outward)
+        {
+            float dy = -pitch / 30f * PitchHalfH * sc;
+            float r = PitchCurveR * sc;
+            float arcCx = cx + (PitchCurveR - PitchInset) * sc;
+            float inside = r * r - dy * dy;
+            float dx = Mathf.Sqrt(Mathf.Max(0f, inside));
+            x = arcCx - dx;
+            y = cy + dy;
+            if (outward)
+            {
+                float vx = x - arcCx, vy = y - cy;
+                float mag = Mathf.Sqrt(vx * vx + vy * vy);
+                if (mag > 1e-4f) { x += vx / mag * 12f * sc; y += vy / mag * 12f * sc; }
+            }
+        }
+
+        static void RollPos(float cx, float cy, float sc, float bank, float radius, out float x, out float y)
+        {
+            // Painter2D / UITK: 0 = east, -90 = up, clockwise positive in this HUD (PaintArc).
+            // Bank sign: +bank (right wing down) runs clockwise from up.
+            float a = (-90f + bank) * Mathf.Deg2Rad;
+            float r = radius * sc;
+            x = cx + Mathf.Cos(a) * r;
+            y = cy + Mathf.Sin(a) * r;
+        }
+
+        void PaintMeters(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float cx = rc.width * 0.5f, cy = rc.height * 0.5f;
+            // The meter VE is already laid out at the on-screen size, so paint in local pixels (scale = 1).
+            float sc = 1f;
+            // Convert from screen-centred helpers: they take the reticle centre in the same space as (cx,cy).
+            PaintPitchTape(p, cx, cy, sc, _meters.PitchDeg);
+            PaintRollArc(p, cx, cy, sc, _meters.BankDeg);
+            var s = SpaceFlightSettings.Active;
+            float thresh = s != null ? s.hud.highGThreshold : 3f;
+            float maxG = s != null ? s.hud.maxGDisplay : 6f;
+            PaintGBar(p, cx, cy, sc, _meters.GForce, _meters.Throttle01, _meters.HighG, thresh, maxG);
+        }
+
+        void PaintPitchTape(Painter2D p, float cx, float cy, float sc, float pitch)
+        {
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            // Outer rail
+            Vector2? prev = null;
+            for (int i = 0; i <= 40; i++)
+            {
+                float deg = 30f - i * (60f / 40f);
+                PitchLocal(cx, cy, sc, deg, 7f, out float x, out float y);
+                var pt = new Vector2(x, y);
+                if (prev.HasValue)
+                {
+                    p.strokeColor = XenoarchPalette.A(cyan, 0.35f);
+                    p.lineWidth = 1.25f;
+                    p.BeginPath(); p.MoveTo(prev.Value); p.LineTo(pt); p.Stroke();
+                }
+                prev = pt;
+            }
+            // Ticks
+            for (int pdeg = 30; pdeg >= -30; pdeg -= 5)
+            {
+                bool major = pdeg % 10 == 0;
+                bool horizon = pdeg == 0;
+                PitchLocal(cx, cy, sc, pdeg, 0f, out float x, out float y);
+                float vx = cx - x, vy = cy - y;
+                float mag = Mathf.Sqrt(vx * vx + vy * vy);
+                if (mag < 1e-4f) continue;
+                vx /= mag; vy /= mag;
+                float len = (horizon ? 22f : major ? 14f : 7f) * sc;
+                p.strokeColor = XenoarchPalette.A(horizon ? amber : cyan, horizon ? 0.9f : major ? 0.8f : 0.45f);
+                p.lineWidth = horizon ? 2f : major ? 1.5f : 1f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(x, y));
+                p.LineTo(new Vector2(x + vx * len, y + vy * len));
+                p.Stroke();
+            }
+            // Current-value chevron
+            float shown = Mathf.Clamp(pitch, -30f, 30f);
+            PitchLocal(cx, cy, sc, shown, 0f, out float px, out float py);
+            float cvx = cx - px, cvy = cy - py;
+            float cm = Mathf.Sqrt(cvx * cvx + cvy * cvy);
+            if (cm < 1e-4f) return;
+            cvx /= cm; cvy /= cm;
+            float pxp = -cvy, pyp = cvx;
+            var tip = new Vector2(px + cvx * 20f * sc, py + cvy * 20f * sc);
+            var a = new Vector2(px - cvx * 2f * sc + pxp * 6f * sc, py - cvy * 2f * sc + pyp * 6f * sc);
+            var b = new Vector2(px - cvx * 2f * sc - pxp * 6f * sc, py - cvy * 2f * sc - pyp * 6f * sc);
+            p.fillColor = XenoarchPalette.A(cyan, 0.92f);
+            p.BeginPath(); p.MoveTo(tip); p.LineTo(a); p.LineTo(b); p.ClosePath(); p.Fill();
+        }
+
+        static void PitchLocal(float cx, float cy, float sc, float pitch, float outPx, out float x, out float y)
+        {
+            float dy = -pitch / 30f * PitchHalfH * sc;
+            float r = PitchCurveR * sc;
+            float arcCx = cx + (PitchCurveR - PitchInset) * sc;
+            float dx = Mathf.Sqrt(Mathf.Max(0f, r * r - dy * dy));
+            x = arcCx - dx;
+            y = cy + dy;
+            if (outPx > 0f)
+            {
+                float vx = x - arcCx, vy = y - cy;
+                float mag = Mathf.Sqrt(vx * vx + vy * vy);
+                if (mag > 1e-4f) { x += vx / mag * outPx * sc; y += vy / mag * outPx * sc; }
+            }
+        }
+
+        void PaintRollArc(Painter2D p, float cx, float cy, float sc, float bank)
+        {
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            float r = RollRadius * sc;
+            p.strokeColor = XenoarchPalette.A(cyan, 0.45f);
+            p.lineWidth = 1.25f;
+            p.BeginPath();
+            p.Arc(new Vector2(cx, cy), r, -140f, -40f);
+            p.Stroke();
+            for (int b = -45; b <= 45; b += 15)
+            {
+                bool major = b % 45 == 0;
+                float a = (-90f + b) * Mathf.Deg2Rad;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float inner = r - (major ? 0f : 4f * sc);
+                float outer = r + (major ? 5f : 3f) * sc;
+                p.strokeColor = XenoarchPalette.A(b == 0 ? amber : cyan, b == 0 ? 0.95f : major ? 0.8f : 0.5f);
+                p.lineWidth = major ? 1.75f : 1.15f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(cx + ca * inner, cy + sa * inner));
+                p.LineTo(new Vector2(cx + ca * outer, cy + sa * outer));
+                p.Stroke();
+            }
+            // Moving triangle, tip on the arc.
+            float ba = (-90f + Mathf.Clamp(bank, -50f, 50f)) * Mathf.Deg2Rad;
+            float bca = Mathf.Cos(ba), bsa = Mathf.Sin(ba);
+            var tip = new Vector2(cx + bca * (r - 3f * sc), cy + bsa * (r - 3f * sc));
+            float baseR = r - 13f * sc;
+            var mid = new Vector2(cx + bca * baseR, cy + bsa * baseR);
+            var tan = new Vector2(-bsa, bca);
+            var pa = mid + tan * (5.5f * sc);
+            var pb = mid - tan * (5.5f * sc);
+            p.fillColor = XenoarchPalette.A(amber, 0.95f);
+            p.BeginPath(); p.MoveTo(tip); p.LineTo(pa); p.LineTo(pb); p.ClosePath(); p.Fill();
+        }
+
+        void PaintGBar(Painter2D p, float cx, float cy, float sc, float g, float thr, bool highG, float thresh, float maxG)
+        {
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            var crimson = XenoarchPalette.Warn;
+            float barX = cx + GBarX * sc;
+            float barTop = cy - GBarTop * sc;
+            float barH = GBarH * sc;
+            float barW = GBarW * sc;
+            float barBot = barTop + barH;
+            maxG = Mathf.Max(0.5f, maxG);
+            thresh = Mathf.Clamp(thresh, 0.1f, maxG);
+
+            float Y(float gv) => barBot - Mathf.Clamp01(gv / maxG) * barH;
+
+            const int segs = 12;
+            float gap = 2f * sc;
+            for (int i = 0; i < segs; i++)
+            {
+                float g0 = i * (maxG / segs);
+                float g1 = (i + 1) * (maxG / segs);
+                float yb = Y(g0);
+                float yt = Y(g1);
+                if (i > 0) yb -= gap * 0.5f;
+                if (i < segs - 1) yt += gap * 0.5f;
+                bool over = g0 >= thresh - 1e-4f;
+                p.strokeColor = XenoarchPalette.A(over && highG ? crimson : cyan, over ? 0.35f : 0.22f);
+                p.lineWidth = 1f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(barX, yt));
+                p.LineTo(new Vector2(barX + barW, yt));
+                p.LineTo(new Vector2(barX + barW, yb));
+                p.LineTo(new Vector2(barX, yb));
+                p.ClosePath();
+                p.Stroke();
+                if (g > g0)
+                {
+                    float frac = Mathf.Clamp01((g - g0) / (maxG / segs));
+                    float fyT = yb + (yt - yb) * frac;
+                    Color fill;
+                    if (over)
+                    {
+                        float t = Mathf.InverseLerp(thresh, maxG, g0);
+                        fill = Color.Lerp(new Color(0.96f, 0.62f, 0.04f), crimson, t);
+                    }
+                    else fill = cyan;
+                    p.fillColor = XenoarchPalette.A(fill, 0.9f);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(barX + 1f * sc, fyT));
+                    p.LineTo(new Vector2(barX + barW - 1f * sc, fyT));
+                    p.LineTo(new Vector2(barX + barW - 1f * sc, yb));
+                    p.LineTo(new Vector2(barX + 1f * sc, yb));
+                    p.ClosePath();
+                    p.Fill();
+                }
+            }
+
+            // 3.0G threshold tick (left of the bar)
+            float yTh = Y(thresh);
+            p.strokeColor = XenoarchPalette.A(amber, 0.95f);
+            p.lineWidth = 1.5f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(barX - 10f * sc, yTh));
+            p.LineTo(new Vector2(barX - 2f * sc, yTh));
+            p.Stroke();
+
+            // Current G hairline
+            float yG = Y(Mathf.Min(g, maxG));
+            p.strokeColor = XenoarchPalette.A(XenoarchPalette.Text, 0.9f);
+            p.lineWidth = 1.25f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(barX - 3f * sc, yG));
+            p.LineTo(new Vector2(barX + barW + 3f * sc, yG));
+            p.Stroke();
+
+            if (highG && g > thresh)
+            {
+                // Soft pulse on the over-threshold portion
+                float pulse = 0.45f + 0.25f * Mathf.Sin(Time.unscaledTime * 8f);
+                p.fillColor = XenoarchPalette.A(crimson, 0.18f * pulse);
+                p.BeginPath();
+                p.MoveTo(new Vector2(barX - 5f * sc, Y(Mathf.Min(g, maxG)) - 4f * sc));
+                p.LineTo(new Vector2(barX + barW + 5f * sc, Y(Mathf.Min(g, maxG)) - 4f * sc));
+                p.LineTo(new Vector2(barX + barW + 5f * sc, yTh + 4f * sc));
+                p.LineTo(new Vector2(barX - 5f * sc, yTh + 4f * sc));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // THR micro-bar in the technical column (same row as the THR label).
+            float colX = barX + barW + 12f * sc;
+            float colY = barTop + 4f * sc;
+            float bx = colX + 28f * sc;
+            float by = colY + 42f * sc;
+            float mw = 36f * sc, mh = 4f * sc;
+            p.strokeColor = XenoarchPalette.A(cyan, 0.4f);
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(bx, by));
+            p.LineTo(new Vector2(bx + mw, by));
+            p.LineTo(new Vector2(bx + mw, by + mh));
+            p.LineTo(new Vector2(bx, by + mh));
+            p.ClosePath();
+            p.Stroke();
+            float fillW = Mathf.Max(1f * sc, (mw - 2f * sc) * Mathf.Clamp01(thr));
+            p.fillColor = XenoarchPalette.A(highG ? amber : cyan, 0.9f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(bx + 1f * sc, by + 1f * sc));
+            p.LineTo(new Vector2(bx + 1f * sc + fillW, by + 1f * sc));
+            p.LineTo(new Vector2(bx + 1f * sc + fillW, by + mh - 1f * sc));
+            p.LineTo(new Vector2(bx + 1f * sc, by + mh - 1f * sc));
+            p.ClosePath();
+            p.Fill();
+        }
+
+        void PaintGloc(MeshGenerationContext ctx)
+        {
+            float s = _glocShown;
+            if (s < 0.01f) return;
+            var p = ctx.painter2D;
+            var rc = ctx.visualElement.contentRect;
+            float W = rc.width, H = rc.height;
+            if (W < 8f || H < 8f) return;
+            float cx = W * 0.5f, cy = H * 0.5f;
+            // Clear disc stays open over the MARK reticle. Rings are stroked ellipses
+            // (this Unity Painter2D has no even-odd fill) so the centre is never painted.
+            const int rings = 18;
+            for (int i = 0; i < rings; i++)
+            {
+                float t = (i + 0.5f) / rings;
+                // Start the tunnel outside the centre; ramp to the corners.
+                float u = Mathf.Lerp(0.46f, 1.18f, t);
+                float rx = cx * u, ry = cy * u;
+                float edge = t * t;
+                var dark = Color.Lerp(new Color(0.015f, 0.02f, 0.03f), new Color(0.08f, 0.02f, 0.03f), Mathf.Clamp01((t - 0.6f) / 0.4f));
+                float band = Mathf.Max(8f, 0.08f * Mathf.Min(W, H));
+                p.strokeColor = new Color(dark.r, dark.g, dark.b, s * 0.55f * edge);
+                p.lineWidth = band;
+                p.BeginPath();
+                Ellipse(p, cx, cy, rx, ry, true);
+                p.Stroke();
+            }
+
+            // Subtle rim chromatic fringe + radial streaks, only at the outer edge.
+            int n = 22;
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i / (float)n) * Mathf.PI * 2f + 0.17f;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float r0 = Mathf.Lerp(0.78f, 0.88f, (i * 37 % 10) / 10f);
+                float r1 = r0 + 0.16f;
+                var c0 = new Vector2(cx + ca * cx * r0, cy + sa * cy * r0);
+                var c1 = new Vector2(cx + ca * cx * r1, cy + sa * cy * r1);
+                var col = (i % 2 == 0) ? XenoarchPalette.WarnText : XenoarchPalette.Highlight;
+                p.strokeColor = new Color(col.r, col.g, col.b, s * 0.28f);
+                p.lineWidth = 1.2f;
+                p.BeginPath(); p.MoveTo(c0); p.LineTo(c1); p.Stroke();
+            }
+            // Thin red / cyan split on the very rim
+            p.lineWidth = 2f;
+            p.strokeColor = new Color(1f, 0.25f, 0.22f, s * 0.22f);
+            p.BeginPath(); Ellipse(p, cx + 2f, cy, cx * 1.08f, cy * 1.08f, true); p.Stroke();
+            p.strokeColor = new Color(0.27f, 0.88f, 0.85f, s * 0.18f);
+            p.BeginPath(); Ellipse(p, cx - 2f, cy, cx * 1.08f, cy * 1.08f, true); p.Stroke();
+        }
+
+        static void Ellipse(Painter2D p, float cx, float cy, float rx, float ry, bool move)
+        {
+            const int segs = 48;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                var pt = new Vector2(cx + Mathf.Cos(a) * rx, cy + Mathf.Sin(a) * ry);
+                if (i == 0 && move) p.MoveTo(pt);
+                else p.LineTo(pt);
+            }
+        }
+    }
+}

@@ -511,6 +511,20 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.25f, 8f)] public float starMapOrbitSpacing = 3.5f;
             [Tooltip("Hold Tab this many seconds to close the star map (Esc and the map key also close it).")]
             [Range(0.15f, 2f)] public float starMapHoldExitSeconds = 0.45f;
+
+            [Header("Reticle meters")]
+            [Tooltip("Show the slim pitch tape, bank arc and G-force column around the MARK reticle while piloting.")]
+            public bool showReticleMeters = true;
+            [Tooltip("Felt-G multiplier applied to |linear + centripetal| acceleration. 1 = true |a|/9.81.")]
+            [Range(0.1f, 5f)] public float gSensitivity = 1f;
+            [Tooltip("G-force at which the HIGH-G readout and G-LOC tunnel start.")]
+            [Range(1f, 6f)] public float highGThreshold = 3f;
+            [Tooltip("Top of the G bar and the G-LOC tunnel's full strength.")]
+            [Range(3f, 12f)] public float maxGDisplay = 6f;
+            [Tooltip("Smoothing time (seconds) for the G readout. Longer = fewer spikes.")]
+            [Range(0.02f, 1f)] public float gSmoothTime = 0.18f;
+            [Tooltip("Treat a body as 'near' (local-up pitch/bank, ALT and V/S) within this many body radii.")]
+            [Range(2f, 100f)] public float meterNearBodyRadii = 12f;
         }
 
         public GeneralSettings general = new GeneralSettings();
