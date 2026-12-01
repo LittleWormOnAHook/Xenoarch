@@ -148,7 +148,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _arcVe.generateVisualContent += PaintArc;
             _root.Add(_arcVe);
 
-            _speedLab = L(54f, XenoarchPalette.Primary, true, TextAnchor.MiddleCenter);
+            _speedLab = L(54f, XenoarchPalette.Highlight, true, TextAnchor.MiddleCenter);
             _unitLab = L(16f, XenoarchPalette.Text, false, TextAnchor.MiddleCenter);
             _modeLab = L(13f, XenoarchPalette.Highlight, true, TextAnchor.MiddleCenter);
             _thrLab = L(13f, XenoarchPalette.Secondary, false, TextAnchor.MiddleCenter);
@@ -208,7 +208,7 @@ namespace DMI.Xenoarch.SpaceFlight
             { lab.style.position = Position.Absolute; HardenPlateLabel(lab); _rightPlate.Add(lab); }
             _root.Add(_rightPlate);
 
-            _watermark = L(13f, XenoarchPalette.A(XenoarchPalette.Primary, 0.35f), false, TextAnchor.MiddleCenter);
+            _watermark = L(13f, XenoarchPalette.A(XenoarchPalette.Highlight, 0.38f), false, TextAnchor.MiddleCenter);
             _watermark.text = "XENOARCH   ·   SURVEY SUITE";
             _watermark.style.position = Position.Absolute;
             _root.Add(_watermark);
@@ -382,69 +382,78 @@ namespace DMI.Xenoarch.SpaceFlight
             // The element is laid out so its bottom is the screen bottom; the arc centre in panel space is y=1168,
             // element top is ~720, so local cy = 1168 - top.
             float cy = f.arcLocalCy, sc = f.arcScale > 0.1f ? f.arcScale : 1f;
-            float rO = 390f * sc, rI = 366f * sc, rT = 348f * sc, rP = 310f * sc;
+            float rO = ArchRadius * sc, rT = 376f * sc, rP = ArchPowerR * sc;
             // Unity Painter2D: 0 = east, -90 = up (same convention as SpaceTargetHud's dwell ring).
-            const float midA = -90f, span = 124f;
+            const float midA = ArchMidA, span = ArchSpan;
             float a0 = midA - span * 0.5f, a1 = midA + span * 0.5f;
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            float trackW = Mathf.Max(1f, 1.35f * sc);
+            float speedW = Mathf.Max(2f, 2.4f * sc);
+            float thrW = Mathf.Max(1f, 1.5f * sc);
 
             void Arc(float r, float width, Color col, float from, float to)
             {
+                if (from > to) { float tmp = from; from = to; to = tmp; }
                 if (to - from < 0.2f) return;
                 p.strokeColor = col; p.lineWidth = width; p.lineCap = LineCap.Butt;
                 p.BeginPath(); p.Arc(new Vector2(cx, cy), r, from, to); p.Stroke();
             }
 
-            Arc(rO, 10f, XenoarchPalette.A(XenoarchPalette.Frame, 0.3f), a0, a1);
-            Arc(rO, 8f, XenoarchPalette.A(XenoarchPalette.Panel, 0.65f), a0, a1);
-            Arc(rT, 4f, XenoarchPalette.A(XenoarchPalette.PanelDark, 0.65f), a0, a1);
+            // Slim teal outer track + a faint inner companion rail.
+            Arc(rO - 6f * sc, Mathf.Max(1f, 1f * sc), XenoarchPalette.A(cyan, 0.22f), a0, a1);
+            Arc(rO, trackW, XenoarchPalette.A(cyan, 0.5f), a0, a1);
             float speedA = a0 + span * Mathf.Clamp01(f.speed01);
             float thrA = a0 + span * Mathf.Clamp01(f.throttle01);
-            Arc(rO, 8f, XenoarchPalette.Primary, a0, speedA);
-            Arc(rT, 4f, f.sublight ? XenoarchPalette.Primary : XenoarchPalette.Highlight, a0, thrA);
+            Arc(rO, speedW, XenoarchPalette.A(amber, 0.95f), a0, speedA);
+            Arc(rT, Mathf.Max(1f, 1.1f * sc), XenoarchPalette.A(cyan, 0.28f), a0, a1);
+            Arc(rT, thrW, f.sublight ? XenoarchPalette.A(amber, 0.9f) : XenoarchPalette.A(cyan, 0.9f), a0, thrA);
 
-            // glyph ticks
-            for (int i = 0; i <= 20; i++)
+            // Fine outer ticks. Painter2D: 0 = east, -90 = up; x = cx + r*cos(θ), y = cy + r*sin(θ).
+            for (int i = 0; i <= 24; i++)
             {
-                float t = i / 20f;
+                float t = i / 24f;
                 float ang = (a0 + span * t) * Mathf.Deg2Rad;
-                // Painter2D angles: 0 east, CCW in a Y-down panel means we still use cos/sin with Unity's convention
-                // (cos=x, sin=y with Y down if angles match Arc). SpaceTargetHud doesn't plot ticks this way; we
-                // convert the same way Arc does: x = cx + r*cos(θ), y = cy + r*sin(θ) with θ from east, Y down,
-                // clockwise-positive if -90 is up. If -90 is up in Y-down, θ is clockwise from east:
-                // x = cx + r*cos(θ), y = cy + r*sin(θ) with θ in radians, sin(-90°)=-1 → y = cy - r. Yes (up is smaller y).
                 float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
-                bool major = i % 5 == 0;
-                float r1 = rO + 4f, r2 = rO + (major ? 16f : 8f);
-                p.strokeColor = major ? XenoarchPalette.A(XenoarchPalette.Primary, 0.8f) : XenoarchPalette.A(XenoarchPalette.Secondary, 0.5f);
-                p.lineWidth = major ? 2f : 1f;
+                bool end = i == 0 || i == 24;
+                bool major = i % 4 == 0;
+                float r1 = rO + 3f * sc, r2 = rO + (end ? 13f : major ? 11f : 6f) * sc;
+                p.strokeColor = XenoarchPalette.A(end ? amber : cyan, end ? 0.9f : major ? 0.8f : 0.4f);
+                p.lineWidth = end || major ? Mathf.Max(1f, 1.2f * sc) : 1f;
                 p.BeginPath();
                 p.MoveTo(new Vector2(cx + r1 * ca, cy + r1 * sa));
                 p.LineTo(new Vector2(cx + r2 * ca, cy + r2 * sa));
                 p.Stroke();
             }
 
-            // needle
-            float nAng = (a0 + span * Mathf.Clamp01(f.speed01)) * Mathf.Deg2Rad;
-            float nx = cx + (rI - 4f) * Mathf.Cos(nAng), ny = cy + (rI - 4f) * Mathf.Sin(nAng);
-            p.fillColor = XenoarchPalette.Primary;
-            p.BeginPath(); p.Arc(new Vector2(nx, ny), 5f, 0f, 360f); p.Fill();
+            // Slim amber speed pointer at the fill tip (no heavy blob needle).
+            float nAng = speedA * Mathf.Deg2Rad;
+            float nca = Mathf.Cos(nAng), nsa = Mathf.Sin(nAng);
+            p.strokeColor = XenoarchPalette.A(amber, 0.95f);
+            p.lineWidth = Mathf.Max(1.15f, 1.35f * sc);
+            p.BeginPath();
+            p.MoveTo(new Vector2(cx + (rO - 5f * sc) * nca, cy + (rO - 5f * sc) * nsa));
+            p.LineTo(new Vector2(cx + (rO + 8f * sc) * nca, cy + (rO + 8f * sc) * nsa));
+            p.Stroke();
 
-            // power segments (PLACEHOLDER values)
+            // Thin inner power segments (ION / SUB / SCAN / SHD).
             const float pSpan = 18f, pGap = 8f;
             float total = 4f * pSpan + 3f * pGap;
             float pStart = midA - total * 0.5f;
             float[] vals = { f.powerIon, f.powerSub, f.powerScan, f.powerShd };
             Color[] cols = { XenoarchPalette.Primary, XenoarchPalette.Primary, XenoarchPalette.Highlight, XenoarchPalette.Highlight };
-            float rPw = rP, thick = 20f;
+            float thick = Mathf.Max(2f, ArchPowerThick * sc);
             for (int i = 0; i < 4; i++)
             {
                 float s0 = pStart + i * (pSpan + pGap), s1 = s0 + pSpan;
-                Arc(rPw, thick, XenoarchPalette.A(XenoarchPalette.Panel, 0.8f), s0, s1);
-                Arc(rPw, thick, XenoarchPalette.A(cols[i], 0.95f), s0, s0 + pSpan * Mathf.Clamp01(vals[i]));
-                p.strokeColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.6f);
-                p.lineWidth = 1f;
-                p.BeginPath(); p.Arc(new Vector2(cx, cy), rPw - 11f, s0, s1); p.Stroke();
+                Arc(rP, thick, XenoarchPalette.A(cyan, 0.22f), s0, s1);
+                float fillTo = s0 + pSpan * Mathf.Clamp01(vals[i]);
+                if (fillTo - s0 >= 0.2f)
+                    Arc(rP, thick, XenoarchPalette.A(cols[i], 0.95f), s0, fillTo);
             }
+
+            if (SpaceShipPilot.ThirdPerson)
+                PaintArchMeters(p, cx, cy, sc, rO);
         }
 
         void PaintStrata(MeshGenerationContext ctx)
@@ -455,28 +464,22 @@ namespace DMI.Xenoarch.SpaceFlight
             var cyan = XenoarchPalette.Highlight;
             void Bar(float y, float fill, Color col, bool show)
             {
-                float x = 0f, w = rc.width, h = 22f;
-                // Subtle dark track so the fill stays readable on bright planets, without a heavy opaque box.
+                float x = 0f, w = rc.width, h = 5f;
+                // Slim 5 px telemetry track: translucent wash, clean fill, 1 px teal outline.
                 p.fillColor = new Color(0f, 0.04f, 0.05f, 0.42f);
                 p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
                 p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Fill();
                 if (show)
                 {
-                    const int layers = 4;
-                    float fw = w * Mathf.Clamp01(fill);
-                    float slice = h / layers;
-                    for (int i = 0; i < layers; i++)
+                    float fw = Mathf.Max(0f, w * Mathf.Clamp01(fill));
+                    if (fw > 1f)
                     {
-                        float shade = 1f - i * 0.12f + (i % 2 == 0 ? 0.04f : -0.03f);
-                        var c = new Color(Mathf.Clamp01(col.r * shade), Mathf.Clamp01(col.g * shade), Mathf.Clamp01(col.b * shade), 0.92f);
-                        float inset = (i % 3) * 4f;
-                        float y0 = y + i * slice, ww = Mathf.Max(8f, fw - inset);
-                        p.fillColor = c;
-                        p.BeginPath(); p.MoveTo(new Vector2(x, y0)); p.LineTo(new Vector2(x + ww, y0));
-                        p.LineTo(new Vector2(x + ww, y0 + slice)); p.LineTo(new Vector2(x, y0 + slice)); p.ClosePath(); p.Fill();
+                        p.fillColor = XenoarchPalette.A(col, 0.92f);
+                        p.BeginPath(); p.MoveTo(new Vector2(x + 1f, y + 1f)); p.LineTo(new Vector2(x + fw - 1f, y + 1f));
+                        p.LineTo(new Vector2(x + fw - 1f, y + h - 1f)); p.LineTo(new Vector2(x + 1f, y + h - 1f)); p.ClosePath(); p.Fill();
                     }
                 }
-                p.strokeColor = XenoarchPalette.A(cyan, 0.55f);
+                p.strokeColor = XenoarchPalette.A(cyan, 0.7f);
                 p.lineWidth = 1f;
                 p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y));
                 p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); p.Stroke();
@@ -491,56 +494,56 @@ namespace DMI.Xenoarch.SpaceFlight
             var f = _frame;
             var cyan = XenoarchPalette.Highlight;
             var amber = XenoarchPalette.Primary;
-            // fuel vial
-            float vx = 24f, vy = 42f, vw = 36f, vh = 100f;
+            // Slim fuel vial (thin telemetry tube, same origin so FUEL labels stay put).
+            float vx = 30f, vy = 42f, vw = 8f, vh = 100f, cr = 3f;
             p.fillColor = new Color(0f, 0.04f, 0.05f, 0.42f);
             p.BeginPath();
-            p.MoveTo(new Vector2(vx + 2f, vy + 6f));
-            p.LineTo(new Vector2(vx + 2f, vy + vh - 6f));
-            p.LineTo(new Vector2(vx + vw - 2f, vy + vh - 6f));
-            p.LineTo(new Vector2(vx + vw - 2f, vy + 6f));
+            p.MoveTo(new Vector2(vx + 1f, vy + cr));
+            p.LineTo(new Vector2(vx + 1f, vy + vh - cr));
+            p.LineTo(new Vector2(vx + vw - 1f, vy + vh - cr));
+            p.LineTo(new Vector2(vx + vw - 1f, vy + cr));
             p.ClosePath(); p.Fill();
-            p.strokeColor = XenoarchPalette.A(cyan, 0.75f);
+            p.strokeColor = XenoarchPalette.A(cyan, 0.8f);
             p.lineWidth = 1f;
             p.BeginPath();
-            p.MoveTo(new Vector2(vx, vy + 6f));
-            p.LineTo(new Vector2(vx, vy + vh - 6f));
-            p.Arc(new Vector2(vx + 6f, vy + vh - 6f), 6f, 180f, 270f);
-            p.LineTo(new Vector2(vx + vw - 6f, vy + vh));
-            p.Arc(new Vector2(vx + vw - 6f, vy + vh - 6f), 6f, 270f, 360f);
-            p.LineTo(new Vector2(vx + vw, vy + 6f));
-            p.Arc(new Vector2(vx + vw - 6f, vy + 6f), 6f, 0f, 90f);
-            p.LineTo(new Vector2(vx + 6f, vy));
-            p.Arc(new Vector2(vx + 6f, vy + 6f), 6f, 90f, 180f);
+            p.MoveTo(new Vector2(vx, vy + cr));
+            p.LineTo(new Vector2(vx, vy + vh - cr));
+            p.Arc(new Vector2(vx + cr, vy + vh - cr), cr, 180f, 270f);
+            p.LineTo(new Vector2(vx + vw - cr, vy + vh));
+            p.Arc(new Vector2(vx + vw - cr, vy + vh - cr), cr, 270f, 360f);
+            p.LineTo(new Vector2(vx + vw, vy + cr));
+            p.Arc(new Vector2(vx + vw - cr, vy + cr), cr, 0f, 90f);
+            p.LineTo(new Vector2(vx + cr, vy));
+            p.Arc(new Vector2(vx + cr, vy + cr), cr, 90f, 180f);
             p.ClosePath(); p.Stroke();
             // Amber cap tick
             p.strokeColor = XenoarchPalette.A(amber, 0.9f);
             p.lineWidth = 1f;
             p.BeginPath();
-            p.MoveTo(new Vector2(vx + 4f, vy - 3f));
-            p.LineTo(new Vector2(vx + vw - 4f, vy - 3f));
+            p.MoveTo(new Vector2(vx - 2f, vy - 3f));
+            p.LineTo(new Vector2(vx + vw + 2f, vy - 3f));
             p.Stroke();
-            float fillH = (vh - 6f) * Mathf.Clamp01(f.fuel01);
+            float fillH = (vh - 4f) * Mathf.Clamp01(f.fuel01);
             if (fillH > 1f)
             {
                 p.fillColor = XenoarchPalette.A(cyan, 0.85f);
-                float top = vy + vh - 3f - fillH;
+                float top = vy + vh - 2f - fillH;
                 p.BeginPath();
-                p.MoveTo(new Vector2(vx + 3f, top));
-                p.LineTo(new Vector2(vx + vw - 3f, top));
-                p.LineTo(new Vector2(vx + vw - 3f, vy + vh - 3f));
-                p.LineTo(new Vector2(vx + 3f, vy + vh - 3f));
+                p.MoveTo(new Vector2(vx + 1.5f, top));
+                p.LineTo(new Vector2(vx + vw - 1.5f, top));
+                p.LineTo(new Vector2(vx + vw - 1.5f, vy + vh - 2f));
+                p.LineTo(new Vector2(vx + 1.5f, vy + vh - 2f));
                 p.ClosePath(); p.Fill();
             }
 
-            // sublight spool ring
-            float sx = 230f, sy = 92f, sr = 40f;
+            // Thin sublight spool ring (same centre so SUBLIGHT labels stay put).
+            float sx = 230f, sy = 92f, sr = 34f;
             var col = f.sublight || f.spool01 > 0.05f ? amber : XenoarchPalette.Secondary;
             p.strokeColor = XenoarchPalette.A(cyan, 0.45f);
-            p.lineWidth = 1.25f;
+            p.lineWidth = 1.15f;
             p.BeginPath(); p.Arc(new Vector2(sx, sy), sr, 0f, 360f); p.Stroke();
-            p.strokeColor = col; p.lineWidth = 3.5f; p.lineCap = LineCap.Butt;
-            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr - 5f, -90f, -90f + 360f * Mathf.Clamp01(f.spool01)); p.Stroke();
+            p.strokeColor = col; p.lineWidth = 2f; p.lineCap = LineCap.Butt;
+            p.BeginPath(); p.Arc(new Vector2(sx, sy), sr - 3f, -90f, -90f + 360f * Mathf.Clamp01(f.spool01)); p.Stroke();
             for (int i = 0; i < 4; i++)
             {
                 float a = i * 90f * Mathf.Deg2Rad;
@@ -548,8 +551,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 p.strokeColor = XenoarchPalette.A(i == 3 ? amber : cyan, i == 3 ? 0.9f : 0.5f);
                 p.lineWidth = 1f;
                 p.BeginPath();
-                p.MoveTo(new Vector2(sx + (sr - 14f) * Mathf.Cos(a), sy + (sr - 14f) * Mathf.Sin(a)));
-                p.LineTo(new Vector2(sx + (sr - 8f) * Mathf.Cos(a), sy + (sr - 8f) * Mathf.Sin(a)));
+                p.MoveTo(new Vector2(sx + (sr - 10f) * Mathf.Cos(a), sy + (sr - 10f) * Mathf.Sin(a)));
+                p.LineTo(new Vector2(sx + (sr - 5f) * Mathf.Cos(a), sy + (sr - 5f) * Mathf.Sin(a)));
                 p.Stroke();
             }
         }
@@ -819,7 +822,7 @@ namespace DMI.Xenoarch.SpaceFlight
             const float midA = -90f, pSpan = 18f, pGap = 8f;
             float total = 4f * pSpan + 3f * pGap;
             float s0 = midA - total * 0.5f + index * (pSpan + pGap);
-            float r = 310f * arcS, thick = 20f * arcS;
+            float r = ArchPowerR * arcS, thick = ArchPowerThick * arcS;
             float cx = W * 0.5f, cy = arcCy;
             float maxY = -9999f, accX = 0f; int n = 0;
             for (int k = 0; k <= 2; k++)

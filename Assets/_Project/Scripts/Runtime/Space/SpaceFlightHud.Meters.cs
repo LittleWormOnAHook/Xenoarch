@@ -11,6 +11,13 @@ namespace DMI.Xenoarch.SpaceFlight
         const float PitchHalfH = 112f, PitchInset = 150f, PitchCurveR = 520f;
         const float RollRadius = 112f;
         const float GBarW = 7f, GBarH = 200f, GBarX = 138f, GBarTop = 100f;
+        // Shared with PaintArc / PlacePowerLabel so 1P and 3P stay on the same instrument geometry.
+        const float ArchMidA = -90f;
+        const float ArchSpan = 124f;
+        const float ArchRadius = 390f;
+        const float ArchPowerR = 362f;
+        const float ArchPowerThick = 3f;
+        const float ArchBankHalf = 22f;
 
         readonly SpaceFlightMeters _meters = new SpaceFlightMeters();
         VisualElement _meterVe, _glocVe;
@@ -167,35 +174,31 @@ namespace DMI.Xenoarch.SpaceFlight
             float sc = scale;
             _meterSc = sc;
 
-            float pitchCx = rx, pitchCy = ry, gCx = rx, gCy = ry;
+            // MARK stays under the live reticle in both views (Layout already hid it when off-screen).
+            if (!hide)
+            {
+                _markLab.style.unityTextAlign = TextAnchor.MiddleCenter;
+                _markLab.style.left = rx - 40f * sc;
+                _markLab.style.top = ry + 96f * sc;
+                _markLab.style.width = 80f * sc;
+                _markLab.style.height = 14f * sc;
+                _markLab.style.fontSize = 11f * sc;
+            }
+
             if (third)
             {
-                float cx = W * 0.5f;
-                float rO = 390f * Mathf.Max(0.1f, arcS);
-                float peakY = arcCy - rO;
-                // Sit alongside the mid-lower arch wings, next to the speed numerals.
-                float midY = peakY + rO * 0.38f;
-                float rPad = rO + 18f * arcS;
-                float dy = midY - arcCy;
-                float hx = Mathf.Sqrt(Mathf.Max(0f, rPad * rPad - dy * dy));
-                float pad = 24f * Mathf.Max(sx, sy);
-
-                // Pitch tape rail at pitch 0 is PitchInset left of its origin; put that rail just left of the arch.
-                pitchCx = cx - hx - pad + PitchInset * sc;
-                pitchCy = midY;
-                // G bar is GBarX right of its origin; put the bar just right of the arch.
-                gCx = cx + hx + pad - GBarX * sc;
-                gCy = midY;
-
-                // Stay clear of the 24 px corner plates (300×168 at plate scale ~1).
-                float plateW = 300f * sx, margin = 24f * Mathf.Max(sx, sy);
-                float leftLimit = margin + plateW + 10f * sx;
-                float rightLimit = W - (margin + plateW + 10f * sx);
-                float pitchLeft = pitchCx - PitchInset * sc - 64f * sc;
-                if (pitchLeft < leftLimit) { float shift = leftLimit - pitchLeft; pitchCx += shift; }
-                float gRight = gCx + GBarX * sc + GBarW * sc + 16f * sc + 44f * sc + 72f * sc;
-                if (gRight > rightLimit) { float shift = gRight - rightLimit; gCx -= shift; }
+                // Pitch / bank / G are painted on the speed arch itself; hide the reticle-cluster strokes.
+                _meterVe.style.display = DisplayStyle.None;
+                LayoutArchMeterLabels(W, H, sx, sy, arcCy, arcS);
+                return;
             }
+
+            // Restore 1P bank tick captions if we just left the 3P ±20° crown.
+            int[] banks1p = { -45, 0, 45 };
+            for (int i = 0; i < _rollTicks.Length; i++)
+                _rollTicks[i].text = banks1p[i] == 0 ? "0" : $"{banks1p[i]:+#;-#}\u00b0";
+
+            float pitchCx = rx, pitchCy = ry, gCx = rx, gCy = ry;
 
             // _meterVe covers both paint origins with enough margin for the scaled graphics.
             float mPadX = 280f * sc, mPadY = 200f * sc;
@@ -213,17 +216,6 @@ namespace DMI.Xenoarch.SpaceFlight
             _pitchPaintY = pitchCy - veT;
             _gPaintX = gCx - veL;
             _gPaintY = gCy - veT;
-
-            // MARK stays under the live reticle in both views (Layout already hid it when off-screen).
-            if (!hide)
-            {
-                _markLab.style.unityTextAlign = TextAnchor.MiddleCenter;
-                _markLab.style.left = rx - 40f * sc;
-                _markLab.style.top = ry + 96f * sc;
-                _markLab.style.width = 80f * sc;
-                _markLab.style.height = 14f * sc;
-                _markLab.style.fontSize = 11f * sc;
-            }
 
             // Pitch ticks / caption / readout around the pitch origin.
             float pitch = _meters.PitchDeg;
@@ -395,8 +387,270 @@ namespace DMI.Xenoarch.SpaceFlight
             y = cy + Mathf.Sin(a) * r;
         }
 
+
+        static float ArchA0() => ArchMidA - ArchSpan * 0.5f;
+        static float ArchA1() => ArchMidA + ArchSpan * 0.5f;
+        static float ArchPitchA1() => ArchMidA - (ArchBankHalf + 6f);
+        static float ArchGA1() => ArchMidA + (ArchBankHalf + 6f);
+
+        static float ArchPitchAngle(float pitch)
+        {
+            float t = Mathf.InverseLerp(-30f, 30f, Mathf.Clamp(pitch, -30f, 30f));
+            return Mathf.Lerp(ArchA0(), ArchPitchA1(), t);
+        }
+
+        static float ArchGAngle(float g, float maxG)
+        {
+            float t = Mathf.Clamp01(g / Mathf.Max(0.5f, maxG));
+            return Mathf.Lerp(ArchA1(), ArchGA1(), t);
+        }
+
+        static Vector2 ArchPt(float cx, float cy, float r, float deg)
+        {
+            float a = deg * Mathf.Deg2Rad;
+            return new Vector2(cx + Mathf.Cos(a) * r, cy + Mathf.Sin(a) * r);
+        }
+
+        void LayoutArchMeterLabels(float W, float H, float sx, float sy, float arcCy, float arcS)
+        {
+            float sc = Mathf.Max(0.1f, arcS);
+            float cx = W * 0.5f, cy = arcCy;
+            float rO = ArchRadius * sc;
+            float pitch = _meters.PitchDeg;
+
+            for (int i = 0; i < _pitchTicks.Length; i++)
+            {
+                int pt = 30 - i * 10;
+                var pos = ArchPt(cx, cy, rO + 18f * sc, ArchPitchAngle(pt));
+                var lab = _pitchTicks[i];
+                bool hideTick = Mathf.Abs(pt - pitch) < 7f;
+                lab.style.display = hideTick ? DisplayStyle.None : DisplayStyle.Flex;
+                float tw = 36f * sc, th = 14f * sc;
+                lab.style.left = pos.x - tw - 2f * sc;
+                lab.style.top = pos.y - th * 0.5f;
+                lab.style.width = tw;
+                lab.style.height = th;
+                lab.style.fontSize = 10f * sc;
+                lab.style.unityTextAlign = TextAnchor.MiddleRight;
+            }
+
+            var pitchCapPos = ArchPt(cx, cy, rO + 32f * sc, ArchPitchAngle(30f));
+            _pitchCap.style.left = pitchCapPos.x - 24f * sc;
+            _pitchCap.style.top = pitchCapPos.y - 18f * sc;
+            _pitchCap.style.width = 48f * sc;
+            _pitchCap.style.height = 14f * sc;
+            _pitchCap.style.fontSize = 10f * sc;
+            _pitchCap.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _pitchCap.style.display = Mathf.Abs(pitch - 30f) < 7f ? DisplayStyle.None : DisplayStyle.Flex;
+
+            var pitchReadPos = ArchPt(cx, cy, rO + 22f * sc, ArchPitchAngle(Mathf.Clamp(pitch, -30f, 30f)));
+            _pitchRead.text = $"{pitch:+0;-0}\u00b0";
+            _pitchRead.style.color = XenoarchPalette.Highlight;
+            _pitchRead.style.left = pitchReadPos.x - 56f * sc;
+            _pitchRead.style.top = pitchReadPos.y - 10f * sc;
+            _pitchRead.style.width = 52f * sc;
+            _pitchRead.style.height = 18f * sc;
+            _pitchRead.style.fontSize = 14f * sc;
+            _pitchRead.style.unityTextAlign = TextAnchor.MiddleRight;
+
+            int[] banks = { -20, 0, 20 };
+            float bankR = rO + 16f * sc;
+            for (int i = 0; i < _rollTicks.Length; i++)
+            {
+                var lab = _rollTicks[i];
+                lab.text = banks[i] == 0 ? "0" : $"{banks[i]:+#;-#}\u00b0";
+                var pos = ArchPt(cx, cy, bankR + 12f * sc, ArchMidA + banks[i]);
+                lab.style.left = pos.x - 18f * sc;
+                lab.style.top = pos.y - 8f * sc;
+                lab.style.width = 36f * sc;
+                lab.style.height = 14f * sc;
+                lab.style.fontSize = 10f * sc;
+                lab.style.unityTextAlign = TextAnchor.MiddleCenter;
+                lab.style.display = DisplayStyle.Flex;
+            }
+
+            var peak = ArchPt(cx, cy, rO + 36f * sc, ArchMidA);
+            _bankCap.style.left = peak.x - 48f * sc;
+            _bankCap.style.top = peak.y - 16f * sc;
+            _bankCap.style.width = 44f * sc;
+            _bankCap.style.height = 14f * sc;
+            _bankCap.style.fontSize = 10f * sc;
+            _bankCap.style.unityTextAlign = TextAnchor.MiddleRight;
+            _bankCap.style.display = DisplayStyle.Flex;
+            _bankRead.text = $"{_meters.BankDeg:+0;-0}\u00b0";
+            _bankRead.style.left = peak.x + 2f * sc;
+            _bankRead.style.top = peak.y - 16f * sc;
+            _bankRead.style.width = 44f * sc;
+            _bankRead.style.height = 14f * sc;
+            _bankRead.style.fontSize = 11f * sc;
+            _bankRead.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var s = SpaceFlightSettings.Active;
+            float thresh = s != null ? s.hud.highGThreshold : 3f;
+            float maxG = s != null ? s.hud.maxGDisplay : 6f;
+            _gMaxLab.text = $"{maxG:0}G";
+            _gThreshLab.text = thresh.ToString("0.0");
+
+            void PlaceGTick(Label lab, float g, float w, TextAnchor align)
+            {
+                var pos = ArchPt(cx, cy, rO + 18f * sc, ArchGAngle(g, maxG));
+                lab.style.left = pos.x + 4f * sc;
+                lab.style.top = pos.y - 7f * sc;
+                lab.style.width = w * sc;
+                lab.style.height = 14f * sc;
+                lab.style.fontSize = 10f * sc;
+                lab.style.unityTextAlign = align;
+                lab.style.display = DisplayStyle.Flex;
+            }
+            PlaceGTick(_gMaxLab, maxG, 24f, TextAnchor.MiddleLeft);
+            PlaceGTick(_gThreshLab, thresh, 28f, TextAnchor.MiddleLeft);
+            PlaceGTick(_gZeroLab, 0f, 24f, TextAnchor.MiddleLeft);
+
+            var gCapPos = ArchPt(cx, cy, rO + 34f * sc, ArchGAngle(maxG, maxG));
+            _gCap.style.left = gCapPos.x + 4f * sc;
+            _gCap.style.top = gCapPos.y - 20f * sc;
+            _gCap.style.width = 20f * sc;
+            _gCap.style.height = 14f * sc;
+            _gCap.style.fontSize = 10f * sc;
+            _gCap.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _gCap.style.display = DisplayStyle.Flex;
+
+            var gReadPos = ArchPt(cx, cy, rO + 28f * sc, ArchGAngle(Mathf.Clamp(_meters.GForce, 0f, maxG), maxG));
+            _gRead.text = _meters.GText;
+            _gRead.style.color = _meters.HighG ? XenoarchPalette.WarnText : XenoarchPalette.Highlight;
+            _gRead.style.left = gReadPos.x + 8f * sc;
+            _gRead.style.top = gReadPos.y - 10f * sc;
+            _gRead.style.width = 80f * sc;
+            _gRead.style.height = 20f * sc;
+            _gRead.style.fontSize = 16f * sc;
+            _gRead.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            _gTag.style.display = _meters.HighG ? DisplayStyle.Flex : DisplayStyle.None;
+            _gTag.style.left = gReadPos.x + 8f * sc;
+            _gTag.style.top = gReadPos.y + 10f * sc;
+            _gTag.style.width = 56f * sc;
+            _gTag.style.height = 14f * sc;
+            _gTag.style.fontSize = 10f * sc;
+            _gTag.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            // ALT / V/S / THR / ΔV stack in the upper-right inside the arch, clear of ticks and speed numerals.
+            var col = ArchPt(cx, cy, rO - 52f * sc, -74f);
+            float colX = col.x - 16f * sc;
+            float colY = col.y;
+            PlacePair(_altLab, _altVal, "ALT", _meters.AltText, colX, colY, sc);
+            PlacePair(_vsLab, _vsVal, _meters.VsLabel, _meters.VsText, colX, colY + 22f * sc, sc);
+            PlacePair(_thrLabM, _thrVal, "THR", _meters.ThrText, colX, colY + 44f * sc, sc);
+            PlacePair(_dvLab, _dvVal, "\u0394V", _meters.DvText, colX, colY + 66f * sc, sc);
+        }
+
+        void PaintArchMeters(Painter2D p, float cx, float cy, float sc, float rO)
+        {
+            var cyan = XenoarchPalette.Highlight;
+            var amber = XenoarchPalette.Primary;
+            var settings = SpaceFlightSettings.Active;
+            float thresh = settings != null ? settings.hud.highGThreshold : 3f;
+            float maxG = settings != null ? settings.hud.maxGDisplay : 6f;
+            float lw = Mathf.Max(1f, 1f * sc);
+
+            void Spoke(float ang, float r0, float r1, Color col, float width)
+            {
+                float a = ang * Mathf.Deg2Rad;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                p.strokeColor = col; p.lineWidth = width; p.lineCap = LineCap.Butt;
+                p.BeginPath();
+                p.MoveTo(new Vector2(cx + r0 * ca, cy + r0 * sa));
+                p.LineTo(new Vector2(cx + r1 * ca, cy + r1 * sa));
+                p.Stroke();
+            }
+
+            void Arc(float r, float width, Color col, float from, float to)
+            {
+                if (from > to) { float tmp = from; from = to; to = tmp; }
+                if (to - from < 0.2f) return;
+                p.strokeColor = col; p.lineWidth = width; p.lineCap = LineCap.Butt;
+                p.BeginPath(); p.Arc(new Vector2(cx, cy), r, from, to); p.Stroke();
+            }
+
+            // Pitch scale hugging the left wing.
+            float pA0 = ArchA0(), pA1 = ArchPitchA1();
+            Arc(rO + 3f * sc, Mathf.Max(1f, 1.15f * sc), XenoarchPalette.A(cyan, 0.35f), pA0, pA1);
+            for (int pdeg = 30; pdeg >= -30; pdeg -= 5)
+            {
+                bool major = pdeg % 10 == 0;
+                bool horizon = pdeg == 0;
+                float len = (horizon ? 16f : major ? 11f : 6f) * sc;
+                Spoke(ArchPitchAngle(pdeg), rO + 3f * sc, rO + 3f * sc + len,
+                    XenoarchPalette.A(horizon ? amber : cyan, horizon ? 0.9f : major ? 0.8f : 0.45f),
+                    horizon ? Mathf.Max(1.25f, 1.5f * sc) : lw);
+            }
+            {
+                float a = ArchPitchAngle(_meters.PitchDeg);
+                var baseP = ArchPt(cx, cy, rO + 3f * sc, a);
+                float rad = a * Mathf.Deg2Rad;
+                float ox = Mathf.Cos(rad), oy = Mathf.Sin(rad);
+                float tx = -oy, ty = ox;
+                var tip = new Vector2(baseP.x + ox * 18f * sc, baseP.y + oy * 18f * sc);
+                var a1 = new Vector2(baseP.x + tx * 5.5f * sc, baseP.y + ty * 5.5f * sc);
+                var a2 = new Vector2(baseP.x - tx * 5.5f * sc, baseP.y - ty * 5.5f * sc);
+                p.fillColor = XenoarchPalette.A(cyan, 0.92f);
+                p.BeginPath(); p.MoveTo(tip); p.LineTo(a1); p.LineTo(a2); p.ClosePath(); p.Fill();
+            }
+
+            // Bank crown centred on the top of the speed arch.
+            float b0 = ArchMidA - ArchBankHalf, b1 = ArchMidA + ArchBankHalf;
+            float bR = rO + 8f * sc;
+            Arc(bR, Mathf.Max(1f, 1.25f * sc), XenoarchPalette.A(cyan, 0.45f), b0, b1);
+            for (int b = -20; b <= 20; b += 10)
+            {
+                bool major = b % 20 == 0;
+                float len = (b == 0 ? 8f : major ? 5f : 3f) * sc;
+                Spoke(ArchMidA + b, bR - 1f * sc, bR + len,
+                    XenoarchPalette.A(b == 0 ? amber : cyan, b == 0 ? 0.95f : major ? 0.8f : 0.5f),
+                    b == 0 ? Mathf.Max(1.25f, 1.5f * sc) : lw);
+            }
+            {
+                float bank = Mathf.Clamp(_meters.BankDeg, -ArchBankHalf, ArchBankHalf);
+                float a = ArchMidA + bank;
+                var tip = ArchPt(cx, cy, bR + 10f * sc, a);
+                var baseC = ArchPt(cx, cy, bR - 1f * sc, a);
+                float rad = a * Mathf.Deg2Rad;
+                float tx = -Mathf.Sin(rad), ty = Mathf.Cos(rad);
+                var a1 = new Vector2(baseC.x + tx * 4.5f * sc, baseC.y + ty * 4.5f * sc);
+                var a2 = new Vector2(baseC.x - tx * 4.5f * sc, baseC.y - ty * 4.5f * sc);
+                p.fillColor = XenoarchPalette.A(amber, 0.95f);
+                p.BeginPath(); p.MoveTo(tip); p.LineTo(a1); p.LineTo(a2); p.ClosePath(); p.Fill();
+            }
+
+            // G bar hugging the right wing, 0G at the tip up to maxG just below the bank crown.
+            float gA0 = ArchA1(), gA1hi = ArchGA1();
+            const int segs = 12;
+            float gR = rO + 5f * sc;
+            float gW = Mathf.Max(2f, 2.5f * sc);
+            float gNow = Mathf.Clamp(_meters.GForce, 0f, maxG);
+            float tFill = Mathf.Clamp01(gNow / Mathf.Max(0.5f, maxG));
+            for (int i = 0; i < segs; i++)
+            {
+                float t0 = i / (float)segs;
+                float t1 = (i + 0.82f) / segs;
+                float s0 = Mathf.Lerp(gA0, gA1hi, t0);
+                float s1 = Mathf.Lerp(gA0, gA1hi, t1);
+                Arc(gR, gW, XenoarchPalette.A(cyan, 0.22f), s0, s1);
+                if (tFill > t0)
+                {
+                    float tEnd = Mathf.Min(t1, tFill);
+                    float e0 = Mathf.Lerp(gA0, gA1hi, t0);
+                    float e1 = Mathf.Lerp(gA0, gA1hi, tEnd);
+                    bool hot = Mathf.Lerp(0f, maxG, (t0 + tEnd) * 0.5f) >= thresh;
+                    Arc(gR, gW, XenoarchPalette.A(hot ? amber : cyan, 0.92f), e0, e1);
+                }
+            }
+            Spoke(ArchGAngle(thresh, maxG), gR - 6f * sc, gR + 8f * sc, XenoarchPalette.A(amber, 0.9f), Mathf.Max(1f, 1.25f * sc));
+            Spoke(ArchGAngle(gNow, maxG), gR - 5f * sc, gR + 7f * sc, XenoarchPalette.A(cyan, 0.95f), lw);
+        }
+
         void PaintMeters(MeshGenerationContext ctx)
         {
+            if (SpaceShipPilot.ThirdPerson) return;
             var p = ctx.painter2D;
             var rc = ctx.visualElement.contentRect;
             float sc = _meterSc > 0.1f ? _meterSc : 1f;
