@@ -37,6 +37,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         bool _hasSample;
         Vector3 _prevFelt;
+        Vector3 _prevOmegaDeg;
         float _smoothedG;
         int _lastFrame = -1;
         string _lastScene;
@@ -48,6 +49,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             _hasSample = false;
             _prevFelt = Vector3.zero;
+            _prevOmegaDeg = Vector3.zero;
             _smoothedG = 0f;
             GForce = 0f;
             HighGStrength = 0f;
@@ -140,9 +142,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 || frame != _lastFrame + 1 && _lastFrame >= 0
                 || p == null || !p.Controlling;
 
-            float ionCap = Mathf.Max(1f, s.ion.maxSpeed) * Mathf.Max(1f, s.ion.boostMultiplier);
-            // Felt velocity: true ion-frame speed. Sublight cruise speeds would otherwise invent
-            // absurd centripetal G from tiny turn rates, and FTL/sublight ramps look like snaps.
+            float ionMax = Mathf.Max(1f, s.ion.maxSpeed);
+            float ionCap = ionMax * Mathf.Max(1f, s.ion.boostMultiplier);
+            // Ion-capped felt velocity only. Raw sublight (~16.7 km/s) must never enter
+            // dv/dt or ω×v — even a 2°/s turn at that speed is hundreds of G.
             Vector3 felt = Vector3.ClampMagnitude(velocity, ionCap * 1.25f);
 
             _lastFrame = frame;
@@ -155,6 +158,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 _hasSample = true;
                 _prevFelt = felt;
+                _prevOmegaDeg = p != null ? p.AngularVelocity : Vector3.zero;
                 _smoothedG = 0f;
                 GForce = 0f;
                 HighG = false;
@@ -169,6 +173,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 // Teleport-sized step (origin shift leftover, landing handoff). Ignore this sample.
                 _prevFelt = felt;
+                _prevOmegaDeg = p.AngularVelocity;
                 _smoothedG = 0f;
                 GForce = 0f;
                 HighG = false;
@@ -178,19 +183,42 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
 
-            Vector3 omegaDeg = p.AngularVelocity;
-            // SpaceShipPilot applies local Euler(-pitch, yaw, roll) * dt.
-            Vector3 omegaRad = new Vector3(-omegaDeg.x, omegaDeg.y, omegaDeg.z) * Mathf.Deg2Rad;
-            Vector3 omegaWorld = rot * omegaRad;
-            Vector3 aCent = Vector3.Cross(omegaWorld, felt);
-            Vector3 a = aLin + aCent;
             ForwardAccelMps2 = Vector3.Dot(aLin, rot * Vector3.forward);
 
-            float raw = a.magnitude / StandardG * Mathf.Max(0.05f, s.hud.gSensitivity);
-            raw = Mathf.Min(raw, s.hud.maxGDisplay * 2f);
+            // Longitudinal / braking: soft-compress so full ion (~60 m/s²) sits around
+            // 1.4 G and hard boost/brake tops out near 2.1–2.3 G. Straight flight never HIGH-G.
+            const float maxLinearG = 2.3f, linK = 6.2f;
+            float linG = maxLinearG * (1f - Mathf.Exp(-(aLin.magnitude / StandardG) / linK));
 
-            float smooth = Mathf.Max(0.02f, s.hud.gSmoothTime);
-            float k = 1f - Mathf.Exp(-dt / smooth);
+            // Angular: use pitch/yaw/roll rates (deg/s) plus snap (|dω/dt|), scaled by a
+            // bounded 0.45–1.0 speed factor — never multiplied by raw cruise m/s.
+            Vector3 omegaDeg = p.AngularVelocity;
+            float turnRate = Mathf.Sqrt(omegaDeg.x * omegaDeg.x + omegaDeg.y * omegaDeg.y);
+            float rollRate = Mathf.Abs(omegaDeg.z);
+            float rollMax = Mathf.Max(30f, s.ion.rollSpeed);
+            // Full roll at rollSpeed maps to about the same maneuver as a full 45°/s yaw.
+            float rollTerm = rollRate * (45f / rollMax);
+            float maneuver = Mathf.Sqrt(turnRate * turnRate + rollTerm * rollTerm);
+
+            Vector3 dOmega = (omegaDeg - _prevOmegaDeg) / Mathf.Max(1e-4f, dt);
+            _prevOmegaDeg = omegaDeg;
+            float snapG = 1.15f * (1f - Mathf.Exp(-dOmega.magnitude / 220f));
+
+            float speedForFactor = sublight ? ionMax : Mathf.Min(velocity.magnitude, ionCap);
+            float speedT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(speedForFactor / ionMax));
+            float speedFactor = Mathf.Lerp(0.45f, 1f, speedT);
+
+            const float maxAngG = 5.5f, angK = 32f;
+            float angG = (maxAngG * (1f - Mathf.Exp(-maneuver / angK)) + snapG) * speedFactor;
+
+            float raw = Mathf.Sqrt(linG * linG + angG * angG) * Mathf.Max(0.05f, s.hud.gSensitivity);
+            raw = Mathf.Min(raw, s.hud.maxGDisplay);
+
+            // Fast attack on a punchy maneuver, slower decay as the ship levels out.
+            float attack = Mathf.Clamp(s.hud.gSmoothTime, 0.08f, 0.22f);
+            float decay = Mathf.Max(0.35f, attack * 2.6f);
+            float tau = raw >= _smoothedG ? attack : decay;
+            float k = 1f - Mathf.Exp(-dt / tau);
             _smoothedG = Mathf.Lerp(_smoothedG, raw, k);
             if (_smoothedG < 0.02f && raw < 0.02f) _smoothedG = 0f;
 

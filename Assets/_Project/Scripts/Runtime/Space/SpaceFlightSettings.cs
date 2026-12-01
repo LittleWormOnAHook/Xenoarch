@@ -476,6 +476,8 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 6f)] public float touchdownSeconds = 2.5f;
             [Tooltip("Ion speed cap (m/s) while flying inside the close-up approach shell (low-altitude planetary cruise).")]
             [Range(10f, 400f)] public float planetaryCruiseSpeed = 80f;
+            [Tooltip("Altitude (metres) above the close-up surface where approach speed begins tapering toward planetary cruise.")]
+            [Range(200f, 20000f)] public float approachSpeedTaperAltitudeM = 2000f;
             [Tooltip("Duration (seconds) of the space-to-surface approach veil, and the speed ramp down to planetary cruise.")]
             [Range(1f, 12f)] public float entryDurationSeconds = 5f;
             [Tooltip("Duration (seconds) of the surface-to-space exit boundary cue.")]
@@ -517,14 +519,14 @@ namespace DMI.Xenoarch.SpaceFlight
             [Header("Reticle meters")]
             [Tooltip("Show the slim pitch tape, bank arc and G-force column around the MARK reticle while piloting.")]
             public bool showReticleMeters = true;
-            [Tooltip("Felt-G multiplier applied to |linear + centripetal| acceleration. 1 = true |a|/9.81. 0.4 keeps full ion thrust under the 3G HIGH-G threshold; boost and hard turns can still exceed it.")]
-            [Range(0.1f, 5f)] public float gSensitivity = 0.4f;
+            [Tooltip("Felt-G multiplier on the dampened flight-G model. 1 = calibrated realistic feel (cruise / gentle steering stay under 3G; quick turns, hard pitch, or fast rolls can reach HIGH-G).")]
+            [Range(0.1f, 5f)] public float gSensitivity = 1f;
             [Tooltip("G-force at which the HIGH-G readout and G-LOC tunnel start.")]
             [Range(1f, 6f)] public float highGThreshold = 3f;
             [Tooltip("Top of the G bar and the G-LOC tunnel's full strength.")]
             [Range(3f, 12f)] public float maxGDisplay = 6f;
             [Tooltip("Smoothing time (seconds) for the G readout. Longer = fewer spikes.")]
-            [Range(0.02f, 1f)] public float gSmoothTime = 0.18f;
+            [Range(0.02f, 1f)] public float gSmoothTime = 0.14f;
             [Tooltip("Treat a body as 'near' (local-up pitch/bank, ALT and V/S) within this many body radii.")]
             [Range(2f, 100f)] public float meterNearBodyRadii = 12f;
         }

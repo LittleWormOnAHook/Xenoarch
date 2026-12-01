@@ -261,10 +261,10 @@ MonoBehaviour:
     routeGold: {r: 1, g: 0.78, b: 0.25, a: 1}
     routeRed: {r: 1, g: 0.3, b: 0.25, a: 1}
     showReticleMeters: 1
-    gSensitivity: 0.4
+    gSensitivity: 1
     highGThreshold: 3
     maxGDisplay: 6
-    gSmoothTime: 0.18
+    gSmoothTime: 0.14
     meterNearBodyRadii: 12
   planetMesh:
     resolution: 72
@@ -306,6 +306,7 @@ MonoBehaviour:
     takeoffSeconds: 1.8
     touchdownSeconds: 2.5
     planetaryCruiseSpeed: 80
+    approachSpeedTaperAltitudeM: 2000
     entryDurationSeconds: 5
     exitDurationSeconds: 1.4
   starTracers:

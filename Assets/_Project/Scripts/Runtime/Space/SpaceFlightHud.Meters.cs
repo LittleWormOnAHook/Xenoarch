@@ -21,6 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
         Label _gMaxLab, _gThreshLab, _gZeroLab;
         bool _metersBuilt;
         float _glocShown;
+        float _meterSc = 1f;
+        float _pitchPaintX, _pitchPaintY, _gPaintX, _gPaintY;
 
         void BuildMeters()
         {
@@ -152,38 +154,85 @@ namespace DMI.Xenoarch.SpaceFlight
             _root.style.translate = new Translate(ox, oy);
         }
 
-        void LayoutMeters(float W, float H, float sx, float sy, float scale, float rx, float ry, bool hide)
+        void LayoutMeters(float W, float H, float sx, float sy, float scale, float rx, float ry, bool hide, float arcCy, float arcS)
         {
             if (!_metersBuilt) return;
-            bool show = !hide && SpaceFlightSettings.Active != null && SpaceFlightSettings.Active.hud.showReticleMeters;
+            bool third = SpaceShipPilot.ThirdPerson;
+            bool want = SpaceFlightSettings.Active != null && SpaceFlightSettings.Active.hud.showReticleMeters;
+            // 1P: hide with the reticle. 3P: keep the docked clusters visible even if MARK is off-screen.
+            bool show = want && (!hide || third);
             SetMeterDisplay(show);
             if (!show) return;
 
             float sc = scale;
-            float mw = MeterW * sc, mh = MeterH * sc;
-            _meterVe.style.left = rx - mw * 0.5f;
-            _meterVe.style.top = ry - mh * 0.5f;
-            _meterVe.style.width = mw;
-            _meterVe.style.height = mh;
+            _meterSc = sc;
+
+            float pitchCx = rx, pitchCy = ry, gCx = rx, gCy = ry;
+            if (third)
+            {
+                float cx = W * 0.5f;
+                float rO = 390f * Mathf.Max(0.1f, arcS);
+                float peakY = arcCy - rO;
+                // Sit alongside the mid-lower arch wings, next to the speed numerals.
+                float midY = peakY + rO * 0.38f;
+                float rPad = rO + 18f * arcS;
+                float dy = midY - arcCy;
+                float hx = Mathf.Sqrt(Mathf.Max(0f, rPad * rPad - dy * dy));
+                float pad = 24f * Mathf.Max(sx, sy);
+
+                // Pitch tape rail at pitch 0 is PitchInset left of its origin; put that rail just left of the arch.
+                pitchCx = cx - hx - pad + PitchInset * sc;
+                pitchCy = midY;
+                // G bar is GBarX right of its origin; put the bar just right of the arch.
+                gCx = cx + hx + pad - GBarX * sc;
+                gCy = midY;
+
+                // Stay clear of the 24 px corner plates (300×168 at plate scale ~1).
+                float plateW = 300f * sx, margin = 24f * Mathf.Max(sx, sy);
+                float leftLimit = margin + plateW + 10f * sx;
+                float rightLimit = W - (margin + plateW + 10f * sx);
+                float pitchLeft = pitchCx - PitchInset * sc - 64f * sc;
+                if (pitchLeft < leftLimit) { float shift = leftLimit - pitchLeft; pitchCx += shift; }
+                float gRight = gCx + GBarX * sc + GBarW * sc + 16f * sc + 44f * sc + 72f * sc;
+                if (gRight > rightLimit) { float shift = gRight - rightLimit; gCx -= shift; }
+            }
+
+            // _meterVe covers both paint origins with enough margin for the scaled graphics.
+            float mPadX = 280f * sc, mPadY = 200f * sc;
+            float veL = Mathf.Min(pitchCx, gCx) - mPadX;
+            float veT = Mathf.Min(pitchCy, gCy) - mPadY;
+            float veR = Mathf.Max(pitchCx, gCx) + mPadX;
+            float veB = Mathf.Max(pitchCy, gCy) + mPadY;
+            _meterVe.style.left = veL;
+            _meterVe.style.top = veT;
+            _meterVe.style.width = Mathf.Max(8f, veR - veL);
+            _meterVe.style.height = Mathf.Max(8f, veB - veT);
             _meterVe.style.scale = new Scale(Vector2.one);
             _meterVe.style.translate = new Translate(0, 0);
+            _pitchPaintX = pitchCx - veL;
+            _pitchPaintY = pitchCy - veT;
+            _gPaintX = gCx - veL;
+            _gPaintY = gCy - veT;
 
-            // MARK sits under the reticle so it doesn't collide with the G column.
-            _markLab.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _markLab.style.left = rx - 40f * sc;
-            _markLab.style.top = ry + 96f * sc;
-            _markLab.style.width = 80f * sc;
-            _markLab.style.height = 14f * sc;
-            _markLab.style.fontSize = 11f * sc;
+            // MARK stays under the live reticle in both views (Layout already hid it when off-screen).
+            if (!hide)
+            {
+                _markLab.style.unityTextAlign = TextAnchor.MiddleCenter;
+                _markLab.style.left = rx - 40f * sc;
+                _markLab.style.top = ry + 96f * sc;
+                _markLab.style.width = 80f * sc;
+                _markLab.style.height = 14f * sc;
+                _markLab.style.fontSize = 11f * sc;
+            }
 
-            // Pitch ticks / caption / readout.
+            // Pitch ticks / caption / readout around the pitch origin.
             float pitch = _meters.PitchDeg;
             for (int i = 0; i < _pitchTicks.Length; i++)
             {
-                int p = 30 - i * 10;
-                PitchPos(rx, ry, sc, p, out float lx, out float ly, outward: true);
+                int pt = 30 - i * 10;
+                PitchPos(pitchCx, pitchCy, sc, pt, out float lx, out float ly, outward: true);
                 var lab = _pitchTicks[i];
-                bool hideTick = Mathf.Abs(p - pitch) < 7f;
+                bool hideTick = Mathf.Abs(pt - pitch) < 7f;
                 lab.style.display = hideTick ? DisplayStyle.None : DisplayStyle.Flex;
                 float tw = 36f * sc;
                 lab.style.left = lx - tw - 2f * sc;
@@ -192,7 +241,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 lab.style.height = 14f * sc;
                 lab.style.fontSize = 10f * sc;
             }
-            PitchPos(rx, ry, sc, 30f, out float topx, out float topy, outward: true);
+            PitchPos(pitchCx, pitchCy, sc, 30f, out float topx, out float topy, outward: true);
             _pitchCap.style.left = topx - 24f * sc;
             _pitchCap.style.top = topy - 28f * sc;
             _pitchCap.style.width = 48f * sc;
@@ -202,7 +251,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _pitchCap.style.display = Mathf.Abs(pitch - 30f) < 7f ? DisplayStyle.None : DisplayStyle.Flex;
 
             float pitchClamped = Mathf.Clamp(pitch, -30f, 30f);
-            PitchPos(rx, ry, sc, pitchClamped, out float px, out float py, outward: true);
+            PitchPos(pitchCx, pitchCy, sc, pitchClamped, out float px, out float py, outward: true);
             _pitchRead.text = $"{pitch:+0;-0}\u00b0";
             _pitchRead.style.color = XenoarchPalette.Highlight;
             _pitchRead.style.left = px - 64f * sc;
@@ -211,11 +260,11 @@ namespace DMI.Xenoarch.SpaceFlight
             _pitchRead.style.height = 18f * sc;
             _pitchRead.style.fontSize = 14f * sc;
 
-            // Bank ticks / caption / readout around the roll arc.
+            // Bank ticks / caption / readout around the roll arc (above the pitch tape in 3P).
             int[] banks = { -45, 0, 45 };
             for (int i = 0; i < _rollTicks.Length; i++)
             {
-                RollPos(rx, ry, sc, banks[i], RollRadius + 14f, out float bx, out float by);
+                RollPos(pitchCx, pitchCy, sc, banks[i], RollRadius + 14f, out float bx, out float by);
                 var lab = _rollTicks[i];
                 lab.style.left = bx - 18f * sc;
                 lab.style.top = by - 8f * sc;
@@ -223,7 +272,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 lab.style.height = 14f * sc;
                 lab.style.fontSize = 10f * sc;
             }
-            RollPos(rx, ry, sc, 0f, RollRadius + 28f, out float bcx, out float bcy);
+            RollPos(pitchCx, pitchCy, sc, 0f, RollRadius + 28f, out float bcx, out float bcy);
             _bankCap.style.left = bcx - 40f * sc;
             _bankCap.style.top = bcy - 8f * sc;
             _bankCap.style.width = 40f * sc;
@@ -236,9 +285,9 @@ namespace DMI.Xenoarch.SpaceFlight
             _bankRead.style.height = 14f * sc;
             _bankRead.style.fontSize = 11f * sc;
 
-            // G bar labels and the compact technical column.
-            float barX = rx + GBarX * sc;
-            float barTop = ry - GBarTop * sc;
+            // G bar labels and the compact technical column around the G origin.
+            float barX = gCx + GBarX * sc;
+            float barTop = gCy - GBarTop * sc;
             float barH = GBarH * sc;
             float barW = GBarW * sc;
             float thresh = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.hud.highGThreshold : 3f;
@@ -350,16 +399,17 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var p = ctx.painter2D;
             var rc = ctx.visualElement.contentRect;
-            float cx = rc.width * 0.5f, cy = rc.height * 0.5f;
-            // The meter VE is already laid out at the on-screen size, so paint in local pixels (scale = 1).
-            float sc = 1f;
-            // Convert from screen-centred helpers: they take the reticle centre in the same space as (cx,cy).
-            PaintPitchTape(p, cx, cy, sc, _meters.PitchDeg);
-            PaintRollArc(p, cx, cy, sc, _meters.BankDeg);
+            float sc = _meterSc > 0.1f ? _meterSc : 1f;
+            float px = _pitchPaintX, py = _pitchPaintY;
+            float gx = _gPaintX, gy = _gPaintY;
+            if (px <= 1f && py <= 1f) { px = rc.width * 0.5f; py = rc.height * 0.5f; }
+            if (gx <= 1f && gy <= 1f) { gx = rc.width * 0.5f; gy = rc.height * 0.5f; }
+            PaintPitchTape(p, px, py, sc, _meters.PitchDeg);
+            PaintRollArc(p, px, py, sc, _meters.BankDeg);
             var s = SpaceFlightSettings.Active;
             float thresh = s != null ? s.hud.highGThreshold : 3f;
             float maxG = s != null ? s.hud.maxGDisplay : 6f;
-            PaintGBar(p, cx, cy, sc, _meters.GForce, _meters.Throttle01, _meters.HighG, thresh, maxG);
+            PaintGBar(p, gx, gy, sc, _meters.GForce, _meters.Throttle01, _meters.HighG, thresh, maxG);
         }
 
         void PaintPitchTape(Painter2D p, float cx, float cy, float sc, float pitch)

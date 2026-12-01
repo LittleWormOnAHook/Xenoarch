@@ -696,7 +696,6 @@ namespace DMI.Xenoarch.SpaceFlight
             _markLab.style.left = rx + 88f * reticleS;
             _markLab.style.top = ry - 8f * reticleS;
             _markLab.style.fontSize = 11f * reticleS;
-            LayoutMeters(W, H, sx, sy, reticleS, rx, ry, hideReticle);
 
             // Bottom sensor arc + speed cluster. Shrink toward the bottom of the 1080
             // reference so a 0.70 scale keeps the numbers tucked under the smaller peak.
@@ -704,6 +703,9 @@ namespace DMI.Xenoarch.SpaceFlight
             float ArcY(float y1080) => (1080f + (y1080 - 1080f) * arcMul) * sy;
             float arcCy = ArcY(1168f);
             float arcTop = Mathf.Max(0f, Mathf.Min(ArcY(700f), arcCy - (390f + 24f) * arcS));
+            // 3P docks pitch / G to the arch wings; needs arc geometry this frame.
+            LayoutMeters(W, H, sx, sy, reticleS, rx, ry, hideReticle, arcCy, arcS);
+
             _arcVe.style.left = 0; _arcVe.style.right = 0;
             _arcVe.style.top = arcTop;
             _arcVe.style.bottom = 0;
