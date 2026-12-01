@@ -472,17 +472,19 @@ namespace DMI.Xenoarch.SpaceFlight
         [Serializable]
         public sealed class ApproachScaleSettings
         {
-            [Tooltip("Close-up visual radius of Tony's Moon in km (the large flight-scale sphere after the approach swap). The listed lore radius stays 280 km; the far/distance impostor stays at planetScale. Wide range so you can stress-test later dwarf (150-300) and rocky (400-800) sizes.")]
-            [Range(10f, 1000f)] public float closeUpRadiusKm = 500f;
+            [Tooltip("Matched visual radius (km) of Tony's Moon for both the far impostor and the Planet Forge close-up. Lore radius stays 280 km. Default 60 km for a No Man's Sky-style seamless swap.")]
+            [Range(10f, 1000f)] public float closeUpRadiusKm = 60f;
             [Tooltip("Legacy centre-distance swap multiplier (close-up radii). The veil now uses approachShellAltitudeKm (altitude above the surface). Kept so older assets still serialize.")]
             [Range(1.2f, 20f)] public float approachShellRadii = 5f;
             [Tooltip("Legacy centre-distance sublight drop multiplier (close-up radii). The drop now uses dropAltitudeKm. Kept so older assets still serialize.")]
             [Range(1.5f, 30f)] public float dropRadii = 6f;
             [Tooltip("Park / ArriveInView distance from Tony's Moon, in close-up radii.")]
             [Range(1.05f, 20f)] public float parkOrbitRadii = 1.6f;
-            [Tooltip("Swap to the close-up sphere when the ship is this many kilometres above the close-up surface (altitude, not distance from the body's centre). Not tied to the atmosphere-entry veil.")]
-            [Range(1f, 500f)] public float approachShellAltitudeKm = 15f;
-            [Tooltip("Drop out of sublight / FTL this many kilometres above the close-up surface. Kept a little farther out than the close-up swap.")]
+            [Tooltip("Swap to the Planet Forge close-up when the ship is this many kilometres above the surface (default 240 km = 5x radius minus radius on a 60 km moon, while it is still a medium disc). Independent of Sublight drop-out.")]
+            [Range(1f, 2000f)] public float approachShellAltitudeKm = 240f;
+            [Tooltip("Leave the close-up sphere once altitude exceeds this (hysteresis, default 260 km AGL).")]
+            [Range(1f, 2500f)] public float approachExitAltitudeKm = 260f;
+            [Tooltip("Drop out of sublight / FTL this many kilometres above the close-up surface (default 18 km). Independent of the far close-up swap shell.")]
             [Range(2f, 1000f)] public float dropAltitudeKm = 18f;
             [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres (500 m).")]
             [Range(5f, 500f)] public float autoLandMaxAltitudeM = 500f;
@@ -653,10 +655,11 @@ namespace DMI.Xenoarch.SpaceFlight
             approachScale.approachShellRadii = Mathf.Clamp(approachScale.approachShellRadii, 1.2f, 20f);
             approachScale.dropRadii = Mathf.Clamp(approachScale.dropRadii, 1.5f, 30f);
             approachScale.parkOrbitRadii = Mathf.Clamp(approachScale.parkOrbitRadii, 1.05f, 20f);
-            approachScale.approachShellAltitudeKm = Mathf.Clamp(approachScale.approachShellAltitudeKm, 1f, 500f);
+            approachScale.approachShellAltitudeKm = Mathf.Clamp(approachScale.approachShellAltitudeKm, 1f, 2000f);
+            approachScale.approachExitAltitudeKm = Mathf.Clamp(approachScale.approachExitAltitudeKm, 1f, 2500f);
+            if (approachScale.approachExitAltitudeKm < approachScale.approachShellAltitudeKm + 10f)
+                approachScale.approachExitAltitudeKm = approachScale.approachShellAltitudeKm + 10f;
             approachScale.dropAltitudeKm = Mathf.Clamp(approachScale.dropAltitudeKm, 2f, 1000f);
-            if (approachScale.dropAltitudeKm < approachScale.approachShellAltitudeKm + 2f)
-                approachScale.dropAltitudeKm = approachScale.approachShellAltitudeKm + 2f;
             approachScale.autoLandMaxAltitudeM = Mathf.Clamp(approachScale.autoLandMaxAltitudeM, 5f, 500f);
             approachScale.aglGaugeMaxM = Mathf.Clamp(approachScale.aglGaugeMaxM, 500f, 20000f);
             approachScale.touchdownClearanceM = Mathf.Clamp(approachScale.touchdownClearanceM, 0.5f, 20f);

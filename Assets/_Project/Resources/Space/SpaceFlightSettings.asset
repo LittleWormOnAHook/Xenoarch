@@ -349,11 +349,12 @@ MonoBehaviour:
     - 0.08
     - 0.25
   approachScale:
-    closeUpRadiusKm: 500
+    closeUpRadiusKm: 60
     approachShellRadii: 5
     dropRadii: 6
     parkOrbitRadii: 1.6
-    approachShellAltitudeKm: 15
+    approachShellAltitudeKm: 240
+    approachExitAltitudeKm: 260
     dropAltitudeKm: 18
     autoLandMaxAltitudeM: 500
     aglGaugeMaxM: 5000

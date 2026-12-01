@@ -136,6 +136,7 @@ namespace DMI.Xenoarch.SpaceFlight
                         var a = MakeSphereAnchor(b.Id, b.displayName, SpaceAnchor.Kind.Body, p, (float)BodyRadius(b, sc), mat,
                             ov != null ? ov.atmosphereMaterial : null, ov != null ? ov.atmosphereScale : 1f);
                         if (ov != null) a.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, ov.tiltDeg);
+                        if (TonysMoonIds.IsBody(b)) ApplyTonysMoonFarAlbedo(a);
                         Bodies[b.Id] = a;
                         break;
                     }
@@ -214,8 +215,34 @@ namespace DMI.Xenoarch.SpaceFlight
 
         // ---------------------------------------------------------------- helpers
 
-        public static double BodyRadius(CelestialBodyDefinition b, SpaceFlightSettings.ScaleSettings sc) =>
-            System.Math.Max(sc.minBodyRadius, b.radiusKm * 1000.0 * sc.planetScale);
+        public static double BodyRadius(CelestialBodyDefinition b, SpaceFlightSettings.ScaleSettings sc)
+        {
+            if (b != null && TonysMoonIds.IsBody(b))
+            {
+                // Far impostor and Planet Forge close-up share this radius so the NMS swap has zero size jump.
+                var s = SpaceFlightSettings.Active;
+                float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 60f;
+                return System.Math.Max(sc != null ? sc.minBodyRadius : 200.0, km * 1000.0);
+            }
+            return System.Math.Max(sc.minBodyRadius, b.radiusKm * 1000.0 * sc.planetScale);
+        }
+
+        static void ApplyTonysMoonFarAlbedo(SpaceAnchor a)
+        {
+            if (a == null || TonysMoonPlanetForgeHook.ApplyMoonAlbedo == null) return;
+            var renderers = a.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var mr = renderers[i];
+                if (mr == null || mr.sharedMaterial == null) continue;
+                if (mr.name.IndexOf("Atmosphere", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                var inst = new Material(mr.sharedMaterial);
+                inst.name = "Tony's Moon Far (runtime)";
+                inst.hideFlags = HideFlags.HideAndDontSave;
+                TonysMoonPlanetForgeHook.ApplyMoonAlbedo(inst);
+                mr.sharedMaterial = inst;
+            }
+        }
 
         SpaceVector3d RandomBetweenOrbits(List<SpaceVector3d> orbits, System.Random rng, SpaceFlightSettings s)
         {

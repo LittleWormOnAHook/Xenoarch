@@ -162,8 +162,8 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
             float far = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
-            if (TonysMoonApproach.IsClose)
-                far = Mathf.Max(far, TonysMoonApproach.CloseUpRadiusMeters * 0.9f + (float)s.scale.impostorDistance);
+            // Cover the 5x-radius close-up swap (~300 km from centre) so the matched-radius moon is never clipped.
+            far = Mathf.Max(far, TonysMoonApproach.ApproachShellMeters + TonysMoonApproach.CloseUpRadiusMeters + 50000f);
             SpaceCamera.farClipPlane = far;
             ApplyMilkyWaySky();
             if (_thirdPerson)

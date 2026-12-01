@@ -15,6 +15,10 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Func<Vector3, float> SampleSurfaceRadius;
         /// <summary>Force the close-up landscape + collider to rebuild at the current observer before a height sample.</summary>
         public static Action PrepareSurfaceQuery;
+        /// <summary>Load Moon_Albedo_8k for the close-up landscape and the far impostor.</summary>
+        public static Func<Texture2D> LoadMoonAlbedo;
+        /// <summary>Assign Moon_Albedo_8k onto a material using the shader's real texture slots.</summary>
+        public static Action<Material> ApplyMoonAlbedo;
         public static string LastError;
         public static bool Ready => Create != null;
 

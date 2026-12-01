@@ -22,6 +22,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         {
             TonysMoonPlanetForgeHook.LastError = null;
             TonysMoonPlanetForgeHook.Create = Create;
+            TonysMoonPlanetForgeHook.LoadMoonAlbedo = LoadMoonAlbedoTexture;
+            TonysMoonPlanetForgeHook.ApplyMoonAlbedo = ApplyMoonTextures;
         }
 
         static GameObject Create(Transform parent, float radius)
@@ -45,8 +47,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
-                // Default MinimumTriangleSize is 0.1 m, which on a 500 km sphere asks for ~36 LOD depths and hitching near the surface.
-                landscape.MinimumTriangleSize = Mathf.Max(280f, radius * 0.0006f);
+                // Keep triangles small enough that chords do not cut under visible ridges, without the 500 km LOD explosion.
+                landscape.MinimumTriangleSize = Mathf.Max(16f, radius * 0.0004f);
                 var col = landscape.GetComponent<SgtLandscapeCollider>();
                 if (col == null) col = landscape.gameObject.AddComponent<SgtLandscapeCollider>();
                 // Match the visual LOD so the collider is not a coarser, lower shell the ship can slip under.
@@ -59,7 +61,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     return null;
                 }
                 landscape.Material = mat;
-                ApplyMoonTextures(mat);
+                var albedo = LoadMoonAlbedoTexture();
+                if (albedo != null) landscape.AlbedoTex = albedo;
+                ApplyMoonTextures(mat, albedo);
                 landscape.CastShadows = false;
                 landscape.ReceiveShadows = false;
                 landscape.CompressBounds = false;
@@ -75,11 +79,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 height = EnsureReadableHeight(height, ref ownedHeight);
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
-                landscape.HeightRange = Mathf.Clamp(radius * 0.008f, 400f, 4000f);
+                // ~1 km of relief on a 60 km moon (crisp from orbit, natural from the surface).
+                landscape.HeightRange = Mathf.Clamp(radius * (1000f / 60000f), 800f, 1200f);
 
                 var biome = SgtLandscapeBiome.Create(layer, landscape.transform);
-                biome.Color = true;
-                biome.Variation = 0.28f;
+                // Colour comes from landscape.AlbedoTex (Moon_Albedo_8k). Biome Color/gradient would hide it.
+                biome.Color = false;
                 // Color / variation only. Displace stays off so the same heightmap is not applied twice
                 // (landscape.HeightTex already displaces the sphere).
                 biome.Layers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeLayer
@@ -118,21 +123,46 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         const string LandscapeMatPath = "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape/Required/Shaders/SGT_Landscape_Sphere.mat";
         const string MoonAlbedoPath = "Assets/_Project/Art/Space/Sol/Moon_Albedo_8k.jpg";
 
-        static void ApplyMoonTextures(Material mat)
+        static Texture2D LoadMoonAlbedoTexture()
         {
-            if (mat == null) return;
 #if UNITY_EDITOR
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(MoonAlbedoPath);
+            if (albedo != null) return albedo;
+#endif
+            // Editor Play Mode usually already has the asset loaded; find it by name if the path load is unavailable.
+            var loaded = Resources.FindObjectsOfTypeAll<Texture2D>();
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                var t = loaded[i];
+                if (t != null && t.name == "Moon_Albedo_8k") return t;
+            }
+            return null;
+        }
+
+        static void ApplyMoonTextures(Material mat) => ApplyMoonTextures(mat, LoadMoonAlbedoTexture());
+
+        static void ApplyMoonTextures(Material mat, Texture2D albedo)
+        {
+            if (mat == null) return;
             if (albedo != null)
             {
-                if (mat.HasProperty("_Albedo")) mat.SetTexture("_Albedo", albedo);
-                else if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
-                else if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+                // SGT Landscape bakes colour from SgtSphereLandscape.AlbedoTex via _CwAlbedo; the lit
+                // material also has an _Albedo slot. Set every recognised name so either path shows the map.
+                SetTex(mat, "_Albedo", albedo);
+                SetTex(mat, "_BaseMap", albedo);
+                SetTex(mat, "_MainTex", albedo);
+                SetTex(mat, "_CwAlbedo", albedo);
+                SetTex(mat, "_BaseColorMap", albedo);
             }
-#endif
-            var tint = new Color(0.86f, 0.83f, 0.76f, 1f);
+            // White tint so the 8k map is not washed out by the old tan placeholder colour.
+            var tint = Color.white;
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+        }
+
+        static void SetTex(Material mat, string name, Texture2D tex)
+        {
+            if (mat.HasProperty(name)) mat.SetTexture(name, tex);
         }
 
         static Material ResolveLandscapeMaterial()
@@ -292,21 +322,25 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (landscape == null) return 0f;
                 if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
                 dirFromCentre.Normalize();
+                // World direction -> landscape local space (parent / follower rotation must be honoured).
+                var localDir = landscape.transform.InverseTransformDirection(dirFromCentre);
+                if (localDir.sqrMagnitude < 1e-8f) localDir = Vector3.up;
+                localDir.Normalize();
+                var worldDir = landscape.transform.TransformDirection(localDir).normalized;
+                var centre = landscape.transform.position;
                 float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
                 float r = landscape.Radius * scale;
-                var dir = dirFromCentre;
-                var centre = landscape.transform.position;
                 float maxDisp = Mathf.Abs(landscape.HeightRange) * scale;
-                // Heightmap (plus a small neighbourhood so a ridge next to the sample can't swallow the hull).
-                float analytic = NeighborhoodRadius(dir, r);
+                // Official SGT displacement (same jobs as the rendered mesh), plus a neighbourhood and rays.
+                float analytic = NeighborhoodRadius(localDir, r);
                 float surface = analytic > 100f ? analytic : r;
 
                 // Inward from well above the peak, and outward from just above the centre so a ship
                 // already under the mesh still finds the visual / collider shell.
                 float above = r + maxDisp + 8000f;
-                if (TryRayRadius(centre + dir * above, -dir, above + maxDisp + 8000f, centre, r, maxDisp, out float hitR))
+                if (TryRayRadius(centre + worldDir * above, -worldDir, above + maxDisp + 8000f, centre, r, maxDisp, out float hitR))
                     surface = Mathf.Max(surface, hitR);
-                if (TryRayRadius(centre + dir * 25f, dir, above, centre, r, maxDisp, out hitR))
+                if (TryRayRadius(centre + worldDir * 25f, worldDir, above, centre, r, maxDisp, out hitR))
                     surface = Mathf.Max(surface, hitR);
                 return surface;
             }
@@ -330,29 +364,54 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 return any;
             }
 
-            float NeighborhoodRadius(Vector3 dir, float worldRadius)
+            float NeighborhoodRadius(Vector3 localDir, float worldRadius)
             {
-                float best = AnalyticRadius(dir, worldRadius);
+                float best = OfficialRadius(localDir, worldRadius);
                 // ~120 m arc on the close-up sphere — covers the hull footprint.
                 float arc = 120f / Mathf.Max(worldRadius, 1f);
-                var tan = Vector3.Cross(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
-                var bit = Vector3.Cross(dir, tan).normalized;
+                var tan = Vector3.Cross(localDir, Mathf.Abs(localDir.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+                var bit = Vector3.Cross(localDir, tan).normalized;
                 for (int i = 0; i < 4; i++)
                 {
                     float a = i * 90f * Mathf.Deg2Rad;
-                    var d = (dir + (tan * Mathf.Cos(a) + bit * Mathf.Sin(a)) * arc).normalized;
-                    best = Mathf.Max(best, AnalyticRadius(d, worldRadius));
+                    var d = (localDir + (tan * Mathf.Cos(a) + bit * Mathf.Sin(a)) * arc).normalized;
+                    best = Mathf.Max(best, OfficialRadius(d, worldRadius));
                 }
                 return best;
             }
 
-            float AnalyticRadius(Vector3 dirFromCentre, float worldRadius)
+            /// <summary>
+            /// World-space radius of the displaced surface along a landscape-local direction, using
+            /// SgtSphereLandscape.GetLocalPoint (the same CPU jobs that build the visible mesh).
+            /// </summary>
+            float OfficialRadius(Vector3 localDir, float worldRadius)
+            {
+                if (landscape == null) return worldRadius;
+                if (localDir.sqrMagnitude < 1e-8f) localDir = Vector3.up;
+                localDir.Normalize();
+                try
+                {
+                    var local = new Unity.Mathematics.double3(localDir.x, localDir.y, localDir.z) * landscape.Radius;
+                    var pt = landscape.GetLocalPoint(local);
+                    var world = landscape.transform.TransformPoint(new Vector3((float)pt.x, (float)pt.y, (float)pt.z));
+                    float live = Vector3.Distance(landscape.transform.position, world);
+                    if (live > 100f) return live;
+                }
+                catch (System.Exception)
+                {
+                    // Fall through to the heightmap formula if a rebuild is mid-flight.
+                }
+                return AnalyticRadius(localDir, worldRadius);
+            }
+
+            float AnalyticRadius(Vector3 localDir, float worldRadius)
             {
                 var tex = landscape.HeightTex;
                 if (tex == null || !tex.isReadable) return worldRadius;
-                // Same equirectangular UV SgtSphereLandscape.CalculateDetailCoords1 uses for displacement.
-                float u = Mathf.Atan2(dirFromCentre.z, dirFromCentre.x) / (Mathf.PI * 2f) + 0.5f;
-                float v = Mathf.Asin(Mathf.Clamp(dirFromCentre.y, -1f, 1f)) / Mathf.PI + 0.5f;
+                // Same equirectangular UV SgtSphereLandscape.CalculateDetailCoords1 uses for DataA / height:
+                // u = atan2(z, x)/2pi+0.5, v = asin(y)/pi+0.5 (SGT then stores v*0.5 and doubles it back in DataA.y).
+                float u = Mathf.Atan2(localDir.z, localDir.x) / (Mathf.PI * 2f) + 0.5f;
+                float v = Mathf.Asin(Mathf.Clamp(localDir.y, -1f, 1f)) / Mathf.PI + 0.5f;
                 float s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).r;
                 if (s <= 0.0001f) s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
                 float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);

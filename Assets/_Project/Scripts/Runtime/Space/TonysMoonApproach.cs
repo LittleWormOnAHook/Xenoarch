@@ -5,7 +5,8 @@ using UnityEngine;
 namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
-    /// Far-small / near-large swap for Tony's Moon. The system-map impostor stays at the cheap planetScale size.
+    /// Matched-radius No Man's Sky swap for Tony's Moon: the far impostor and the Planet Forge close-up
+    /// share the same close-up radius (default 60 km), so the swap is invisible and LOD only sharpens.
     /// When the ship enters the approach shell, a large close-up sphere (Planet Forge when the binder is present,
     /// otherwise a high-segment SpacePlanetMesh) replaces it, hidden by the light airless entry effect.
     /// Listed lore radius stays 280 km; the close-up flight radius is <see cref="SpaceFlightSettings.ApproachScaleSettings.closeUpRadiusKm"/>.
@@ -21,7 +22,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 500f;
+                float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 60f;
                 return Mathf.Max(1000f, km * 1000f);
             }
         }
@@ -31,7 +32,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 15f;
+                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 240f;
                 return Mathf.Max(1000f, km * 1000f);
             }
         }
@@ -39,8 +40,17 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Centre-distance at which the far impostor swaps to the close-up sphere (close-up radius + surface altitude).</summary>
         public static float ApproachShellMeters => CloseUpRadiusMeters + ApproachShellAltitudeMeters;
 
-        /// <summary>Leave the close-up shell (and play the exit cue) once altitude exceeds this. Slightly above the entry altitude so the swap does not flicker.</summary>
-        public static float ApproachExitAltitudeMeters => ApproachShellAltitudeMeters * 1.25f;
+        /// <summary>Leave the close-up shell once altitude exceeds this (hysteresis above the swap shell, default ~260 km AGL).</summary>
+        public static float ApproachExitAltitudeMeters
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float km = s != null && s.approachScale != null ? s.approachScale.approachExitAltitudeKm : 260f;
+                float alt = Mathf.Max(0f, km * 1000f);
+                return Mathf.Max(alt, ApproachShellAltitudeMeters + 10000f);
+            }
+        }
 
         /// <summary>Ion speed cap (m/s) near the surface. 0 = no extra cap (full ion max, 2 km/s). Only tapers below ~2 km AGL so the 15–20 km approach stays brisk.</summary>
         public static float IonSpeedLimit
@@ -103,8 +113,8 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var s = SpaceFlightSettings.Active;
                 float km = s != null && s.approachScale != null ? s.approachScale.dropAltitudeKm : 18f;
-                float alt = Mathf.Max(2000f, km * 1000f);
-                return Mathf.Max(alt, ApproachShellAltitudeMeters + 2000f);
+                // Independent of the far close-up swap shell: drop stays tight (~18 km AGL) so the horizon fills the windshield.
+                return Mathf.Max(2000f, km * 1000f);
             }
         }
 
@@ -127,9 +137,8 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 float cap = 25000f;
-                float floor = ApproachShellAltitudeMeters + 2000f;
                 float want = TonysMoonIds.IsBody(TonysMoonIds.BodyId) ? SublightDropAltitudeMeters : cap;
-                return Mathf.Clamp(want, floor, cap);
+                return Mathf.Clamp(want, 2000f, cap);
             }
         }
 
@@ -321,8 +330,10 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var m = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"));
             m.name = "Tony's Moon Close-Up (fallback)";
-            m.color = new Color(0.72f, 0.62f, 0.52f, 1f);
             m.hideFlags = HideFlags.HideAndDontSave;
+            TonysMoonPlanetForgeHook.ApplyMoonAlbedo?.Invoke(m);
+            if (TonysMoonPlanetForgeHook.ApplyMoonAlbedo == null)
+                m.color = new Color(0.72f, 0.62f, 0.52f, 1f);
             return m;
         }
 
@@ -399,7 +410,11 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
-        /// <summary>Places the close-up sphere at the body's double-precision position, using impostor placement only while the surface is farther than the impostor plane.</summary>
+        /// <summary>
+        /// Places the close-up sphere at the body's true double-precision position at scale 1.
+        /// Impostor compression is never applied here: the swap now happens ~300 km out, well inside
+        /// float precision, and a compressed scale would shrink keep-out vs the visible mesh (landing under the surface).
+        /// </summary>
         [DefaultExecutionOrder(101)]
         public sealed class CloseUpFollower : MonoBehaviour
         {
@@ -410,22 +425,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (body == null) return;
                 var o = SpaceFloatingOrigin.Instance;
                 if (o == null) return;
-                var s = SpaceFlightSettings.Active;
                 var rel = body.position - o.Focus;
-                double dist = rel.Magnitude;
-                double radius = CloseUpRadiusMeters;
-                double plane = s != null ? s.scale.impostorDistance : 50000.0;
-                Vector3 off;
-                float k;
-                if (dist - radius > plane * 0.5)
-                    SpaceFlightMath.ImpostorPlacement(rel, plane, out off, out k);
-                else
-                {
-                    off = rel.ToVector3();
-                    k = 1f;
-                }
-                transform.position = o.FocusWorld + off;
-                transform.localScale = Vector3.one * k;
+                transform.position = o.FocusWorld + rel.ToVector3();
+                transform.localScale = Vector3.one;
             }
         }
     }
