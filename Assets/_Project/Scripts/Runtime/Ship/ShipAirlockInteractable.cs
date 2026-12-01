@@ -70,7 +70,7 @@ namespace DMI.Xenoarch.Ship
 
             Transform best = null;
             int bestScore = int.MinValue;
-            var all = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var all = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include);
             for (int i = 0; i < all.Length; i++)
             {
                 var t = all[i];
@@ -190,7 +190,7 @@ namespace DMI.Xenoarch.Ship
 
         static void DisableShipSceneTravels()
         {
-            var travels = Object.FindObjectsByType<SceneTravelInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var travels = Object.FindObjectsByType<SceneTravelInteractable>(FindObjectsInactive.Include);
             for (int i = 0; i < travels.Length; i++)
             {
                 var t = travels[i];

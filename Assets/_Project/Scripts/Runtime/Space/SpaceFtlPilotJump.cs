@@ -157,7 +157,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.SetMode(SpaceFlightMode.Flying);
                 d.SetDrive(SpaceDrive.Ion);
             }
-            var seqCancel = ShipFtlSequence.Active ?? Object.FindFirstObjectByType<ShipFtlSequence>();
+            var seqCancel = ShipFtlSequence.Active ?? Object.FindAnyObjectByType<ShipFtlSequence>();
             if (seqCancel != null) seqCancel.CancelWindupPreview();
             if (toast) Toast.Show("FTL cancelled.", 2f);
         }
@@ -174,10 +174,10 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = D;
             var p = d != null ? d.Pilot : null;
             if (p != null && p.SublightEngaged) p.DropSublightForFtl();
-            var seqEnd = ShipFtlSequence.Active ?? Object.FindFirstObjectByType<ShipFtlSequence>();
+            var seqEnd = ShipFtlSequence.Active ?? Object.FindAnyObjectByType<ShipFtlSequence>();
             if (seqEnd != null) seqEnd.CancelWindupPreview();
 
-            var helm = Object.FindFirstObjectByType<CockpitHelm>(FindObjectsInactive.Include);
+            var helm = Object.FindAnyObjectByType<CockpitHelm>(FindObjectsInactive.Include);
             bool ok = false;
             if (helm != null) ok = helm.Engage(fromPilotHold: true);
             else

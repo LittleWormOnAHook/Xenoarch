@@ -173,7 +173,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             unchecked
             {
-                int h = b.GetInstanceID();
+                int h = b.GetEntityId().GetHashCode();
                 h = h * 31 + b.Bodies.Count; h = h * 31 + b.Stations.Count; h = h * 31 + b.LandableDocks.Count; h = h * 31 + b.AsteroidFields.Count;
                 h = h * 31 + (s.targeting.showStarPoints ? 1 : 0);
                 var galaxy = x != null ? x.Galaxy : null; var here = x != null ? x.CurrentSystem : null;

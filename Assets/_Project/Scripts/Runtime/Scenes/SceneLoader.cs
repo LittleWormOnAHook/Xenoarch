@@ -302,6 +302,10 @@ namespace DMI.Xenoarch.Scenes
 
         static void PlacePlayer(Arrival arrival)
         {
+            var sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (sceneName == Core.SceneNames.MainMenu || sceneName == Core.SceneNames.Bootstrap)
+                return;
+
             PlacedFrame = Time.frameCount;
             var rig = PlayerRigLocator.Find() ?? SpawnPlayerIfMissing();
             if (rig == null) return; // menus have no player

@@ -27,33 +27,46 @@ namespace DMI.Xenoarch.Excavation
 
         static void CullExtraAudioListeners(Transform playerRoot)
         {
-            var keep = playerRoot != null ? playerRoot.GetComponentInChildren<AudioListener>(true) : null;
-            var all = Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            int live = 0;
-            for (int i = 0; i < all.Length; i++)
+            var all = Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include);
+            if (all == null || all.Length == 0) return;
+
+            AudioListener keep = playerRoot != null ? playerRoot.GetComponentInChildren<AudioListener>(true) : null;
+            if (keep != null && !(keep.enabled && keep.gameObject.activeInHierarchy))
             {
-                if (all[i] == null || !all[i].enabled) continue;
-                live++;
-                if (keep != null && all[i] != keep && all[i] != keep) { all[i].enabled = false; live--; }
-            }
-            // If the player has no listener, leave exactly one enabled (the first we saw).
-            if (keep == null && live > 1)
-            {
-                bool first = true;
                 for (int i = 0; i < all.Length; i++)
                 {
-                    if (all[i] == null || !all[i].enabled) continue;
-                    if (first) { first = false; continue; }
-                    all[i].enabled = false;
+                    var l = all[i];
+                    if (l == null || !l.enabled || !l.gameObject.activeInHierarchy) continue;
+                    if (l.transform.IsChildOf(playerRoot)) { keep = l; break; }
                 }
             }
+            if (keep == null)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] != null && all[i].enabled && all[i].gameObject.activeInHierarchy)
+                    { keep = all[i]; break; }
+                }
+            }
+            if (keep == null) return;
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i] != keep && all[i].enabled)
+                    all[i].enabled = false;
+            }
+        }
+
+        void LateUpdate()
+        {
+            CullExtraAudioListeners(_done);
         }
 
         void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 1f;
-            if (_done != null && _done.gameObject.activeInHierarchy) { CullExtraAudioListeners(_done); return; }
+            if (_done != null && _done.gameObject.activeInHierarchy) return;
             if (XenoarchRuntime.Session == null) return;
             var rig = PlayerRigLocator.Find();
             if (rig == null || rig.Root == null) return;
@@ -65,7 +78,6 @@ namespace DMI.Xenoarch.Excavation
             if (root.GetComponent<HeldToolVisuals>() == null) root.gameObject.AddComponent<HeldToolVisuals>();
             PlayerLighting.Ensure(root);
             _done = root;
-            CullExtraAudioListeners(root);
         }
     }
 }
