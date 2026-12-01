@@ -57,8 +57,8 @@ namespace DMI.Xenoarch.Rendering
         void LateUpdate()
         {
             if (Time.unscaledTime >= _nextShipRefresh) RefreshShip(force: false);
-            if (_surface != null && _surface.enabled && Time.unscaledTime >= _nextSurfaceRefresh)
-                RenderIfReady(_surface, ref _nextSurfaceRefresh, 12f);
+            // Surface probe is rendered once on attach (landing). Do not refresh every frame — that hitching
+            // was noticeable after the close-up transition.
         }
 
         /// <summary>Place or move the landable-area probe around a runtime patch (Tony's Moon first; reusable for any body).</summary>
@@ -79,6 +79,7 @@ namespace DMI.Xenoarch.Rendering
             _surface.transform.localPosition = Vector3.up * 6f;
             _surface.enabled = true;
             RenderIfReady(_surface, ref _nextSurfaceRefresh, 0.4f);
+            _nextSurfaceRefresh = float.PositiveInfinity; // once on landing
             ApplyReceiveProbes(root);
         }
 

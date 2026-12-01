@@ -92,8 +92,8 @@ namespace DMI.Xenoarch.SpaceFlight
         float _boostKeyTime, _subKeyTime, _cruiseSteerAt, _sublightGraceUntil;
         bool _shiftBoostLogged;
 
-        Vector2 _stick;           // 3P RMB virtual stick, -1..1
-        float _mousePitch;        // mouse Y pitch command, -1..1 (eases back to 0)
+        Vector2 _stick;           // 3P lead-reticle / virtual stick, -1..1 (mouse moves it, ship follows)
+        float _mousePitch;        // 1P mouse Y pitch command, -1..1 (eases back to 0)
         Vector2 _orbit;           // 3P free-look offsets (deg): x yaw, y pitch
         bool _ctrlOrbit;          // 3P: hold Ctrl to mouse-orbit the camera without steering
         float _lastOrbitInput;
@@ -288,32 +288,27 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (Pressed(kb, k.toggleView)) ThirdPerson = !ThirdPerson;
                 third = ThirdPerson;
 
-                bool rmb = mouse != null && mouse.rightButton.isPressed && !_ctrlOrbit;
                 var md = mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
                 float inv = cam.mousePitchInvert ? -1f : 1f;
                 bool freeLook = !third && Held(kb, k.cockpitFreeLook);
-                // Mouse Y pitches the nose: 3P without RMB or Ctrl-orbit (RMB = virtual stick; Ctrl = camera-only orbit).
-                mousePitch = cam.mousePitchShip && !_ctrlOrbit && (third ? !rmb : cam.mousePitchInCockpit && !freeLook);
-                if (third && rmb)
+                // 1P: mouse Y may pitch the nose (unless cockpit free-look). 3P: mouse moves the lead reticle and the ship follows, unless Ctrl is held for camera-only orbit.
+                mousePitch = !third && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
+                if (third && _ctrlOrbit)
                 {
-                    // 3P RMB steering: mouse pushes a virtual stick; outside the deadzone it commands pitch / yaw rate.
-                    _stick = Vector2.ClampMagnitude(_stick + md * cam.rmbStickPerCount * cam.rmbSteerSensitivity, 1f);
+                    if (Mathf.Abs(md.x) > 0.1f || Mathf.Abs(md.y) > 0.1f)
+                        _lastOrbitInput = Time.unscaledTime + 3600f;
+                    _orbit.x = Mathf.Repeat(_orbit.x + md.x * cam.orbitSensitivity + 180f, 360f) - 180f;
+                    _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
+                }
+                else if (third)
+                {
+                    // Mouse-follow: move a clamped lead reticle around the nose. The stick stays put when the mouse stops so the ship keeps following.
+                    float sens = cam.rmbStickPerCount * Mathf.Max(0.25f, cam.rmbSteerSensitivity);
+                    _stick = Vector2.ClampMagnitude(_stick + new Vector2(md.x * sens, md.y * sens * inv), 1f);
                     float m = _stick.magnitude, dz = cam.rmbSteerDeadzone;
                     var eff = m > dz ? _stick / m * ((m - dz) / Mathf.Max(0.0001f, 1f - dz)) : Vector2.zero;
                     turnIn.y = Mathf.Clamp(turnIn.y + eff.x, -1f, 1f);
-                    turnIn.x = Mathf.Clamp(turnIn.x + eff.y * inv, -1f, 1f);
-                }
-                else
-                {
-                    _stick = Vector2.Lerp(_stick, Vector2.zero, 1f - Mathf.Exp(-dt * 10f));
-                    if (third)
-                    {
-                        bool orbitPitch = !mousePitch || _ctrlOrbit;
-                        if (_ctrlOrbit || Mathf.Abs(md.x) > 0.1f || (orbitPitch && Mathf.Abs(md.y) > 0.1f))
-                            _lastOrbitInput = _ctrlOrbit ? Time.unscaledTime + 3600f : Time.unscaledTime;
-                        _orbit.x = Mathf.Repeat(_orbit.x + md.x * cam.orbitSensitivity + 180f, 360f) - 180f;
-                        if (orbitPitch) _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
-                    }
+                    turnIn.x = Mathf.Clamp(turnIn.x + eff.y, -1f, 1f);
                 }
                 if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv, -1f, 1f);
                 if (third && mouse != null) HandleZoom(mouse.scroll.ReadValue().y, cam);
@@ -574,25 +569,46 @@ namespace DMI.Xenoarch.SpaceFlight
             _camRot = _camInit ? Quaternion.Slerp(_camRot, desired, kLag) : desired;
             var pivot = shipPos + shipRot * d.Builder.ShipModelCenter;
             var camPos = pivot + _camRot * new Vector3(0f, _zoomDistance * cam.thirdPersonHeight, -_zoomDistance);
-            // Look far along the ship's nose so the screen-center reticle sits in front of the hull, not on it.
-            // When a destination is actively locked, look along that vector so the reticle meets the yellow diamond.
-            // The ship stays low in frame; we do not move the ship.
-            Vector3 aimDir = shipRot * Vector3.forward;
-            bool destinationLocked = CruiseLocked
-                || ((Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump)
-                    && HasExplicitDestination());
-            if (destinationLocked && TryLockedDestinationDir(out var destAim) && destAim.sqrMagnitude > 0.5f)
-                aimDir = destAim;
-            if (aimDir.sqrMagnitude < 0.5f) aimDir = shipRot * Vector3.forward;
-            const float LookAhead = 16f;
-            float lookAhead = _zoomDistance * LookAhead;
-            var lookRot = Quaternion.LookRotation((pivot + aimDir.normalized * lookAhead) - camPos, shipRot * Vector3.up);
+            // Short ship-attached look-ahead keeps the hull steady in lower-center. Do not look at a distant
+            // point or the destination — that swung the ship around a frozen screen-center reticle.
+            var lookAt = pivot + shipRot * Vector3.forward * (_zoomDistance * 2f)
+                + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.2f);
+            var lookRot = Quaternion.LookRotation(lookAt - camPos, shipRot * Vector3.up);
 
             float speedK = s.ion.maxSpeed > 0f ? Mathf.Clamp01(Speed / s.ion.maxSpeed) : 0f;
             float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Mathf.Max(0f, Boost - SublightLevel) + s.sublight.fovKick * SublightLevel;
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
             rig.SetChasePose(camPos, lookRot, _fov);
+        }
+
+        /// <summary>3P lead-reticle aim stick, -1..1. Zero is the ship's nose. The ship steers to follow this.</summary>
+        public Vector2 AimStick => _stick;
+        public bool CtrlOrbit => _ctrlOrbit;
+
+        /// <summary>Project the 3P lead reticle (nose + mouse offset) into HUD/UI-toolkit screen pixels. inFront is false when the point is behind the camera (Ctrl orbit).</summary>
+        public bool TryGetReticleScreen(Camera cam, float panelW, float panelH, out Vector2 ui, out bool inFront)
+        {
+            ui = new Vector2(panelW * 0.5f, panelH * 0.5f);
+            inFront = true;
+            if (cam == null || !ThirdPerson) return false;
+            var d = D;
+            var o = d != null ? d.Origin : null;
+            if (o == null) return false;
+            var shipRot = o.FocusRotation;
+            var pivot = o.FocusWorld + shipRot * (d.Builder != null ? d.Builder.ShipModelCenter : Vector3.zero);
+            const float MaxLeadDeg = 22f;
+            var lead = Quaternion.Euler(-_stick.y * MaxLeadDeg, _stick.x * MaxLeadDeg, 0f);
+            var dir = shipRot * lead * Vector3.forward;
+            float far = Mathf.Max(400f, _zoomDistance * 12f);
+            var world = pivot + dir * far;
+            var sp = cam.WorldToScreenPoint(world);
+            inFront = sp.z > 0.05f;
+            var pr = cam.pixelRect;
+            if (pr.width < 1f || pr.height < 1f) return false;
+            ui.x = (sp.x - pr.x) / pr.width * panelW;
+            ui.y = (1f - (sp.y - pr.y) / pr.height) * panelH;
+            return true;
         }
 
         /// <summary>True when the player has explicitly T-tagged a local target or plotted a body. Not an F4 soft-lock and not a nearby body.</summary>
@@ -910,7 +926,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.sublight)}: cruise  ·  Hold {KeyName(k.boost)}: boost";
             string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  {KeyName(k.rollLeft)}/{KeyName(k.rollRight)} roll  ·  {KeyName(k.strafeLeft)}/{KeyName(k.strafeRight)} strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
             InteractionPromptHud.IdlePrompt = third
-                ? $"{common}  ·  Hold RMB: steer  ·  Hold Ctrl: free orbit  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
+                ? $"{common}  ·  Mouse: aim (ship follows)  ·  Hold Ctrl: free orbit  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
                 : $"{common}  ·  Hold {KeyName(k.cockpitFreeLook)}: look  ·  {k.toggleView}: chase view  ·  {k.takeControls}: leave controls";
             InteractionPromptHud.ForceIdlePrompt = true;
         }

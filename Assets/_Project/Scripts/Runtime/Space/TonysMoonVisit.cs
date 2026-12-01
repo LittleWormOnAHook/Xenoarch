@@ -91,8 +91,9 @@ namespace DMI.Xenoarch.SpaceFlight
             _returnPos = fpc.transform.position;
             _returnRot = fpc.transform.rotation;
             UIState.FlightInputCaptured = false;
-            var stand = _tile.shipStand + Vector3.up * 1.2f;
-            fpc.Teleport(stand, _tile.shipRot);
+            // Stand beside the landed hull, not inside it and not 1.2 m above an empty pad.
+            var stand = _tile.shipStand + _tile.east * 10f + _tile.up * 1.2f;
+            fpc.Teleport(stand, Quaternion.LookRotation(-_tile.east, _tile.up));
             Active = this;
             Toast.Show($"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
             return true;
@@ -184,15 +185,59 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
 
-            // A simple landed-ship hull so the pad is obvious, plus the airlock they just came through.
-            var hull = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            hull.name = "Landed Ship (visual)";
+            PlaceLandedShip(layer);
+        }
+
+        void PlaceLandedShip(int layer)
+        {
+            var s = SpaceFlightSettings.Active;
+            var prefab = s != null && s.cameras != null ? s.cameras.thirdPersonShipPrefab : null;
+            GameObject hull;
+            Quaternion rot = _tile.shipRot;
+            if (prefab != null)
+            {
+                hull = Object.Instantiate(prefab);
+                hull.name = "Landed Ship";
+                float sc = s.cameras.thirdPersonShipScale > 0.01f ? s.cameras.thirdPersonShipScale : 1f;
+                hull.transform.localScale = Vector3.one * sc;
+                rot = _tile.shipRot * Quaternion.Euler(0f, s.cameras.thirdPersonShipYawOffset, 0f);
+                foreach (var mb in hull.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (mb != null) Object.Destroy(mb);
+                foreach (var rb in hull.GetComponentsInChildren<Rigidbody>(true))
+                    if (rb != null) Object.Destroy(rb);
+                foreach (var col in hull.GetComponentsInChildren<Collider>(true))
+                    if (col != null) col.enabled = false;
+            }
+            else
+            {
+                hull = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                hull.name = "Landed Ship (stand-in)";
+                hull.transform.localScale = new Vector3(6f, 3.2f, 14f);
+                var hc = hull.GetComponent<Collider>();
+                if (hc != null) hc.enabled = false;
+            }
             hull.layer = layer;
+            foreach (var t in hull.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = layer;
             SceneManager.MoveGameObjectToScene(hull, _scene);
-            hull.transform.SetPositionAndRotation(_tile.shipStand + Vector3.up * 2.2f + _tile.north * -6f, _tile.shipRot);
-            hull.transform.localScale = new Vector3(6f, 3.2f, 14f);
-            var hc = hull.GetComponent<Collider>();
-            if (hc != null) hc.enabled = true;
+            hull.transform.SetPositionAndRotation(_tile.shipStand, rot);
+            // Sit the belly on the pad.
+            var b = new Bounds(hull.transform.position, Vector3.zero);
+            bool any = false;
+            foreach (var r in hull.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || !r.enabled) continue;
+                if (!any) { b = r.bounds; any = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            if (any)
+            {
+                float bottom = Vector3.Dot(b.min - _tile.shipStand, _tile.up);
+                // b.min is world AABB, not along local up — use closest point on the bounds along -up.
+                var bottomPt = b.ClosestPoint(_tile.shipStand - _tile.up * 1000f);
+                float sink = Vector3.Dot(bottomPt - _tile.shipStand, _tile.up);
+                hull.transform.position = _tile.shipStand - _tile.up * sink;
+            }
         }
 
         void AddSun(int layer, SpaceFlightSettings s)

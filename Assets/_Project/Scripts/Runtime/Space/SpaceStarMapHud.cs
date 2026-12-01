@@ -106,7 +106,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 else _tabHeld = 0f;
 
                 if (kb[Key.J].wasPressedThisFrame && CanJump()) DoJump();
-                else if (kb[Key.G].wasPressedThisFrame && CanSetCourse()) DoSetCourse();
+                else if (kb[Key.G].wasPressedThisFrame && (CanSetCourse() || IsCourseLockedToSelection())) DoSetCourse();
                 else if (kb[Key.C].wasPressedThisFrame) DoClearCourse();
             }
 
@@ -497,7 +497,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _tabGalaxy.SetEnabled(!locked);
             _modeStamp.text = _galaxy ? "IN FLIGHT  ·  GALAXY" : "IN FLIGHT  ·  SYSTEM";
             string mapKey = S != null && S.keys.starMap != Key.None ? S.keys.starMap.ToString().ToUpperInvariant() : "M";
-            _hintLab.text = $"[{mapKey}] Close    [Esc] Close    [Hold Tab] Exit    [J] Jump    [G] Set Course    [C] Clear Route    Click select";
+            _hintLab.text = $"[{mapKey}] Close    [Esc] Close    [Hold Tab] Exit    [J] Jump    [G] Set / Cancel Course    [C] Clear Route    Click select";
         }
 
         static void StyleTab(Button b, bool on)
@@ -971,11 +971,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 for (; si < _rightStats.Count; si++) SetStat(_rightStats, si, null, null);
                 float cost = body != null && x != null && hereBody != body ? x.FuelCost(body) : 0f;
                 SetFuel(x, cost, false);
+                bool locked = IsCourseLockedToSelection();
                 string note;
-                if (body == null || body == hereBody) note = "Select a destination in this system.";
+                if (locked) note = "Course locked. Press [ G ] or click to cancel.";
+                else if (body == null || body == hereBody) note = "Select a destination in this system.";
                 else if (!CanSetCourse()) { x.CanTravel(body, out var why); note = why ?? "Can't set course."; }
                 else note = body.HasLanding ? "Sublight hop. Landing zone is surveyed." : "Sublight hop. Orbit only.";
-                SetCta(CanSetCourse(), "SET COURSE    [ G ]", note);
+                SetCta(CanSetCourse() || locked, locked ? "COURSE LOCKED    [ G ] CANCEL" : "SET COURSE    [ G ]", note);
             }
         }
 
@@ -1082,6 +1084,12 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var x = X; var to = CourseTarget();
             return to != null && x != null && x.CanTravel(to, out _);
+        }
+
+        bool IsCourseLockedToSelection()
+        {
+            var x = X; var to = CourseTarget();
+            return x != null && to != null && x.PlottedBody == to;
         }
 
         void OnCta()

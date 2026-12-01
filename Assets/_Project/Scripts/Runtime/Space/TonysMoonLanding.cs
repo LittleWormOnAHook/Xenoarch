@@ -204,7 +204,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.right);
             var landRot = Quaternion.LookRotation(fwd.normalized, up);
             if (d.Builder != null) d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
-            float belly = d.Builder != null ? Mathf.Max(0.5f, d.Builder.ShipModelBottom) : TonysMoonIds.ShipHover;
+            // Clamp the belly: raw prefab bounds can include exhaust/lights and park the ship hundreds of metres up.
+            float belly = d.Builder != null ? Mathf.Clamp(d.Builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
             double touch = surfaceR + belly + TouchdownClearanceM;
             var touchPos = centre + dir * touch;
 
@@ -227,6 +228,14 @@ namespace DMI.Xenoarch.SpaceFlight
                 XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
             }
             IsTouchedDown = true;
+            // Keep the 3P hull posed tangent to the surface (up = radial) even after leaving the seat,
+            // so the landed ship isn't left world-upright at a stale chase pose.
+            if (d.Builder != null && o != null)
+            {
+                d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+                d.Builder.ShowShipModel(true);
+                d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
+            }
             p.EndAutopilot();
             p.ReleaseControls();
             d.SetMode(SpaceFlightMode.Docked);

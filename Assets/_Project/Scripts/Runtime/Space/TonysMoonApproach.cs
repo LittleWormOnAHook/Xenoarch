@@ -125,12 +125,30 @@ namespace DMI.Xenoarch.SpaceFlight
             return NavigationRadius(a.id, a.radius);
         }
 
+        /// <summary>Max drive drop-out altitude (metres): 0.1 AU, and never inside the close-up entry shell.</summary>
+        public static float DriveDropAltitudeMeters
+        {
+            get
+            {
+                var s = SpaceFlightSettings.Active;
+                float au = s != null ? s.scale.metersPerAU : 2000000f;
+                float cap = Mathf.Max(1000f, 0.1f * au); // 0.1 AU
+                float floor = ApproachShellAltitudeMeters + 10000f; // stay outside the 25 km entry veil
+                float want = TonysMoonIds.IsBody(TonysMoonIds.BodyId) ? SublightDropAltitudeMeters : cap;
+                return Mathf.Clamp(want, floor, cap);
+            }
+        }
+
         public static float SublightDropDistance(string bodyId, float farRadius, SpaceFlightSettings s)
         {
             float r = NavigationRadius(bodyId, farRadius);
+            float au = s != null ? s.scale.metersPerAU : 2000000f;
+            float cap = Mathf.Max(1000f, 0.1f * au);
             if (TonysMoonIds.IsBody(bodyId))
-                return r + SublightDropAltitudeMeters;
-            return r * (s != null ? s.sublight.dropRadiusBodyRadii : 6f);
+                return r + DriveDropAltitudeMeters;
+            // Cap large planets (r * 6 radii can be several AU) so drop-out is at most 0.1 AU from the surface.
+            float byRadii = r * (s != null ? s.sublight.dropRadiusBodyRadii : 6f);
+            return Mathf.Min(byRadii, r + cap);
         }
 
         public static float SublightDropDistance(SpaceAnchor a, SpaceFlightSettings s)

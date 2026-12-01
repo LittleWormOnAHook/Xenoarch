@@ -666,16 +666,30 @@ namespace DMI.Xenoarch.SpaceFlight
             _traceLab.style.left = 0; _traceLab.style.right = 0; _traceLab.style.bottom = 4f * scale; _traceLab.style.height = 16f * scale;
             _traceLab.style.fontSize = 11f * scale;
 
-            // Reticle at screen centre (the aim point in both 1P and 3P).
+            // 1P: reticle stays at screen centre. 3P: project the lead reticle (nose + mouse offset) so it
+            // moves with the mouse while the chase camera keeps the ship steady in lower-center.
             const float reticle = 168f;
-            _reticleVe.style.left = (W - reticle) * 0.5f;
-            _reticleVe.style.top = (H - reticle) * 0.5f;
+            float rx = W * 0.5f, ry = H * 0.5f;
+            bool hideReticle = false;
+            var d = SpaceFlightDirector.Instance;
+            var cam = d != null && d.CameraRig != null ? d.CameraRig.SpaceCamera : null;
+            var p = d != null ? d.Pilot : null;
+            if (p != null && SpaceShipPilot.ThirdPerson && p.Controlling && cam != null
+                && p.TryGetReticleScreen(cam, W, H, out var ui, out bool inFront))
+            {
+                rx = ui.x; ry = ui.y;
+                hideReticle = !inFront;
+            }
+            _reticleVe.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
+            _markLab.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
+            _reticleVe.style.left = rx - reticle * 0.5f;
+            _reticleVe.style.top = ry - reticle * 0.5f;
             _reticleVe.style.width = reticle;
             _reticleVe.style.height = reticle;
             _reticleVe.style.scale = new Scale(new Vector2(scale, scale));
             _reticleVe.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-            _markLab.style.left = W * 0.5f + 88f * scale;
-            _markLab.style.top = H * 0.5f - 8f * scale;
+            _markLab.style.left = rx + 88f * scale;
+            _markLab.style.top = ry - 8f * scale;
             _markLab.style.fontSize = 11f * scale;
 
             // Bottom sensor arc. Element covers the lower half; arc centre is at panel y=1168 (below the screen).

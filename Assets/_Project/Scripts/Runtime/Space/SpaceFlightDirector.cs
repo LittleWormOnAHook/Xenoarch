@@ -279,7 +279,20 @@ namespace DMI.Xenoarch.SpaceFlight
             _parkedBodyId = x.Ship.currentBodyId;
             if (!_builder.TryGetBodyPosition(_parkedBodyId, out var body, out float r))
             {
-                // No body (arrival in a system, or a body without a space anchor): park 1 AU out, facing the star.
+                // Last resort: if the named body is missing, try Tony's Moon / any body, never a 1 AU default
+                // that left the ship ~2.9 AU from a 3.05 AU moon.
+                foreach (var kv in _builder.Bodies)
+                {
+                    if (kv.Value == null || kv.Value.kind == SpaceAnchor.Kind.Star) continue;
+                    if (DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(kv.Key) || body.Magnitude < 1.0)
+                    {
+                        body = kv.Value.position; r = kv.Value.radius; _parkedBodyId = kv.Key;
+                        if (DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(kv.Key)) break;
+                    }
+                }
+            }
+            if (r <= 0f || body.Magnitude < 1.0 && r <= 0f)
+            {
                 var p = new SpaceVector3d(s.scale.metersPerAU, 0, 0);
                 _origin.ResetTo(p);
                 _origin.FocusRotation = Quaternion.LookRotation((SpaceVector3d.Zero - p).Normalized.ToVector3());
@@ -290,10 +303,12 @@ namespace DMI.Xenoarch.SpaceFlight
             if (toStar.sqrMagnitude < 0.5f) toStar = Vector3.right;
             var dir = Quaternion.Euler(0f, 25f + (seed & 0x3F), 0f) * toStar;
             float parkR = TonysMoonApproach.NavigationRadius(_parkedBodyId, r);
-            float parkMul = DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(_parkedBodyId) && s.approachScale != null
-                ? s.approachScale.parkOrbitRadii
-                : s.scale.parkOrbitRadii;
-            var pos = body + SpaceVector3d.From(dir) * (parkR * parkMul);
+            float cap = Mathf.Max(1000f, 0.1f * s.scale.metersPerAU);
+            float parkAlt = DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(_parkedBodyId)
+                ? TonysMoonApproach.DriveDropAltitudeMeters
+                : parkR * (s.scale.parkOrbitRadii - 1f);
+            parkAlt = Mathf.Min(Mathf.Max(parkAlt, 1000f), cap);
+            var pos = body + SpaceVector3d.From(dir) * (parkR + parkAlt);
             var toBody = (body - pos).Normalized.ToVector3();
             var def = x.CurrentBody != null ? x.CurrentBody.orbitView : null;
             var offset = def != null ? def.windowOffsetDeg : new Vector2(-18f, -32f);

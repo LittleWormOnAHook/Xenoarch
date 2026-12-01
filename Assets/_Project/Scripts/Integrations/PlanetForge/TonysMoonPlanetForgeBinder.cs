@@ -45,6 +45,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
+                // Default MinimumTriangleSize is 0.1 m, which on a 500 km sphere asks for ~36 LOD depths and hitching near the surface.
+                landscape.MinimumTriangleSize = Mathf.Max(280f, radius * 0.0006f);
+                var col = landscape.GetComponent<SgtLandscapeCollider>();
+                if (col == null) col = landscape.gameObject.AddComponent<SgtLandscapeCollider>();
+                col.MinimumTriangleSize = Mathf.Max(600f, landscape.MinimumTriangleSize * 2f);
                 var mat = ResolveLandscapeMaterial();
                 if (mat == null)
                 {
@@ -255,11 +260,23 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (dirFromCentre.sqrMagnitude < 1e-8f) dirFromCentre = Vector3.up;
                 dirFromCentre.Normalize();
                 float r = landscape.Radius;
+                var dir = dirFromCentre;
+                // Prefer a raycast against the live displaced mesh (SgtLandscapeCollider) so touchdown matches what you see.
+                var centre = landscape.transform.position;
+                float span = r + Mathf.Abs(landscape.HeightRange) + 400f;
+                var origin = centre + dir * span;
+                int mask = 1 << landscape.gameObject.layer;
+                if (Physics.Raycast(origin, -dir, out var hit, span * 2f, mask, QueryTriggerInteraction.Ignore))
+                {
+                    float live = Vector3.Distance(centre, hit.point);
+                    if (live > 100f) return live;
+                }
                 var tex = landscape.HeightTex;
                 if (tex == null || !tex.isReadable) return r;
                 float u = Mathf.Atan2(dirFromCentre.z, dirFromCentre.x) / (Mathf.PI * 2f) + 0.5f;
                 float v = Mathf.Asin(Mathf.Clamp(dirFromCentre.y, -1f, 1f)) / Mathf.PI + 0.5f;
-                float s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
+                float s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).r;
+                if (s <= 0f) s = tex.GetPixelBilinear(u, Mathf.Clamp01(v)).grayscale;
                 return r + (s - landscape.HeightMidpoint) * landscape.HeightRange;
             }
         }
