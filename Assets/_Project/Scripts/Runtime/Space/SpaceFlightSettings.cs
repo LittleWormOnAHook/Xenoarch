@@ -44,7 +44,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Vertical (up/down) acceleration (m/s²).")] [Range(0f, 10000f)] public float verticalAcceleration = 40f;
             [Tooltip("A/D turn rate (deg/s).")] [Range(1f, 720f)] public float yawRate = 45f;
             [Tooltip("Pitch rate (deg/s): 3P mouse steering and the optional pitch keys.")] [Range(1f, 720f)] public float pitchRate = 35f;
-            [Tooltip("Max roll speed (deg/s). Q rolls left (counter-clockwise), E rolls right.")] [Range(1f, 720f)]
+            [Tooltip("Max roll speed (deg/s). Q rolls right (clockwise), E rolls left.")] [Range(1f, 720f)]
             [UnityEngine.Serialization.FormerlySerializedAs("rollRate")]
             public float rollSpeed = 60f;
             [Tooltip("Roll acceleration and damping (deg/s²). Time to full roll is rollSpeed / this (0 = instant).")] [Range(0f, 10000f)] public float rollAcceleration = 240f;
@@ -209,8 +209,8 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key moveDown = Key.LeftCtrl;
             [Tooltip("Optional (None = unbound).")] public Key pitchUp = Key.None;
             public Key pitchDown = Key.None;
-            [Tooltip("Q = roll left (counter-clockwise from the cockpit).")] public Key rollLeft = Key.Q;
-            [Tooltip("E = roll right (clockwise from the cockpit).")] public Key rollRight = Key.E;
+            [Tooltip("Q = roll right (clockwise from the cockpit).")] public Key rollLeft = Key.Q;
+            [Tooltip("E = roll left (counter-clockwise from the cockpit).")] public Key rollRight = Key.E;
             [Tooltip("HOLD = ion boost while held (kicks in once the press outlasts Sublight Tap Seconds when it shares a key with Sublight). While already in sublight with a T-tagged target, a longer hold locks auto-cruise instead.")] public Key boost = Key.LeftShift;
             [Tooltip("TAP = toggle sublight (F3 flies it). A press longer than Sublight Tap Seconds is a hold and never toggles. In sublight with a T-tagged target, hold Cruise Lock Hold Seconds to lock auto-cruise.")] public Key sublight = Key.LeftShift;
             [Tooltip("Max press length (s) that counts as a tap of the Sublight key; longer = hold (boost, or cruise lock when already in sublight with a target).")] [Range(0.05f, 2f)] public float sublightTapSeconds = 0.25f;

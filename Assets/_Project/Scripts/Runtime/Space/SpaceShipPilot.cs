@@ -225,7 +225,8 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var k = s.keys;
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
-                turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollLeft, k.rollRight));
+                // Q/E roll is swapped (t673u): keep rollLeft=Q and rollRight=E so the HUD still reads "Q/E roll".
+                turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollRight, k.rollLeft));
                 // 3P hold-Ctrl: mouse free-orbits the chase camera and must not also descend (LeftCtrl is moveDown).
                 _ctrlOrbit = third && (Held(kb, Key.LeftCtrl) || Held(kb, Key.RightCtrl));
                 if (_ctrlOrbit) thrustIn.y = 0f;

@@ -119,6 +119,8 @@ namespace DMI.Xenoarch.UI
             bool hasPrompt = !string.IsNullOrEmpty(prompt);
             XenoarchUI.Show(_prompt, hasPrompt);
             _crosshair?.EnableInClassList("xa-crosshair--target", targeted);
+            // Hide the on-foot white circle+dot crosshair while at the helm so it does not sit on the flight reticle.
+            XenoarchUI.Show(_crosshair, !Piloting);
             if (hasPrompt && _promptText != null) _promptText.text = prompt;
             float hold = targeted ? interactor.HoldProgress01 : 0f;
             XenoarchUI.Show(_holdTrack, hold > 0f);
