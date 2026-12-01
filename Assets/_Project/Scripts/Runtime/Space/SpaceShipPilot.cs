@@ -95,6 +95,7 @@ namespace DMI.Xenoarch.SpaceFlight
         Vector2 _stick;           // 3P RMB virtual stick, -1..1
         float _mousePitch;        // mouse Y pitch command, -1..1 (eases back to 0)
         Vector2 _orbit;           // 3P free-look offsets (deg): x yaw, y pitch
+        bool _ctrlOrbit;          // 3P: hold Ctrl to mouse-orbit the camera without steering
         float _lastOrbitInput;
         int _zoomStep = -1;
         float _zoomDistance, _zoomVel, _lastScroll;
@@ -225,6 +226,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 var k = s.keys;
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
                 turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollLeft, k.rollRight));
+                // 3P hold-Ctrl: mouse free-orbits the chase camera and must not also descend (LeftCtrl is moveDown).
+                _ctrlOrbit = third && (Held(kb, Key.LeftCtrl) || Held(kb, Key.RightCtrl));
+                if (_ctrlOrbit) thrustIn.y = 0f;
                 // Shared Shift key: TAP (< sublightTapSeconds, min 0.25s) toggles sublight.
                 // A press longer than the tap window is a hold and never toggles.
                 // While already in sublight / spooling, a hold never applies ion boost and never resets the spool.
@@ -284,12 +288,12 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (Pressed(kb, k.toggleView)) ThirdPerson = !ThirdPerson;
                 third = ThirdPerson;
 
-                bool rmb = mouse != null && mouse.rightButton.isPressed;
+                bool rmb = mouse != null && mouse.rightButton.isPressed && !_ctrlOrbit;
                 var md = mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
                 float inv = cam.mousePitchInvert ? -1f : 1f;
                 bool freeLook = !third && Held(kb, k.cockpitFreeLook);
-                // Mouse Y pitches the nose: 3P without RMB (RMB = virtual stick below), cockpit unless free look is held.
-                mousePitch = cam.mousePitchShip && (third ? !rmb : cam.mousePitchInCockpit && !freeLook);
+                // Mouse Y pitches the nose: 3P without RMB or Ctrl-orbit (RMB = virtual stick; Ctrl = camera-only orbit).
+                mousePitch = cam.mousePitchShip && !_ctrlOrbit && (third ? !rmb : cam.mousePitchInCockpit && !freeLook);
                 if (third && rmb)
                 {
                     // 3P RMB steering: mouse pushes a virtual stick; outside the deadzone it commands pitch / yaw rate.
@@ -304,9 +308,11 @@ namespace DMI.Xenoarch.SpaceFlight
                     _stick = Vector2.Lerp(_stick, Vector2.zero, 1f - Mathf.Exp(-dt * 10f));
                     if (third)
                     {
-                        if (Mathf.Abs(md.x) > 0.1f || (!mousePitch && Mathf.Abs(md.y) > 0.1f)) _lastOrbitInput = Time.unscaledTime;
+                        bool orbitPitch = !mousePitch || _ctrlOrbit;
+                        if (_ctrlOrbit || Mathf.Abs(md.x) > 0.1f || (orbitPitch && Mathf.Abs(md.y) > 0.1f))
+                            _lastOrbitInput = _ctrlOrbit ? Time.unscaledTime + 3600f : Time.unscaledTime;
                         _orbit.x = Mathf.Repeat(_orbit.x + md.x * cam.orbitSensitivity + 180f, 360f) - 180f;
-                        if (!mousePitch) _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
+                        if (orbitPitch) _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
                     }
                 }
                 if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv, -1f, 1f);
@@ -329,7 +335,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 boostHeld = false;
                 if (SublightEngaged) DropSublight("Out of fuel.");
             }
-            if (!input) { _boostKeyTime = _subKeyTime = 0f; }
+            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
             float boostTarget = boostHeld && canBoost && Drive == SpaceDrive.Ion ? 1f : 0f;
@@ -378,33 +384,36 @@ namespace DMI.Xenoarch.SpaceFlight
 
             var rot = o.FocusRotation;
             rot = rot * Quaternion.Euler(-AngularVelocity.x * dt, AngularVelocity.y * dt, AngularVelocity.z * dt);
-            // Gold route / cruise: ease the nose toward the target. Cruise lock realigns after a short delay
-            // even if you just steered (A/D, Q/E, mouse, strafe); free sublight only aligns while you aren't steering.
-            // Steering does not cancel cruise. A heading break past cruiseBreakAngleDeg does, and releases throttle.
+            // Auto-realign ONLY when the destination is actively locked: cruise lock, or an FTL jump/spool
+            // toward a T-tagged / plotted course. Free ion, free sublight, and unlocked FTL never pull the
+            // nose back toward a previous or nearby body, and never re-aim.
             bool cruiseSteer = CruiseLocked && (turnIn.sqrMagnitude > 0.0004f || Mathf.Abs(thrustIn.x) > 0.01f);
             if (cruiseSteer) _cruiseSteerAt = Time.unscaledTime;
-            if (_subTargetId != null && TrySubTarget(out var tgt, out _))
+            bool destinationLocked = CruiseLocked
+                || ((Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump)
+                    && HasExplicitDestination());
+            if (destinationLocked && TryLockedDestinationDir(out var destDir))
             {
-                var dir = (tgt - o.Focus).Normalized.ToVector3();
-                if (dir.sqrMagnitude > 0.5f)
+                var want = Quaternion.LookRotation(destDir, rot * Vector3.up);
+                float offDeg = Vector3.Angle(rot * Vector3.forward, destDir);
+                if (CruiseLocked)
                 {
-                    float offDeg = Vector3.Angle(rot * Vector3.forward, dir);
-                    if (CruiseLocked)
+                    if (offDeg > sub.cruiseWarnAngleDeg) PulseOffTargetWarning(sub);
+                    if (offDeg > sub.cruiseBreakAngleDeg)
                     {
-                        if (offDeg > sub.cruiseWarnAngleDeg) PulseOffTargetWarning(sub);
-                        if (offDeg > sub.cruiseBreakAngleDeg)
-                        {
-                            PulseOffTargetWarning(sub);
-                            CancelCruise("Cruise cancelled: off course.", dropSublight: true);
-                        }
-                        else if (!cruiseSteer && Time.unscaledTime - _cruiseSteerAt >= sub.cruiseRealignDelay)
-                        {
-                            float rate = sub.cruiseRealignDegPerSec > 0f ? sub.cruiseRealignDegPerSec : sub.autoAlignDegPerSec;
-                            if (rate > 0f) rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), rate * dt);
-                        }
+                        PulseOffTargetWarning(sub);
+                        CancelCruise("Cruise cancelled: off course.", dropSublight: true);
                     }
-                    else if (SublightEngaged && sub.autoAlignDegPerSec > 0f && turnIn.sqrMagnitude < 0.0004f)
-                        rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(dir, rot * Vector3.up), sub.autoAlignDegPerSec * dt);
+                    else if (!cruiseSteer && Time.unscaledTime - _cruiseSteerAt >= sub.cruiseRealignDelay)
+                    {
+                        float rate = sub.cruiseRealignDegPerSec > 0f ? sub.cruiseRealignDegPerSec : sub.autoAlignDegPerSec;
+                        rot = SmoothRealign(rot, want, rate, dt);
+                    }
+                }
+                else if (turnIn.sqrMagnitude < 0.0004f)
+                {
+                    float rate = sub.autoAlignDegPerSec > 0f ? sub.autoAlignDegPerSec : 25f;
+                    rot = SmoothRealign(rot, want, rate, dt);
                 }
             }
             rot = Quaternion.Normalize(rot);
@@ -553,9 +562,11 @@ namespace DMI.Xenoarch.SpaceFlight
             _zoomDistance = Mathf.SmoothDamp(_zoomDistance, wanted, ref _zoomVel, Mathf.Max(0.01f, cam.zoomSmoothing), Mathf.Infinity, dt);
 
             // Free-look eases back behind the ship after a pause, or sooner while thrusting / steering.
+            // Hold-Ctrl orbit stays put until Ctrl is released (it must not yank the view while looking around).
             bool steering = Mouse.current != null && Mouse.current.rightButton.isPressed;
             bool thrusting = Thrust.sqrMagnitude > 0.05f;
-            if (steering || thrusting || Time.unscaledTime - _lastOrbitInput > cam.orbitRecenterDelay)
+            bool orbitHold = Keyboard.current != null && (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed);
+            if (!orbitHold && (steering || thrusting || Time.unscaledTime - _lastOrbitInput > cam.orbitRecenterDelay))
                 _orbit = Vector2.Lerp(_orbit, Vector2.zero, 1f - Mathf.Exp(-dt * cam.orbitRecenterSpeed * (steering ? 4f : 1f)));
 
             var desired = shipRot * Quaternion.Euler(cam.thirdPersonPitch + _orbit.y, _orbit.x, 0f);
@@ -563,14 +574,73 @@ namespace DMI.Xenoarch.SpaceFlight
             _camRot = _camInit ? Quaternion.Slerp(_camRot, desired, kLag) : desired;
             var pivot = shipPos + shipRot * d.Builder.ShipModelCenter;
             var camPos = pivot + _camRot * new Vector3(0f, _zoomDistance * cam.thirdPersonHeight, -_zoomDistance);
-                        // Look-at sits close to the ship (0.2 of the height offset) so the hull sits a bit higher in frame.
-            var lookRot = Quaternion.LookRotation(pivot + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.2f) - camPos, shipRot * Vector3.up);
+            // Look far along the ship's nose so the screen-center reticle sits in front of the hull, not on it.
+            // When a destination is actively locked, look along that vector so the reticle meets the yellow diamond.
+            // The ship stays low in frame; we do not move the ship.
+            Vector3 aimDir = shipRot * Vector3.forward;
+            bool destinationLocked = CruiseLocked
+                || ((Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump)
+                    && HasExplicitDestination());
+            if (destinationLocked && TryLockedDestinationDir(out var destAim) && destAim.sqrMagnitude > 0.5f)
+                aimDir = destAim;
+            if (aimDir.sqrMagnitude < 0.5f) aimDir = shipRot * Vector3.forward;
+            const float LookAhead = 16f;
+            float lookAhead = _zoomDistance * LookAhead;
+            var lookRot = Quaternion.LookRotation((pivot + aimDir.normalized * lookAhead) - camPos, shipRot * Vector3.up);
 
             float speedK = s.ion.maxSpeed > 0f ? Mathf.Clamp01(Speed / s.ion.maxSpeed) : 0f;
             float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Mathf.Max(0f, Boost - SublightLevel) + s.sublight.fovKick * SublightLevel;
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
             rig.SetChasePose(camPos, lookRot, _fov);
+        }
+
+        /// <summary>True when the player has explicitly T-tagged a local target or plotted a body. Not an F4 soft-lock and not a nearby body.</summary>
+        bool HasExplicitDestination()
+        {
+            var d = D;
+            if (d != null && d.Targeting != null && d.Targeting.TaggedLocal != null) return true;
+            var x = XenoarchRuntime.Session?.Exploration;
+            return x != null && x.PlottedBody != null;
+        }
+
+        /// <summary>Direction from the ship to the T-tagged / plotted destination, if one is set.</summary>
+        bool TryLockedDestinationDir(out Vector3 dir)
+        {
+            dir = Vector3.zero;
+            var d = D;
+            var o = d != null ? d.Origin : null;
+            if (o == null) return false;
+            if (_subTargetId != null && TrySubTarget(out var tgt, out _))
+            {
+                dir = (tgt - o.Focus).Normalized.ToVector3();
+                return dir.sqrMagnitude > 0.5f;
+            }
+            if (d.Targeting != null)
+            {
+                if (d.Targeting.TryGetTaggedLocal(out var local, out _, out _))
+                {
+                    dir = (local - o.Focus).Normalized.ToVector3();
+                    if (dir.sqrMagnitude > 0.5f) return true;
+                }
+            }
+            var x = XenoarchRuntime.Session?.Exploration;
+            var pb = x != null ? x.PlottedBody : null;
+            if (pb != null && d.Builder != null && d.Builder.TryGetBodyPosition(pb.Id, out var bodyPos, out _))
+            {
+                dir = (bodyPos - o.Focus).Normalized.ToVector3();
+                return dir.sqrMagnitude > 0.5f;
+            }
+            return false;
+        }
+
+        /// <summary>Damped slerp toward a heading. Faster rates settle quicker, without a constant-speed snap at the end.</summary>
+        static Quaternion SmoothRealign(Quaternion from, Quaternion to, float degPerSec, float dt)
+        {
+            if (degPerSec <= 0.01f || dt <= 0f) return from;
+            float tau = 8f / degPerSec;
+            float k = 1f - Mathf.Exp(-dt / Mathf.Max(0.05f, tau));
+            return Quaternion.Slerp(from, to, k);
         }
 
         void ToggleSublight()
@@ -718,7 +788,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (dist - stop > dropR) continue;
                 SublightEta = -1f;
                 DropSublight($"Sublight: dropping out near {a.displayName}.");
-                if (D != null) D.ArriveInView(kv.Key);
+                // Only park-arrive when this body is the locked / plotted destination. Unlocked free sublight
+                // must not teleport the ship to whatever happens to sit ahead (that yanked Tony's Moon
+                // "back to 40 AU" when the player unlocked and steered).
+                if (haveTarget && !_subTargetLocal && kv.Key == _subTargetId && D != null)
+                    D.ArriveInView(kv.Key);
                 return;
             }
             void Dock(SpaceDockPoints dk)
@@ -836,7 +910,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.sublight)}: cruise  ·  Hold {KeyName(k.boost)}: boost";
             string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  {KeyName(k.rollLeft)}/{KeyName(k.rollRight)} roll  ·  {KeyName(k.strafeLeft)}/{KeyName(k.strafeRight)} strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
             InteractionPromptHud.IdlePrompt = third
-                ? $"{common}  ·  Hold RMB: steer  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
+                ? $"{common}  ·  Hold RMB: steer  ·  Hold Ctrl: free orbit  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
                 : $"{common}  ·  Hold {KeyName(k.cockpitFreeLook)}: look  ·  {k.toggleView}: chase view  ·  {k.takeControls}: leave controls";
             InteractionPromptHud.ForceIdlePrompt = true;
         }

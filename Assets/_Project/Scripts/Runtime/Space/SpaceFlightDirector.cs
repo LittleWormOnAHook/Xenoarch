@@ -249,10 +249,24 @@ namespace DMI.Xenoarch.SpaceFlight
             var body = x.Galaxy != null ? x.Galaxy.FindBody(bodyId) : null;
             if (body == null && _builder.StarSystem != null) body = _builder.StarSystem.FindBody(bodyId);
             if (body == null) return;
-            if (!_builder.TryGetBodyPosition(bodyId, out _, out _)) return;
+            if (!_builder.TryGetBodyPosition(bodyId, out var bodyPos, out float r)) return;
+            // Already flying free near this body (or inside Tony's Moon close-up): update the orbit
+            // record but do not Park() / ResetTo, which would yank the ship out to the arrival orbit
+            // (and make the moon appear to jump tens of AU away).
+            bool alreadyNear = TonysMoonApproach.IsClose && DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(bodyId);
+            if (!alreadyNear && _origin != null)
+            {
+                var s = Settings;
+                float parkR = TonysMoonApproach.NavigationRadius(bodyId, r);
+                float parkMul = DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(bodyId) && s.approachScale != null
+                    ? s.approachScale.parkOrbitRadii
+                    : s.scale.parkOrbitRadii;
+                double dist = SpaceVector3d.Distance(_origin.Focus, bodyPos);
+                alreadyNear = x.Ship.hasSpacePose && dist < parkR * Mathf.Max(1.6f, parkMul) * 2.0;
+            }
             if (Pilot != null) Pilot.HaltMotion();
             CaptureOrbit(body);
-            Park();
+            if (!alreadyNear) Park();
             if (Pilot != null && Pilot.Controlling) SetMode(SpaceFlightMode.Flying);
             if (Targeting != null) Targeting.ForceLockBody(bodyId);
             StoreShipPose();

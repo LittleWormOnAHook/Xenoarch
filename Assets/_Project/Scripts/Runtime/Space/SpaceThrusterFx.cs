@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using DMI.Xenoarch.Ship;
 
 namespace DMI.Xenoarch.SpaceFlight
 {
@@ -8,6 +9,7 @@ namespace DMI.Xenoarch.SpaceFlight
     /// in the prefab) from the pilot's throttle and boost. Lives on the [Ship Exterior] wrapper, not inside the copy.
     /// Scales the authored emission rate, start speed, start size, lifetime (flame length) and stretched-billboard length.
     /// Idle = low flicker; reverse / no forward thrust = mains throttled down; boost = flare.
+    /// Exhaust tint follows the drive: Ion = warm amber, Sublight = electric cyan, FTL = violet plasma.
     /// </summary>
     [DefaultExecutionOrder(160)]
     public sealed class SpaceThrusterFx : MonoBehaviour
@@ -20,11 +22,18 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         readonly List<Burner> _burners = new List<Burner>();
-        readonly List<ParticleSystem.MinMaxGradient> _baseColors = new List<ParticleSystem.MinMaxGradient>();
-        float _appliedBrightness = -1f;
+        readonly List<Light> _lights = new List<Light>();
+        Material _tintMat;
+        Color _driveColor = IonColor;
+        bool _haveDriveColor;
         static Material s_fallback;
         SpaceFlightSettings.ThrusterFxSettings _cfg;
         float _level, _seed;
+
+        static readonly Color IonColor = new Color(1f, 0.55f, 0.18f, 1f);
+        static readonly Color SublightColor = new Color(0.25f, 0.85f, 1f, 1f);
+        static readonly Color FtlColor = new Color(0.72f, 0.45f, 1f, 1f);
+        const float ColorBlendSeconds = 0.45f;
 
         public int BurnerCount => _burners.Count;
         /// <summary>Current smoothed thruster level (0 = off, 1 = full thrust, before boost flare).</summary>
@@ -34,6 +43,9 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             _cfg = cfg;
             _burners.Clear();
+            _lights.Clear();
+            if (_tintMat != null) { Object.Destroy(_tintMat); _tintMat = null; }
+            _haveDriveColor = false;
             _seed = Random.value * 100f;
             if (shipCopy == null || cfg == null || !cfg.enabled || string.IsNullOrEmpty(cfg.nameContains)) return;
             foreach (var t in shipCopy.GetComponentsInChildren<Transform>(true))
@@ -49,11 +61,20 @@ namespace DMI.Xenoarch.SpaceFlight
                     {
                         // Copy only: swap the vendor Lit/gradient material for a soft additive flame and cap on-screen size.
                         var mat = cfg.material != null ? cfg.material : FallbackMaterial();
-                        if (mat != null) r.sharedMaterial = mat;
+                        if (mat != null)
+                        {
+                            if (_tintMat == null)
+                            {
+                                _tintMat = new Material(mat) { name = mat.name + " (drive tint)", hideFlags = HideFlags.HideAndDontSave };
+                            }
+                            r.sharedMaterial = _tintMat;
+                        }
                         r.maxParticleSize = cfg.maxScreenSize;
                         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         r.receiveShadows = false;
                     }
+                    foreach (var li in t.GetComponentsInChildren<Light>(true))
+                        if (li != null && !_lights.Contains(li)) _lights.Add(li);
                     _burners.Add(new Burner
                     {
                         ps = ps, r = r,
@@ -64,11 +85,8 @@ namespace DMI.Xenoarch.SpaceFlight
                     main.playOnAwake = true;
                 }
             }
-            _baseColors.Clear();
-            foreach (var b in _burners) _baseColors.Add(b.ps.main.startColor);
-            _appliedBrightness = -1f;
             _level = cfg.idleLevel;
-            Apply(_level, 0f);
+            Apply(_level, 0f, IonColor);
         }
 
         void LateUpdate()
@@ -83,14 +101,31 @@ namespace DMI.Xenoarch.SpaceFlight
             float target = fwd > 0.001f ? Mathf.Lerp(idle, 1f, fwd) : Mathf.Lerp(idle, c.reverseLevel, rev);
             if (!p.Controlling) target = Mathf.Min(target, idle);
             _level = c.response > 0f ? Mathf.Lerp(_level, target, 1f - Mathf.Exp(-Time.deltaTime / c.response)) : target;
-            Apply(Mathf.Max(0f, _level), p.Boost);
+            Color want = DriveColor(p, d);
+            float blend = ColorBlendSeconds > 0.05f ? 1f - Mathf.Exp(-Time.deltaTime / ColorBlendSeconds) : 1f;
+            _driveColor = _haveDriveColor ? Color.Lerp(_driveColor, want, blend) : want;
+            _haveDriveColor = true;
+            Apply(Mathf.Max(0f, _level), p.Boost, _driveColor);
         }
 
-        void Apply(float level, float boost)
+        static Color DriveColor(SpaceShipPilot p, SpaceFlightDirector d)
+        {
+            var seq = ShipFtlSequence.Active;
+            bool ftl = (seq != null && seq.Running) || (d != null && (d.Drive == SpaceDrive.Ftl
+                || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump));
+            if (ftl) return FtlColor;
+            float sub = 0f;
+            if (p != null)
+                sub = Mathf.Clamp01(Mathf.Max(p.SublightLevel, (p.SublightEngaged || p.CruiseLocked) ? 1f : 0f));
+            if (sub > 0.001f) return Color.Lerp(IonColor, SublightColor, sub);
+            return IonColor;
+        }
+
+        void Apply(float level, float boost, Color drive)
         {
             var c = _cfg;
             float flare = Mathf.Lerp(1f, c.boostFlare, boost);
-            if (!Mathf.Approximately(_appliedBrightness, c.brightness)) ApplyBrightness(c.brightness);
+            ApplyDriveTint(drive, c.brightness);
             float emit = level * c.emissionAtFull * Mathf.Lerp(1f, c.boostEmission, boost);
             float size = Mathf.Lerp(c.sizeAtIdle, 1f, Mathf.Clamp01(level)) * flare;
             float speed = Mathf.Lerp(c.speedAtIdle, 1f, Mathf.Clamp01(level)) * flare;
@@ -110,18 +145,26 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
-        // Brightness scales the authored start colour (cached once in Bind, never compounded).
-        void ApplyBrightness(float k)
+        void ApplyDriveTint(Color drive, float brightness)
         {
-            _appliedBrightness = k;
-            for (int i = 0; i < _burners.Count && i < _baseColors.Count; i++)
+            var tint = drive * brightness;
+            tint.a = 1f;
+            var start = new ParticleSystem.MinMaxGradient(tint);
+            for (int i = 0; i < _burners.Count; i++)
             {
                 if (_burners[i].ps == null) continue;
-                var g = _baseColors[i];
                 var main = _burners[i].ps.main;
-                if (g.mode == ParticleSystemGradientMode.Color) main.startColor = new ParticleSystem.MinMaxGradient(g.color * k);
-                else if (g.mode == ParticleSystemGradientMode.TwoColors) main.startColor = new ParticleSystem.MinMaxGradient(g.colorMin * k, g.colorMax * k);
-                else main.startColor = g;   // gradients: leave as authored
+                main.startColor = start;
+            }
+            if (_tintMat != null)
+            {
+                _tintMat.SetColor("_BaseColor", tint);
+                if (_tintMat.HasProperty("_Color")) _tintMat.SetColor("_Color", tint);
+            }
+            for (int i = 0; i < _lights.Count; i++)
+            {
+                if (_lights[i] == null) continue;
+                _lights[i].color = drive;
             }
         }
 
