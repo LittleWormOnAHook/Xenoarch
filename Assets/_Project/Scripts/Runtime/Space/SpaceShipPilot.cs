@@ -90,6 +90,7 @@ namespace DMI.Xenoarch.SpaceFlight
         }
         public event Action<bool> SublightToggled;
         float _boostKeyTime, _subKeyTime, _cruiseSteerAt, _sublightGraceUntil;
+        bool _manualSteer;   // this-frame pitch/yaw from keys or mouse (not leftover 3P stick, not roll)
         bool _shiftBoostLogged;
 
         Vector2 _stick;           // 3P lead-reticle / virtual stick, -1..1 (mouse moves it, ship follows)
@@ -227,6 +228,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
                 // Q/E roll is swapped (t673u): keep rollLeft=Q and rollRight=E so the HUD still reads "Q/E roll".
                 turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollRight, k.rollLeft));
+                _manualSteer = Mathf.Abs(turnIn.x) > 0.01f || Mathf.Abs(turnIn.y) > 0.01f;
                 // 3P hold-Ctrl: mouse free-orbits the chase camera and must not also descend (LeftCtrl is moveDown).
                 _ctrlOrbit = third && (Held(kb, Key.LeftCtrl) || Held(kb, Key.RightCtrl));
                 if (_ctrlOrbit) thrustIn.y = 0f;
@@ -294,6 +296,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 bool freeLook = !third && Held(kb, k.cockpitFreeLook);
                 // 1P: mouse Y may pitch the nose (unless cockpit free-look). 3P: mouse moves the lead reticle and the ship follows, unless Ctrl is held for camera-only orbit.
                 mousePitch = !third && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
+                if (mousePitch && Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                 if (third && _ctrlOrbit)
                 {
                     if (Mathf.Abs(md.x) > 0.1f || Mathf.Abs(md.y) > 0.1f)
@@ -305,6 +308,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 {
                     // Mouse-follow: move a clamped lead reticle around the nose. The stick stays put when the mouse stops so the ship keeps following.
                     float sens = cam.rmbStickPerCount * Mathf.Max(0.25f, cam.rmbSteerSensitivity);
+                    if (Mathf.Abs(md.x) > 0.1f || Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                     _stick = Vector2.ClampMagnitude(_stick + new Vector2(md.x * sens, md.y * sens * inv), 1f);
                     float m = _stick.magnitude, dz = cam.rmbSteerDeadzone;
                     var eff = m > dz ? _stick / m * ((m - dz) / Mathf.Max(0.0001f, 1f - dz)) : Vector2.zero;
@@ -331,7 +335,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 boostHeld = false;
                 if (SublightEngaged) DropSublight("Out of fuel.");
             }
-            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; }
+            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
             float boostTarget = boostHeld && canBoost && Drive == SpaceDrive.Ion ? 1f : 0f;
@@ -380,15 +384,18 @@ namespace DMI.Xenoarch.SpaceFlight
 
             var rot = o.FocusRotation;
             rot = rot * Quaternion.Euler(-AngularVelocity.x * dt, AngularVelocity.y * dt, AngularVelocity.z * dt);
-            // Auto-realign ONLY when the destination is actively locked: cruise lock, or an FTL jump/spool
-            // toward a T-tagged / plotted course. Free ion, free sublight, and unlocked FTL never pull the
-            // nose back toward a previous or nearby body, and never re-aim.
-            bool cruiseSteer = CruiseLocked && (turnIn.sqrMagnitude > 0.0004f || Mathf.Abs(thrustIn.x) > 0.01f);
+            // Auto-realign when a destination is actively locked: cruise lock, sublight with a
+            // course / T-tag / HUD lock, or an FTL jump/spool toward that same destination.
+            // Free ion, free sublight, and unlocked FTL never pull the nose, and never re-aim.
+            bool cruiseSteer = CruiseLocked && (_manualSteer || turnIn.sqrMagnitude > 0.0004f || Mathf.Abs(thrustIn.x) > 0.01f);
             if (cruiseSteer) _cruiseSteerAt = Time.unscaledTime;
             bool destinationLocked = CruiseLocked
                 || ((Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump)
-                    && HasExplicitDestination());
-            if (destinationLocked && TryLockedDestinationDir(out var destDir))
+                    && HasLockedDestination())
+                || (SublightEngaged && HasLockedDestination());
+            bool aligning = false;
+            var destDir = Vector3.zero;
+            if (destinationLocked && TryLockedDestinationDir(out destDir))
             {
                 var want = Quaternion.LookRotation(destDir, rot * Vector3.up);
                 float offDeg = Vector3.Angle(rot * Vector3.forward, destDir);
@@ -404,12 +411,19 @@ namespace DMI.Xenoarch.SpaceFlight
                     {
                         float rate = sub.cruiseRealignDegPerSec > 0f ? sub.cruiseRealignDegPerSec : sub.autoAlignDegPerSec;
                         rot = SmoothRealign(rot, want, rate, dt);
+                        aligning = true;
                     }
                 }
-                else if (turnIn.sqrMagnitude < 0.0004f)
+                else if (!_manualSteer)
                 {
                     float rate = sub.autoAlignDegPerSec > 0f ? sub.autoAlignDegPerSec : 25f;
+                    // Snappier for the first couple of seconds after entering sublight so the trajectory picks up the target.
+                    if (SublightEngaged && Time.unscaledTime < _sublightGraceUntil + 1.65f)
+                        rate = Mathf.Max(rate, 45f);
                     rot = SmoothRealign(rot, want, rate, dt);
+                    aligning = true;
+                    // Recenter the 3P lead reticle onto the nose so it rides the yellow diamond instead of fighting it.
+                    _stick = Vector2.MoveTowards(_stick, Vector2.zero, dt * 4f);
                 }
             }
             rot = Quaternion.Normalize(rot);
@@ -444,6 +458,13 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             ForwardSpeed = local.z;
             Velocity = rot * local;
+            // Keep the trajectory vector with the nose during locked sublight (covers residual ion speed during spool).
+            if (aligning && SublightEngaged && Velocity.sqrMagnitude > 1f && destDir.sqrMagnitude > 0.5f)
+            {
+                float spd = Velocity.magnitude;
+                float kV = 1f - Mathf.Exp(-dt * 3f);
+                Velocity = Vector3.Slerp(Velocity / spd, destDir, kV) * spd;
+            }
 
             var pos = o.Focus + SpaceVector3d.From(Velocity) * dt;
             if (x != null)
@@ -621,6 +642,15 @@ namespace DMI.Xenoarch.SpaceFlight
             return x != null && x.PlottedBody != null;
         }
 
+        /// <summary>Starmap course lock, T-tagged local target, or in-system HUD lock. Not a soft hover and not an out-of-system star point.</summary>
+        bool HasLockedDestination()
+        {
+            if (HasExplicitDestination()) return true;
+            var locked = D != null && D.Targeting != null ? D.Targeting.Locked : null;
+            if (locked == null || locked.type == SpaceTarget.Type.System) return false;
+            return locked.anchor != null || locked.body != null;
+        }
+
         /// <summary>Direction from the ship to the T-tagged / plotted destination, if one is set.</summary>
         bool TryLockedDestinationDir(out Vector3 dir)
         {
@@ -648,6 +678,20 @@ namespace DMI.Xenoarch.SpaceFlight
                 dir = (bodyPos - o.Focus).Normalized.ToVector3();
                 return dir.sqrMagnitude > 0.5f;
             }
+            var hud = d.Targeting != null ? d.Targeting.Locked : null;
+            if (hud != null && hud.type != SpaceTarget.Type.System)
+            {
+                if (hud.anchor != null)
+                {
+                    dir = (hud.anchor.position - o.Focus).Normalized.ToVector3();
+                    if (dir.sqrMagnitude > 0.5f) return true;
+                }
+                if (hud.body != null && d.Builder != null && d.Builder.TryGetBodyPosition(hud.body.Id, out var hudPos, out _))
+                {
+                    dir = (hudPos - o.Focus).Normalized.ToVector3();
+                    return dir.sqrMagnitude > 0.5f;
+                }
+            }
             return false;
         }
 
@@ -668,6 +712,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
             var o = d.Origin;
             BindSublightTarget();
+            // Entering sublight with a lock: drop any leftover 3P lead so alignment can start immediately.
+            if (HasLockedDestination()) _stick = Vector2.zero;
             // Ignore every body we are already inside (the Sun's drop sphere reaches past 1 AU, so a single
             // first match would ignore the Sun and then immediately drop out near Earth).
             _subIgnoreIds.Clear();
@@ -733,6 +779,20 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 dist = System.Math.Max(0.0, SpaceVector3d.Distance(tp, o.Focus) - TonysMoonApproach.SublightDropDistance(plotted.Id, tr, s));
                 _subTargetId = plotted.Id; SublightTargetName = plotted.displayName;
+            }
+            else if (d.Targeting != null && d.Targeting.Locked != null && d.Targeting.Locked.type != SpaceTarget.Type.System)
+            {
+                var hud = d.Targeting.Locked;
+                if (hud.body != null && d.Builder.TryGetBodyPosition(hud.body.Id, out var hp, out float hr))
+                {
+                    dist = System.Math.Max(0.0, SpaceVector3d.Distance(hp, o.Focus) - TonysMoonApproach.SublightDropDistance(hud.body.Id, hr, s));
+                    _subTargetId = hud.body.Id; SublightTargetName = hud.name;
+                }
+                else if (hud.anchor != null)
+                {
+                    dist = System.Math.Max(0.0, SpaceVector3d.Distance(hud.anchor.position, o.Focus) - System.Math.Max(hud.anchor.radius, s.sublight.stationDropDistance));
+                    _subTargetId = hud.id; _subTargetLocal = true; SublightTargetName = hud.name;
+                }
             }
             if (_subTargetId != null && !_subTargetLocal && dist > 1.0)
             {
