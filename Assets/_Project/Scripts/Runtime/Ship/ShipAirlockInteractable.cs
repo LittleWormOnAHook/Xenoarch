@@ -228,8 +228,9 @@ namespace DMI.Xenoarch.Ship
         {
             var sd = DockedSpaceStation() ?? ((X != null && X.Ship.docked) ? RuntimeStationForCurrentBody() : null);
             if (sd != null) return $"Exit to {sd.displayName}";
-            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface)
-                return $"Exit onto {DMI.Xenoarch.Galaxy.TonysMoonIds.DisplayName}";
+            // t766: on Tony's Moon the boarding ramp replaces the airlock exit.
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown)
+                return "Airlock sealed. Use the Ramp console to go outside";
             var x = X; var b = x?.CurrentBody;
             if (b == null) return "Airlock";
             if (ShipTravel.UsesShuttle(b)) return $"Take Shuttle to {b.displayName}";
@@ -241,7 +242,7 @@ namespace DMI.Xenoarch.Ship
         public float GetHoldDuration(in InteractionContext c)
         {
             if (DockedSpaceStation() != null) return 0.5f;
-            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface) return 0.5f;
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown) return 0f;
             var x = X;
             if (x != null && x.Ship.docked && RuntimeStationForCurrentBody() != null) return 0.5f;
             return x != null && x.Ship.docked && !ShipTravel.UsesShuttle(x.CurrentBody) ? 0.5f : 0f;
@@ -250,6 +251,11 @@ namespace DMI.Xenoarch.Ship
         public bool TryInteract(in InteractionContext c)
         {
             if (!enabled || _busy) return false;
+            if (DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsTouchedDown)
+            {
+                DMI.Xenoarch.UI.Toast.Show("Airlock sealed on the surface. Use the Ramp console to lower the boarding ramp.", 4f);
+                return false;
+            }
             StartCoroutine(OpenThenExit());
             return true;
         }

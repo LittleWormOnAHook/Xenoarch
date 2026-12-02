@@ -1,0 +1,358 @@
+﻿using System.Collections.Generic;
+using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Planetary;
+using DMI.Xenoarch.Player;
+using DMI.Xenoarch.Ship;
+using UnityEngine;
+
+namespace DMI.Xenoarch.SpaceFlight
+{
+    /// <summary>
+    /// t766: one shared frame for the landed ship. While the ship is touched down on Tony's Moon (and the helm view is
+    /// not in F2 3P) the close-up moon, with its PlanetaryLocalCollider patches, is re-posed into Ship_Starter world so
+    /// that the landing contact point sits under Mark_1_StandMode's landing feet. The interior/player camera then draws
+    /// the moon, the real ship and the player together. Origin.Focus is never warped.
+    /// <para>Mapping: the SpaceCameraRig poses the space camera with R = FocusRotation · interiorBasisInv about the helm,
+    /// so a space-world direction maps into the interior with R⁻¹. Moon rotation = R⁻¹ · close-up rotation; the cabin
+    /// sun (URP main light) = R⁻¹ · StarLight rotation and lights the walk layer, so moon and Mark_1 share one sun.</para>
+    /// The duplicate 3P ShipModel is hidden while attached. Gravity switches to the moon's when the player leaves the
+    /// ship's deck, and back when they step aboard. Nothing is saved into Ship_Starter or the Mark_1 prefab.
+    /// </summary>
+    [DefaultExecutionOrder(250)]
+    public sealed class TonysMoonLandedFrame : MonoBehaviour
+    {
+        public static TonysMoonLandedFrame Instance { get; private set; }
+        /// <summary>Landed frame exists (ship touched down on Tony's Moon).</summary>
+        public static bool IsActive => Instance != null;
+        /// <summary>The moon is currently posed into Ship_Starter world (false while the helm view is in F2 3P).</summary>
+        public static bool IsAttached => Instance != null && Instance._attached;
+        /// <summary>The walking player is off the ship's deck (on the ramp's lower half or on the ground).</summary>
+        public static bool PlayerOffShip => Instance != null && Instance._offShip;
+        /// <summary>Ship_Starter-world point under Mark_1's landing feet (centre of the gear, feet height).</summary>
+        public static Vector3 ShipContactWorld => Instance != null ? Instance._contact : Vector3.zero;
+
+        const string SiteAnchor = "ship-site";
+        const float ExtraFarClip = 12000f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Instance = null; }
+
+        Transform _ship;
+        Vector3 _contact;
+        Bounds _hull;
+        float _deckY;
+        bool _attached;
+        bool _offShip;
+        GameObject _closeUp;
+        Quaternion _closeUpSpaceRot;
+        Behaviour _follower;
+        PlanetaryLocalCollider _local;
+        int _walkLayer;
+        int _spaceLayer = 30;
+        float _nextStamp;
+        readonly Dictionary<GameObject, int> _layerWas = new Dictionary<GameObject, int>();
+        readonly List<Transform> _scratch = new List<Transform>(256);
+
+        Light _sun;
+        Quaternion _sunRot;
+        float _sunIntensity;
+        LightShadows _sunShadows;
+        int _sunMask;
+        int _sunLayers;
+        Color _sunColor;
+        bool _sunTaken;
+
+        Camera _viewCam;
+        float _farBefore;
+        FirstPersonController _fpc;
+        float _fpcGravityBefore;
+        Vector3 _gravityBefore;
+        bool _gravitySwapped;
+
+        /// <summary>Start the landed frame (called at touchdown). Safe to call twice.</summary>
+        public static bool Begin()
+        {
+            if (Instance != null) return true;
+            var ship = FindShip();
+            if (ship == null)
+            {
+                Debug.LogWarning("[Xenoarch] Landed frame: Mark_1_StandMode not found in the loaded scenes; the moon stays in the space view.");
+                return false;
+            }
+            var go = new GameObject("[Tony's Moon Landed Frame]");
+            go.hideFlags = HideFlags.DontSave;
+            var f = go.AddComponent<TonysMoonLandedFrame>();
+            if (!f.Init(ship)) { Destroy(go); return false; }
+            Instance = f;
+            f.Attach();
+            return true;
+        }
+
+        /// <summary>Restore everything (called at takeoff, or when the landing is abandoned).</summary>
+        public static void End()
+        {
+            var f = Instance;
+            if (f == null) return;
+            Instance = null;
+            f.Detach();
+            f.RestoreGravity();
+            if (f._local != null) f._local.RemoveAnchor(SiteAnchor);
+            Destroy(f.gameObject);
+        }
+
+        /// <summary>Mark_1_StandMode (the ship the player walks in), searched in the loaded scenes.</summary>
+        public static Transform FindShip()
+        {
+            var plate = ShipRampGeometry.FindPlate();
+            if (plate != null)
+            {
+                for (var t = plate; t != null; t = t.parent)
+                    if (t.name.StartsWith("Mark_1")) return t;
+                return plate.root;
+            }
+            var go = GameObject.Find("Mark_1_StandMode");
+            return go != null ? go.transform : null;
+        }
+
+        bool Init(Transform ship)
+        {
+            _ship = ship;
+            if (!ShipRampGeometry.TryFeet(ship, out _contact)) return false;
+            _hull = ShipRampGeometry.HullBounds(ship);
+            var plate = ShipRampGeometry.FindPlate();
+            var plateBox = plate != null ? plate.GetComponent<BoxCollider>() : null;
+            _deckY = ShipRampHinge.Instance != null ? ShipRampHinge.Instance.closedTopY
+                : plateBox != null ? plateBox.bounds.max.y : _hull.center.y;
+            var s = SpaceFlightSettings.Active;
+            if (s != null) _spaceLayer = s.general.spaceLayer;
+            _fpc = Object.FindAnyObjectByType<FirstPersonController>();
+            _walkLayer = 0;
+            var dk = s != null ? s.docking : null;
+            if (dk != null)
+            {
+                _walkLayer = dk.visitLayer;
+                var cam = _fpc != null && _fpc.ViewCamera != null ? _fpc.ViewCamera : Camera.main;
+                if (cam != null && (cam.cullingMask & (1 << _walkLayer)) == 0) _walkLayer = 0;
+                if (_fpc != null && Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, _walkLayer)) _walkLayer = 0;
+                if (_walkLayer == _spaceLayer) _walkLayer = 0;
+            }
+            Debug.Log($"[Xenoarch] Landed frame: ship '{ship.name}', feet contact {_contact}, deck y {_deckY:0.00}, walk layer {_walkLayer}.");
+            return true;
+        }
+
+        void Attach()
+        {
+            if (_attached) return;
+            var d = SpaceFlightDirector.Instance;
+            _closeUp = TonysMoonPlanetForgeHook.CloseUpRoot;
+            if (d == null || d.Origin == null || d.Builder == null || d.CameraRig == null || _closeUp == null) return;
+            _closeUpSpaceRot = _closeUp.transform.rotation;
+            _follower = _closeUp.GetComponent<TonysMoonApproach.CloseUpFollower>();
+            if (_follower != null) _follower.enabled = false;
+            _attached = true;
+            Place();
+            Stamp(force: true);
+            _local = TonysMoonPlanetForgeHook.LocalCollider;
+            if (_local != null)
+            {
+                _local.CollisionLayer = _walkLayer;
+                Physics.SyncTransforms();
+                // Pre-cook the ground under the feet now (normally already warm from the 1P ship anchor in descent).
+                _local.EnsureGroundNow(_contact, SiteAnchor);
+                _local.SetPinned(SiteAnchor, _contact);
+                if (_fpc != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _fpc.transform);
+            }
+            TakeSun();
+            _viewCam = _fpc != null && _fpc.ViewCamera != null ? _fpc.ViewCamera : Camera.main;
+            if (_viewCam != null)
+            {
+                _farBefore = _viewCam.farClipPlane;
+                if (_viewCam.farClipPlane < ExtraFarClip) _viewCam.farClipPlane = ExtraFarClip;
+            }
+            d.Builder.ShowShipModel(false);
+            PlanetaryPerfTelemetry.Marker("landed frame attached");
+        }
+
+        void Detach()
+        {
+            if (!_attached) return;
+            _attached = false;
+            RestoreLayers();
+            if (_closeUp != null) _closeUp.transform.rotation = _closeUpSpaceRot;
+            if (_follower != null) _follower.enabled = true;
+            if (_local != null)
+            {
+                _local.CollisionLayer = -1;
+                _local.RemoveAnchor(PlanetaryLocalCollider.PlayerAnchor);
+                _local.RemoveAnchor(SiteAnchor);
+            }
+            RestoreSun();
+            if (_viewCam != null) { _viewCam.farClipPlane = _farBefore; _viewCam = null; }
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>Space-world → Ship_Starter-world rotation (inverse of the camera rig's interior → space mapping).</summary>
+        static Quaternion SpaceToInterior(SpaceFlightDirector d)
+        {
+            var r = d.Origin.FocusRotation * d.CameraRig.InteriorBasisInverse;
+            return Quaternion.Inverse(r);
+        }
+
+        void Place()
+        {
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || d.Builder == null || _closeUp == null) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            var o = d.Origin;
+            var radial = o.Focus - centre;
+            if (radial.SqrMagnitude < 1.0) return;
+            var dir = radial.Normalized.ToVector3();
+            float surfaceR = TonysMoonLanding.LandingSurfaceRadius > 1000f
+                ? TonysMoonLanding.LandingSurfaceRadius
+                : TonysMoonLanding.SampledSurfaceRadius(dir);
+            var inv = SpaceToInterior(d);
+            var t = _closeUp.transform;
+            var pos = _contact - (inv * dir) * surfaceR;
+            var rot = inv * _closeUpSpaceRot;
+            if ((t.position - pos).sqrMagnitude > 1e-6f || Quaternion.Angle(t.rotation, rot) > 1e-4f)
+                t.SetPositionAndRotation(pos, rot);
+        }
+
+        void LateUpdate()
+        {
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.CameraRig == null) return;
+            if (!TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsDescending) { End(); return; }
+            // F2 3P at the helm draws the space layer only: hand the moon back to the space view until 1P returns.
+            bool want = !d.CameraRig.ThirdPerson;
+            if (want != _attached) { if (want) Attach(); else Detach(); }
+            if (!_attached) { UpdateGravity(); return; }
+            if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }
+            Place();
+            Stamp();
+            AimSun();
+            if (d.Builder != null) d.Builder.ShowShipModel(false);
+            UpdateGravity();
+        }
+
+        void UpdateGravity()
+        {
+            if (_fpc == null) _fpc = Object.FindAnyObjectByType<FirstPersonController>();
+            if (_fpc == null) return;
+            var p = _fpc.transform.position;
+            bool insideXZ = p.x >= _hull.min.x && p.x <= _hull.max.x && p.z >= _hull.min.z && p.z <= _hull.max.z;
+            // Aboard = on the deck, or on the ramp above its last ~0.4 m (ship gravity keeps the walk down the ramp
+            // grounded); off = the bottom of the ramp, under the belly or anywhere outside the hull footprint.
+            bool aboard = _fpc.Seated || (insideXZ && p.y >= _contact.y + 0.4f && p.y <= _hull.max.y + 1f);
+            bool off = !aboard;
+            if (off == _offShip) return;
+            _offShip = off;
+            if (off)
+            {
+                float g = Mathf.Max(0.4f, TonysMoonIds.GravityG * 9.81f);
+                _fpcGravityBefore = _fpc.gravity;
+                _gravityBefore = Physics.gravity;
+                _fpc.gravity = g;
+                Physics.gravity = new Vector3(0f, -g, 0f);
+                _gravitySwapped = true;
+                PlanetaryPerfTelemetry.SetPhase("on-foot");
+                PlanetaryPerfTelemetry.Marker("left ship via ramp");
+            }
+            else
+            {
+                RestoreGravity();
+                PlanetaryPerfTelemetry.SetPhase("landed");
+            }
+        }
+
+        void RestoreGravity()
+        {
+            if (!_gravitySwapped) return;
+            _gravitySwapped = false;
+            _offShip = false;
+            if (_fpc != null) _fpc.gravity = _fpcGravityBefore;
+            Physics.gravity = _gravityBefore;
+        }
+
+        void Stamp(bool force = false)
+        {
+            if (_closeUp == null) return;
+            if (!force && Time.unscaledTime < _nextStamp) return;
+            _nextStamp = Time.unscaledTime + 0.5f;
+            _closeUp.GetComponentsInChildren(true, _scratch);
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                var go = _scratch[i].gameObject;
+                if (go.layer == _walkLayer) continue;
+                if (!_layerWas.ContainsKey(go)) _layerWas[go] = go.layer;
+                go.layer = _walkLayer;
+            }
+            _scratch.Clear();
+        }
+
+        void RestoreLayers()
+        {
+            if (_closeUp == null) { _layerWas.Clear(); return; }
+            _closeUp.GetComponentsInChildren(true, _scratch);
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                var go = _scratch[i].gameObject;
+                go.layer = _layerWas.TryGetValue(go, out int was) ? was : _spaceLayer;
+            }
+            _scratch.Clear();
+            _layerWas.Clear();
+        }
+
+        void TakeSun()
+        {
+            var sd = SunDirector.Instance;
+            var l = sd != null && sd.SunLight != null ? sd.SunLight : RenderSettings.sun;
+            if (l == null || l.type != LightType.Directional) return;
+            _sun = l;
+            _sunRot = l.transform.rotation;
+            _sunIntensity = l.intensity;
+            _sunShadows = l.shadows;
+            _sunMask = l.cullingMask;
+            _sunLayers = l.renderingLayerMask;
+            _sunColor = l.color;
+            _sunTaken = true;
+            l.shadows = LightShadows.Soft;
+            l.intensity = Mathf.Max(l.intensity, 1.6f);
+            // Lights both the moon (walk layer) and Mark_1 / the player (their own layers stay in the mask).
+            l.cullingMask = _sunMask | (1 << _walkLayer);
+            l.renderingLayerMask = _sunLayers | SpaceSystemBuilder.SpaceLitRenderingLayer | 1;
+            var b = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+            if (b != null && b.StarLight != null) l.color = b.StarLight.color;
+            AimSun();
+        }
+
+        void AimSun()
+        {
+            if (!_sunTaken || _sun == null) return;
+            var d = SpaceFlightDirector.Instance;
+            var star = d != null && d.Builder != null ? d.Builder.StarLight : null;
+            if (star == null || d.Origin == null || d.CameraRig == null) return;
+            _sun.transform.rotation = SpaceToInterior(d) * star.transform.rotation;
+        }
+
+        void RestoreSun()
+        {
+            if (_sunTaken && _sun != null)
+            {
+                _sun.transform.rotation = _sunRot;
+                _sun.intensity = _sunIntensity;
+                _sun.shadows = _sunShadows;
+                _sun.cullingMask = _sunMask;
+                _sun.renderingLayerMask = _sunLayers;
+                _sun.color = _sunColor;
+            }
+            _sunTaken = false;
+            _sun = null;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) { Instance = null; Detach(); RestoreGravity(); }
+        }
+    }
+}

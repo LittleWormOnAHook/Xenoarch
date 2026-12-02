@@ -770,7 +770,25 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         {
             public SgtSphereLandscape landscape;
             PlanetaryLocalCollider _local;
+            Transform _shipAnchor;
             readonly System.Collections.Generic.List<Transform> _want = new System.Collections.Generic.List<Transform>(3);
+
+            void OnDestroy() { if (_shipAnchor != null) Destroy(_shipAnchor.gameObject); }
+
+            /// <summary>t766: the ship collision anchor follows the ship itself (FocusWorld) in 1P too, so patches
+            /// pre-warm during approach and descent even with the 3P hull hidden. While landed it sits under Mark_1's feet.</summary>
+            Transform ShipCollisionAnchor(SpaceFlightDirector d)
+            {
+                if (_shipAnchor == null)
+                {
+                    var go = new GameObject("[Ship Collision Anchor]");
+                    go.hideFlags = HideFlags.DontSave;
+                    _shipAnchor = go.transform;
+                }
+                if (TonysMoonLandedFrame.IsAttached) _shipAnchor.position = TonysMoonLandedFrame.ShipContactWorld;
+                else if (d != null && d.Origin != null) _shipAnchor.position = d.Origin.FocusWorld;
+                return _shipAnchor;
+            }
 
             void LateUpdate() => Sync();
 
@@ -782,20 +800,23 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (landscape == null) return;
                 _want.Clear();
                 var d = SpaceFlightDirector.Instance;
-                if (d != null && d.CameraRig != null && d.CameraRig.SpaceCamera != null)
+                bool landedFrame = TonysMoonLandedFrame.IsAttached;
+                // In the landed frame the moon lives in Ship_Starter world: the space camera / 3P hull are elsewhere.
+                if (!landedFrame && d != null && d.CameraRig != null && d.CameraRig.SpaceCamera != null)
                     _want.Add(d.CameraRig.SpaceCamera.transform);
                 var ship = d != null && d.Builder != null ? d.Builder.ShipModel : null;
-                if (ship != null && !_want.Contains(ship)) _want.Add(ship);
+                if (!landedFrame && ship != null && ship.gameObject.activeInHierarchy && !_want.Contains(ship)) _want.Add(ship);
+                var anchor = d != null && d.Origin != null ? ShipCollisionAnchor(d) : null;
+                if (anchor != null && !_want.Contains(anchor)) _want.Add(anchor);
                 // The ship keeps a rolling collision patch (prepared ahead of touchdown below the enable altitude, and
                 // left in place while it is parked, so ground stays under it when the player walks away).
                 if (_local == null) _local = GetComponent<PlanetaryLocalCollider>();
                 if (_local != null)
                 {
-                    bool shipLive = ship != null && ship.gameObject.activeInHierarchy;
-                    if (shipLive) _local.SetAnchor(PlanetaryLocalCollider.ShipAnchor, ship);
+                    if (anchor != null) _local.SetAnchor(PlanetaryLocalCollider.ShipAnchor, anchor);
                     else if (_local.HasAnchor(PlanetaryLocalCollider.ShipAnchor)) _local.RemoveAnchor(PlanetaryLocalCollider.ShipAnchor);
                 }
-                if (TonysMoonVisit.IsActive)
+                if (TonysMoonVisit.IsActive || landedFrame)
                 {
                     var cam = Camera.main;
                     if (cam != null && !_want.Contains(cam.transform)) _want.Add(cam.transform);

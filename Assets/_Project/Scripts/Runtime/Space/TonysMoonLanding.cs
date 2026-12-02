@@ -19,7 +19,8 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         public static TonysMoonLanding Instance { get; private set; }
         public static bool IsTouchedDown { get; private set; }
-        public static bool IsOnSurface => TonysMoonVisit.IsActive;
+        /// <summary>The player is outside the ship: the legacy airlock visit, or off Mark_1's deck via the boarding ramp (t766).</summary>
+        public static bool IsOnSurface => TonysMoonVisit.IsActive || TonysMoonLandedFrame.PlayerOffShip;
         public static bool IsDescending => Instance != null && Instance._busy;
         public static float LandingLatitude { get; private set; }
         public static float LandingLongitude { get; private set; }
@@ -341,11 +342,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.ShowShipModel(true);
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
             }
+            // t766: pose the close-up moon under Mark_1's landing feet (shared camera, sun and collision frame).
+            TonysMoonLandedFrame.Begin();
             p.EndAutopilot();
             p.ReleaseControls();
             d.SetMode(SpaceFlightMode.Docked);
             d.StoreShipPose();
-            Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Use the airlock to go outside, or press R then G to take off.", 6f);
+            Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then G to take off.", 6f);
             _busy = false;
         }
 
@@ -356,6 +359,17 @@ namespace DMI.Xenoarch.SpaceFlight
             var o = d.Origin;
             var p = d.Pilot;
             TonysMoonVisit.EndIfActive();
+            // t766: raise the boarding ramp before lifting off, then hand the moon back to the space view.
+            var hinge = ShipRampHinge.Instance;
+            if (hinge != null && !hinge.IsClosed)
+            {
+                Toast.Show("Raising the ramp…", 2.5f);
+                hinge.SetOpen(false);
+                float until = Time.unscaledTime + ShipRampHinge.Seconds + 1f;
+                while (hinge != null && !hinge.IsClosed && Time.unscaledTime < until) yield return null;
+                if (hinge != null && !hinge.IsClosed) hinge.CloseNow();
+            }
+            TonysMoonLandedFrame.End();
             var from = o != null ? o.Focus : default;
             var fromRot = o != null ? o.FocusRotation : Quaternion.identity;
             SpaceVector3d hover = from;

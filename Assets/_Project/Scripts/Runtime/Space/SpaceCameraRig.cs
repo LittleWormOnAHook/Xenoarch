@@ -33,6 +33,10 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>F2: 3P chase view. The interior camera stays in the stack (post-processing, UI overlays) but draws
         /// nothing; the space camera takes the pose given by <see cref="SetChasePose"/>.</summary>
         public bool ThirdPerson => _thirdPerson;
+        /// <summary>Inverse of the helm's interior basis: interior → space rotation is FocusRotation · this.</summary>
+        public Quaternion InteriorBasisInverse => _interiorBasisInv;
+        /// <summary>Interior pivot (helm) the space camera is mapped about.</summary>
+        public Vector3 InteriorPivot => _interiorPivot;
         public void SetThirdPerson(bool on)
         {
             _thirdPerson = on;
