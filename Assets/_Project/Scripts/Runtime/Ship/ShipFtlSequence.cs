@@ -92,7 +92,57 @@ namespace DMI.Xenoarch.Ship
             return true;
         }
 
+        // t788: effect handles the safety teardown needs even if the sequence throws, is stopped, or the scene unloads.
+        GameObject _fxRoot;
+        Material _fxTun, _fxInner, _fxCore;
+        bool _runCompleted;
+
+        /// <summary>Runs the sequence and guarantees the tunnel, volume, flash and audio are torn down afterwards, whatever happens inside.</summary>
         IEnumerator Run(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir, bool skipSpool, bool playBoom)
+        {
+            _runCompleted = false;
+            CancelWindupPreview(); // a pilot F-hold preview from any ShipFtlSequence instance must never outlive the jump
+            var inner = RunCore(rig, to, windowDir, skipSpool, playBoom);
+            try
+            {
+                while (true)
+                {
+                    bool more;
+                    try { more = inner.MoveNext(); }
+                    catch (System.Exception e) { Debug.LogException(e); break; }
+                    if (!more) break;
+                    yield return inner.Current;
+                }
+            }
+            finally
+            {
+                TeardownFx(!_runCompleted);
+            }
+        }
+
+        /// <summary>Idempotent. Destroys every FTL effect object and restores camera / input / sun / flight state.</summary>
+        void TeardownFx(bool interrupted)
+        {
+            if (_fxTun != null) Destroy(_fxTun);
+            if (_fxInner != null) Destroy(_fxInner);
+            if (_fxCore != null) Destroy(_fxCore);
+            _fxTun = _fxInner = _fxCore = null;
+            if (_fxRoot != null) Destroy(_fxRoot);
+            _fxRoot = null;
+            CancelWindupPreview();
+            AbortFtlSideEffects();
+            Running = false;
+            CurrentPhase = Phase.Idle;
+            if (Active == this) Active = null;
+            if (interrupted)
+            {
+                Debug.LogWarning("[Xenoarch] FTL: sequence ended early; effects torn down.");
+                try { var dir = SpaceFlightDirector.Instance; if (dir != null) dir.OnFtlDropped(); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+        }
+
+        IEnumerator RunCore(IPlayerRig rig, CelestialBodyDefinition to, Vector3 windowDir, bool skipSpool, bool playBoom)
         {
             Running = true;
             Active = this;
@@ -126,6 +176,7 @@ namespace DMI.Xenoarch.Ship
             bool disabledInput = false;
             if (!startedSeated) { rig.SetInputEnabled(false); disabledInput = true; }
             var root = new GameObject("[FTL Sequence]");
+            _fxRoot = root;
             SceneManager.MoveGameObjectToScene(root, gameObject.scene);
             Vector3 eye = cam.transform.position;
 
@@ -144,6 +195,7 @@ namespace DMI.Xenoarch.Ship
             Material innerMat = tunnel ? BuildTunnel(root.transform, eye, windowDir, 0.42f, TunnelTexture(true), "FTL Tunnel Inner") : null;
             if (innerMat != null) innerMat.SetTextureScale("_BaseMap", new Vector2(2f, 4f));
             Material coreMat = tunnel && tunnelCore ? BuildCore(root.transform, eye, windowDir) : null;
+            _fxTun = tunnelMat; _fxInner = innerMat; _fxCore = coreMat;
             float tunnelSpinSign = -1f; // matches the streak orbit direction as seen from the cockpit
             var vol = BuildVolume(root, out var lens, out var ca, out var bloom);
             var audio = root.AddComponent<AudioSource>();
@@ -305,6 +357,7 @@ namespace DMI.Xenoarch.Ship
             var dir = SpaceFlightDirector.Instance;
             if (dir != null) dir.OnFtlDropped();
             var rt = XenoarchRuntime.Instance;
+            _runCompleted = true;
             if (rt != null && !string.IsNullOrEmpty(autosaveSlot)) rt.SaveGame(autosaveSlot);
         }
 
@@ -316,6 +369,11 @@ namespace DMI.Xenoarch.Ship
 
         void AbortFtlSideEffects()
         {
+            // Disabled / destroyed mid-jump: the coroutine dies with the component, so remove its effects here.
+            if (_fxRoot != null) { Destroy(_fxRoot); _fxRoot = null; }
+            if (_fxTun != null) { Destroy(_fxTun); _fxTun = null; }
+            if (_fxInner != null) { Destroy(_fxInner); _fxInner = null; }
+            if (_fxCore != null) { Destroy(_fxCore); _fxCore = null; }
             if (_ftlCam != null)
             {
                 if (!CockpitFtlDisplays.ZoomBusy) _ftlCam.fieldOfView = _ftlBaseFov;
@@ -647,13 +705,15 @@ namespace DMI.Xenoarch.Ship
         }
 
 
-        GameObject _windupRoot;
-        Material _wTun, _wInner, _wCore;
-        Volume _wVol;
-        LensDistortion _wLens;
-        ChromaticAberration _wCa;
-        Bloom _wBloom;
-        float _wSpin = -1f;
+        // t788: static. The pilot F-hold preview is built on the director's ShipFtlSequence, but the helm's own instance runs the
+        // jump; per-instance state meant the preview (frozen at full strength) was never cancelled and the tunnel stayed up.
+        static GameObject _windupRoot;
+        static Material _wTun, _wInner, _wCore;
+        static Volume _wVol;
+        static LensDistortion _wLens;
+        static ChromaticAberration _wCa;
+        static Bloom _wBloom;
+        const float _wSpin = -1f;
 
         /// <summary>Lightweight FTL tunnel / volume preview while the pilot holds F. Does not set <see cref="Running"/>.</summary>
         public void BeginWindupPreview(IPlayerRig rig)

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.Player;
@@ -270,7 +270,9 @@ namespace DMI.Xenoarch.SpaceFlight
             AimSun();
             if (d.Builder != null) d.Builder.ShowShipModel(false);
             UpdateGravity();
-            SetProbe(_offShip && _local != null);
+            // t788: the ground probe runs whenever the player is on foot (not only "off ship"): standing on the deck or ramp
+            // it is a no-op (the feet are well above the terrain), and it must never be switched off by the aboard test.
+            SetProbe(_local != null && _fpc != null && !_fpc.Seated);
         }
 
         // ---------------------------------------------------------------- t783: solid footing on the collision patches
@@ -305,10 +307,22 @@ namespace DMI.Xenoarch.SpaceFlight
             if (r < 1.0) return false;
             if (PlanetaryCutoutRegistry.Contains(f._local.Source.BodyId, lf / r, f._local.Source.BaseRadius, 1.0)) return false;
             var up = f._up;
-            if (!f._local.RaycastPatches(new Ray(feet + up * 1.6f, -up), 4f, out var hit)) return false;
+            // t788: start 3 m above the feet (was 1.6 m): a capsule that slipped further than 1.6 m under the patch was
+            // invisible to the probe and fell on for ~2 s until the 3 m GroundGuard caught it (the "fall through, then reset").
+            if (!f._local.RaycastPatches(new Ray(feet + up * 3f, -up), 8f, out var hit)) return false;
             groundY = hit.point.y;
             return true;
         }
+
+        /// <summary>t788: metres between the feet and the collision patch straight below (along up); +inf if no patch is hit.</summary>
+        float GapAboveTerrain(Vector3 feet)
+        {
+            if (_local == null || !_local.Ready) return float.PositiveInfinity;
+            if (!_local.RaycastPatches(new Ray(feet + _up * 3f, -_up), 40f, out var hit)) return float.PositiveInfinity;
+            return Vector3.Dot(feet - hit.point, _up);
+        }
+
+        float _nextFlip;
 
         void OnCorrected(FirstPersonController fpc, float lifted)
         {
@@ -457,9 +471,23 @@ namespace DMI.Xenoarch.SpaceFlight
             bool insideXZ = p.x >= _hull.min.x && p.x <= _hull.max.x && p.z >= _hull.min.z && p.z <= _hull.max.z;
             // Aboard = on the deck, or on the ramp above its last ~0.4 m (ship gravity keeps the walk down the ramp
             // grounded); off = the bottom of the ramp, under the belly or anywhere outside the hull footprint.
-            bool aboard = _fpc.Seated || (insideXZ && p.y >= _contact.y + 0.4f && p.y <= _hull.max.y + 1f);
+            // t788: the hull footprint test alone called the player "aboard" whenever terrain inside the footprint rose more
+            // than 0.4 m above the touchdown point, flipping ship gravity (9.8) on, the ground probe off and letting the
+            // capsule fall through the patch; it also flapped every few frames at the ramp foot. Now: aboard additionally
+            // needs real clearance above the terrain (hysteresis 0.5 / 1.0 m) and the state holds for at least 0.35 s.
+            bool geomAboard = insideXZ && p.y >= _contact.y + 0.4f && p.y <= _hull.max.y + 1f;
+            bool aboard = _fpc.Seated;
+            if (!aboard && geomAboard)
+            {
+                var cc0 = _fpc.GetComponent<CharacterController>();
+                var feet0 = cc0 != null ? new Vector3(p.x, cc0.bounds.min.y, p.z) : p;
+                float gap = GapAboveTerrain(feet0);
+                aboard = gap > (_offShip ? 1.0f : 0.5f);
+            }
             bool off = !aboard;
             if (off == _offShip) return;
+            if (!_fpc.Seated && Time.unscaledTime < _nextFlip) return;
+            _nextFlip = Time.unscaledTime + 0.35f;
             _offShip = off;
             if (off)
             {
