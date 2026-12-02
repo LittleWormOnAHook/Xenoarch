@@ -280,8 +280,18 @@ namespace DMI.Xenoarch.SpaceFlight
             // so no synchronous LOD passes are needed here any more.
             var prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
             if (prepare != null) prepare();
+            // t778: flatten a landing pad under the touchdown point (SGT Landscape Flatten) BEFORE any height is measured, so the
+            // footprint, the gear seat, the ramp tip and the walking ground all read the same flat surface.
+            bool padRebuilt = false;
+            var padCfg = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.approachScale : null;
+            if (padCfg != null && padCfg.landingPadEnabled && TonysMoonPlanetForgeHook.EnsureLandingPad != null)
+            {
+                try { padRebuilt = TonysMoonPlanetForgeHook.EnsureLandingPad(dir.ToVector3(), padCfg.landingPadFlatRadiusM, padCfg.landingPadBlendRadiusM); }
+                catch (System.Exception e) { Debug.LogWarning("[Xenoarch] Landing pad failed: " + e.Message); }
+            }
             yield return null;
             yield return null;
+            if (padRebuilt) { yield return null; yield return null; }
             if (prepare != null) prepare();
             // Lat/lon from the current ship position (in the moon's own frame), not a fixed pad.
             SurfaceCoord(Quaternion.Inverse(MoonFrameRotation(anchor)) * dir.ToVector3(), out float lat, out float lon);

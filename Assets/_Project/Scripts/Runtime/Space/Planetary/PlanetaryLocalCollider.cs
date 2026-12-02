@@ -187,6 +187,13 @@ namespace DMI.Xenoarch.Planetary
 
         public bool HasAnchor(object key) => key != null && _streams.ContainsKey(key);
 
+        /// <summary>t778: the height function changed under existing patches (landing-pad flatten): regenerate every patch
+        /// from the new function (the active collider stays until its replacement is cooked, so there is no gap).</summary>
+        public void InvalidateAll()
+        {
+            foreach (var s in _streamList) s.dirty = true;
+        }
+
         Stream GetOrCreate(object key)
         {
             if (_streams.TryGetValue(key, out var s)) return s;

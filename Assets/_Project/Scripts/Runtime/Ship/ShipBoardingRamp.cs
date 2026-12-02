@@ -37,9 +37,9 @@ namespace DMI.Xenoarch.Ship
             ShipRampGeometry.ClearCache();
             var plate = ShipRampGeometry.FindPlate();
             if (plate == null) return;
-            var h = ShipRampHinge.Instance != null ? ShipRampHinge.Instance : ShipRampHinge.Create(plate);
-            if (h == null) return;
             var console = FindConsole(plate);
+            var h = ShipRampHinge.Instance != null ? ShipRampHinge.Instance : ShipRampHinge.Create(plate, console);
+            if (h == null) return;
             if (console != null)
             {
                 var r = console.GetComponent<ShipBoardingRamp>();
@@ -114,6 +114,7 @@ namespace DMI.Xenoarch.Ship
                     Toast.Show("Surface link isn't ready — try again in a moment.", 3f);
                     return false;
                 }
+                hinge.Retarget();
                 hinge.SetOpen(true);
                 Toast.Show($"Lowering the ramp onto {TonysMoonIds.DisplayName}…", 3f);
             }
@@ -149,6 +150,13 @@ namespace DMI.Xenoarch.Ship
         public float feetY;
         public float plateLength;
         public float closedTopY;
+        public float plateWidth = 5f;
+        public float maxSlopeDeg = MaxWalkSlopeDeg;
+        /// <summary>Top-surface point of the tip edge, in the plate's own local space.</summary>
+        Vector3 _tipTopLocal;
+        /// <summary>Tip top surface rests this far (m) above the collision ground (never buried).</summary>
+        public const float TipClearance = 0.05f;
+        bool _reported = true;
 
         public bool IsOpen => _target > 0.5f;
         public bool IsClosed => _t <= 0f && _target <= 0f;
@@ -162,7 +170,7 @@ namespace DMI.Xenoarch.Ship
         Renderer[] _pistons;
         AudioSource _audio;
 
-        public static ShipRampHinge Create(Transform plate)
+        public static ShipRampHinge Create(Transform plate, Transform console = null)
         {
             if (plate == null) return null;
             var ship = ShipRampGeometry.ShipOf(plate);
@@ -176,13 +184,32 @@ namespace DMI.Xenoarch.Ship
                 var b = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds : new Bounds(Vector3.zero, new Vector3(6f, 0.22f, 5f));
                 c = b.center; size = b.size;
             }
-            // Tip toward plate local +Z (toward the stern of Mark_1); hinge on the -Z top edge.
-            var hingeLocal = new Vector3(c.x, c.y + size.y * 0.5f, c.z - size.z * 0.5f);
+
+            // t778: the hinge goes on the plate edge nearest the Ramp console (the player's side) and the ramp descends away from
+            // it, so the player presses E at the console and walks straight down. Without a console: tip toward plate +Z.
+            var tipLocal = Vector3.forward;
+            string pick = "no console (default)";
+            if (console != null)
+            {
+                var d = plate.InverseTransformPoint(console.position) - c;
+                float nx = d.x / Mathf.Max(0.01f, size.x * 0.5f), nz = d.z / Mathf.Max(0.01f, size.z * 0.5f);
+                if (Mathf.Abs(nx) >= Mathf.Abs(nz)) tipLocal = new Vector3(nx >= 0f ? -1f : 1f, 0f, 0f);
+                else tipLocal = new Vector3(0f, 0f, nz >= 0f ? -1f : 1f);
+                pick = $"console at plate-local ({d.x:0.00}, {d.z:0.00}) of half-size ({size.x * 0.5f:0.00}, {size.z * 0.5f:0.00})";
+            }
+            bool alongX = Mathf.Abs(tipLocal.x) > 0.5f;
+            float spanLocal = alongX ? size.x : size.z;
+            float widthLocal = alongX ? size.z : size.x;
+            float spanScale = alongX ? Mathf.Abs(plate.lossyScale.x) : Mathf.Abs(plate.lossyScale.z);
+            float widthScale = alongX ? Mathf.Abs(plate.lossyScale.z) : Mathf.Abs(plate.lossyScale.x);
+            // Hinge = top edge on the side opposite the tip.
+            var hingeLocal = c - tipLocal * (spanLocal * 0.5f) + new Vector3(0f, size.y * 0.5f, 0f);
             var go = new GameObject("[Ramp Hinge]");
             go.hideFlags = HideFlags.DontSave;
             var pivot = go.transform;
             pivot.SetParent(plate.parent, false);
-            pivot.SetPositionAndRotation(plate.TransformPoint(hingeLocal), plate.rotation);
+            // Pivot frame: +Z = tip direction (horizontal in the plate's own frame), +Y = plate up, +X = hinge axis.
+            pivot.SetPositionAndRotation(plate.TransformPoint(hingeLocal), plate.rotation * Quaternion.LookRotation(tipLocal, Vector3.up));
             pivot.localScale = Vector3.one;
             var h = go.AddComponent<ShipRampHinge>();
             h.plate = plate;
@@ -190,10 +217,12 @@ namespace DMI.Xenoarch.Ship
             h.hingeY = pivot.position.y;
             h.closedTopY = h.hingeY;
             h.feetY = feet.y;
-            h.plateLength = Mathf.Abs(size.z * plate.lossyScale.z);
+            h.plateLength = Mathf.Abs(spanLocal * spanScale);
+            h.plateWidth = Mathf.Abs(widthLocal * widthScale);
+            h._tipTopLocal = c + tipLocal * (spanLocal * 0.5f) + new Vector3(0f, size.y * 0.5f, 0f);
 
-            // Tip down: rotating about +X tilts +Z downward when the plate is upright.
-            var tipDir = plate.TransformDirection(Vector3.forward);
+            // Tip down: rotating about the pivot's +X tilts its +Z downward when the plate is upright.
+            var tipDir = pivot.forward;
             var tilted = pivot.TransformDirection(Quaternion.AngleAxis(10f, Vector3.right) * Vector3.forward);
             h._sign = tilted.y < tipDir.y ? 1f : -1f;
 
@@ -205,23 +234,12 @@ namespace DMI.Xenoarch.Ship
                 Destroy(go);
                 return null;
             }
-            float drop = Mathf.Max(0.1f, h.hingeY - h.feetY + 0.03f);
             float maxSlope = MaxWalkSlopeDeg;
             var fpc = Object.FindAnyObjectByType<DMI.Xenoarch.Player.FirstPersonController>();
             var cc = fpc != null ? fpc.GetComponent<CharacterController>() : null;
             if (cc != null) maxSlope = Mathf.Min(maxSlope, cc.slopeLimit - 10f);
-            maxSlope = Mathf.Clamp(maxSlope, 15f, 60f);
-            float sinPure = drop / Mathf.Max(0.1f, h.plateLength);
-            if (sinPure <= Mathf.Sin(maxSlope * Mathf.Deg2Rad))
-            {
-                h.openAngleDeg = Mathf.Asin(sinPure) * Mathf.Rad2Deg;
-                h.openStretch = 1f;
-            }
-            else
-            {
-                h.openAngleDeg = maxSlope;
-                h.openStretch = drop / (h.plateLength * Mathf.Sin(maxSlope * Mathf.Deg2Rad));
-            }
+            h.maxSlopeDeg = Mathf.Clamp(maxSlope, 15f, 60f);
+            h.Solve(Mathf.Max(0.3f, h.hingeY - h.feetY - TipClearance));
 
             plate.SetParent(pivot, true);
             h.MakeMovableVisual();
@@ -239,9 +257,87 @@ namespace DMI.Xenoarch.Ship
             h._audio.maxDistance = 40f;
             h._audio.clip = ServoClip();
             Instance = h;
-            float pure = Mathf.Asin(Mathf.Clamp01(drop / Mathf.Max(0.1f, h.plateLength))) * Mathf.Rad2Deg;
-            Debug.Log($"[Xenoarch] Boarding ramp hinge: hinge y {h.hingeY:0.000}, feet y {h.feetY:0.000}, plate {h.plateLength:0.00} m, pure hinge {pure:0.0}° → open {h.openAngleDeg:0.0}° stretch {h.openStretch:0.000} (walk limit {maxSlope:0}°).");
+            // Ship-local directions, for the log (ship +Z = forward, +X = right).
+            var tipShip = ship.InverseTransformDirection(pivot.forward);
+            string side = Mathf.Abs(tipShip.x) >= Mathf.Abs(tipShip.z)
+                ? (tipShip.x >= 0f ? "toward the ship's RIGHT (+X)" : "toward the ship's LEFT (-X)")
+                : (tipShip.z >= 0f ? "toward the ship's FRONT (+Z)" : "toward the ship's REAR (-Z)");
+            Debug.Log($"[Xenoarch] Boarding ramp hinge: {pick}; hinge on the opposite plate edge, ramp descends {side} (ship-local dir {tipShip.x:0.00}, {tipShip.z:0.00}). hinge y {h.hingeY:0.000}, feet y {h.feetY:0.000}, span {h.plateLength:0.00} m x {h.plateWidth:0.00} m, open {h.openAngleDeg:0.0}° stretch {h.openStretch:0.000} (walk limit {h.maxSlopeDeg:0}°).");
             return h;
+        }
+
+        /// <summary>Open angle / stretch that put the tip's top surface <paramref name="drop"/> metres under the hinge while
+        /// staying within the walkable slope (a plain hinge when it fits, otherwise the max slope plus a lengthwise stretch).</summary>
+        void Solve(float drop)
+        {
+            float len = Mathf.Max(0.1f, plateLength);
+            float sinPure = drop / len;
+            if (sinPure <= Mathf.Sin(maxSlopeDeg * Mathf.Deg2Rad))
+            {
+                openAngleDeg = Mathf.Asin(Mathf.Clamp01(sinPure)) * Mathf.Rad2Deg;
+                openStretch = 1f;
+            }
+            else
+            {
+                openAngleDeg = maxSlopeDeg;
+                openStretch = Mathf.Min(3f, drop / (len * Mathf.Sin(maxSlopeDeg * Mathf.Deg2Rad)));
+            }
+        }
+
+        /// <summary>t778: just before lowering, measure the real collision ground at the tip (centre and both corners) and
+        /// solve the angle/stretch so the tip's top surface ends TipClearance (5 cm) above the highest of those samples, never
+        /// buried. Falls back to the landing-feet height when no collision patch covers the tip yet.</summary>
+        public void Retarget()
+        {
+            if (!IsClosed) return;
+            var up = TonysMoonLandedFrame.UpWorld;
+            var rotW = (transform.parent != null ? transform.parent.rotation : Quaternion.identity) * _closedRot;
+            var fwd = Vector3.ProjectOnPlane(rotW * Vector3.forward, up);
+            if (fwd.sqrMagnitude < 1e-6f) return;
+            fwd.Normalize();
+            var right = Vector3.Cross(up, fwd);
+            var hinge = transform.position;
+            float ground = feetY;
+            bool sampled = false;
+            for (int it = 0; it < 4; it++)
+            {
+                float drop = Mathf.Max(0.3f, hingeY - (ground + TipClearance));
+                Solve(drop);
+                float reach = plateLength * openStretch * Mathf.Cos(openAngleDeg * Mathf.Deg2Rad);
+                var tip = hinge + fwd * reach;
+                float best = float.NegativeInfinity;
+                int hits = 0;
+                for (int k = -1; k <= 1; k++)
+                {
+                    if (TonysMoonLandedFrame.TryGroundHeight(tip + right * (k * plateWidth * 0.5f), out float gy)) { hits++; best = Mathf.Max(best, gy); }
+                }
+                if (hits == 0) break;
+                sampled = true;
+                bool settled = Mathf.Abs(best - ground) < 0.01f;
+                ground = best;
+                if (settled) break;
+            }
+            Solve(Mathf.Max(0.3f, hingeY - (ground + TipClearance)));
+            Debug.Log($"[Xenoarch] Boarding ramp: tip ground {(sampled ? "sampled from the collision patch" : "NOT sampled (using landing-feet height)")} at y {ground:0.000} (feet y {feetY:0.000}); tip top will sit {TipClearance:0.00} m above it. Opening {openAngleDeg:0.0}°, stretch {openStretch:0.000}, length {plateLength * openStretch:0.00} m.");
+        }
+
+        /// <summary>After the swing: report the tip's real clearance over the collision ground and any gear contact.</summary>
+        void ReportOpened()
+        {
+            var tipW = plate.TransformPoint(_tipTopLocal);
+            if (TonysMoonLandedFrame.TryGroundHeight(tipW, out float gy))
+                Debug.Log($"[Xenoarch] Boarding ramp opened: tip top y {tipW.y:0.000}, collision ground y {gy:0.000}, clearance {tipW.y - gy:+0.000;-0.000} m (target +{TipClearance:0.00}).");
+            else
+                Debug.Log($"[Xenoarch] Boarding ramp opened: tip top y {tipW.y:0.000}; no collision patch under the tip to compare.");
+            var box = plate.GetComponent<BoxCollider>();
+            if (box == null) return;
+            var ship = ShipRampGeometry.ShipOf(plate);
+            var hits = Physics.OverlapBox(box.transform.TransformPoint(box.center), Vector3.Scale(box.size * 0.5f, box.transform.lossyScale) * 0.98f, box.transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+            {
+                if (h == null || h == box || ship == null || !h.transform.IsChildOf(ship) || h.transform.IsChildOf(plate)) continue;
+                if (h.name.StartsWith("Gear_")) Debug.LogWarning($"[Xenoarch] Boarding ramp: the lowered ramp overlaps landing gear '{h.name}'.");
+            }
         }
 
         /// <summary>Static-batched meshes don't follow their transform: hide the batched renderer and draw a child clone.</summary>
@@ -317,6 +413,7 @@ namespace DMI.Xenoarch.Ship
             float target = open ? 1f : 0f;
             if (Mathf.Approximately(target, _target)) return;
             _target = target;
+            _reported = !open;
             if (_audio != null && _audio.clip != null) _audio.Play();
             SetPistons(false);
         }
@@ -341,6 +438,7 @@ namespace DMI.Xenoarch.Ship
             _t = Mathf.MoveTowards(_t, _target, Time.deltaTime / Seconds);
             Apply();
             if (!Moving && _t <= 0f) SetPistons(true);
+            if (!Moving && _t >= 1f && !_reported) { _reported = true; ReportOpened(); }
         }
 
         void Apply()

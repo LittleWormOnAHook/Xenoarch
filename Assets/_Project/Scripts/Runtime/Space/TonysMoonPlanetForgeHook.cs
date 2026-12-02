@@ -27,6 +27,10 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>t770: how many SGT landscape chunks the active close-up has built (0 while not activated). Used by
         /// <see cref="SpaceArrivalGate"/> to hold FTL / sublight drop-outs until the moon is on screen.</summary>
         public static Func<int> CloseUpBuiltChunks;
+        /// <summary>t778: flatten the close-up landscape into a landing pad. Args: world direction from the moon centre to the
+        /// touchdown point, fully-flat radius (m), outer blend radius (m). Returns true when the landscape was rebuilt (the
+        /// caller waits a couple of frames before sampling heights again). Null when no close-up is active.</summary>
+        public static Func<Vector3, float, float, bool> EnsureLandingPad;
 
         public static bool Ready => Create != null;
 
@@ -37,6 +41,7 @@ namespace DMI.Xenoarch.SpaceFlight
             CloseUpRoot = null;
             LocalCollider = null;
             CloseUpBuiltChunks = null;
+            EnsureLandingPad = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

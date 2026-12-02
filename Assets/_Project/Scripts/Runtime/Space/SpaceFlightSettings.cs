@@ -506,6 +506,13 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 12f)] public float entryDurationSeconds = 5f;
             [Tooltip("Duration (seconds) of the surface-to-space exit boundary cue.")]
             [Range(0.4f, 6f)] public float exitDurationSeconds = 1.4f;
+            [Header("Landing pad (SGT Landscape Flatten, applied when G starts the landing)")]
+            [Tooltip("Flatten the terrain under the landing site with SGT's own SgtLandscapeFlatten (visual landscape and the Burst collision patches both read it). The pad lives on the runtime close-up only; nothing is written to the project.")]
+            public bool landingPadEnabled = true;
+            [Tooltip("Fully flat radius (m) around the touchdown point: Mark_1's footprint plus the ramp landing area.")]
+            [Range(8f, 80f)] public float landingPadFlatRadiusM = 24f;
+            [Tooltip("Outer radius (m) where the pad has blended back into the natural terrain (smooth falloff between the flat and outer radius).")]
+            [Range(12f, 160f)] public float landingPadBlendRadiusM = 48f;
             [Header("Landing-height handling (ties to the AGL elevation gauge)")]
             [Tooltip("Hysteresis (metres) added above the AGL gauge ceiling before the meter and landing handling switch off. Default 150 m (hides above 5,150 m).")]
             [Range(0f, 1000f)] public float aglGaugeHideSlopM = 150f;
@@ -715,6 +722,8 @@ namespace DMI.Xenoarch.SpaceFlight
             approachScale.approachSpeedTaperAltitudeM = Mathf.Clamp(approachScale.approachSpeedTaperAltitudeM, 200f, 20000f);
             approachScale.entryDurationSeconds = Mathf.Clamp(approachScale.entryDurationSeconds, 1f, 12f);
             approachScale.exitDurationSeconds = Mathf.Clamp(approachScale.exitDurationSeconds, 0.4f, 6f);
+            approachScale.landingPadFlatRadiusM = Mathf.Clamp(approachScale.landingPadFlatRadiusM, 8f, 80f);
+            approachScale.landingPadBlendRadiusM = Mathf.Clamp(approachScale.landingPadBlendRadiusM, approachScale.landingPadFlatRadiusM + 4f, 160f);
             approachScale.aglGaugeHideSlopM = Mathf.Clamp(approachScale.aglGaugeHideSlopM, 0f, 1000f);
             approachScale.landingHandleEaseSeconds = Mathf.Clamp(approachScale.landingHandleEaseSeconds, 0.05f, 3f);
             approachScale.landingTurnScale = Mathf.Clamp(approachScale.landingTurnScale, 0.05f, 1f);

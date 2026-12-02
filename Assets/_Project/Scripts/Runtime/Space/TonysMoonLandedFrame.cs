@@ -30,6 +30,21 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool PlayerOffShip => Instance != null && Instance._offShip;
         /// <summary>Ship_Starter-world point under Mark_1's landing feet (centre of the gear, feet height).</summary>
         public static Vector3 ShipContactWorld => Instance != null ? Instance._contact : Vector3.zero;
+        /// <summary>Local 'up' (away from the moon centre) in Ship_Starter world; +Y while the frame is aligned.</summary>
+        public static Vector3 UpWorld => Instance != null ? Instance._up : Vector3.up;
+
+        /// <summary>t778: height (world Y) of the baked PlanetaryLocalCollider patch under a Ship_Starter-world point, or false
+        /// when no patch covers it yet. The ramp uses it to land its tip flush with the real collision ground.</summary>
+        public static bool TryGroundHeight(Vector3 world, out float y)
+        {
+            y = 0f;
+            var f = Instance;
+            if (f == null || f._local == null || !f._local.Ready) return false;
+            var up = f._up;
+            if (!f._local.RaycastPatches(new Ray(world + up * 40f, -up), 120f, out var hit)) return false;
+            y = hit.point.y;
+            return true;
+        }
 
         const string SiteAnchor = "ship-site";
         const float ExtraFarClip = 12000f;
@@ -41,6 +56,8 @@ namespace DMI.Xenoarch.SpaceFlight
         Vector3 _contact;
         // t776: vertical correction (metres along local up) that seats the gear on the baked collision patch.
         float _groundOffset;
+        Vector3 _up = Vector3.up;
+        float _nextGuard;
         float _surfaceR;
         float _nextSnap;
         int _snaps;
@@ -154,6 +171,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_local != null)
             {
                 _local.CollisionLayer = _walkLayer;
+                if (_fpc != null)
+                    Debug.Log($"[Xenoarch] Landed frame: collision patches on layer {_walkLayer}; player layer {_fpc.gameObject.layer} ignores it: {Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, _walkLayer)}.");
                 Physics.SyncTransforms();
                 // Pre-cook the ground under the feet now (normally already warm from the 1P ship anchor in descent).
                 _local.EnsureGroundNow(_contact, SiteAnchor);
@@ -214,6 +233,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var inv = SpaceToInterior(d);
             var t = _closeUp.transform;
             var up = inv * dir;
+            _up = up.normalized;
             var pos = _contact - up * _surfaceR + up * _groundOffset;
             var rot = inv * _closeUpSpaceRot;
             if ((t.position - pos).sqrMagnitude > 1e-6f || Quaternion.Angle(t.rotation, rot) > 1e-4f)
@@ -232,6 +252,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }
             Place();
             SnapToGround();
+            GroundGuard();
             Stamp();
             AimSun();
             if (d.Builder != null) d.Builder.ShowShipModel(false);
@@ -246,6 +267,10 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (_local == null || _closeUp == null || Time.unscaledTime < _nextSnap) return;
             if (_grounded && _snaps >= 6) return;
+            // Never re-seat the moon once the ramp is moving / down or the player has left: it would lift the ground under
+            // (or drop it away from) the ramp tip that was just set against it.
+            var rh = ShipRampHinge.Instance;
+            if (_grounded && ((rh != null && !rh.IsClosed) || _offShip)) return;
             _nextSnap = Time.unscaledTime + (_grounded ? 2f : 0.25f);
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
@@ -278,6 +303,47 @@ namespace DMI.Xenoarch.SpaceFlight
                 Debug.Log($"[Xenoarch] Landed frame: gear seated on the collision patch ({hits}/{_feet.Count} feet hit, moved the moon {-best:+0.00;-0.00} m, total {_groundOffset:+0.00;-0.00} m).");
             }
             _grounded = true;
+        }
+
+        /// <summary>t778: safety net for the ramp-and-walk flow (the old EmergencyClamp only ran in the airlock-era TonysMoonVisit).
+        /// While the player is off the ship: (1) feet more than the clamp depth (3 m) below the authoritative surface, or
+        /// (2) feet more than 0.6 m under the baked collision patch, are lifted back onto the ground. Excavation cutouts are
+        /// exempt, same as the original clamp.</summary>
+        void GroundGuard()
+        {
+            if (!_offShip || _fpc == null || _fpc.Seated || _local == null || !_local.Ready) return;
+            if (Time.unscaledTime < _nextGuard) return;
+            _nextGuard = Time.unscaledTime + 0.1f;
+            var frame = _local.Frame;
+            if (frame == null) return;
+            var cc = _fpc.GetComponent<CharacterController>();
+            var pos = _fpc.transform.position;
+            var feet = cc != null ? new Vector3(pos.x, cc.bounds.min.y, pos.z) : pos;
+            var localFeet = (Unity.Mathematics.double3)(Unity.Mathematics.float3)frame.InverseTransformPoint(feet);
+            double feetR = Unity.Mathematics.math.length(localFeet);
+            if (feetR < 1.0) return;
+            var unit = localFeet / feetR;
+            if (PlanetaryCutoutRegistry.Contains(_local.Source.BodyId, unit, _local.Source.BaseRadius, 1.0)) return;
+
+            float lift = 0f;
+            string why = null;
+            if (_local.RaycastPatches(new Ray(feet + _up * 40f, -_up), 80f, out var hit))
+            {
+                float under = Vector3.Dot(hit.point - feet, _up);
+                if (under > 0.6f) { lift = under + 0.15f; why = $"{under:0.0} m under the collision patch"; }
+            }
+            if (why == null)
+            {
+                double surfaceR = _local.Source.SampleSurfaceRadius(unit);
+                double depth = _local.settings != null ? _local.settings.emergencyClampDepthMeters : 3.0;
+                if (feetR < surfaceR - depth) { lift = (float)(surfaceR - feetR) + 0.3f; why = $"{surfaceR - feetR:0.0} m below the authoritative surface"; }
+            }
+            if (why == null) return;
+            _local.EnsureGroundNow(feet + _up * lift, PlanetaryLocalCollider.PlayerAnchor);
+            _fpc.Teleport(pos + _up * lift, _fpc.transform.rotation);
+            Physics.SyncTransforms();
+            Debug.LogWarning($"[Xenoarch] Landed frame: player feet were {why}; lifted {lift:0.00} m back onto the ground.");
+            PlanetaryPerfTelemetry.Marker("ground guard lift");
         }
 
         void UpdateGravity()

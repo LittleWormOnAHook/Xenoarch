@@ -152,6 +152,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
                 TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
                 TonysMoonPlanetForgeHook.CloseUpBuiltChunks = query.BuiltChunks;
+                var padHolder = root.AddComponent<LandingPad>();
+                padHolder.landscape = landscape;
+                padHolder.heights = heights;
+                padHolder.local = local;
+                TonysMoonPlanetForgeHook.EnsureLandingPad = padHolder.Ensure;
                 TonysMoonPlanetForgeHook.CloseUpRoot = root;
                 if (root.GetComponent<DisableGpuDrivenRendering>() == null)
                     root.AddComponent<DisableGpuDrivenRendering>();
@@ -621,6 +626,129 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             t.SetPixels(px);
             t.Apply(false, false);
             return t;
+        }
+
+        /// <summary>
+        /// t778: landing-pad flatten. Uses SGT's own <see cref="SgtLandscapeFlatten"/> (Local space, radial-gradient mask) as a
+        /// child of the landscape, so the visual quadtree (GPU feature path) and <see cref="SgtPlanetHeightSource"/> /
+        /// the Burst collision patches (<c>SchedulePoints</c> → feature <c>ScheduleCpu</c>) evaluate the same modifier. Lives on
+        /// the runtime close-up root: it is replaced at the next landing site and destroyed with the close-up; nothing is
+        /// written to the project.
+        /// </summary>
+        sealed class LandingPad : MonoBehaviour
+        {
+            public SgtSphereLandscape landscape;
+            public SgtPlanetHeightSource heights;
+            public PlanetaryLocalCollider local;
+
+            SgtLandscapeFlatten _pad;
+            Vector3 _dir;
+            float _flat, _blend;
+            readonly System.Collections.Generic.List<Texture2D> _masks = new System.Collections.Generic.List<Texture2D>(2);
+            Texture2D _mask;
+            float _maskFlat, _maskBlend;
+
+            void OnDestroy()
+            {
+                // The close-up (and its landscape) is going away; the masks are only referenced by it.
+                for (int i = 0; i < _masks.Count; i++) if (_masks[i] != null) Destroy(_masks[i]);
+                _masks.Clear();
+            }
+
+            /// <summary>Returns true when the landscape was marked for rebuild.</summary>
+            public bool Ensure(Vector3 worldDir, float flatR, float blendR)
+            {
+                if (landscape == null || heights == null || !landscape.IsActivated) return false;
+                flatR = Mathf.Max(4f, flatR);
+                blendR = Mathf.Max(flatR + 4f, blendR);
+                var dir = landscape.transform.InverseTransformDirection(worldDir);
+                if (dir.sqrMagnitude < 0.25f) return false;
+                dir.Normalize();
+                double R = landscape.Radius;
+
+                // Same site again (within a third of the flat radius, same size): the pad is already there.
+                if (_pad != null && _pad.isActiveAndEnabled && Mathf.Approximately(_flat, flatR) && Mathf.Approximately(_blend, blendR)
+                    && Vector3.Angle(dir, _dir) * Mathf.Deg2Rad * R < flatR * 0.35f)
+                {
+                    Debug.Log("[Xenoarch] Landing pad: reusing the existing pad at this site.");
+                    return false;
+                }
+
+                // Pad height = mean authoritative surface over the flat disk (cut and fill balance; the gear sits on it).
+                var helper = Mathf.Abs(dir.y) < 0.95f ? Vector3.up : Vector3.right;
+                var t1 = Vector3.Cross(helper, dir).normalized;
+                var t2 = Vector3.Cross(dir, t1);
+                double sum = 0.0, min = double.MaxValue, max = double.MinValue;
+                int n = 0;
+                void Sample(float dist, float ang)
+                {
+                    var off = (t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang)) * dist;
+                    var p = (dir * (float)R + off).normalized;
+                    double r = heights.SampleSurfaceRadius(new Unity.Mathematics.double3(p.x, p.y, p.z));
+                    sum += r; n++;
+                    if (r < min) min = r;
+                    if (r > max) max = r;
+                }
+                Sample(0f, 0f);
+                for (int i = 0; i < 8; i++) Sample(flatR * 0.5f, i * Mathf.PI * 0.25f);
+                for (int i = 0; i < 16; i++) Sample(flatR, i * Mathf.PI * 0.125f);
+                double meanR = sum / n;
+
+                if (_pad != null)
+                {
+                    // Replaced: one pad at a time. Disable first (Destroy is end-of-frame, the landscape rebuilds in LateUpdate).
+                    _pad.enabled = false;
+                    Destroy(_pad.gameObject);
+                    _pad = null;
+                }
+                var mask = PadMask(flatR, blendR);
+                var pad = SgtLandscapeFlatten.Create(landscape.gameObject.layer, landscape.transform,
+                    dir * (float)R, Quaternion.FromToRotation(Vector3.forward, dir), new Vector3(blendR * 2f, blendR * 2f, 160f));
+                pad.gameObject.name = "Landing Pad Flatten (runtime)";
+                pad.Space = SgtLandscapeFlatten.SpaceType.Local;
+                pad.MaskTexture = mask;
+                pad.MaskInvert = false;
+                pad.TargetHeight = (float)(meanR - R);
+                pad.FlattenHeight = 1f;
+                pad.TargetStrata = 0f;
+                pad.FlattenStrata = 0f;
+                pad.MarkForRebuild();
+                _pad = pad;
+                _dir = dir; _flat = flatR; _blend = blendR;
+                if (local != null) local.InvalidateAll();
+                Debug.Log($"[Xenoarch] Landing pad: SgtLandscapeFlatten flat {flatR:0} m / blend {blendR:0} m, target {meanR - R:+0.00;-0.00} m over base radius (mean of {n} samples; natural range {min - R:+0.0;-0.0} .. {max - R:+0.0;-0.0} m, spread {max - min:0.0} m). Landscape rebuild requested; collision patches invalidated.");
+                return true;
+            }
+
+            /// <summary>R8 radial mask: 1 inside the flat radius, smooth (quintic) falloff to 0 at the blend radius. The
+            /// feature's local XY plane is blendR*2 wide, so the texture edge = blendR.</summary>
+            Texture2D PadMask(float flatR, float blendR)
+            {
+                if (_mask != null && Mathf.Approximately(_maskFlat, flatR) && Mathf.Approximately(_maskBlend, blendR)) return _mask;
+                const int size = 256;
+                var t = new Texture2D(size, size, TextureFormat.R8, false, true);
+                t.name = "Tony's Moon Landing Pad Mask (runtime)";
+                t.wrapMode = TextureWrapMode.Clamp;
+                t.filterMode = FilterMode.Bilinear;
+                t.hideFlags = HideFlags.HideAndDontSave;
+                var px = new byte[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x + 0.5f) / size - 0.5f, v = (y + 0.5f) / size - 0.5f;
+                        float r = Mathf.Sqrt(u * u + v * v) * 2f * blendR;   // metres from the pad centre
+                        float k = Mathf.Clamp01((r - flatR) / (blendR - flatR));
+                        float m = 1f - k * k * k * (k * (k * 6f - 15f) + 10f);
+                        px[y * size + x] = (byte)Mathf.RoundToInt(Mathf.Clamp01(m) * 255f);
+                    }
+                }
+                t.SetPixelData(px, 0);
+                t.Apply(false, false);
+                _masks.Add(t);   // old masks stay alive until the close-up dies (SGT's cache may still view their memory)
+                _mask = t; _maskFlat = flatR; _maskBlend = blendR;
+                return t;
+            }
         }
 
         /// <summary>Surface radius queries for landing / airlock / POIs, from the authoritative SGT height function.</summary>
