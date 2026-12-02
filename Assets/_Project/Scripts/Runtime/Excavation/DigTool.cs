@@ -163,7 +163,9 @@ namespace DMI.Xenoarch.Excavation
             if (lockWhy == null && held && site != null && inReach && Time.time >= _nextStroke)
             {
                 _nextStroke = Time.time + 1f / Mathf.Max(0.5f, tool.rate);
+                long benchT0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var r = site.Stroke(hit.point, tool);
+                DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.ReportExcavation(DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.TicksToMs(System.Diagnostics.Stopwatch.GetTimestamp() - benchT0)); // benchmark harness counter
                 if (sonic && !r.refused) { SonicTools.Spend(_kind); if (_kind == SonicToolKind.Brush) BrushClean(site, hit.point); }
                 if (r.accepted)
                 {

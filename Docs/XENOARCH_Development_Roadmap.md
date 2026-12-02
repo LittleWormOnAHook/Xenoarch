@@ -1,5 +1,7 @@
 # XENOARCH — Development Roadmap
 
+> **Current plan:** the approved unified architecture, Foundation phases, gameplay phases and benchmark results live in [XENOARCH_ARCHITECTURE_ROADMAP.md](XENOARCH_ARCHITECTURE_ROADMAP.md). This file is the history of Phases 1A-3E.
+
 _Status legend: Planned · Implemented · Tested · Incomplete._
 
 | Phase | Scope | Status |

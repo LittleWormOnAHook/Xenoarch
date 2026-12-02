@@ -23,6 +23,16 @@ namespace DMI.Xenoarch.Planetary
         public static bool Enabled = true;
         public static string Phase { get; private set; }
 
+        /// <summary>Counter streams forwarded to <see cref="Sink"/> (benchmark harness) in addition to the per-phase [PlanetPerf] log line.</summary>
+        public enum CounterKind { ColliderGen, ColliderGenBlocking, ColliderUpload, ColliderBake, ColliderSwap, ExcavationStroke }
+
+        /// <summary>Optional sink set by the benchmark harness while recording; receives every counter report (milliseconds). May be called from any thread.</summary>
+        public static System.Action<CounterKind, double> Sink;
+
+        static int s_captureFrame = -1;
+        /// <summary>Frame index of the last <c>FrameTimingManager.CaptureFrameTimings</c> call made here (lets the harness avoid capturing twice in one frame).</summary>
+        public static int CaptureFrame => s_captureFrame;
+
         ProfilerRecorder _mainThread;
         readonly FrameTiming[] _timings = new FrameTiming[1];
         readonly StringBuilder _sb = new StringBuilder(320);
@@ -44,7 +54,7 @@ namespace DMI.Xenoarch.Planetary
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { s_instance = null; Phase = null; Enabled = true; }
+        static void ResetStatics() { s_instance = null; Phase = null; Enabled = true; Sink = null; s_captureFrame = -1; }
 
         static PlanetaryPerfTelemetry Instance
         {
@@ -77,10 +87,16 @@ namespace DMI.Xenoarch.Planetary
             t.ResetWindow();
         }
 
-        public static void ReportGeneration(double totalMs, double blockingMs) { if (s_instance != null) { s_instance._gen.Add(totalMs); s_instance._genBlock.Add(blockingMs); } }
-        public static void ReportUpload(double ms) { if (s_instance != null) s_instance._upload.Add(ms); }
-        public static void ReportBake(double ms) { if (s_instance != null) s_instance._bake.Add(ms); }
-        public static void ReportSwap(double ms) { if (s_instance != null) s_instance._swap.Add(ms); }
+        public static void ReportGeneration(double totalMs, double blockingMs)
+        {
+            if (s_instance != null) { s_instance._gen.Add(totalMs); s_instance._genBlock.Add(blockingMs); }
+            var sink = Sink; if (sink != null) { sink(CounterKind.ColliderGen, totalMs); sink(CounterKind.ColliderGenBlocking, blockingMs); }
+        }
+        public static void ReportUpload(double ms) { if (s_instance != null) s_instance._upload.Add(ms); Sink?.Invoke(CounterKind.ColliderUpload, ms); }
+        public static void ReportBake(double ms) { if (s_instance != null) s_instance._bake.Add(ms); Sink?.Invoke(CounterKind.ColliderBake, ms); }
+        public static void ReportSwap(double ms) { if (s_instance != null) s_instance._swap.Add(ms); Sink?.Invoke(CounterKind.ColliderSwap, ms); }
+        /// <summary>One excavation stroke (grid update + mesh rebuild + carve queue) on the main thread, in ms.</summary>
+        public static void ReportExcavation(double ms) { Sink?.Invoke(CounterKind.ExcavationStroke, ms); }
         public static void Marker(string what)
         {
             if (!Enabled || Phase == null) return;
@@ -124,6 +140,7 @@ namespace DMI.Xenoarch.Planetary
                 _mainSum += _mainThread.LastValue * 1e-6; // ns -> ms
                 _mainCount++;
             }
+            s_captureFrame = Time.frameCount;
             FrameTimingManager.CaptureFrameTimings();
             if (FrameTimingManager.GetLatestTimings(1, _timings) > 0 && _timings[0].gpuFrameTime > 0.0)
             {
