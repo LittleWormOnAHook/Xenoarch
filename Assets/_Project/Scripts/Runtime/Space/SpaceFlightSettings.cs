@@ -506,6 +506,17 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 12f)] public float entryDurationSeconds = 5f;
             [Tooltip("Duration (seconds) of the surface-to-space exit boundary cue.")]
             [Range(0.4f, 6f)] public float exitDurationSeconds = 1.4f;
+            [Header("Landing-height handling (ties to the AGL elevation gauge)")]
+            [Tooltip("Hysteresis (metres) added above the AGL gauge ceiling before the meter and landing handling switch off. Default 150 m (hides above 5,150 m).")]
+            [Range(0f, 1000f)] public float aglGaugeHideSlopM = 150f;
+            [Tooltip("Seconds to ease ship handling in and out of the landing-height zone so crossing the AGL gauge never jerks.")]
+            [Range(0.05f, 3f)] public float landingHandleEaseSeconds = 0.4f;
+            [Tooltip("Pitch, yaw, roll, and 3P mouse/stick steering sensitivity at the surface, as a share of space rates. Eases from 1 at the AGL gauge ceiling down to this at 0 m AGL. 1 = no change.")]
+            [Range(0.05f, 1f)] public float landingTurnScale = 0.45f;
+            [Tooltip("Forward, strafe, and vertical acceleration at the surface, as a share of space thrust. Eases from 1 at the AGL gauge ceiling down to this at 0 m AGL.")]
+            [Range(0.05f, 1f)] public float landingAccelScale = 0.4f;
+            [Tooltip("Ion top speed (m/s) at the surface while the AGL gauge is on. Eases from full ion max at the gauge ceiling down to this, and is also limited by the existing planetary cruise taper (never faster than planetaryCruiseSpeed at 0 m).")]
+            [Range(10f, 2000f)] public float landingSpeedCapMps = 400f;
         }
 
         [Serializable]
@@ -670,6 +681,11 @@ namespace DMI.Xenoarch.SpaceFlight
             approachScale.approachSpeedTaperAltitudeM = Mathf.Clamp(approachScale.approachSpeedTaperAltitudeM, 200f, 20000f);
             approachScale.entryDurationSeconds = Mathf.Clamp(approachScale.entryDurationSeconds, 1f, 12f);
             approachScale.exitDurationSeconds = Mathf.Clamp(approachScale.exitDurationSeconds, 0.4f, 6f);
+            approachScale.aglGaugeHideSlopM = Mathf.Clamp(approachScale.aglGaugeHideSlopM, 0f, 1000f);
+            approachScale.landingHandleEaseSeconds = Mathf.Clamp(approachScale.landingHandleEaseSeconds, 0.05f, 3f);
+            approachScale.landingTurnScale = Mathf.Clamp(approachScale.landingTurnScale, 0.05f, 1f);
+            approachScale.landingAccelScale = Mathf.Clamp(approachScale.landingAccelScale, 0.05f, 1f);
+            approachScale.landingSpeedCapMps = Mathf.Clamp(approachScale.landingSpeedCapMps, 10f, 2000f);
         }
     }
 }

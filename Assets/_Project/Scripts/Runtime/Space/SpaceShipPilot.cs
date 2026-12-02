@@ -212,8 +212,12 @@ namespace DMI.Xenoarch.SpaceFlight
 
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            LandingHeightZone.Tick(dt);
             var ion = s.ion;
             var cam = s.cameras;
+            float landTurn = LandingHeightZone.TurnScale;
+            float landAccel = LandingHeightZone.AccelScale;
+            float landCap = LandingHeightZone.SpeedCap;
 
             // ---- input
             Vector3 thrustIn = Vector3.zero, turnIn = Vector3.zero;
@@ -307,7 +311,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (third)
                 {
                     // Mouse-follow: move a clamped lead reticle around the nose. The stick stays put when the mouse stops so the ship keeps following.
-                    float sens = cam.rmbStickPerCount * Mathf.Max(0.25f, cam.rmbSteerSensitivity);
+                    float sens = cam.rmbStickPerCount * Mathf.Max(0.25f, cam.rmbSteerSensitivity) * landTurn;
                     if (Mathf.Abs(md.x) > 0.1f || Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                     _stick = Vector2.ClampMagnitude(_stick + new Vector2(md.x * sens, md.y * sens * inv), 1f);
                     float m = _stick.magnitude, dz = cam.rmbSteerDeadzone;
@@ -315,7 +319,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     turnIn.y = Mathf.Clamp(turnIn.y + eff.x, -1f, 1f);
                     turnIn.x = Mathf.Clamp(turnIn.x + eff.y, -1f, 1f);
                 }
-                if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv, -1f, 1f);
+                if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv * landTurn, -1f, 1f);
                 if (third && mouse != null) HandleZoom(mouse.scroll.ReadValue().y, cam);
             }
 
@@ -373,7 +377,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // ---- spool thrust / turn (smooth, AAA feel)
             float kT = ion.thrustResponse > 0f ? 1f - Mathf.Exp(-dt / ion.thrustResponse) : 1f;
             Thrust = Vector3.Lerp(Thrust, thrustIn, kT);
-            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, turnIn.z * ion.rollSpeed);
+            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, turnIn.z * ion.rollSpeed) * landTurn;
             float kR = ion.turnResponse > 0f ? 1f - Mathf.Exp(-dt / ion.turnResponse) : 1f;
             var ang = Vector3.Lerp(AngularVelocity, targetAng, kR);
             float rollAccel = ion.rollAcceleration > 0f ? ion.rollAcceleration : 1e6f;
@@ -431,7 +435,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // ---- linear: thrust in ship space, flight assist per idle axis, per-axis speed clamp
             var local = Quaternion.Inverse(rot) * Velocity;
             var acc = new Vector3(Thrust.x * ion.strafeAcceleration, Thrust.y * ion.verticalAcceleration,
-                Thrust.z >= 0f ? Thrust.z * ion.acceleration * boostMul : Thrust.z * ion.acceleration * ion.reverseFraction);
+                Thrust.z >= 0f ? Thrust.z * ion.acceleration * boostMul : Thrust.z * ion.acceleration * ion.reverseFraction) * landAccel;
             local += acc * dt;
             if (ion.flightAssist || !Controlling)
             {
@@ -442,12 +446,19 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (local.sqrMagnitude < 0.0004f) local = Vector3.zero;
             }
             float side = ion.maxSpeed * ion.strafeMaxFraction;
-            local.x = Mathf.Clamp(local.x, -side, side);
-            local.y = Mathf.Clamp(local.y, -side, side);
-            // Forward top speed rises with boost; above it (boost released) the extra speed bleeds off smoothly, no snap.
             float maxF = ion.maxSpeed * boostMul;
             float approachCap = TonysMoonApproach.IonSpeedLimit;
             if (approachCap > 0f) maxF = Mathf.Min(maxF, approachCap * Mathf.Max(1f, boostMul));
+            // Landing-height cap (AGL gauge zone): eases from ion max at the gauge ceiling down to landingSpeedCapMps,
+            // and never exceeds the existing planetary cruise taper at the surface.
+            if (landCap > 0f)
+            {
+                maxF = Mathf.Min(maxF, landCap);
+                side = Mathf.Min(side, landCap * ion.strafeMaxFraction);
+            }
+            local.x = Mathf.Clamp(local.x, -side, side);
+            local.y = Mathf.Clamp(local.y, -side, side);
+            // Forward top speed rises with boost; above it (boost released) the extra speed bleeds off smoothly, no snap.
             if (local.z > maxF) local.z = Mathf.Lerp(local.z, maxF, 1f - Mathf.Exp(-dt * 3f / Mathf.Max(0.05f, ion.boostReleaseSeconds)));
             local.z = Mathf.Max(local.z, -ion.maxSpeed * ion.reverseMaxFraction);
             if (SublightSpeed > 0f)

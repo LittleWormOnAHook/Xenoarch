@@ -1,4 +1,3 @@
-using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -12,7 +11,6 @@ namespace DMI.Xenoarch.SpaceFlight
     public sealed partial class SpaceFlightHud
     {
         const float AglShowM = 5000f;
-        const float AglHideM = 5150f;
         const float AglCautionM = 150f;
         const float AglTouchM = 30f;
         const float AglTapeW = 86f;
@@ -20,7 +18,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         VisualElement _aglVe;
         Label _aglTitle, _aglRead, _aglUnit, _aglLandLab;
-        bool _aglBuilt, _aglLatched;
+        bool _aglBuilt;
 
         void BuildAgl()
         {
@@ -52,7 +50,6 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void HideAgl()
         {
-            _aglLatched = false;
             if (!_aglBuilt) return;
             _aglVe.style.display = DisplayStyle.None;
             foreach (var lab in new[] { _aglTitle, _aglRead, _aglUnit, _aglLandLab })
@@ -64,22 +61,13 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!_aglBuilt) BuildAgl();
             if (!_aglBuilt) return;
 
+            LandingHeightZone.Tick(Time.deltaTime);
             bool flying = d != null && d.Pilot != null && d.Pilot.Controlling && d.Mode == SpaceFlightMode.Flying;
-            float agl = 0f;
-            bool ok = flying && TryAgl(d, out agl);
-            float hideAt = s != null && s.approachScale != null ? s.approachScale.aglGaugeMaxM + 150f : AglHideM;
-            float showAt = s != null && s.approachScale != null ? s.approachScale.aglGaugeMaxM : AglShowM;
-            if (!ok)
+            float showAt = LandingHeightZone.ShowAltitudeM;
+            float agl = LandingHeightZone.AglMeters;
+            if (!flying || !LandingHeightZone.Latched)
             {
                 HideAgl();
-                return;
-            }
-            if (_aglLatched) { if (agl > hideAt) _aglLatched = false; }
-            else if (agl <= showAt) _aglLatched = true;
-            if (!_aglLatched)
-            {
-                HideAgl();
-                _aglLatched = false;
                 return;
             }
 
@@ -126,36 +114,12 @@ namespace DMI.Xenoarch.SpaceFlight
             _aglLandLab.style.fontSize = 8f * sc;
         }
 
-        static bool TryAgl(SpaceFlightDirector d, out float agl)
-        {
-            agl = float.PositiveInfinity;
-            if (d == null || d.Origin == null || d.Builder == null) return false;
-            if (TonysMoonApproach.IsClose && d.Builder.Bodies != null && d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var moon) && moon != null)
-            {
-                if (TonysMoonLanding.TryAltitude(moon, out agl)) return true;
-            }
-            // Other close-up landable bodies: radial altitude above the body radius (no heightmap hook).
-            SpaceAnchor best = null; double bestAlt = double.MaxValue;
-            foreach (var kv in d.Builder.Bodies)
-            {
-                var a = kv.Value;
-                if (a == null || a.kind != SpaceAnchor.Kind.Body || a.radius <= 0f) continue;
-                double alt = (d.Origin.Focus - a.position).Magnitude - a.radius;
-                if (alt < -a.radius * 0.5) continue;
-                if (alt >= bestAlt) continue;
-                bestAlt = alt; best = a;
-            }
-            if (best == null || bestAlt > AglHideM + best.radius * 0.01) return false;
-            agl = (float)bestAlt;
-            return true;
-        }
-
         void PaintAgl(MeshGenerationContext ctx)
         {
             var s = SpaceFlightSettings.Active;
             float maxM = s != null && s.approachScale != null ? s.approachScale.aglGaugeMaxM : AglShowM;
             float landM = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 500f;
-            if (!TryAgl(SpaceFlightDirector.Instance, out float agl)) agl = maxM;
+            if (!LandingHeightZone.TryAgl(SpaceFlightDirector.Instance, out float agl)) agl = maxM;
             agl = Mathf.Clamp(agl, 0f, maxM);
 
             var p = ctx.painter2D;

@@ -366,6 +366,11 @@ MonoBehaviour:
     approachSpeedTaperAltitudeM: 2000
     entryDurationSeconds: 5
     exitDurationSeconds: 1.4
+    aglGaugeHideSlopM: 150
+    landingHandleEaseSeconds: 0.4
+    landingTurnScale: 0.45
+    landingAccelScale: 0.4
+    landingSpeedCapMps: 400
   starTracers:
     enabled: 1
     count: 20
