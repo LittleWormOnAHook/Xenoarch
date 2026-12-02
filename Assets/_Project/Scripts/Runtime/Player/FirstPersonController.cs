@@ -188,16 +188,29 @@ namespace DMI.Xenoarch.Player
             {
                 _probeGrounded = true;
             }
-            else if (wasGrounded && !_cc.isGrounded && gap <= _cc.stepOffset + Mathf.Min(0.75f, _planarVelocity.magnitude * Time.deltaTime * 1.2f))
+            else if (wasGrounded && !_cc.isGrounded && gap > 0.01f)
             {
-                // t794: the glue reach grows with the horizontal step (tan ~50 deg slope limit): a sprint over a crater lip at a low
-                // frame rate drops further than stepOffset in one frame and used to start a micro-fall (the "hiccup").
-                // Walking downhill off a crest: keep the feet on the ground instead of a micro-fall.
-                transform.position -= Vector3.up * gap;
-                Physics.SyncTransforms();
-                _probeGrounded = true;
+                // t813: don't teleport the full remaining gap (the old +0.75 m snap hitched on every crater lip and downhill).
+                // Stay glued within a step; on a slightly taller lip, pull one step and let the capsule catch the rest.
+                if (gap <= _cc.stepOffset)
+                {
+                    transform.position -= Vector3.up * gap;
+                    Physics.SyncTransforms();
+                    _probeGrounded = true;
+                }
+                else if (gap <= _cc.stepOffset + 0.15f)
+                {
+                    transform.position -= Vector3.up * _cc.stepOffset;
+                    Physics.SyncTransforms();
+                    _probeGrounded = true;
+                }
             }
-            if (_probeGrounded && _verticalVelocity < -2f) _verticalVelocity = -2f;
+            if (_probeGrounded)
+            {
+                // Stick into shallow slopes/folds with downward speed instead of a teleport, so downhill stays smooth.
+                float stick = Mathf.Max(2f, _planarVelocity.magnitude * 1.4f);
+                if (_verticalVelocity > -stick) _verticalVelocity = -stick;
+            }
         }
 
         // ---------------------------------------------------------------- seat API (driven by Ship.CockpitSeat)

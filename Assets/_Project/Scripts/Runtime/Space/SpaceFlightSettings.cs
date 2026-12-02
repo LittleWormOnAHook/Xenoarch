@@ -489,7 +489,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres (500 m).")]
             [Range(5f, 500f)] public float autoLandMaxAltitudeM = 500f;
             [Tooltip("Elevation popup gauge appears at or below this many metres AGL.")]
-            [Range(500f, 20000f)] public float aglGaugeMaxM = 5000f;
+            [Range(500f, 20000f)] public float aglGaugeMaxM = 10000f;
             [Tooltip("Belly / gear clearance (metres) above the rendered surface at touchdown.")]
             [Range(0.5f, 20f)] public float touchdownClearanceM = 3f;
             [Tooltip("After G takeoff, lift straight up this many metres above the rendered surface (about 2-3 ship heights), then hand back manual control.")]
@@ -576,6 +576,27 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(1f, 6f)] public float highGThreshold = 3f;
             [Tooltip("Top of the G bar and the G-LOC tunnel's full strength.")]
             [Range(3f, 12f)] public float maxGDisplay = 6f;
+            [Header("G-LOC vision (t816)")]
+            [Tooltip("G-force at which the outer vignette blur and tunnel vision begin.")]
+            [Range(0.5f, 12f)] public float gVignetteStartG = 3f;
+            [Tooltip("G-force at which vignette blur and tunnel vision reach full strength.")]
+            [Range(1f, 20f)] public float gVignetteFullG = 6f;
+            [Tooltip("Outer-edge vignette darkness at full G (0 = off, 1 = black rim).")]
+            [Range(0f, 1f)] public float gVignetteMax = 0.62f;
+            [Tooltip("Outer-edge chromatic / smear amount at full G (stand-in for a radial blur).")]
+            [Range(0f, 1f)] public float gBlurMax = 0.55f;
+            [Tooltip("How tightly tunnel vision closes the clear centre at full G (0 = almost none, 1 = tight).")]
+            [Range(0f, 1f)] public float gTunnelMax = 0.7f;
+            [Tooltip("G-force that must be held to start the eyelid-blackout blink.")]
+            [Range(1f, 20f)] public float gBlackoutG = 6f;
+            [Tooltip("Seconds at or above gBlackoutG before the eyelid blink and fade begin.")]
+            [Range(0.1f, 15f)] public float gBlackoutHoldSeconds = 2f;
+            [Tooltip("Eyelid blink and fade clear once G-force falls below this.")]
+            [Range(0.5f, 12f)] public float gBlackoutClearG = 3f;
+            [Tooltip("Partial whole-screen black fade during the eyelid blackout (0 = none, 1 = full black).")]
+            [Range(0f, 1f)] public float gBlackoutFade = 0.38f;
+            [Tooltip("Seconds per eyelid blink cycle during blackout.")]
+            [Range(0.3f, 5f)] public float gBlinkSeconds = 1.55f;
             [Tooltip("Smoothing time (seconds) for the G readout. Longer = fewer spikes.")]
             [Range(0.02f, 1f)] public float gSmoothTime = 0.14f;
             [Tooltip("Treat a body as 'near' (local-up pitch/bank, ALT and V/S) within this many body radii.")]

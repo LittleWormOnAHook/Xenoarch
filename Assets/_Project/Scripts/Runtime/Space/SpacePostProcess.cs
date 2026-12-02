@@ -283,8 +283,14 @@ namespace DMI.Xenoarch.SpaceFlight
             bl.highQualityFiltering.Override(true);
             var ca = _landedProf.Add<ColorAdjustments>(true);
             ca.postExposure.Override(0f);
-            ca.contrast.Override(8f);
+            ca.contrast.Override(12f);
             ca.hueShift.overrideState = false; ca.saturation.overrideState = false; ca.colorFilter.overrideState = false;
+            // ACES in Game view lifts the shadow floor vs an untonemapped Scene view; pull the lows back down.
+            var smh = _landedProf.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(1f, 1f, 1f, -0.18f));
+            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
+            smh.highlights.Override(new Vector4(1f, 1f, 1f, 0f));
+            smh.shadowsEnd.Override(0.28f);
             return _landedProf;
         }
 

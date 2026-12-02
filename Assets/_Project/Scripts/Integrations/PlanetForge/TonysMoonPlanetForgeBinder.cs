@@ -1,4 +1,4 @@
-﻿using DMI.Xenoarch.Planetary;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.SpaceFlight;
 using SpaceGraphicsToolkit;
 using SpaceGraphicsToolkit.Landscape;
@@ -89,6 +89,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     ownedHeight = true;
                 }
                 height = EnsureReadableHeight(height, ref ownedHeight);
+                if (height != null && !PlanetHeightPoleFix.IsCorrected(height))
+                {
+                    height = PlanetHeightPoleFix.Apply(height);
+                    ownedHeight = true;
+                }
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
                 // Macro relief only ~200 m on a 60 km moon (~0.3% of radius): a clean sphere from orbit.
@@ -611,6 +616,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static Texture2D LoadExampleHeightmap()
         {
 #if UNITY_EDITOR
+            var fixedMap = AssetDatabase.LoadAssetAtPath<Texture2D>(PlanetHeightPoleFix.OutputPath);
+            if (fixedMap != null) return fixedMap;
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             if (prefab != null)
             {

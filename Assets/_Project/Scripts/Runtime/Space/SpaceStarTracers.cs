@@ -6,7 +6,8 @@ namespace DMI.Xenoarch.SpaceFlight
     /// <summary>
     /// Lightweight 1P helm star-streaks. Rendered on the space layer so SpaceCamera sees them outside the
     /// cockpit window and the interior overlay never clips them inside the ship. Length/speed scale with
-    /// ion, boost, and sublight cruise; they fade out when stopped, docked, or in 3P chase.
+    /// sublight cruise only (not ion, boost, or low-altitude planetary flight). FTL uses its own tunnel streaks.
+    /// They fade out when stopped, docked, in 3P chase, or out of sublight.
     /// </summary>
     [DefaultExecutionOrder(250)]
     public sealed class SpaceStarTracers : MonoBehaviour
@@ -25,12 +26,17 @@ namespace DMI.Xenoarch.SpaceFlight
             var cfg = s != null ? s.starTracers : null;
             var rig = d != null ? d.CameraRig : null;
             var cam = rig != null ? rig.SpaceCamera : null;
+            var p = d != null ? d.Pilot : null;
+            bool ftl = d != null && (d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump);
+            bool sublight = p != null && (p.SublightEngaged || p.SublightSpeed > 0.01f
+                || d.Mode == SpaceFlightMode.SublightCruise || SpaceArrivalGate.TracerHoldActive);
             bool want = cfg != null && cfg.enabled
                         && d != null && d.SpaceViewShown
                         && rig != null && !rig.ThirdPerson
                         && cam != null && cam.enabled
-                        && d.Pilot != null && d.Pilot.Controlling
-                        && d.Mode != SpaceFlightMode.Docked;
+                        && p != null && p.Controlling
+                        && d.Mode != SpaceFlightMode.Docked
+                        && sublight && !ftl;
 
             float speed = 0f;
             Vector3 vel = Vector3.zero;

@@ -250,6 +250,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 Toast.Show("Press R to take the helm, then G to take off.", 4f);
                 return false;
             }
+            // t814: do not auto-raise an open (or still-closing) ramp and lift off — ask the player to close it first.
+            var hinge = ShipRampHinge.Instance;
+            if (hinge != null && !hinge.IsClosed)
+            {
+                Toast.Show("Close the boarding ramp before takeoff.", 4f);
+                return false;
+            }
             self.StartCoroutine(self.Takeoff());
             return true;
         }
@@ -369,16 +376,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var o = d.Origin;
             var p = d.Pilot;
             TonysMoonVisit.EndIfActive();
-            // t766: raise the boarding ramp before lifting off, then hand the moon back to the space view.
+            // Ramp is required closed at BeginTakeoff; this is only a last-resort snap if something else started us.
             var hinge = ShipRampHinge.Instance;
-            if (hinge != null && !hinge.IsClosed)
-            {
-                Toast.Show("Raising the ramp…", 2.5f);
-                hinge.SetOpen(false);
-                float until = Time.unscaledTime + ShipRampHinge.Seconds + 1f;
-                while (hinge != null && !hinge.IsClosed && Time.unscaledTime < until) yield return null;
-                if (hinge != null && !hinge.IsClosed) hinge.CloseNow();
-            }
+            if (hinge != null && !hinge.IsClosed) hinge.CloseNow();
             TonysMoonLandedFrame.End();
             var from = o != null ? o.Focus : default;
             var fromRot = o != null ? o.FocusRotation : Quaternion.identity;

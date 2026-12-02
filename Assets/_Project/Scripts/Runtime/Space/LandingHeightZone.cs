@@ -5,14 +5,14 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// Shared landing-height zone used by the AGL elevation popup and by ship handling.
-    /// Engages at or below <see cref="ShowAltitudeM"/> (default 5,000 m AGL) over a close-up
-    /// landable body, and clears above <see cref="HideAltitudeM"/> (default 5,150 m) or when
+    /// Engages at or below <see cref="ShowAltitudeM"/> (default 10,000 m AGL) over a close-up
+    /// landable body, and clears above <see cref="HideAltitudeM"/> (default 10,150 m) or when
     /// the close-up / body is left. One hysteresis latch is shared so the height meter and
     /// the handling damp switch on and off together.
     /// </summary>
     public static class LandingHeightZone
     {
-        const float DefaultShowM = 5000f;
+        const float DefaultShowM = 10000f;
         const float DefaultHideSlopM = 150f;
         const float DefaultEaseSeconds = 0.4f;
         const float DefaultTurnScale = 0.45f;

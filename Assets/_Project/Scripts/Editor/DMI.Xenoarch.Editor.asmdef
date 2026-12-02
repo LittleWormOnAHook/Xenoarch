@@ -3,6 +3,7 @@
     "rootNamespace": "DMI.Xenoarch.EditorTools",
     "references": [
         "DMI.Xenoarch.Runtime",
+        "DMI.Xenoarch.Integrations.PlanetForge",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"

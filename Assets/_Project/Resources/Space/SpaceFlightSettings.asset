@@ -357,7 +357,7 @@ MonoBehaviour:
     approachExitAltitudeKm: 260
     dropAltitudeKm: 18
     autoLandMaxAltitudeM: 500
-    aglGaugeMaxM: 5000
+    aglGaugeMaxM: 10000
     touchdownClearanceM: 3
     takeoffHoverHeightM: 12
     takeoffSeconds: 1.8

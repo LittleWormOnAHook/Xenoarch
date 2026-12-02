@@ -16,6 +16,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public float PitchDeg { get; private set; }
         public float BankDeg { get; private set; }
         public float GForce { get; private set; }
+        /// <summary>Most recent ship G-force sample (0 when no meters are ticking).</summary>
+        public static float CurrentGForce { get; private set; }
         public float HighGStrength { get; private set; }
         public float AltitudeM { get; private set; }
         public float BodyDistanceM { get; private set; }
@@ -226,6 +228,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _hasSample = true;
 
             GForce = _smoothedG;
+            CurrentGForce = GForce;
             float thresh = Mathf.Max(0.5f, s.hud.highGThreshold);
             float maxG = Mathf.Max(thresh + 0.5f, s.hud.maxGDisplay);
             HighG = GForce >= thresh;

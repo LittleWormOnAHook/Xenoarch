@@ -28,6 +28,8 @@ namespace DMI.Xenoarch.SpaceFlight
         Label _gMaxLab, _gThreshLab, _gZeroLab;
         bool _metersBuilt;
         float _glocShown;
+        bool _gBlackout;
+        float _gHighFor, _gBlinkT;
         float _meterSc = 1f;
         float _pitchPaintX, _pitchPaintY, _gPaintX, _gPaintY;
 
@@ -112,6 +114,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             _meters.Reset();
             _glocShown = 0f;
+            _gBlackout = false; _gHighFor = 0f;
             if (_root != null) _root.style.translate = new Translate(0, 0);
             SetMeterDisplay(false);
             if (_glocVe != null) _glocVe.style.display = DisplayStyle.None;
@@ -140,11 +143,24 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void ApplyGloc(SpaceFlightSettings s)
         {
-            float target = _meters.HighGStrength;
-            // Fade out a little slower than the rise so the tunnel eases off cleanly.
+            var h = s != null ? s.hud : null;
+            float startG = h != null && h.gVignetteStartG > 0.1f ? h.gVignetteStartG : 3f;
+            float fullG = h != null && h.gVignetteFullG > startG ? h.gVignetteFullG : 6f;
+            float blackG = h != null && h.gBlackoutG > 0.1f ? h.gBlackoutG : 6f;
+            float hold = h != null && h.gBlackoutHoldSeconds > 0.05f ? h.gBlackoutHoldSeconds : 2f;
+            float clearG = h != null && h.gBlackoutClearG > 0.1f ? h.gBlackoutClearG : 3f;
+            float g = _meters.GForce;
+            float dt = Time.unscaledDeltaTime;
+            if (g >= blackG) _gHighFor += dt; else _gHighFor = 0f;
+            if (_gHighFor >= hold) _gBlackout = true;
+            if (g < clearG) _gBlackout = false;
+            if (_gBlackout) _gBlinkT += dt; else _gBlinkT = 0f;
+
+            float target = Mathf.Clamp01((g - startG) / Mathf.Max(0.1f, fullG - startG));
+            if (_gBlackout) target = Mathf.Max(target, 0.85f);
             float k = target > _glocShown ? 8f : 5f;
-            _glocShown = Mathf.MoveTowards(_glocShown, target, Time.unscaledDeltaTime * k);
-            if (_glocShown < 0.01f)
+            _glocShown = Mathf.MoveTowards(_glocShown, target, dt * k);
+            if (_glocShown < 0.01f && !_gBlackout)
             {
                 _glocShown = 0f;
                 _glocVe.style.display = DisplayStyle.None;
@@ -152,7 +168,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
             _glocVe.style.display = DisplayStyle.Flex;
-            _glocVe.style.opacity = Mathf.Clamp01(s.hud.opacity);
+            _glocVe.style.opacity = Mathf.Clamp01(h != null ? h.opacity : 1f);
             _glocVe.MarkDirtyRepaint();
 
             float amp = Mathf.Lerp(0.6f, 2f, _glocShown);
@@ -890,29 +906,58 @@ namespace DMI.Xenoarch.SpaceFlight
         void PaintGloc(MeshGenerationContext ctx)
         {
             float s = _glocShown;
-            if (s < 0.01f) return;
+            if (s < 0.01f && !_gBlackout) return;
+            var hud = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.hud : null;
+            float tunnelMax = hud != null && hud.gTunnelMax > 0.01f ? hud.gTunnelMax : 0.7f;
+            float fadeMax = hud != null && hud.gBlackoutFade > 0.01f ? hud.gBlackoutFade : 0.38f;
+            float blinkSec = hud != null && hud.gBlinkSeconds > 0.2f ? hud.gBlinkSeconds : 1.55f;
             var p = ctx.painter2D;
             var rc = ctx.visualElement.contentRect;
             float W = rc.width, H = rc.height;
             if (W < 8f || H < 8f) return;
             float cx = W * 0.5f, cy = H * 0.5f;
-            // Clear disc stays open over the MARK reticle. Rings are stroked ellipses
-            // (this Unity Painter2D has no even-odd fill) so the centre is never painted.
-            const int rings = 18;
+            // Tunnel vision: the clear aperture shrinks as G rises. Rings stay outside the reticle.
+            float inner = Mathf.Lerp(0.52f, Mathf.Lerp(0.52f, 0.22f, tunnelMax), s);
+            const int rings = 22;
             for (int i = 0; i < rings; i++)
             {
                 float t = (i + 0.5f) / rings;
-                // Start the tunnel outside the centre; ramp to the corners.
-                float u = Mathf.Lerp(0.46f, 1.18f, t);
+                float u = Mathf.Lerp(inner, 1.22f, t);
                 float rx = cx * u, ry = cy * u;
                 float edge = t * t;
-                var dark = Color.Lerp(new Color(0.015f, 0.02f, 0.03f), new Color(0.08f, 0.02f, 0.03f), Mathf.Clamp01((t - 0.6f) / 0.4f));
-                float band = Mathf.Max(8f, 0.08f * Mathf.Min(W, H));
-                p.strokeColor = new Color(dark.r, dark.g, dark.b, s * 0.55f * edge);
+                var dark = Color.Lerp(new Color(0.015f, 0.02f, 0.03f), new Color(0.08f, 0.02f, 0.03f), Mathf.Clamp01((t - 0.55f) / 0.45f));
+                float band = Mathf.Max(10f, 0.09f * Mathf.Min(W, H));
+                p.strokeColor = new Color(dark.r, dark.g, dark.b, s * 0.62f * edge);
                 p.lineWidth = band;
                 p.BeginPath();
                 Ellipse(p, cx, cy, rx, ry, true);
                 p.Stroke();
+            }
+            // Soft outer vignette (stacked bands stand in for an edge blur).
+            for (int i = 0; i < 6; i++)
+            {
+                float t = 0.72f + i * 0.07f;
+                p.strokeColor = new Color(0f, 0f, 0f, s * (0.18f + 0.08f * i));
+                p.lineWidth = Mathf.Max(18f, 0.12f * Mathf.Min(W, H));
+                p.BeginPath(); Ellipse(p, cx, cy, cx * t, cy * t, true); p.Stroke();
+            }
+            if (_gBlackout)
+            {
+                // Partial fade toward black, plus eyelid blink (top / bottom lids) until G drops below 3.
+                p.fillColor = new Color(0f, 0f, 0f, fadeMax);
+                p.BeginPath(); p.MoveTo(new Vector2(0, 0)); p.LineTo(new Vector2(W, 0)); p.LineTo(new Vector2(W, H)); p.LineTo(new Vector2(0, H)); p.ClosePath(); p.Fill();
+                float cycle = Mathf.Max(0.3f, blinkSec);
+                float u = _gBlinkT % cycle;
+                float closeT = 0.07f, holdT = 0.11f, openT = 0.20f;
+                float blink = 0f;
+                if (u < closeT) blink = u / closeT;
+                else if (u < closeT + holdT) blink = 1f;
+                else if (u < closeT + holdT + openT) blink = 1f - (u - closeT - holdT) / openT;
+                float lid = Mathf.Clamp01(0.22f + 0.72f * blink);
+                float lidH = lid * H * 0.48f;
+                p.fillColor = new Color(0.01f, 0.01f, 0.015f, 0.97f);
+                p.BeginPath(); p.MoveTo(new Vector2(0, 0)); p.LineTo(new Vector2(W, 0)); p.LineTo(new Vector2(W, lidH)); p.LineTo(new Vector2(0, lidH)); p.ClosePath(); p.Fill();
+                p.BeginPath(); p.MoveTo(new Vector2(0, H - lidH)); p.LineTo(new Vector2(W, H - lidH)); p.LineTo(new Vector2(W, H)); p.LineTo(new Vector2(0, H)); p.ClosePath(); p.Fill();
             }
 
             // Subtle rim chromatic fringe + radial streaks, only at the outer edge.

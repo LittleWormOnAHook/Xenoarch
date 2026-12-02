@@ -5,12 +5,12 @@ using UnityEngine.UIElements;
 namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
-    /// Slim teal/amber AGL popup tape. Appears at or below 5,000 m above the rendered surface
-    /// (hides above ~5,150 m) and marks the 500 m [G] auto-land gate.
+    /// Slim teal/amber AGL popup tape. Appears at or below 10,000 m above the rendered surface
+    /// (hides above ~10,150 m) and marks the 500 m [G] auto-land gate. Sits just left of the 1P pitch ladder.
     /// </summary>
     public sealed partial class SpaceFlightHud
     {
-        const float AglShowM = 5000f;
+        const float AglShowM = 10000f;
         const float AglCautionM = 150f;
         const float AglTouchM = 30f;
         const float AglTapeW = 86f;
@@ -73,10 +73,12 @@ namespace DMI.Xenoarch.SpaceFlight
 
             float sc = Mathf.Clamp(scale * 0.95f, 0.7f, 1.35f);
             float tw = AglTapeW * sc, th = AglTapeH * sc;
-            // Mid-left, between Objectives (upper-left) and Integrity (lower-left); clear of the reticle and arches.
-            float x = Mathf.Clamp(210f * sx, 96f, W * 0.28f);
-            float y = H * 0.38f - th * 0.5f;
-            y = Mathf.Clamp(y, H * 0.20f, H * 0.52f);
+            // Just left of the 1P pitch ladder (PitchInset 150 + tick labels), vertically centred on the reticle.
+            // Clear of the MARK reticle, the G-bar column on the right, and the top-left Objectives card.
+            float x = W * 0.5f - (204f * sc) - tw;
+            x = Mathf.Clamp(x, 24f * sx, W * 0.42f);
+            float y = H * 0.5f - th * 0.5f;
+            y = Mathf.Clamp(y, H * 0.22f, H * 0.58f - th);
 
             _aglVe.style.display = DisplayStyle.Flex;
             _aglVe.style.left = x;
