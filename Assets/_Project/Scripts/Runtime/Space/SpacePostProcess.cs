@@ -21,8 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         public static SpacePostProcess Instance { get; private set; }
 
-        Volume _view, _cabinProtect;
-        VolumeProfile _cockpit, _chase, _surface, _protect;
+        Volume _view, _cabinProtect, _landedExterior;
+        VolumeProfile _cockpit, _chase, _surface, _protect, _landedProf;
         bool _fogOurs;
         bool _savedFog;
         float _savedDensity;
@@ -69,6 +69,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (_view != null) _view.enabled = false;
                 if (_cabinProtect != null) _cabinProtect.enabled = false;
+                if (_landedExterior != null) _landedExterior.enabled = false;
                 RestoreFogIfOurs();
                 _current = View.Off;
                 return;
@@ -97,6 +98,10 @@ namespace DMI.Xenoarch.SpaceFlight
             // leaves 3P chase / surfaces on their existing profiles.
             bool cabinProtect = flying && !third && (p == null || !p.spaceCockpitClear);
             EnsureCabinProtect(cabinProtect, p);
+            // t794: on foot outside the landed ship the 1P helm grade (bloom 0.82, scatter 0.55, contrast 0) still applied,
+            // because the space camera stays on. The big sunlit regolith area blooms into a grey veil over the whole frame and
+            // lifts the shadow under the hull. Outside, use a tight bloom and the interior grade's contrast instead.
+            EnsureLandedExterior(flying && TonysMoonLanding.IsTouchedDown && TonysMoonLanding.IsOnSurface, p);
 
             EnsureViewVolume();
             if (want == View.Off)
@@ -247,6 +252,42 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
+        void EnsureLandedExterior(bool on, SpaceFlightSettings.PostProcessSettings p)
+        {
+            if (on && _landedExterior == null)
+            {
+                var go = new GameObject("[Landed Exterior Grade]");
+                go.transform.SetParent(transform, false);
+                _landedExterior = go.AddComponent<Volume>();
+                _landedExterior.isGlobal = true;
+                _landedExterior.weight = 1f;
+                _landedExterior.sharedProfile = LandedExteriorProfile();
+            }
+            if (_landedExterior == null) return;
+            // Above the helm grade (and the authored ship volume), below the 3P chase / cockpit views (10) and entry FX.
+            if (on) _landedExterior.priority = Mathf.Max(6f, (p != null ? p.helm1PPriority : 5f) + 1f);
+            _landedExterior.enabled = on;
+        }
+
+        VolumeProfile LandedExteriorProfile()
+        {
+            if (_landedProf != null) return _landedProf;
+            _landedProf = ScriptableObject.CreateInstance<VolumeProfile>();
+            _landedProf.name = "VP_LandedExterior (runtime)";
+            _landedProf.hideFlags = HideFlags.HideAndDontSave;
+            var bl = _landedProf.Add<Bloom>(true);
+            bl.threshold.Override(1.8f);
+            bl.intensity.Override(0.12f);
+            bl.scatter.Override(0.45f);
+            bl.clamp.Override(12f);
+            bl.highQualityFiltering.Override(true);
+            var ca = _landedProf.Add<ColorAdjustments>(true);
+            ca.postExposure.Override(0f);
+            ca.contrast.Override(8f);
+            ca.hueShift.overrideState = false; ca.saturation.overrideState = false; ca.colorFilter.overrideState = false;
+            return _landedProf;
+        }
+
         VolumeProfile ProtectProfile()
         {
             if (_protect != null) return _protect;
@@ -352,6 +393,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_chase != null) Destroy(_chase);
             if (_surface != null) Destroy(_surface);
             if (_protect != null) Destroy(_protect);
+            if (_landedProf != null) Destroy(_landedProf);
         }
     }
 }

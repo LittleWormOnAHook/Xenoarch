@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using DMI.Xenoarch.Items;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Save;
@@ -219,6 +219,29 @@ namespace DMI.Xenoarch.Core
             SceneLoader.NextSubtitle = body.displayName;
             info = $"{body.Id} ({body.kind}) -> scene {body.sceneName}, spawn {spawn}";
             return _loader.Load(body.sceneName, SceneLoader.Arrival.AtSpawn(spawn));
+        }
+
+        /// <summary>DEV / TESTING (t798): fresh Test All session aboard the ship, parked at <paramref name="bodyId"/> (not landed),
+        /// in the new-game ship scene. Nothing is written to disk (see <see cref="SuppressSaves"/>); existing saves are untouched.</summary>
+        public bool DevStartAboard(string bodyId, out string info)
+        {
+            info = null;
+            SuppressSaves = true;
+            _session.StartNewGame();
+            _session.ApplyTestAllLoadout();
+            _sessionActive = true;
+            var x = _session.Exploration; var gal = x != null ? x.Galaxy : null;
+            var body = gal != null ? gal.FindBody(bodyId) : null;
+            if (body == null) { info = "body not found: " + bodyId; return false; }
+            x.Ship.currentBodyId = body.Id;
+            var sys = gal.SystemOf(body.Id); if (sys != null) x.Ship.currentSystemId = sys.Id;
+            x.SetLanded(false, false);
+            x.Ship.hasSpacePose = false;
+            var loc = _session.Location;
+            info = $"{body.Id} aboard -> scene {loc.sceneName}, spawn {loc.spawnId}";
+            SceneLoader.NextTitle = "Dev: lighting test";
+            SceneLoader.NextSubtitle = body.displayName;
+            return _loader.Load(loc.sceneName, SceneLoader.Arrival.AtSpawn(loc.spawnId));
         }
 #endif
 
