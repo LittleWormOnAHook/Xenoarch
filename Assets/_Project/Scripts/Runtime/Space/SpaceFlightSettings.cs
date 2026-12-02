@@ -524,6 +524,15 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.05f, 1f)] public float landingAccelScale = 0.4f;
             [Tooltip("Ion top speed (m/s) at the surface while the AGL gauge is on. Eases from full ion max at the gauge ceiling down to this, and is also limited by the existing planetary cruise taper (never faster than planetaryCruiseSpeed at 0 m).")]
             [Range(10f, 2000f)] public float landingSpeedCapMps = 400f;
+            [Header("Low-altitude flight cap (t795)")]
+            [Tooltip("Below this altitude (metres AGL) over a close-up landable body the ship is held to the low-altitude speeds below.")]
+            [Range(100f, 5000f)] public float lowAltitudeLimitM = 500f;
+            [Tooltip("Top speed (m/s) below the low-altitude limit, unboosted.")]
+            [Range(10f, 1000f)] public float lowAltitudeCruiseMps = 100f;
+            [Tooltip("Top speed (m/s) below the low-altitude limit at full boost.")]
+            [Range(10f, 1000f)] public float lowAltitudeBoostMps = 150f;
+            [Tooltip("Metres above the limit over which the cap eases back out (log-smooth), so there is no snap on descent or after takeoff.")]
+            [Range(50f, 5000f)] public float lowAltitudeEaseM = 1000f;
         }
 
         [Serializable]
@@ -729,6 +738,10 @@ namespace DMI.Xenoarch.SpaceFlight
             approachScale.landingTurnScale = Mathf.Clamp(approachScale.landingTurnScale, 0.05f, 1f);
             approachScale.landingAccelScale = Mathf.Clamp(approachScale.landingAccelScale, 0.05f, 1f);
             approachScale.landingSpeedCapMps = Mathf.Clamp(approachScale.landingSpeedCapMps, 10f, 2000f);
+            approachScale.lowAltitudeLimitM = Mathf.Clamp(approachScale.lowAltitudeLimitM, 100f, 5000f);
+            approachScale.lowAltitudeCruiseMps = Mathf.Clamp(approachScale.lowAltitudeCruiseMps, 10f, 1000f);
+            approachScale.lowAltitudeBoostMps = Mathf.Clamp(approachScale.lowAltitudeBoostMps, approachScale.lowAltitudeCruiseMps, 1000f);
+            approachScale.lowAltitudeEaseM = Mathf.Clamp(approachScale.lowAltitudeEaseM, 50f, 5000f);
         }
     }
 }

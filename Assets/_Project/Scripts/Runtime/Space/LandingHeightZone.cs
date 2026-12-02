@@ -93,6 +93,27 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
+        /// <summary>t795: low-altitude speed cap (m/s) for the current AGL, 0 = none. At or below lowAltitudeLimitM (500 m) it is
+        /// lowAltitudeCruiseMps (100) unboosted up to lowAltitudeBoostMps (150) at full boost; above the limit it eases back out
+        /// geometrically over lowAltitudeEaseM so descending or lifting off never snaps the speed.</summary>
+        public static float LowAltitudeCap(float boost01)
+        {
+            float agl = AglMeters;
+            if (float.IsInfinity(agl) || float.IsNaN(agl)) return 0f;
+            var s = SpaceFlightSettings.Active;
+            var a = s != null ? s.approachScale : null;
+            float limit = a != null ? a.lowAltitudeLimitM : 500f;
+            float cruise = a != null ? a.lowAltitudeCruiseMps : 100f;
+            float boosted = a != null ? Mathf.Max(cruise, a.lowAltitudeBoostMps) : 150f;
+            float ease = a != null ? Mathf.Max(50f, a.lowAltitudeEaseM) : 1000f;
+            float cap = Mathf.Lerp(cruise, boosted, Mathf.Clamp01(boost01));
+            if (agl <= limit) return cap;
+            if (agl >= limit + ease) return 0f;
+            float ionMax = s != null && s.ion != null ? Mathf.Max(1f, s.ion.maxSpeed * Mathf.Max(1f, s.ion.boostMultiplier)) : 5000f;
+            float u = Mathf.SmoothStep(0f, 1f, (agl - limit) / ease);
+            return Mathf.Exp(Mathf.Lerp(Mathf.Log(cap), Mathf.Log(Mathf.Max(cap, ionMax)), u));
+        }
+
         /// <summary>Updates the shared latch and handling blend. Safe to call more than once a frame.</summary>
         public static void Tick(float dt)
         {

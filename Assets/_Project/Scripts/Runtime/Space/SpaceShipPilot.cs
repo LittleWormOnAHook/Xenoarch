@@ -212,6 +212,17 @@ namespace DMI.Xenoarch.SpaceFlight
 
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            // t796/t797: landed on Tony's Moon with the helm taken (R) and G not yet pressed: the ship is planted. Do not
+            // integrate thrust / turn / flight assist and above all do not run KeepOutOfBodies, which re-seats the focus at
+            // surface + belly (a different height than the gear-seated touchdown) and lifted the ship off the ground.
+            // Takeoff (G) runs under autopilot in Docking mode, so this ends the moment the lift-off starts.
+            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsDescending && !AutopilotActive && d.Mode == SpaceFlightMode.Docked)
+            {
+                Velocity = Vector3.zero; ForwardSpeed = 0f; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
+                Boost = 0f; BoostHeld = false; _mousePitch = 0f; _stick = Vector2.zero; _boostKeyTime = _subKeyTime = 0f;
+                DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
+                return;
+            }
             LandingHeightZone.Tick(dt);
             var ion = s.ion;
             var cam = s.cameras;
@@ -456,11 +467,20 @@ namespace DMI.Xenoarch.SpaceFlight
                 maxF = Mathf.Min(maxF, landCap);
                 side = Mathf.Min(side, landCap * ion.strafeMaxFraction);
             }
+            // t795: under ~500 m AGL: 100 m/s cruise, 150 m/s boosted (eases in/out smoothly, see LandingHeightZone.LowAltitudeCap).
+            float lowCap = LandingHeightZone.LowAltitudeCap(Boost);
+            float reverseMax = ion.maxSpeed * ion.reverseMaxFraction;
+            if (lowCap > 0f)
+            {
+                maxF = Mathf.Min(maxF, lowCap);
+                side = Mathf.Min(side, lowCap);
+                reverseMax = Mathf.Min(reverseMax, lowCap);
+            }
             local.x = Mathf.Clamp(local.x, -side, side);
             local.y = Mathf.Clamp(local.y, -side, side);
             // Forward top speed rises with boost; above it (boost released) the extra speed bleeds off smoothly, no snap.
             if (local.z > maxF) local.z = Mathf.Lerp(local.z, maxF, 1f - Mathf.Exp(-dt * 3f / Mathf.Max(0.05f, ion.boostReleaseSeconds)));
-            local.z = Mathf.Max(local.z, -ion.maxSpeed * ion.reverseMaxFraction);
+            local.z = Mathf.Max(local.z, -reverseMax);
             if (SublightSpeed > 0f)
             {
                 local.z = SublightSpeed;

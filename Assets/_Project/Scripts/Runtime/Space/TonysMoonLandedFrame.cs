@@ -58,6 +58,8 @@ namespace DMI.Xenoarch.SpaceFlight
         float _groundOffset;
         Vector3 _up = Vector3.up;
         float _nextGuard;
+        float _lightReportAt = -1f;
+        bool _lightReported;
         // t783: per-frame ground probe registered on the FirstPersonController while the player is off the ship.
         bool _probeOn;
         bool _diagDone;
@@ -275,6 +277,8 @@ namespace DMI.Xenoarch.SpaceFlight
             GroundGuard();
             Stamp();
             AimSun();
+            if (!_lightReported && _lightReportAt < 0f) _lightReportAt = Time.unscaledTime + 6f;
+            if (_lightReportAt > 0f && Time.unscaledTime >= _lightReportAt) { _lightReportAt = -1f; _lightReported = true; LandedLightingReport.Log(); }
             if (d.Builder != null) d.Builder.ShowShipModel(false);
             UpdateGravity();
             // t788: the ground probe runs whenever the player is on foot (not only "off ship"): standing on the deck or ramp

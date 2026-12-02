@@ -169,7 +169,13 @@ namespace DMI.Xenoarch.Player
             var feet = transform.TransformPoint(_cc.center) - Vector3.up * (_cc.height * 0.5f * s);
             if (!probe(feet, out float gy)) return;
             float gap = feet.y - gy; // + = above the ground
-            if (gap < -0.01f)
+            // t794: a micro-penetration inside the CharacterController skin (0.03) is normal contact, not a fall: lifting by it every
+            // frame popped the capsule and cleared its vertical speed on every bend. Only a real sink gets the lift.
+            if (gap >= -(_cc.skinWidth + 0.02f) && gap < -0.01f)
+            {
+                _probeGrounded = true;
+            }
+            else if (gap < -0.01f)
             {
                 // Under the surface: back on top, vertical speed cleared (stick speed only).
                 transform.position += Vector3.up * (-gap);
@@ -182,8 +188,10 @@ namespace DMI.Xenoarch.Player
             {
                 _probeGrounded = true;
             }
-            else if (wasGrounded && !_cc.isGrounded && gap <= _cc.stepOffset)
+            else if (wasGrounded && !_cc.isGrounded && gap <= _cc.stepOffset + Mathf.Min(0.75f, _planarVelocity.magnitude * Time.deltaTime * 1.2f))
             {
+                // t794: the glue reach grows with the horizontal step (tan ~50 deg slope limit): a sprint over a crater lip at a low
+                // frame rate drops further than stepOffset in one frame and used to start a micro-fall (the "hiccup").
                 // Walking downhill off a crest: keep the feet on the ground instead of a micro-fall.
                 transform.position -= Vector3.up * gap;
                 Physics.SyncTransforms();
