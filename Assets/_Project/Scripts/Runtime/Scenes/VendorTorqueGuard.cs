@@ -19,6 +19,7 @@ namespace DMI.Xenoarch.Scenes
         static Type _type;
         static bool _typeResolved;
         static bool _loopHooked;
+        static int _logged;
 
         struct GuardEarly { }
         struct GuardLate { }
@@ -87,7 +88,7 @@ namespace DMI.Xenoarch.Scenes
             {
                 var mb = found[i] as MonoBehaviour;
                 if (mb == null || !mb.enabled) continue;
-                if (!mb.TryGetComponent<Rigidbody>(out _)) mb.enabled = false;
+                if (!mb.TryGetComponent<Rigidbody>(out _)) { mb.enabled = false; if (_logged < 3) { _logged++; Debug.Log($"[Xenoarch] VendorTorqueGuard: disabled PhysicAddTorqueAtStart on '{mb.name}' (no Rigidbody)."); } }
             }
         }
 

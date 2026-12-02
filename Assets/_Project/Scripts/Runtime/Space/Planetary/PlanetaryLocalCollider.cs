@@ -6,6 +6,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
 namespace DMI.Xenoarch.Planetary
@@ -146,10 +147,88 @@ namespace DMI.Xenoarch.Planetary
         void OnDestroy()
         {
             CompleteEverything();
+            if (_hosted && _patchRoot != null) Destroy(_patchRoot.gameObject);
             foreach (var s in _streamList) { DestroySlot(s.a); DestroySlot(s.b); }
             _streamList.Clear();
             _streams.Clear();
             DisposeBuffers();
+        }
+
+        // ---------------------------------------------------------------- physics scene hosting (t789)
+
+        bool _hosted;
+        Scene _hostScene;
+
+        /// <summary>True while the patch colliders live in another scene (see <see cref="HostPatchesInScene"/>).</summary>
+        public bool PatchesHosted => _hosted;
+
+        /// <summary>
+        /// t789: the space world (this planet, and so its patch colliders) lives in the "Space_System" scene, which is created
+        /// with its OWN Physics3D scene. A CharacterController, rigidbody or Physics.Raycast in the ship / player scene
+        /// (the default physics scene) can therefore never touch a patch: that is why scene raycasts and the capsule
+        /// saw nothing while Collider.Raycast (which ignores physics scenes) hit, and why the player only stayed up through
+        /// the per-frame ground probe. This moves the patch root into <paramref name="scene"/> (the player's) and keeps it
+        /// posed on the planet frame (<see cref="SyncHostedPose"/>), so every collider query in that scene hits the patches natively.
+        /// </summary>
+        public void HostPatchesInScene(Scene scene)
+        {
+            if (_patchRoot == null || Frame == null) return;
+            if (!scene.IsValid() || !scene.isLoaded) { UnhostPatches(); return; }
+            if (_hosted && _hostScene == scene) { SyncHostedPose(); return; }
+            var f = Frame;
+            if (_hosted) UnhostPatches();
+            _patchRoot.SetParent(null, false);
+            _patchRoot.SetPositionAndRotation(f.position, f.rotation);
+            _patchRoot.localScale = f.lossyScale;
+            SceneManager.MoveGameObjectToScene(_patchRoot.gameObject, scene);
+            _hosted = true;
+            _hostScene = scene;
+        }
+
+        /// <summary>Put the patch root back under the planet frame (space scene).</summary>
+        public void UnhostPatches()
+        {
+            if (!_hosted) return;
+            _hosted = false;
+            var f = Frame;
+            if (_patchRoot == null)
+            {
+                // The hosting scene was unloaded under us: its patches are gone. Drop the dead slots and start a fresh root.
+                if (_gen.running) FinishGeneration(syncBake: false);
+                foreach (var s in _streamList) { DestroySlot(s.a); DestroySlot(s.b); }
+                _streamList.Clear();
+                _streams.Clear();
+                if (f != null) MakeRoot(f);
+                return;
+            }
+            if (f == null) { Destroy(_patchRoot.gameObject); _patchRoot = null; return; }
+            SceneManager.MoveGameObjectToScene(_patchRoot.gameObject, f.gameObject.scene);
+            _patchRoot.SetParent(f, false);
+            _patchRoot.localPosition = Vector3.zero;
+            _patchRoot.localRotation = Quaternion.identity;
+            _patchRoot.localScale = Vector3.one;
+        }
+
+        /// <summary>Re-pose a hosted patch root on the planet frame. Call right after the frame moves (before PhysX sync).</summary>
+        public void SyncHostedPose()
+        {
+            if (!_hosted) return;
+            if (_patchRoot == null) { UnhostPatches(); return; }
+            var f = Frame;
+            if (f == null) return;
+            if ((_patchRoot.position - f.position).sqrMagnitude > 1e-8f || Quaternion.Angle(_patchRoot.rotation, f.rotation) > 1e-4f)
+                _patchRoot.SetPositionAndRotation(f.position, f.rotation);
+        }
+
+        void MakeRoot(Transform parent)
+        {
+            var go = new GameObject("Planetary Collision Patches");
+            go.layer = gameObject.layer;
+            _patchRoot = go.transform;
+            _patchRoot.SetParent(parent, false);
+            _patchRoot.localPosition = Vector3.zero;
+            _patchRoot.localRotation = Quaternion.identity;
+            _patchRoot.localScale = Vector3.one;
         }
 
         // ---------------------------------------------------------------- anchors
@@ -260,6 +339,7 @@ namespace DMI.Xenoarch.Planetary
 
         void LateUpdate()
         {
+            SyncHostedPose();
             // Complete inside this frame, before the provider's own LateUpdate may dispose / rebuild its height data.
             if (_gen.running) FinishGeneration(syncBake: false);
         }

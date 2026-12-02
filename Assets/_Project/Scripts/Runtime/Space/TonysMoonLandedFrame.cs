@@ -177,6 +177,11 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_local != null)
             {
                 _local.CollisionLayer = _walkLayer;
+                // t789: the patches must live in the PLAYER's physics scene (the space scene has its own), or the
+                // CharacterController / Physics.Raycast can never touch them.
+                var physScene = _fpc != null ? _fpc.gameObject.scene : _ship.gameObject.scene;
+                _local.HostPatchesInScene(physScene);
+                Debug.Log($"[Xenoarch] Landed frame: collision patches hosted in physics scene '{physScene.name}' (planet frame scene '{(_local.Frame != null ? _local.Frame.gameObject.scene.name : "?")}').");
                 if (_fpc != null)
                     Debug.Log($"[Xenoarch] Landed frame: collision patches on layer {_walkLayer}; player layer {_fpc.gameObject.layer} ignores it: {Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, _walkLayer)}.");
                 Physics.SyncTransforms();
@@ -206,6 +211,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_follower != null) _follower.enabled = true;
             if (_local != null)
             {
+                _local.UnhostPatches();
                 _local.CollisionLayer = -1;
                 _local.RemoveAnchor(PlanetaryLocalCollider.PlayerAnchor);
                 _local.RemoveAnchor(SiteAnchor);
@@ -249,6 +255,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if ((t.position - pos).sqrMagnitude > 4e-6f || Quaternion.Angle(t.rotation, rot) > 1e-3f)
             {
                 t.SetPositionAndRotation(pos, rot);
+                if (_local != null) _local.SyncHostedPose();
                 Physics.SyncTransforms();
             }
         }
@@ -309,8 +316,18 @@ namespace DMI.Xenoarch.SpaceFlight
             var up = f._up;
             // t788: start 3 m above the feet (was 1.6 m): a capsule that slipped further than 1.6 m under the patch was
             // invisible to the probe and fell on for ~2 s until the 3 m GroundGuard caught it (the "fall through, then reset").
-            if (!f._local.RaycastPatches(new Ray(feet + up * 3f, -up), 8f, out var hit)) return false;
-            groundY = hit.point.y;
+            if (f._local.RaycastPatches(new Ray(feet + up * 3f, -up), 8f, out var hit))
+            {
+                groundY = hit.point.y;
+                return true;
+            }
+            // t789: no patch under the feet (the next one is still baking, or the player outran it): fall back to the
+            // authoritative surface (the same height function the patches are built from), so there is never an unsupported
+            // gap at a patch edge.
+            double sr = f._local.SurfaceRadiusAt(feet);
+            float delta = (float)(sr - r);
+            if (Mathf.Abs(delta) > 60f) return false;
+            groundY = (feet + up * delta).y;
             return true;
         }
 
@@ -596,6 +613,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             SetProbe(false);
             if (Instance == this) { Instance = null; Detach(); RestoreGravity(); }
+            if (_local != null) _local.UnhostPatches();
         }
     }
 }
