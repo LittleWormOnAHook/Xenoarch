@@ -1,0 +1,594 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
+
+namespace DMI.Xenoarch.Planetary
+{
+    /// <summary>
+    /// Rolling local planetary collision (NMS-style): instead of cooking colliders for the whole planet, each anchor
+    /// (landing ship, player on foot, rover, equipment) gets one small tangent-plane MeshCollider patch generated from the
+    /// planet's authoritative <see cref="IPlanetHeightSource"/>, so physics matches the rendered terrain anywhere on the
+    /// sphere.
+    /// <para>Pipeline per patch: Burst grid directions → provider's height jobs → Burst vertices / cutout-masked indices
+    /// (completed in LateUpdate before the provider can rebuild) → mesh upload → off-thread <c>Physics.BakeMesh</c> job →
+    /// swap. Every anchor owns two slots (A/B): the active collider stays enabled until the standby one is generated,
+    /// uploaded, cooked and assigned, so there is never a frame without ground.</para>
+    /// </summary>
+    [DefaultExecutionOrder(-200)]
+    public sealed class PlanetaryLocalCollider : MonoBehaviour
+    {
+        public const string ShipAnchor = "ship";
+        public const string PlayerAnchor = "player";
+        public const string SiteAnchor = "site";
+
+        public PlanetaryCollisionSettings settings = new PlanetaryCollisionSettings();
+
+        static readonly List<PlanetaryLocalCollider> s_all = new List<PlanetaryLocalCollider>();
+        public static IReadOnlyList<PlanetaryLocalCollider> All => s_all;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => s_all.Clear();
+
+        IPlanetHeightSource _source;
+        Transform _patchRoot;
+        int _layerOverride = -1;
+        int _cutoutVersion = -1;
+        readonly Dictionary<object, Stream> _streams = new Dictionary<object, Stream>();
+        readonly List<Stream> _streamList = new List<Stream>();
+        readonly List<object> _scratchKeys = new List<object>();
+
+        // Reused job buffers (sized for one patch).
+        int _allocVerts = -1, _allocIndices = -1;
+        NativeArray<double3> _dirs;
+        NativeArray<double> _radii;
+        NativeArray<float3> _verts;
+        NativeArray<byte> _cut;
+        NativeArray<int> _indices;
+        NativeArray<int> _count;
+        NativeArray<float3> _bounds;
+        NativeArray<double4> _cones;
+        int _coneCount;
+
+        Gen _gen;
+        static readonly VertexAttributeDescriptor[] s_layout = { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3) };
+        const MeshUpdateFlags UploadFlags = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
+                                            MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        sealed class Slot
+        {
+            public GameObject go;
+            public Mesh mesh;
+            public MeshCollider col;
+            public double3 centreDir;
+            public bool hasMesh;
+            public bool baking;
+            public JobHandle bake;
+            public NativeArray<long> bakeTicks;
+        }
+
+        sealed class Stream
+        {
+            public object key;
+            public Transform anchor;           // null = pinned at a fixed planet-relative point
+            public Slot a, b;
+            public Slot active;
+            public bool hasPatch;
+            public double3 patchDir;
+            public double3 pinnedDir;
+            public bool havePinned;
+            public double3 lastLocal;
+            public double3 velocity;
+            public bool haveLast;
+            public bool dirty;
+            public Slot Standby => active == a ? b : a;
+        }
+
+        struct Gen
+        {
+            public bool running;
+            public Stream stream;
+            public Slot slot;
+            public double3 centre;
+            public JobHandle handle;
+            public IDisposable scratch;
+            public long startTicks;
+        }
+
+        // ---------------------------------------------------------------- setup
+
+        public IPlanetHeightSource Source => _source;
+        public Transform Frame => _source != null ? _source.Frame : null;
+        public bool Ready => _source != null && _source.IsReady && _source.Frame != null;
+
+        /// <summary>Physics layer for every patch (-1 = the planet frame's layer).</summary>
+        public int CollisionLayer
+        {
+            get => _layerOverride >= 0 ? _layerOverride : (Frame != null ? Frame.gameObject.layer : gameObject.layer);
+            set
+            {
+                _layerOverride = value;
+                int l = CollisionLayer;
+                foreach (var s in _streamList) { SetLayer(s.a, l); SetLayer(s.b, l); }
+            }
+        }
+
+        public void Init(IPlanetHeightSource source, PlanetaryCollisionSettings s)
+        {
+            _source = source;
+            if (s != null) settings = s.Clone();
+            settings.Sanitize();
+            if (_patchRoot == null)
+            {
+                var go = new GameObject("Planetary Collision Patches");
+                go.layer = gameObject.layer;
+                _patchRoot = go.transform;
+                _patchRoot.SetParent(source != null && source.Frame != null ? source.Frame : transform, false);
+                _patchRoot.localPosition = Vector3.zero;
+                _patchRoot.localRotation = Quaternion.identity;
+                _patchRoot.localScale = Vector3.one;
+            }
+        }
+
+        void OnEnable() { if (!s_all.Contains(this)) s_all.Add(this); }
+
+        void OnDisable()
+        {
+            s_all.Remove(this);
+            CompleteEverything();
+        }
+
+        void OnDestroy()
+        {
+            CompleteEverything();
+            foreach (var s in _streamList) { DestroySlot(s.a); DestroySlot(s.b); }
+            _streamList.Clear();
+            _streams.Clear();
+            DisposeBuffers();
+        }
+
+        // ---------------------------------------------------------------- anchors
+
+        /// <summary>Track <paramref name="anchor"/> with its own rolling patch (null removes it).</summary>
+        public void SetAnchor(object key, Transform anchor)
+        {
+            if (key == null) return;
+            if (anchor == null) { RemoveAnchor(key); return; }
+            var s = GetOrCreate(key);
+            if (s.anchor != anchor) { s.anchor = anchor; s.haveLast = false; s.havePinned = false; }
+        }
+
+        /// <summary>Keep a patch pinned at a fixed planet-relative point (parked ship, deployed equipment, dig site).</summary>
+        public void SetPinned(object key, Vector3 worldPoint)
+        {
+            if (key == null || Frame == null) return;
+            var s = GetOrCreate(key);
+            s.anchor = null;
+            var dir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+            if (!s.havePinned || math.dot(dir, s.pinnedDir) < 0.9999999) s.dirty = true;
+            s.pinnedDir = dir;
+            s.havePinned = true;
+        }
+
+        public void RemoveAnchor(object key)
+        {
+            if (key == null || !_streams.TryGetValue(key, out var s)) return;
+            if (_gen.running && _gen.stream == s) FinishGeneration(syncBake: false);
+            CompleteBake(s.a); CompleteBake(s.b);
+            DestroySlot(s.a); DestroySlot(s.b);
+            _streams.Remove(key);
+            _streamList.Remove(s);
+        }
+
+        public bool HasAnchor(object key) => key != null && _streams.ContainsKey(key);
+
+        Stream GetOrCreate(object key)
+        {
+            if (_streams.TryGetValue(key, out var s)) return s;
+            s = new Stream { key = key };
+            s.a = CreateSlot(key + " A");
+            s.b = CreateSlot(key + " B");
+            s.active = s.b; // first generation goes into A
+            _streams[key] = s;
+            _streamList.Add(s);
+            return s;
+        }
+
+        Slot CreateSlot(string name)
+        {
+            var go = new GameObject("Collision Patch " + name);
+            go.layer = CollisionLayer;
+            go.transform.SetParent(_patchRoot != null ? _patchRoot : transform, false);
+            var mesh = new Mesh { name = "Planetary Collision Patch " + name, hideFlags = HideFlags.DontSave };
+            mesh.MarkDynamic();
+            var col = go.AddComponent<MeshCollider>();
+            col.cookingOptions = settings.cookingOptions;
+            col.enabled = false;
+            return new Slot { go = go, mesh = mesh, col = col, bakeTicks = new NativeArray<long>(1, Allocator.Persistent) };
+        }
+
+        static void SetLayer(Slot s, int layer) { if (s != null && s.go != null) s.go.layer = layer; }
+
+        void DestroySlot(Slot s)
+        {
+            if (s == null) return;
+            CompleteBake(s);
+            if (s.bakeTicks.IsCreated) s.bakeTicks.Dispose();
+            if (s.col != null) s.col.sharedMesh = null;
+            if (s.mesh != null) Destroy(s.mesh);
+            if (s.go != null) Destroy(s.go);
+            s.mesh = null; s.go = null; s.col = null; s.hasMesh = false;
+        }
+
+        // ---------------------------------------------------------------- frame loop
+
+        void Update()
+        {
+            if (_source == null) return;
+            PollBakes();
+            if (!Ready || _gen.running) return;
+            if (PlanetaryCutoutRegistry.Version != _cutoutVersion)
+            {
+                _cutoutVersion = PlanetaryCutoutRegistry.Version;
+                foreach (var s in _streamList) s.dirty = true;
+            }
+
+            // One patch generation in flight per planet; the most urgent anchor (no ground yet, then farthest off-centre) wins.
+            Stream best = null;
+            double bestScore = 0;
+            double3 bestDir = default;
+            foreach (var s in _streamList)
+            {
+                if (!TryWantedCentre(s, out var dir, out double score)) continue;
+                if (s.Standby.baking) continue;
+                if (best == null || score > bestScore) { best = s; bestScore = score; bestDir = dir; }
+            }
+            if (best != null) StartGeneration(best, bestDir);
+        }
+
+        void LateUpdate()
+        {
+            // Complete inside this frame, before the provider's own LateUpdate may dispose / rebuild its height data.
+            if (_gen.running) FinishGeneration(syncBake: false);
+        }
+
+        /// <summary>Where this stream's patch should be; false if no new patch is needed now.</summary>
+        bool TryWantedCentre(Stream s, out double3 dir, out double score)
+        {
+            dir = default;
+            score = 0;
+            var frame = Frame;
+            if (s.anchor == null)
+            {
+                if (!s.havePinned) return false;
+                dir = s.pinnedDir;
+                if (s.hasPatch && !s.dirty && math.dot(dir, s.patchDir) > 0.9999999) return false;
+                score = s.hasPatch ? 1.0 : 1e6;
+                return true;
+            }
+
+            var local = (double3)(float3)frame.InverseTransformPoint(s.anchor.position);
+            double r = math.length(local);
+            if (r < 1.0) return false;
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            if (s.haveLast)
+            {
+                var v = (local - s.lastLocal) / dt;
+                // Teleports, realignment and floating-origin snaps are not motion.
+                if (math.lengthsq(v) > 2000.0 * 2000.0) v = double3.zero;
+                s.velocity = math.lerp(s.velocity, v, 0.35);
+            }
+            s.lastLocal = local;
+            s.haveLast = true;
+
+            double half = settings.patchSizeMeters * 0.5;
+            var lead = s.velocity * settings.predictiveLeadSeconds;
+            // Only the tangential part moves the patch; vertical speed (descent) does not.
+            var up = local / r;
+            lead -= up * math.dot(lead, up);
+            double leadLen = math.length(lead);
+            double maxLead = half * settings.maxLeadFraction;
+            if (leadLen > maxLead) lead *= maxLead / leadLen;
+            dir = math.normalize(local + lead);
+
+            double alt = r - (_source.BaseRadius + _source.MaxReliefMeters);
+            if (alt > settings.enableThresholdAglMeters) return false;
+
+            if (!s.hasPatch) { score = 1e6; return true; }
+            double off = math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * _source.BaseRadius;
+            if (!s.dirty && off < settings.recenterDistanceMeters) return false;
+            score = s.dirty ? 1e5 + off : off;
+            return true;
+        }
+
+        bool StartGeneration(Stream s, double3 centre)
+        {
+            settings.Sanitize();
+            EnsureBuffers();
+            var slot = s.Standby;
+            if (slot.baking) return false;
+
+            int n = settings.gridResolution;
+            int n1 = n + 1;
+            double R = _source.BaseRadius;
+            double half = settings.patchSizeMeters * 0.5;
+            var helper = math.abs(centre.y) < 0.95 ? new double3(0, 1, 0) : new double3(1, 0, 0);
+            var ta = math.normalize(math.cross(helper, centre));
+            var tb = math.cross(centre, ta); // cross(ta, tb) == centre → outward triangle winding
+
+            long t0 = Stopwatch.GetTimestamp();
+            new PlanetaryCollisionJobs.BuildDirectionsJob
+            {
+                Centre = centre, TangentA = ta, TangentB = tb, BaseRadius = R,
+                HalfSize = half, Cell = settings.patchSizeMeters / n, VertsPerEdge = n1, Directions = _dirs
+            }.Run(n1 * n1);
+
+            if (!_source.TryScheduleSurfaceRadii(_dirs, _radii, out var heights, out var scratch))
+                return false;
+
+            FillCones();
+            var vh = new PlanetaryCollisionJobs.BuildVerticesJob
+            {
+                Directions = _dirs, Radii = _radii, CutoutCones = _cones, CutoutCount = _coneCount,
+                Origin = centre * R, Vertices = _verts, Cut = _cut
+            }.Schedule(n1 * n1, 128, heights);
+            var ih = new PlanetaryCollisionJobs.BuildIndicesJob
+            {
+                Cells = n, Cut = _cut, Vertices = _verts, Indices = _indices, Count = _count, Bounds = _bounds
+            }.Schedule(vh);
+            JobHandle.ScheduleBatchedJobs();
+
+            _gen = new Gen { running = true, stream = s, slot = slot, centre = centre, handle = ih, scratch = scratch, startTicks = t0 };
+            s.dirty = false;
+            return true;
+        }
+
+        void FinishGeneration(bool syncBake)
+        {
+            if (!_gen.running) return;
+            var g = _gen;
+            _gen = default;
+            long t0 = Stopwatch.GetTimestamp();
+            g.handle.Complete();
+            long t1 = Stopwatch.GetTimestamp();
+            try { g.scratch?.Dispose(); } catch (Exception e) { Debug.LogWarning("[Planetary] height scratch dispose: " + e.Message); }
+            PlanetaryPerfTelemetry.ReportGeneration(PlanetaryPerfTelemetry.TicksToMs(t1 - g.startTicks), PlanetaryPerfTelemetry.TicksToMs(t1 - t0));
+
+            var slot = g.slot;
+            if (slot == null || slot.mesh == null || !_streamList.Contains(g.stream)) return;
+            int vcount = settings.VertexCount;
+            int icount = _count[0];
+            if (icount < 3)
+            {
+                // Entirely inside cutouts: no ground here on purpose.
+                SwapTo(g.stream, slot, g.centre, empty: true);
+                return;
+            }
+
+            long u0 = Stopwatch.GetTimestamp();
+            slot.col.enabled = false;
+            slot.col.sharedMesh = null; // never edit a mesh a collider is using (forces a main-thread re-cook)
+            var mesh = slot.mesh;
+            mesh.SetVertexBufferParams(vcount, s_layout);
+            mesh.SetVertexBufferData(_verts, 0, 0, vcount, 0, UploadFlags);
+            mesh.SetIndexBufferParams(icount, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(_indices, 0, 0, icount, UploadFlags);
+            var b = new Bounds();
+            b.SetMinMax(_bounds[0], _bounds[1]);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, icount) { vertexCount = vcount, bounds = b }, UploadFlags);
+            mesh.bounds = b;
+            slot.go.transform.localPosition = (Vector3)(float3)(g.centre * _source.BaseRadius);
+            slot.go.transform.localRotation = Quaternion.identity;
+            slot.centreDir = g.centre;
+            slot.hasMesh = true;
+            PlanetaryPerfTelemetry.ReportUpload(PlanetaryPerfTelemetry.TicksToMs(Stopwatch.GetTimestamp() - u0));
+
+            var job = new PlanetaryCollisionJobs.BakeMeshJob { Mesh = mesh.GetEntityId(), Options = settings.cookingOptions, ElapsedTicks = slot.bakeTicks };
+            if (syncBake)
+            {
+                job.Execute();
+                PlanetaryPerfTelemetry.ReportBake(PlanetaryPerfTelemetry.TicksToMs(slot.bakeTicks[0]));
+                SwapTo(g.stream, slot, g.centre, empty: false);
+            }
+            else
+            {
+                slot.bake = job.Schedule();
+                slot.baking = true;
+                JobHandle.ScheduleBatchedJobs();
+            }
+        }
+
+        void PollBakes()
+        {
+            for (int i = 0; i < _streamList.Count; i++)
+            {
+                var s = _streamList[i];
+                var slot = s.Standby;
+                if (!slot.baking || !slot.bake.IsCompleted) continue;
+                slot.bake.Complete();
+                slot.baking = false;
+                PlanetaryPerfTelemetry.ReportBake(PlanetaryPerfTelemetry.TicksToMs(slot.bakeTicks[0]));
+                SwapTo(s, slot, slot.centreDir, empty: false);
+            }
+        }
+
+        void SwapTo(Stream s, Slot slot, double3 centre, bool empty)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            var old = s.active;
+            if (!empty)
+            {
+                slot.col.cookingOptions = settings.cookingOptions; // must match the bake to reuse the cooked data
+                slot.col.sharedMesh = slot.mesh;
+                slot.go.layer = CollisionLayer;
+                slot.col.enabled = true;
+            }
+            else
+            {
+                slot.col.enabled = false;
+            }
+            if (old != null && old != slot && old.col != null) old.col.enabled = false;
+            s.active = slot;
+            s.patchDir = centre;
+            s.hasPatch = true;
+            PlanetaryPerfTelemetry.ReportSwap(PlanetaryPerfTelemetry.TicksToMs(Stopwatch.GetTimestamp() - t0));
+        }
+
+        void CompleteBake(Slot s)
+        {
+            if (s == null || !s.baking) return;
+            s.bake.Complete();
+            s.baking = false;
+        }
+
+        void CompleteEverything()
+        {
+            if (_gen.running) FinishGeneration(syncBake: false);
+            foreach (var s in _streamList)
+            {
+                if (s.Standby.baking)
+                {
+                    s.Standby.bake.Complete();
+                    s.Standby.baking = false;
+                    SwapTo(s, s.Standby, s.Standby.centreDir, empty: false);
+                }
+                CompleteBake(s.a); CompleteBake(s.b);
+            }
+        }
+
+        // ---------------------------------------------------------------- synchronous ground (airlock exit, spawn)
+
+        /// <summary>
+        /// Guarantees a cooked, enabled patch under <paramref name="worldPoint"/> right now (one patch generated and baked
+        /// synchronously if no active patch covers it). Returns false if the height source is not ready.
+        /// </summary>
+        public bool EnsureGroundNow(Vector3 worldPoint, object key)
+        {
+            if (!Ready || key == null) return false;
+            if (Covers(worldPoint, settings.patchSizeMeters * 0.25f)) return true;
+            if (_gen.running) FinishGeneration(syncBake: false);
+            var s = GetOrCreate(key);
+            if (s.anchor == null)
+            {
+                s.pinnedDir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+                s.havePinned = true;
+            }
+            var standby = s.Standby;
+            if (standby.baking)
+            {
+                standby.bake.Complete();
+                standby.baking = false;
+                SwapTo(s, standby, standby.centreDir, empty: false);
+                if (Covers(worldPoint, settings.patchSizeMeters * 0.25f)) return true;
+            }
+            var dir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+            PlanetaryPerfTelemetry.Marker("collider-sync-patch");
+            if (!StartGeneration(s, dir)) return false;
+            FinishGeneration(syncBake: true);
+            return s.active != null && s.active.col != null && s.active.col.enabled;
+        }
+
+        /// <summary>True if an enabled patch contains the point (with <paramref name="marginMeters"/> from its edge).</summary>
+        public bool Covers(Vector3 worldPoint, float marginMeters = 0f)
+        {
+            if (Frame == null) return false;
+            var dir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+            double reach = settings.patchSizeMeters * 0.5 - marginMeters;
+            if (reach <= 0) return false;
+            foreach (var s in _streamList)
+            {
+                var a = s.active;
+                if (a == null || a.col == null || !a.col.enabled || !a.hasMesh) continue;
+                double off = math.acos(math.clamp(math.dot(dir, a.centreDir), -1.0, 1.0)) * _source.BaseRadius;
+                if (off <= reach) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Raycast against this planet's enabled collision patches only.</summary>
+        public bool RaycastPatches(Ray ray, float maxDistance, out RaycastHit hit)
+        {
+            hit = default;
+            bool any = false;
+            float best = float.MaxValue;
+            foreach (var s in _streamList)
+            {
+                var a = s.active;
+                if (a == null || a.col == null || !a.col.enabled) continue;
+                if (a.col.Raycast(ray, out var h, maxDistance) && h.distance < best) { best = h.distance; hit = h; any = true; }
+            }
+            return any;
+        }
+
+        public bool IsPatchCollider(Collider c)
+        {
+            if (c == null) return false;
+            foreach (var s in _streamList) if ((s.a != null && s.a.col == c) || (s.b != null && s.b.col == c)) return true;
+            return false;
+        }
+
+        /// <summary>Authoritative surface radius (m) under a world point; falls back to the base radius.</summary>
+        public double SurfaceRadiusAt(Vector3 worldPoint)
+        {
+            if (!Ready) return _source != null ? _source.BaseRadius : 0.0;
+            var dir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+            return _source.SampleSurfaceRadius(dir);
+        }
+
+        /// <summary>Planet-frame unit direction of a world point (stable planet-relative coordinate).</summary>
+        public double3 PlanetDirection(Vector3 worldPoint) =>
+            Frame == null ? new double3(0, 1, 0) : math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+
+        // ---------------------------------------------------------------- buffers
+
+        void EnsureBuffers()
+        {
+            int v = settings.VertexCount, ix = settings.MaxIndexCount;
+            if (v == _allocVerts && ix == _allocIndices && _dirs.IsCreated) return;
+            DisposeBuffers();
+            _dirs = new NativeArray<double3>(v, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _radii = new NativeArray<double>(v, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _verts = new NativeArray<float3>(v, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _cut = new NativeArray<byte>(v, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            _indices = new NativeArray<int>(ix, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _count = new NativeArray<int>(1, Allocator.Persistent);
+            _bounds = new NativeArray<float3>(2, Allocator.Persistent);
+            _allocVerts = v;
+            _allocIndices = ix;
+        }
+
+        void FillCones()
+        {
+            var list = PlanetaryCutoutRegistry.Get(_source.BodyId);
+            int need = Mathf.Max(1, list.Count);
+            if (!_cones.IsCreated || _cones.Length < need)
+            {
+                if (_cones.IsCreated) _cones.Dispose();
+                _cones = new NativeArray<double4>(Mathf.NextPowerOfTwo(need), Allocator.Persistent);
+            }
+            double R = _source.BaseRadius;
+            for (int i = 0; i < list.Count; i++) _cones[i] = list[i].ToCone(R);
+            _coneCount = list.Count;
+        }
+
+        void DisposeBuffers()
+        {
+            if (_gen.running) { _gen.handle.Complete(); _gen.scratch?.Dispose(); _gen = default; }
+            if (_dirs.IsCreated) _dirs.Dispose();
+            if (_radii.IsCreated) _radii.Dispose();
+            if (_verts.IsCreated) _verts.Dispose();
+            if (_cut.IsCreated) _cut.Dispose();
+            if (_indices.IsCreated) _indices.Dispose();
+            if (_count.IsCreated) _count.Dispose();
+            if (_bounds.IsCreated) _bounds.Dispose();
+            if (_cones.IsCreated) _cones.Dispose();
+            _allocVerts = _allocIndices = -1;
+        }
+    }
+}

@@ -1,4 +1,5 @@
-﻿using DMI.Xenoarch.SpaceFlight;
+﻿using DMI.Xenoarch.Planetary;
+using DMI.Xenoarch.SpaceFlight;
 using SpaceGraphicsToolkit;
 using SpaceGraphicsToolkit.Landscape;
 using UnityEngine;
@@ -47,21 +48,21 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
-                // NMS-style near field: ~5 m finest triangles (~0.6 m vertex spacing at the observer, like a Unity
-                // Terrain). The distance quadtree keeps far terrain coarse and cheap.
+                // Visual-only quadtree: ~18 m finest triangles (depth 18 at 60 km, ~2.3 m vertex spacing at the
+                // observer). Physics never comes from SGT: see PlanetaryLocalCollider below.
                 landscape.MinimumTriangleSize = MinimumTriangleSizeFor(radius);
                 landscape.Detail = LodDetail;
                 landscape.InitDetail = LodInitDetail;
                 landscape.LodBudget = LodBudgetSeconds;
                 landscape.LodSteps = LodStepsPerUpdate;
-                var col = landscape.GetComponent<SgtLandscapeCollider>();
-                if (col == null) col = landscape.gameObject.AddComponent<SgtLandscapeCollider>();
-                // Match the visual LOD so the collider is not a coarser, lower shell the ship can slip under.
-                col.MinimumTriangleSize = landscape.MinimumTriangleSize;
-                // SgtLandscapeCollider caches its max depth in OnEnable (with its 0.5 m default, before we set the size),
-                // and only enables chunks at exactly that depth. Re-enable so the finest visual chunks get live colliders.
-                col.enabled = false;
-                col.enabled = true;
+                // No whole-planet PhysX: SgtLandscapeCollider only enables chunks at its max depth, so ground under a
+                // fresh airlock exit could be missing (fall-through) while every refined chunk cooked a MeshCollider.
+                var sgtCol = landscape.GetComponent<SgtLandscapeCollider>();
+                if (sgtCol != null)
+                {
+                    sgtCol.enabled = false;
+                    Object.Destroy(sgtCol);
+                }
                 var mat = ResolveLandscapeMaterial();
                 if (mat == null)
                 {
@@ -73,8 +74,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var albedo = LoadMoonAlbedoTexture();
                 if (albedo != null) landscape.AlbedoTex = albedo;
                 ApplyMoonTextures(mat, albedo);
-                // Sol casts real shadows across craters and the parked ship on foot.
-                landscape.CastShadows = true;
+                // Receives Sol shadows from the ship / player / rover. Casting would draw the whole 60 km quadtree into
+                // the shadow map; localized terrain self-shadowing is a later step.
+                landscape.CastShadows = false;
                 landscape.ReceiveShadows = true;
                 landscape.CompressBounds = false;
                 root.AddComponent<OwnedMaterial>().material = mat;
@@ -134,8 +136,19 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     hold.texture = height;
                 }
 
+                // One authoritative height function for visuals, collision, landing and POIs.
+                var heights = landscape.gameObject.AddComponent<SgtPlanetHeightSource>();
+                heights.landscape = landscape;
+                heights.bodyId = DMI.Xenoarch.Galaxy.TonysMoonIds.BodyId;
+                heights.extraReliefMeters = (HillReliefM + BumpReliefM) * 0.5f;
+                var local = landscape.gameObject.AddComponent<PlanetaryLocalCollider>();
+                var cs = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.planetaryCollision : null;
+                local.Init(heights, cs ?? new PlanetaryCollisionSettings());
+                TonysMoonPlanetForgeHook.LocalCollider = local;
+
                 var query = root.AddComponent<SurfaceRadiusQuery>();
                 query.landscape = landscape;
+                query.heights = heights;
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
                 TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
                 TonysMoonPlanetForgeHook.CloseUpRoot = root;
@@ -157,18 +170,17 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
         // ---------------------------------------------------------------- terrain tuning (t726–t737)
 
-        /// <summary>Finest SGT triangle (m). 5 m ≈ 0.6 m vertex spacing (8×8 tessellation) at the observer.</summary>
-        const float FinestTriangleM = 5f;
-        /// <summary>Quadtree detail (CW default 5). Higher refines a little further out from the observer.</summary>
-        const float LodDetail = 6f;
+        /// <summary>Finest SGT triangle (m) on the 60 km reference moon, clamped 16–20 m (depth 18; ≈2.3 m vertex
+        /// spacing with SGT's 8×8 tessellation). Visual only; collision is the rolling Burst patch.</summary>
+        const float FinestTriangleM = 18f;
+        /// <summary>Quadtree detail (CW default 5).</summary>
+        const float LodDetail = 5f;
         /// <summary>Detail used on the first build after a swap/rebuild (CW default 0 = coarsest).</summary>
-        const float LodInitDetail = 2f;
+        const float LodInitDetail = 1f;
         /// <summary>Seconds per frame SGT may spend on LOD (CW default 0.001 s).</summary>
-        const float LodBudgetSeconds = 0.004f;
+        const float LodBudgetSeconds = 0.002f;
         /// <summary>LOD chunks per update (CW default 30).</summary>
-        const int LodStepsPerUpdate = 90;
-        /// <summary>Synchronous ForceUpdateLOD passes before a height sample (landing, airlock).</summary>
-        const int PrepareIterations = 4;
+        const int LodStepsPerUpdate = 28;
         /// <summary>Macro relief on the reference 60 km moon (m), clamped 160–240 m.</summary>
         const float MacroReliefAt60Km = 200f;
         /// <summary>Near-field hills / small craters: tile size and range (m).</summary>
@@ -184,7 +196,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         /// <summary>Rock on slopes steeper than this (deg).</summary>
         const float RockMinSlopeDeg = 24f, RockSlopeFalloffDeg = 10f;
 
-        static float MinimumTriangleSizeFor(float radius) => Mathf.Clamp(radius * (FinestTriangleM / 60000f), 4f, 6f);
+        static float MinimumTriangleSizeFor(float radius) => Mathf.Clamp(radius * (FinestTriangleM / 60000f), 16f, 20f);
 
         static float MacroReliefFor(float radius) => Mathf.Clamp(radius * (MacroReliefAt60Km / 60000f), 160f, 240f);
 
@@ -610,10 +622,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             return t;
         }
 
-        /// <summary>CPU sample of the same height formula SGT uses: radius + (sample - midpoint) * range.</summary>
+        /// <summary>Surface radius queries for landing / airlock / POIs, from the authoritative SGT height function.</summary>
         sealed class SurfaceRadiusQuery : MonoBehaviour
         {
             public SgtSphereLandscape landscape;
+            public SgtPlanetHeightSource heights;
 
             void OnEnable()
             {
@@ -622,22 +635,18 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
             void OnDestroy()
             {
-                TonysMoonPlanetForgeHook.ClearSurfaceQuery();
+                if (TonysMoonPlanetForgeHook.CloseUpRoot == gameObject) TonysMoonPlanetForgeHook.ClearSurfaceQuery();
             }
 
+            /// <summary>Only syncs LOD observers. No synchronous ForceUpdateLOD / CompleteAllPendingJobs: heights come from
+            /// the LOD-independent authoritative function, and ground contact from the rolling collision patch, so the
+            /// budgeted async LOD can refine without main-thread stalls.</summary>
             public void Prepare()
             {
                 if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
                 if (landscape == null) return;
-                // Refine the visual / collider LOD at the observers now. Never MarkForRebuild here: that disposes the
-                // whole quadtree and restarts it at InitDetail, so the ground under a landing ship was coarse.
                 var hook = landscape.GetComponent<SpaceCameraObserver>();
                 if (hook != null) hook.Sync();
-                for (int i = 0; i < PrepareIterations; i++)
-                {
-                    landscape.ForceUpdateLOD();
-                    landscape.CompleteAllPendingJobs();
-                }
             }
 
             public float Sample(Vector3 dirFromCentre)
@@ -650,59 +659,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var localDir = landscape.transform.InverseTransformDirection(dirFromCentre);
                 if (localDir.sqrMagnitude < 1e-8f) localDir = Vector3.up;
                 localDir.Normalize();
-                var worldDir = landscape.transform.TransformDirection(localDir).normalized;
-                var centre = landscape.transform.position;
                 float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
                 float r = landscape.Radius * scale;
-                float maxDisp = Mathf.Abs(landscape.HeightRange) * scale;
-                // Official SGT displacement (same jobs as the rendered mesh), plus a neighbourhood and rays.
-                float analytic = NeighborhoodRadius(localDir, r);
-                float surface = analytic > 100f ? analytic : r;
-
-                // Inward from well above the peak, and outward from just above the centre so a ship
-                // already under the mesh still finds the visual / collider shell.
-                float above = r + maxDisp + 8000f;
-                if (TryRayRadius(centre + worldDir * above, -worldDir, above + maxDisp + 8000f, centre, r, maxDisp, out float hitR))
-                    surface = Mathf.Max(surface, hitR);
-                if (TryRayRadius(centre + worldDir * 25f, worldDir, above, centre, r, maxDisp, out hitR))
-                    surface = Mathf.Max(surface, hitR);
-                return surface;
-            }
-
-            bool TryRayRadius(Vector3 origin, Vector3 rayDir, float maxDist, Vector3 centre, float r, float maxDisp, out float worldR)
-            {
-                worldR = 0f;
-                bool any = false;
-                var hits = Physics.RaycastAll(origin, rayDir, maxDist, ~0, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < hits.Length; i++)
-                {
-                    var h = hits[i];
-                    if (h.collider == null) continue;
-                    // Landscape colliders only: the hull blocker, beacon and player share the walk layer on foot and
-                    // would otherwise read as "ground" and lift the parked ship onto itself.
-                    bool onLandscape = landscape != null && (h.collider.transform == landscape.transform || h.collider.transform.IsChildOf(landscape.transform));
-                    if (!onLandscape) continue;
-                    float live = Vector3.Distance(centre, h.point);
-                    if (live <= r - maxDisp - 2000f || live >= r + maxDisp + 2000f) continue;
-                    if (!any || live > worldR) { worldR = live; any = true; }
-                }
-                return any;
-            }
-
-            float NeighborhoodRadius(Vector3 localDir, float worldRadius)
-            {
-                float best = OfficialRadius(localDir, worldRadius);
-                // ~120 m arc on the close-up sphere — covers the hull footprint.
-                float arc = 120f / Mathf.Max(worldRadius, 1f);
-                var tan = Vector3.Cross(localDir, Mathf.Abs(localDir.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
-                var bit = Vector3.Cross(localDir, tan).normalized;
-                for (int i = 0; i < 4; i++)
-                {
-                    float a = i * 90f * Mathf.Deg2Rad;
-                    var d = (localDir + (tan * Mathf.Cos(a) + bit * Mathf.Sin(a)) * arc).normalized;
-                    best = Mathf.Max(best, OfficialRadius(d, worldRadius));
-                }
-                return best;
+                // Exactly the authoritative SGT displacement (the same jobs as the rendered mesh and the collision
+                // patch). No raycasts: they were 16 km RaycastAll calls against every cooked chunk, several times per
+                // sample, and the result would only ever equal this function.
+                return OfficialRadius(localDir, r);
             }
 
             /// <summary>
@@ -716,11 +678,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 localDir.Normalize();
                 try
                 {
-                    var local = new Unity.Mathematics.double3(localDir.x, localDir.y, localDir.z) * landscape.Radius;
-                    var pt = landscape.GetLocalPoint(local);
-                    var world = landscape.transform.TransformPoint(new Vector3((float)pt.x, (float)pt.y, (float)pt.z));
-                    float live = Vector3.Distance(landscape.transform.position, world);
-                    if (live > 100f) return live;
+                    if (heights != null && heights.IsReady)
+                    {
+                        double rr = heights.SampleSurfaceRadius(new Unity.Mathematics.double3(localDir.x, localDir.y, localDir.z));
+                        float scale = Mathf.Max(1e-4f, landscape.transform.lossyScale.x);
+                        if (rr > 100.0) return (float)(rr * scale);
+                    }
                 }
                 catch (System.Exception)
                 {
@@ -782,10 +745,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
             void LateUpdate()
             {
-                var rs = GetComponentsInChildren<MeshRenderer>(true);
-                if (rs.Length == _lastCount && Time.unscaledTime < _next) return;
-                _lastCount = rs.Length;
+                // Throttled: GetComponentsInChildren allocates, so never scan every frame.
+                if (Time.unscaledTime < _next) return;
                 _next = Time.unscaledTime + 1f;
+                var rs = GetComponentsInChildren<MeshRenderer>(true);
+                if (rs.Length == _lastCount) return;
+                _lastCount = rs.Length;
                 for (int i = 0; i < rs.Length; i++)
                 {
                     var r = rs[i];
@@ -794,7 +759,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     // Sol's StarLight only lights renderers on the SpaceLit rendering layer (URP light layers are on).
                     // Also keep the default bit so the on-foot sun (cabin sun re-aimed at Sol) lights them.
                     r.renderingLayerMask |= (uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    // Terrain receives (ship / player / rover shadows) but does not cast across the whole planet.
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     r.receiveShadows = true;
                 }
             }
@@ -803,6 +769,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         sealed class SpaceCameraObserver : MonoBehaviour
         {
             public SgtSphereLandscape landscape;
+            PlanetaryLocalCollider _local;
             readonly System.Collections.Generic.List<Transform> _want = new System.Collections.Generic.List<Transform>(3);
 
             void LateUpdate() => Sync();
@@ -819,6 +786,15 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     _want.Add(d.CameraRig.SpaceCamera.transform);
                 var ship = d != null && d.Builder != null ? d.Builder.ShipModel : null;
                 if (ship != null && !_want.Contains(ship)) _want.Add(ship);
+                // The ship keeps a rolling collision patch (prepared ahead of touchdown below the enable altitude, and
+                // left in place while it is parked, so ground stays under it when the player walks away).
+                if (_local == null) _local = GetComponent<PlanetaryLocalCollider>();
+                if (_local != null)
+                {
+                    bool shipLive = ship != null && ship.gameObject.activeInHierarchy;
+                    if (shipLive) _local.SetAnchor(PlanetaryLocalCollider.ShipAnchor, ship);
+                    else if (_local.HasAnchor(PlanetaryLocalCollider.ShipAnchor)) _local.RemoveAnchor(PlanetaryLocalCollider.ShipAnchor);
+                }
                 if (TonysMoonVisit.IsActive)
                 {
                     var cam = Camera.main;

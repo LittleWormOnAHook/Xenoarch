@@ -590,6 +590,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public PlanetMeshSettings planetMesh = new PlanetMeshSettings();
         public ApproachScaleSettings approachScale = new ApproachScaleSettings();
         public StarTracerSettings starTracers = new StarTracerSettings();
+        [Tooltip("Rolling Burst collision patches around the ship / player / rovers on landable bodies (visual LOD is separate).")]
+        public DMI.Xenoarch.Planetary.PlanetaryCollisionSettings planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
 
         [Serializable]
         public sealed class StarTracerSettings
@@ -631,6 +633,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
                 if (_active.approachScale == null) _active.approachScale = new ApproachScaleSettings();
                 if (_active.starTracers == null) _active.starTracers = new StarTracerSettings();
+                if (_active.planetaryCollision == null) _active.planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
                 return _active;
             }
         }
@@ -649,6 +652,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
             if (approachScale == null) approachScale = new ApproachScaleSettings();
             approachScale.closeUpRadiusKm = Mathf.Clamp(approachScale.closeUpRadiusKm, 10f, 1000f);
+            if (planetaryCollision == null) planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
+            planetaryCollision.Sanitize();
             if (starTracers == null) starTracers = new StarTracerSettings();
             starTracers.count = Mathf.Clamp(starTracers.count, 0, 400);
             starTracers.speedThreshold = Mathf.Clamp(starTracers.speedThreshold, 0f, 500f);

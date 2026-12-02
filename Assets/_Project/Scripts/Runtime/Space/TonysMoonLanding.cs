@@ -1,6 +1,7 @@
 using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -273,8 +274,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var dir = radial.Normalized;
             // Already inside the close-up shell when G is allowed; never replay the atmosphere/entry veil.
             TonysMoonApproach.Instance?.EnsureClose(playFx: false);
-            // Let CloseUpFollower place the sphere and let SGT build high-LOD collider/visuals at this site
-            // before we sample height. A stale / coarse collider would park the ship under the ridges.
+            PlanetaryPerfTelemetry.SetPhase("descent");
+            // Point the LOD observers at this site. Heights come from the authoritative SGT function (LOD-independent),
+            // so no synchronous LOD passes are needed here any more.
             var prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
             if (prepare != null) prepare();
             yield return null;
@@ -319,6 +321,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var touchPos = anchor.position + seatDir * seat;
             o.Focus = touchPos;
             d.StoreShipPose();
+            PlanetaryPerfTelemetry.SetPhase("touchdown", 3f, "landed");
             yield return TouchdownSettle(o, p, d, touchPos, landRot, up);
 
             d.CaptureOrbit(body);
@@ -374,6 +377,7 @@ namespace DMI.Xenoarch.SpaceFlight
             p.BeginAutopilot();
             p.HaltMotion();
             d.SetMode(SpaceFlightMode.Docking);
+            PlanetaryPerfTelemetry.SetPhase("takeoff", 4f, "approach");
             yield return Fly(o, p, d, from, fromRot, hover, look, TakeoffSeconds);
 
             IsTouchedDown = false;
@@ -413,8 +417,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d != null) d.StoreShipPose();
         }
 
-        /// <summary>Straight-down descent whose end radius follows the live surface: every ~0.12 s the LOD at the
-        /// observers is refined and the footprint (collider rays + GetLocalPoint) re-sampled. Never moves below it.</summary>
+        /// <summary>Straight-down descent onto the authoritative surface (footprint re-sampled every ~0.12 s). The
+        /// ship's rolling collision patch is generated ahead of it by PlanetaryLocalCollider. Never moves below it.</summary>
         IEnumerator DescendTracking(SpaceFloatingOrigin o, SpaceShipPilot p, SpaceFlightDirector d, SpaceAnchor anchor,
             SpaceVector3d dir, Quaternion rot, float seconds)
         {
@@ -423,7 +427,7 @@ namespace DMI.Xenoarch.SpaceFlight
             double startR = (o.Focus - anchor.position).Magnitude;
             double targetR = TouchdownRadius(up, rot);
             float t = 0f, resample = 0f;
-            int samples = 0;
+            bool low = false;
             var prev = o.Focus;
             while (t < 1f)
             {
@@ -433,15 +437,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (resample <= 0f || t >= 1f)
                 {
                     resample = 0.12f;
-                    // Synchronous LOD refine every third sample in the lower part of the descent (spreads the cost).
-                    var prep = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
-                    if (prep != null && t > 0.35f && (samples++ % 3 == 0 || t >= 1f)) prep();
                     double live = TouchdownRadius(up, rot);
                     if (live > 100.0) targetR = live;
                 }
                 float s = Mathf.SmoothStep(0f, 1f, t);
                 double r = startR + (targetR - startR) * s;
                 if (r < targetR) r = targetR;
+                if (!low && r - targetR < 500.0) { low = true; PlanetaryPerfTelemetry.SetPhase("descent<500m"); }
                 var pos = anchor.position + dir * r;
                 var vel = dt > 1e-5f ? ((pos - prev) / dt).ToVector3() : Vector3.zero;
                 prev = pos;
@@ -578,8 +580,10 @@ namespace DMI.Xenoarch.SpaceFlight
             // helm / SpaceCamera, which is posed from Focus) on or above the rendered surface.
             // Also runs on foot: if finer LOD refines upward under the parked ship it is lifted onto the new surface.
             if (!IsTouchedDown || _busy) return;
+            // 1 s: nine authoritative samples per check; LOD no longer changes the surface height, so this is only a
+            // safety net.
             if (Time.unscaledTime < _nextClamp) return;
-            _nextClamp = Time.unscaledTime + 0.2f;
+            _nextClamp = Time.unscaledTime + 1f;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
             if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;

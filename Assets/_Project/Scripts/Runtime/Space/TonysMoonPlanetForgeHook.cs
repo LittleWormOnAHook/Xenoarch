@@ -13,7 +13,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Func<Transform, float, GameObject> Create;
         /// <summary>Sample the displaced surface radius (metres) along a direction from the close-up sphere's centre. Null when no close-up is active.</summary>
         public static Func<Vector3, float> SampleSurfaceRadius;
-        /// <summary>Force the close-up landscape + collider to rebuild at the current observer before a height sample.</summary>
+        /// <summary>Sync the close-up LOD observers before a height sample (cheap; no synchronous LOD passes).</summary>
         public static Action PrepareSurfaceQuery;
         /// <summary>Load Moon_Albedo_8k for the close-up landscape and the far impostor.</summary>
         public static Func<Texture2D> LoadMoonAlbedo;
@@ -22,6 +22,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public static string LastError;
         /// <summary>Runtime close-up root spawned by the Planet Forge binder, or null when swapped out.</summary>
         public static GameObject CloseUpRoot;
+        /// <summary>Rolling Burst collision patches for the active close-up planet (the only planet physics), or null.</summary>
+        public static DMI.Xenoarch.Planetary.PlanetaryLocalCollider LocalCollider;
 
         public static bool Ready => Create != null;
 
@@ -30,6 +32,10 @@ namespace DMI.Xenoarch.SpaceFlight
             SampleSurfaceRadius = null;
             PrepareSurfaceQuery = null;
             CloseUpRoot = null;
+            LocalCollider = null;
         }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => ClearSurfaceQuery();
     }
 }

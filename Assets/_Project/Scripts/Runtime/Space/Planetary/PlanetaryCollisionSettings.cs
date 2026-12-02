@@ -1,0 +1,55 @@
+using System;
+using UnityEngine;
+
+namespace DMI.Xenoarch.Planetary
+{
+    /// <summary>
+    /// Tuning for the rolling local collision patches (<see cref="PlanetaryLocalCollider"/>). One instance per planet;
+    /// the defaults suit a walking player, a rover and a landing ship on a 60 km moon.
+    /// </summary>
+    [Serializable]
+    public sealed class PlanetaryCollisionSettings
+    {
+        [Tooltip("Edge length of one rolling collision patch (m).")]
+        [Min(16f)] public float patchSizeMeters = 128f;
+
+        [Tooltip("Cells per patch edge. 64 = 65x65 = 4225 vertices / 8192 triangles (2 m spacing at 128 m).")]
+        [Range(8, 254)] public int gridResolution = 64;
+
+        [Tooltip("A new patch is generated when the predicted anchor point is this far (m, along the surface) from the active patch centre.")]
+        [Min(1f)] public float recenterDistanceMeters = 20f;
+
+        [Tooltip("The patch centre leads the anchor by its velocity x this (s), so a descending ship or a fast rover always has ground ready ahead of it.")]
+        [Range(0f, 3f)] public float predictiveLeadSeconds = 0.35f;
+
+        [Tooltip("Largest lead as a share of the patch half-size, so a very fast anchor never leaves its own patch.")]
+        [Range(0f, 0.9f)] public float maxLeadFraction = 0.5f;
+
+        [Tooltip("Patches stay off while the anchor is higher than this above the highest possible ground (base radius + max relief), m.")]
+        [Min(0f)] public float enableThresholdAglMeters = 1500f;
+
+        [Tooltip("Emergency safeguard only: lift the player if their feet are this far below the authoritative surface (m) and they are not inside an excavation cutout.")]
+        [Min(0.5f)] public float emergencyClampDepthMeters = 3f;
+
+        [Tooltip("PhysX cooking options. Bake and collider must use the same options so the off-thread bake is reused on assignment.")]
+        public MeshColliderCookingOptions cookingOptions =
+            MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.UseFastMidphase;
+
+        public int VertsPerEdge => gridResolution + 1;
+        public int VertexCount => VertsPerEdge * VertsPerEdge;
+        public int MaxIndexCount => gridResolution * gridResolution * 6;
+
+        public void Sanitize()
+        {
+            patchSizeMeters = Mathf.Max(16f, patchSizeMeters);
+            gridResolution = Mathf.Clamp(gridResolution, 8, 254);
+            recenterDistanceMeters = Mathf.Clamp(recenterDistanceMeters, 1f, patchSizeMeters * 0.45f);
+            predictiveLeadSeconds = Mathf.Clamp(predictiveLeadSeconds, 0f, 3f);
+            maxLeadFraction = Mathf.Clamp(maxLeadFraction, 0f, 0.9f);
+            enableThresholdAglMeters = Mathf.Max(0f, enableThresholdAglMeters);
+            emergencyClampDepthMeters = Mathf.Max(0.5f, emergencyClampDepthMeters);
+        }
+
+        public PlanetaryCollisionSettings Clone() => (PlanetaryCollisionSettings)MemberwiseClone();
+    }
+}

@@ -224,6 +224,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_anchor == null) return;
 
             IsClose = true;
+            DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase("approach");
             if (_farRadius < 0f) _farRadius = _anchor.radius;
             _anchor.radius = CloseUpRadiusMeters;
             HideFar(true);
@@ -256,6 +257,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void RestoreFar(bool playFx)
         {
+            DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase(null);
             if (_closeRoot != null)
             {
                 Destroy(_closeRoot);

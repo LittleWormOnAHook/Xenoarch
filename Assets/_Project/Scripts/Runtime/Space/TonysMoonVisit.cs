@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Interaction;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.UI;
 using UnityEngine;
@@ -11,6 +12,8 @@ namespace DMI.Xenoarch.SpaceFlight
     /// On-foot disembark onto the real Planet Forge moon beside the landed 3P ship. No temporary
     /// Unity Terrain pad is created. The close-up landscape is briefly aligned so the landing radial
     /// is world +Y (CharacterController is world-Y), then restored when the player re-boards.
+    /// Ground is the rolling Burst collision patch (<see cref="PlanetaryLocalCollider"/>): the player is only placed
+    /// once that patch is cooked and a downward ray hits it. The radius clamp is an emergency safeguard only.
     /// </summary>
     [DefaultExecutionOrder(1000)]
     public sealed class TonysMoonVisit : MonoBehaviour
@@ -37,7 +40,14 @@ namespace DMI.Xenoarch.SpaceFlight
 
         int _walkLayer;
         int _spaceLayer = 30;
-        readonly Dictionary<int, int> _layerWas = new Dictionary<int, int>(256);
+        readonly Dictionary<GameObject, int> _layerWas = new Dictionary<GameObject, int>(256);
+        readonly List<Transform> _stampScratch = new List<Transform>(512);
+        float _nextStamp;
+        PlanetaryLocalCollider _local;
+        float _fpcGravityBefore;
+        bool _haveFpcGravity;
+        Camera _viewCam;
+        float _farClipBefore;
         GameObject _hullBlocker;
         GameObject _beacon;
         Vector3 _shipPosAtBlocker;
@@ -126,20 +136,35 @@ namespace DMI.Xenoarch.SpaceFlight
             d.Builder.ShowShipModel(true);
             d.Builder.PoseShipModel(o.FocusWorld, o.FocusRotation, Quaternion.identity);
 
-            StampWalkLayer();
+            StampWalkLayer(force: true);
+            _local = TonysMoonPlanetForgeHook.LocalCollider;
+            if (_local != null) _local.CollisionLayer = _walkLayer;
+            // The alignment rotated the planet frame (and its cooked patches): push the poses to PhysX before raycasts.
+            Physics.SyncTransforms();
+
+            // Gravity only changes once ground is confirmed under the exit.
+            if (!TryPlaceExit(fpc, out var feet, out var look, out var beaconAt))
+            {
+                if (_local != null) { _local.RemoveAnchor("exit"); _local.CollisionLayer = -1; }
+                RestoreAlignment();
+                RestoreLayers();
+                Toast.Show("Surface collision isn't ready yet — try the airlock again.", 4f);
+                return false;
+            }
 
             _gravityBefore = Physics.gravity;
             _haveGravity = true;
-            float g = TonysMoonIds.GravityG * 9.81f;
-            Physics.gravity = new Vector3(0f, -Mathf.Max(0.4f, g), 0f);
-
-            if (!TryPlaceExit(fpc, out var feet, out var look, out var beaconAt))
+            float g = Mathf.Max(0.4f, TonysMoonIds.GravityG * 9.81f);
+            Physics.gravity = new Vector3(0f, -g, 0f);
+            _fpcGravityBefore = fpc.gravity;
+            _haveFpcGravity = true;
+            fpc.gravity = g;
+            // The moon is drawn by the overlay view camera on foot: see the horizon and the surrounding terrain.
+            _viewCam = fpc.ViewCamera;
+            if (_viewCam != null)
             {
-                RestoreAlignment();
-                RestoreLayers();
-                if (_haveGravity) Physics.gravity = _gravityBefore;
-                _haveGravity = false;
-                return false;
+                _farClipBefore = _viewCam.farClipPlane;
+                if (_viewCam.farClipPlane < 12000f) _viewCam.farClipPlane = 12000f;
             }
 
             _hullBlocker = MakeHullBlocker();
@@ -151,6 +176,9 @@ namespace DMI.Xenoarch.SpaceFlight
             _returnRot = fpc.transform.rotation;
             UIState.FlightInputCaptured = false;
             fpc.Teleport(feet, look);
+            if (_local != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, fpc.transform);
+            PlanetaryPerfTelemetry.SetPhase("airlock-exit", 3f, "on-foot");
+            PlanetaryPerfTelemetry.Marker("airlock exit placed");
             Active = this;
             Toast.Show($"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
             return true;
@@ -231,6 +259,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (cc != null) ccSkin = Mathf.Max(cc.skinWidth, 0.08f);
             }
 
+            var lc = TonysMoonPlanetForgeHook.LocalCollider;
             for (int i = 0; i < offsets.Length; i++)
             {
                 var probe = shipPos + offsets[i];
@@ -238,12 +267,19 @@ namespace DMI.Xenoarch.SpaceFlight
                 float surfaceR = TonysMoonLanding.SampledSurfaceRadius(dir);
                 if (surfaceR < 100f) continue;
                 var ground = centreWorld + dir * surfaceR;
-                // Snap onto the live, refined landscape collider (the neighbourhood sample can sit a little above it).
-                if (TryLandscapeHit(centreWorld, dir, surfaceR, out var hitPoint))
+                if (lc != null)
+                {
+                    // Cook (or reuse) the collision patch at this exit, then require a real downward hit on it.
+                    if (!lc.EnsureGroundNow(ground, "exit")) continue;
+                    if (!lc.RaycastPatches(new Ray(ground + dir * 60f, -dir), 160f, out var hit)) continue;
+                    ground = hit.point;
+                }
+                else if (TryLandscapeHit(centreWorld, dir, surfaceR, out var hitPoint))
                 {
                     float live = Vector3.Distance(centreWorld, hitPoint);
                     if (live > surfaceR - 50f) ground = hitPoint;
                 }
+                else continue;
                 // 0.5–1.0 m above the real surface so the capsule is never inside the collider.
                 float hover = Mathf.Clamp(0.7f + ccSkin, 0.5f, 1.0f);
                 feet = ground + dir * hover;
@@ -304,29 +340,34 @@ namespace DMI.Xenoarch.SpaceFlight
             return go;
         }
 
-        void StampWalkLayer()
+        /// <summary>Puts the close-up (and chunks SGT spawned since) on the walk layer. Throttled to 0.5 s and
+        /// allocation-free (reused list); keyed by GameObject (no GetInstanceID).</summary>
+        void StampWalkLayer(bool force = false)
         {
             if (_closeUp == null) return;
-            var ts = _closeUp.GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < ts.Length; i++)
+            if (!force && Time.unscaledTime < _nextStamp) return;
+            _nextStamp = Time.unscaledTime + 0.5f;
+            _closeUp.GetComponentsInChildren(true, _stampScratch);
+            for (int i = 0; i < _stampScratch.Count; i++)
             {
-                var go = ts[i].gameObject;
-                int id = go.GetInstanceID();
-                if (!_layerWas.ContainsKey(id)) _layerWas[id] = go.layer;
+                var go = _stampScratch[i].gameObject;
+                if (go.layer == _walkLayer) continue;
+                if (!_layerWas.ContainsKey(go)) _layerWas[go] = go.layer;
                 go.layer = _walkLayer;
             }
+            _stampScratch.Clear();
         }
 
         void RestoreLayers()
         {
             if (_closeUp == null) { _layerWas.Clear(); return; }
-            var ts = _closeUp.GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < ts.Length; i++)
+            _closeUp.GetComponentsInChildren(true, _stampScratch);
+            for (int i = 0; i < _stampScratch.Count; i++)
             {
-                var go = ts[i].gameObject;
-                int id = go.GetInstanceID();
-                go.layer = _layerWas.TryGetValue(id, out int was) ? was : _spaceLayer;
+                var go = _stampScratch[i].gameObject;
+                go.layer = _layerWas.TryGetValue(go, out int was) ? was : _spaceLayer;
             }
+            _stampScratch.Clear();
             _layerWas.Clear();
         }
 
@@ -358,7 +399,7 @@ namespace DMI.Xenoarch.SpaceFlight
             FollowShip();
             if (Time.unscaledTime >= _nextPlayerClamp)
             {
-                _nextPlayerClamp = Time.unscaledTime + 0.25f;
+                _nextPlayerClamp = Time.unscaledTime + 0.5f;
                 ClampPlayer();
             }
         }
@@ -382,9 +423,15 @@ namespace DMI.Xenoarch.SpaceFlight
             return any;
         }
 
-        /// <summary>If the refined collider ends up above the player's feet (LOD grew under them), lift them onto it.</summary>
+        /// <summary>Emergency safeguard only: if the player is well below the authoritative surface (a physics
+        /// failure) and not inside an excavation cutout, put them back on top. Never fights normal contact or digging.</summary>
         void ClampPlayer()
         {
+            if (_local != null && _local.Ready)
+            {
+                EmergencyClamp();
+                return;
+            }
             var fpc = Player();
             var d = SpaceFlightDirector.Instance;
             if (fpc == null || d == null || d.Origin == null || d.Builder == null) return;
@@ -402,6 +449,30 @@ namespace DMI.Xenoarch.SpaceFlight
             float feetR = Vector3.Distance(centreWorld, feet);
             if (feetR >= groundR - 0.25f) return;
             fpc.Teleport(pos + dir * (groundR - feetR + 0.3f), fpc.transform.rotation);
+        }
+
+        void EmergencyClamp()
+        {
+            var fpc = Player();
+            if (fpc == null) return;
+            var cc = fpc.GetComponent<CharacterController>();
+            var pos = fpc.transform.position;
+            var feet = cc != null ? new Vector3(pos.x, cc.bounds.min.y, pos.z) : pos;
+            var frame = _local.Frame;
+            var localFeet = (Unity.Mathematics.double3)(Unity.Mathematics.float3)frame.InverseTransformPoint(feet);
+            double feetR = Unity.Mathematics.math.length(localFeet);
+            if (feetR < 1.0) return;
+            var unit = localFeet / feetR;
+            double surfaceR = _local.Source.SampleSurfaceRadius(unit);
+            double depth = _local.settings != null ? _local.settings.emergencyClampDepthMeters : 3.0;
+            if (feetR >= surfaceR - depth) return;
+            if (PlanetaryCutoutRegistry.Contains(_local.Source.BodyId, unit, _local.Source.BaseRadius, 1.0)) return;
+            var dir = frame.TransformDirection((Vector3)(Unity.Mathematics.float3)unit).normalized;
+            var ground = frame.TransformPoint((Vector3)(Unity.Mathematics.float3)(unit * surfaceR));
+            _local.EnsureGroundNow(ground, PlanetaryLocalCollider.PlayerAnchor);
+            fpc.Teleport(ground + dir * 1.0f + (pos - feet), fpc.transform.rotation);
+            Debug.LogWarning($"[Planetary] Emergency clamp: player was {(surfaceR - feetR):0.0} m below the surface; re-seated.");
+            PlanetaryPerfTelemetry.Marker("emergency clamp");
         }
 
         /// <summary>Keep the hull blocker on the parked ship when the landing clamp lifts it onto refined ground.</summary>
@@ -502,12 +573,23 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Rendering.XenoarchProbeRig.DetachSurface();
             if (_beacon != null) Destroy(_beacon);
             if (_hullBlocker != null) Destroy(_hullBlocker);
+            if (_local != null)
+            {
+                _local.RemoveAnchor(PlanetaryLocalCollider.PlayerAnchor);
+                _local.RemoveAnchor("exit");
+                _local.CollisionLayer = -1;
+            }
             RestoreLayers();
             RestoreAlignment();
             var fpc = Player();
             if (fpc != null) fpc.Teleport(_returnPos, _returnRot);
+            if (fpc != null && _haveFpcGravity) fpc.gravity = _fpcGravityBefore;
+            _haveFpcGravity = false;
+            if (_viewCam != null) _viewCam.farClipPlane = _farClipBefore;
+            _viewCam = null;
             if (_haveGravity) Physics.gravity = _gravityBefore;
             _haveGravity = false;
+            PlanetaryPerfTelemetry.SetPhase("landed");
             Active = null;
             if (!silent) Toast.Show("Back aboard. Press G to take off when you're ready.", 5f);
             if (gameObject != null) Destroy(gameObject);
@@ -523,6 +605,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Active == this) Active = null;
             if (_haveGravity) Physics.gravity = _gravityBefore;
+            _haveGravity = false;
+            if (_viewCam != null) { _viewCam.farClipPlane = _farClipBefore; _viewCam = null; }
             if (_sunTaken || _ambSwapped || _skySwapped) RestoreSurfaceEnvironment();
         }
     }

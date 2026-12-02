@@ -5,7 +5,10 @@
         "DMI.Xenoarch.Runtime",
         "PlanetForge",
         "SpaceGraphicsToolkit",
-        "Unity.Mathematics"
+        "Unity.Mathematics",
+        "DMI.Xenoarch.Planetary",
+        "Unity.Burst",
+        "Unity.Collections"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
