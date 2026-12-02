@@ -58,6 +58,12 @@ namespace DMI.Xenoarch.SpaceFlight
         float _groundOffset;
         Vector3 _up = Vector3.up;
         float _nextGuard;
+        // t783: per-frame ground probe registered on the FirstPersonController while the player is off the ship.
+        bool _probeOn;
+        bool _diagDone;
+        int _corrections;
+        float _correctedM;
+        float _nextCorrectionLog;
         float _surfaceR;
         float _nextSnap;
         int _snaps;
@@ -192,6 +198,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void Detach()
         {
+            SetProbe(false);
             if (!_attached) return;
             _attached = false;
             RestoreLayers();
@@ -236,8 +243,14 @@ namespace DMI.Xenoarch.SpaceFlight
             _up = up.normalized;
             var pos = _contact - up * _surfaceR + up * _groundOffset;
             var rot = inv * _closeUpSpaceRot;
-            if ((t.position - pos).sqrMagnitude > 1e-6f || Quaternion.Angle(t.rotation, rot) > 1e-4f)
+            // t783: only real changes re-pose the moon (float noise in the double->float chain used to nudge it, and every
+            // collision patch with it, by a few mm each frame), and PhysX gets the new pose before the next
+            // CharacterController.Move (autoSyncTransforms is off).
+            if ((t.position - pos).sqrMagnitude > 4e-6f || Quaternion.Angle(t.rotation, rot) > 1e-3f)
+            {
                 t.SetPositionAndRotation(pos, rot);
+                Physics.SyncTransforms();
+            }
         }
 
         void LateUpdate()
@@ -257,6 +270,94 @@ namespace DMI.Xenoarch.SpaceFlight
             AimSun();
             if (d.Builder != null) d.Builder.ShowShipModel(false);
             UpdateGravity();
+            SetProbe(_offShip && _local != null);
+        }
+
+        // ---------------------------------------------------------------- t783: solid footing on the collision patches
+
+        void SetProbe(bool on)
+        {
+            if (on == _probeOn) return;
+            _probeOn = on;
+            if (on)
+            {
+                FirstPersonController.ExternalGround = Probe;
+                FirstPersonController.ExternalGroundCorrected += OnCorrected;
+            }
+            else
+            {
+                if (FirstPersonController.ExternalGround == (FirstPersonController.GroundProbe)Probe) FirstPersonController.ExternalGround = null;
+                FirstPersonController.ExternalGroundCorrected -= OnCorrected;
+            }
+        }
+
+        /// <summary>Ground height of the baked collision patch under the player's feet (excavation cutouts excluded, so digs
+        /// stay open). Called by the FirstPersonController after every move while the player is off the ship.</summary>
+        static bool Probe(Vector3 feet, out float groundY)
+        {
+            groundY = 0f;
+            var f = Instance;
+            if (f == null || !f._attached || f._local == null || !f._local.Ready) return false;
+            var frame = f._local.Frame;
+            if (frame == null) return false;
+            var lf = (Unity.Mathematics.double3)(Unity.Mathematics.float3)frame.InverseTransformPoint(feet);
+            double r = Unity.Mathematics.math.length(lf);
+            if (r < 1.0) return false;
+            if (PlanetaryCutoutRegistry.Contains(f._local.Source.BodyId, lf / r, f._local.Source.BaseRadius, 1.0)) return false;
+            var up = f._up;
+            if (!f._local.RaycastPatches(new Ray(feet + up * 1.6f, -up), 4f, out var hit)) return false;
+            groundY = hit.point.y;
+            return true;
+        }
+
+        void OnCorrected(FirstPersonController fpc, float lifted)
+        {
+            _corrections++;
+            _correctedM += lifted;
+            if (!_diagDone && lifted > 0.03f) { _diagDone = true; DiagnoseFootContact(fpc); }
+            if (Time.unscaledTime >= _nextCorrectionLog)
+            {
+                _nextCorrectionLog = Time.unscaledTime + 10f;
+                Debug.Log($"[Xenoarch] Landed frame: ground probe kept the player on the collision patch ({_corrections} corrections, {_correctedM:0.00} m total so far).");
+            }
+        }
+
+        /// <summary>One-shot report of why the CharacterController was under the patch (layer matrix, scene query, frame
+        /// handedness, overlap), so the next play test shows the real cause in Editor.log.</summary>
+        void DiagnoseFootContact(FirstPersonController fpc)
+        {
+            var cc = fpc.GetComponent<CharacterController>();
+            var pos = fpc.transform.position;
+            var sb = new System.Text.StringBuilder("[Xenoarch] Foot-contact diagnostic: ");
+            Collider patch = null;
+            if (_local.RaycastPatches(new Ray(pos + _up * 1.6f, -_up), 4f, out var ph)) patch = ph.collider;
+            if (patch != null)
+            {
+                var m = patch.transform.localToWorldMatrix;
+                sb.Append($"patch '{patch.name}' layer {patch.gameObject.layer} enabled {patch.enabled} trigger {patch.isTrigger}");
+                if (patch is MeshCollider mc) sb.Append($" convex {mc.convex} mesh {(mc.sharedMesh != null ? mc.sharedMesh.vertexCount : 0)}v");
+                sb.Append($", matrix det {m.determinant:0.###}, player layer {fpc.gameObject.layer} ignores {Physics.GetIgnoreLayerCollision(fpc.gameObject.layer, patch.gameObject.layer)}");
+                sb.Append($", patch hit normal·up {Vector3.Dot(ph.normal, _up):0.00}");
+                bool scene = Physics.Raycast(pos + _up * 1.6f, -_up, out var sh, 4f, ~0, QueryTriggerInteraction.Ignore);
+                sb.Append($", scene raycast hits {(scene ? sh.collider.name : "nothing")}");
+            }
+            else sb.Append("no patch under the feet");
+            if (cc != null)
+            {
+                sb.Append($"; CC enabled {cc.enabled} grounded {cc.isGrounded} flags {cc.collisionFlags} skin {cc.skinWidth:0.000} include {cc.includeLayers.value} exclude {cc.excludeLayers.value}");
+                if (patch != null)
+                {
+                    float s = Mathf.Abs(fpc.transform.lossyScale.y);
+                    var c = fpc.transform.TransformPoint(cc.center);
+                    float rad = cc.radius * s, half = Mathf.Max(0f, cc.height * 0.5f * s - rad);
+                    var hits = Physics.OverlapCapsule(c - Vector3.up * half, c + Vector3.up * half, rad + 0.05f, 1 << patch.gameObject.layer, QueryTriggerInteraction.Ignore);
+                    bool touches = false;
+                    foreach (var h in hits) if (h == patch) { touches = true; break; }
+                    sb.Append($", capsule overlaps patch {touches}");
+                }
+            }
+            sb.Append($"; queriesHitBackfaces {Physics.queriesHitBackfaces}.");
+            Debug.LogWarning(sb.ToString());
         }
 
         /// <summary>t776: seat Mark_1's landing gear on the actual baked PlanetaryLocalCollider patch. Rays go down from
@@ -330,7 +431,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_local.RaycastPatches(new Ray(feet + _up * 40f, -_up), 80f, out var hit))
             {
                 float under = Vector3.Dot(hit.point - feet, _up);
-                if (under > 0.6f) { lift = under + 0.15f; why = $"{under:0.0} m under the collision patch"; }
+                // t783: backstop only; the per-frame ground probe keeps the feet on the patch, so this fires only if the
+                // probe is missing (1.5 m, not 0.6 m: it used to fight the free fall every ~1.9 s = the "skipping").
+                if (under > 1.5f) { lift = under + 0.15f; why = $"{under:0.0} m under the collision patch"; }
             }
             if (why == null)
             {
@@ -463,6 +566,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void OnDestroy()
         {
+            SetProbe(false);
             if (Instance == this) { Instance = null; Detach(); RestoreGravity(); }
         }
     }

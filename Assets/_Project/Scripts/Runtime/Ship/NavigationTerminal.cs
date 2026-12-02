@@ -39,11 +39,12 @@ namespace DMI.Xenoarch.Ship
             if (_liveMap == null) return;
             var x = Session != null ? Session.Exploration : null;
             var s = SpaceFlightSettings.Active;
-            if (_liveGalaxy) SpaceMapShipMarker.PlaceOnGalaxyMap(_liveMap, x, s);
+            if (_liveGalaxy) { SpaceMapShipMarker.PlaceOnGalaxyMap(_liveMap, x, s); SpaceMapShipMarker.PlaceCourseOnGalaxyMap(_liveMap, x, s); }
             else
             {
                 var sys = ViewedSystem(x);
                 SpaceMapShipMarker.PlaceOnSystemMap(_liveMap, x, sys, _placed, _systemMaxAU, s);
+                SpaceMapShipMarker.PlaceCourseOnSystemMap(_liveMap, x, sys, _placed, s);
             }
             _liveMap.RefreshShip();
         }
@@ -361,6 +362,7 @@ namespace DMI.Xenoarch.Ship
             }
             _systemMaxAU = maxAU;
             SpaceMapShipMarker.PlaceOnSystemMap(map, x, sys, _placed, maxAU, settings);
+            SpaceMapShipMarker.PlaceCourseOnSystemMap(map, x, sys, _placed, settings);
         }
 
         void AddTerminalBody(MapView3D map, ExplorationService x, CelestialBodyDefinition b, Vector3 p, bool child)
@@ -426,6 +428,7 @@ namespace DMI.Xenoarch.Ship
                 });
             }
             SpaceMapShipMarker.PlaceOnGalaxyMap(map, x, SpaceFlightSettings.Active);
+            SpaceMapShipMarker.PlaceCourseOnGalaxyMap(map, x, SpaceFlightSettings.Active);
             map.Clicked += id => { _selectedSystemId = id; Refresh(); };
 
             var right = Col(body); right.style.minHeight = 0; right.style.overflow = Overflow.Hidden;

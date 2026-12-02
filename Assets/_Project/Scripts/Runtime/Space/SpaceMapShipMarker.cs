@@ -94,6 +94,43 @@ namespace DMI.Xenoarch.SpaceFlight
             return rad;
         }
 
+        // ---------------------------------------------------------------- t783 (ZEN-91): plotted course
+
+        /// <summary>System map: line from the live ship (or the current body) to the plotted body, in route gold. Call after
+        /// <see cref="PlaceOnSystemMap"/>. Cleared when there is no course, the destination isn't on this map, or the
+        /// ship is already parked at it.</summary>
+        public static void PlaceCourseOnSystemMap(MapView3D map, ExplorationService x, StarSystemDefinition sys,
+            Dictionary<string, Vector3> placed, SpaceFlightSettings s)
+        {
+            if (map == null) return;
+            map.ClearCourse();
+            var to = x != null ? x.PlottedBody : null;
+            if (to == null || sys == null || placed == null || !placed.TryGetValue(to.Id, out var b)) return;
+            var here = x.CurrentBody;
+            bool inSystem = x.CurrentSystem != null && sys.Id == x.CurrentSystem.Id;
+            if (inSystem && here == to && map.HasShip && map.ShipAtLocation) return;
+            Vector3 from = Vector3.zero; // a remote system: the course enters at its star
+            if (inSystem && here != null && placed.TryGetValue(here.Id, out var h)) from = h;
+            map.SetCourse(from, b, s != null ? s.hud.routeGold : XenoarchPalette.Primary);
+        }
+
+        /// <summary>Galaxy map: line from the ship's system to the plotted body's system (teal in FTL range, red out of range).
+        /// Nothing for an in-system (sublight) course.</summary>
+        public static void PlaceCourseOnGalaxyMap(MapView3D map, ExplorationService x, SpaceFlightSettings s)
+        {
+            if (map == null) return;
+            map.ClearCourse();
+            var to = x != null ? x.PlottedBody : null;
+            var here = x != null ? x.CurrentSystem : null;
+            if (to == null || here == null || x.Galaxy == null) return;
+            var ts = x.Galaxy.SystemOf(to.Id);
+            if (ts == null || ts == here) return;
+            float need = Mathf.Max(ts.minFtlRangeLy, Vector3.Distance(here.galacticPosition, ts.galacticPosition));
+            bool inRange = x.FtlRangeLy + 0.001f >= need;
+            var col = inRange ? XenoarchPalette.Highlight : (s != null ? s.hud.routeRed : XenoarchPalette.WarnText);
+            map.SetCourse(Vector3.zero, ts.galacticPosition - here.galacticPosition, col);
+        }
+
         static void Configure(MapView3D map, Vector3 pos, float heading, bool atLocation, Vector3 anchor, float anchorRadius, SpaceFlightSettings s)
         {
             map.HasShip = true;

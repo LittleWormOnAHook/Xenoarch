@@ -66,7 +66,17 @@ namespace DMI.Xenoarch.Player
         /// <summary>Vertical velocity in m/s (positive = rising).</summary>
         public float VerticalVelocity => _verticalVelocity;
         public float SprintSpeed => sprintSpeed;
-        public bool IsGrounded => _cc != null && _cc.isGrounded;
+        public bool IsGrounded => _cc != null && (_cc.isGrounded || _probeGrounded);
+
+        /// <summary>t783: optional external ground (streamed planet collision). Given the world feet point, returns the
+        /// ground height there. After every move the controller keeps its feet on that surface: a capsule that ended up
+        /// under it is put back on top with no vertical speed (no fall, no bounce), and while walking downhill it stays
+        /// glued within the step height. Null = CharacterController collision only.</summary>
+        public delegate bool GroundProbe(Vector3 feet, out float groundY);
+        public static GroundProbe ExternalGround;
+        /// <summary>Raised when the external ground had to lift the feet out from under the surface (metres lifted).</summary>
+        public static event System.Action<FirstPersonController, float> ExternalGroundCorrected;
+        bool _probeGrounded;
         public bool IsSprinting { get; private set; }
         /// <summary>Raised on the frame a jump starts.</summary>
         public event System.Action Jumped;
@@ -129,10 +139,11 @@ namespace DMI.Xenoarch.Player
             Vector2 mv = canAct ? Vector2.ClampMagnitude(_move.ReadValue<Vector2>(), 1f) : Vector2.zero;
             IsSprinting = canAct && _sprint.IsPressed() && mv.y > 0.1f;
             Vector3 wish = (transform.right * mv.x + transform.forward * mv.y) * (IsSprinting ? sprintSpeed : walkSpeed);
-            float accel = acceleration * (_cc.isGrounded ? 1f : airControl);
+            bool grounded = _cc.isGrounded || _probeGrounded;
+            float accel = acceleration * (grounded ? 1f : airControl);
             _planarVelocity = Vector3.MoveTowards(_planarVelocity, wish, accel * Mathf.Max(walkSpeed, 1f) * dt);
 
-            if (_cc.isGrounded)
+            if (grounded)
             {
                 if (_verticalVelocity < 0f) _verticalVelocity = -2f; // stick to ground/slopes
                 if (canAct && _jump.WasPressedThisFrame())
@@ -143,8 +154,42 @@ namespace DMI.Xenoarch.Player
             }
             _verticalVelocity -= gravity * dt;
 
+            bool wasGrounded = grounded;
             var flags = _cc.Move((_planarVelocity + Vector3.up * _verticalVelocity) * dt);
             if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f;
+            ApplyExternalGround(wasGrounded);
+        }
+
+        void ApplyExternalGround(bool wasGrounded)
+        {
+            _probeGrounded = false;
+            var probe = ExternalGround;
+            if (probe == null || _verticalVelocity > 0.01f || _cc == null || !_cc.enabled) return;
+            float s = Mathf.Abs(transform.lossyScale.y);
+            var feet = transform.TransformPoint(_cc.center) - Vector3.up * (_cc.height * 0.5f * s);
+            if (!probe(feet, out float gy)) return;
+            float gap = feet.y - gy; // + = above the ground
+            if (gap < -0.01f)
+            {
+                // Under the surface: back on top, vertical speed cleared (stick speed only).
+                transform.position += Vector3.up * (-gap);
+                Physics.SyncTransforms();
+                _verticalVelocity = -0.5f;
+                _probeGrounded = true;
+                ExternalGroundCorrected?.Invoke(this, -gap);
+            }
+            else if (gap <= _cc.skinWidth + 0.03f)
+            {
+                _probeGrounded = true;
+            }
+            else if (wasGrounded && !_cc.isGrounded && gap <= _cc.stepOffset)
+            {
+                // Walking downhill off a crest: keep the feet on the ground instead of a micro-fall.
+                transform.position -= Vector3.up * gap;
+                Physics.SyncTransforms();
+                _probeGrounded = true;
+            }
+            if (_probeGrounded && _verticalVelocity < -2f) _verticalVelocity = -2f;
         }
 
         // ---------------------------------------------------------------- seat API (driven by Ship.CockpitSeat)

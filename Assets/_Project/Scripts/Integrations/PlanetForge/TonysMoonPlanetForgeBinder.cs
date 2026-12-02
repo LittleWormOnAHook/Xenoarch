@@ -152,6 +152,10 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
                 TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
                 TonysMoonPlanetForgeHook.CloseUpBuiltChunks = query.BuiltChunks;
+                // t783: crisp close-up regolith / rock detail that fades out with distance (Unity-Terrain style).
+                var detail = root.AddComponent<CloseUpDetail>();
+                detail.landscape = landscape;
+                detail.material = mat;
                 var padHolder = root.AddComponent<LandingPad>();
                 padHolder.landscape = landscape;
                 padHolder.heights = heights;
@@ -209,6 +213,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static Texture2D _relief;
         static Texture2D _groundMask;
         static Texture2D _regAlbedo, _regNormal, _rockAlbedo, _rockNormal;
+        /// <summary>Mean albedo luminance of the packed detail textures (the shader modulates the macro map by detail/mean).</summary>
+        static float _regMean = 0.3f, _rockMean = 0.3f;
         static bool _groundFailed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -346,8 +352,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 #if UNITY_EDITOR
             try
             {
-                if (!BuildGroundLayer("Moon_Regolith", 0, out _regAlbedo, out _regNormal)) { _groundFailed = true; return false; }
-                BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal);
+                if (!BuildGroundLayer("Moon_Regolith", 0, out _regAlbedo, out _regNormal, out _regMean)) { _groundFailed = true; return false; }
+                BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal, out _rockMean);
                 return true;
             }
             catch (System.Exception e)
@@ -363,10 +369,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         }
 
 #if UNITY_EDITOR
-        static bool BuildGroundLayer(string name, byte heightByte, out Texture2D albedo, out Texture2D normal)
+        static bool BuildGroundLayer(string name, byte heightByte, out Texture2D albedo, out Texture2D normal, out float meanLum)
         {
             albedo = null;
             normal = null;
+            meanLum = 0.3f;
             string dir = "Assets/_Project/Art/Terrain/SolPBR/" + name + "/" + name;
             var a = LoadRaw(dir + "_Albedo.jpg");
             var n = LoadRaw(dir + "_Normal.png");
@@ -388,6 +395,15 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     outA[i] = new Color32(ap[i].r, ap[i].g, ap[i].b, ao);
                     outN[i] = new Color32(np[i].r, np[i].g, smooth, heightByte);
                 }
+                // Same luminance the shader computes (sRGB texture sampled as linear colour).
+                double sum = 0.0;
+                for (int i = 0; i < outA.Length; i += 7)
+                {
+                    var c = outA[i];
+                    float r = Mathf.GammaToLinearSpace(c.r / 255f), g = Mathf.GammaToLinearSpace(c.g / 255f), b = Mathf.GammaToLinearSpace(c.b / 255f);
+                    sum += 0.299f * r + 0.587f * g + 0.114f * b;
+                }
+                meanLum = Mathf.Max(0.02f, (float)(sum / ((outA.Length + 6) / 7)));
                 albedo = MakePacked(name + " Albedo (SGT runtime)", size, outA, false);
                 normal = MakePacked(name + " Normal (SGT runtime)", size, outN, true);
                 return true;
@@ -508,6 +524,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var inst = new Material(src);
                 inst.name = "Tony's Moon Landscape (runtime)";
                 inst.hideFlags = HideFlags.HideAndDontSave;
+                UseDetailShader(inst);
                 return inst;
             }
 #endif
@@ -517,6 +534,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             m.name = "Tony's Moon Landscape (runtime)";
             m.hideFlags = HideFlags.HideAndDontSave;
             m.EnableKeyword("_SGT_SHAPE_SPHERE");
+            UseDetailShader(m);
             return m;
         }
 
@@ -635,6 +653,115 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         /// the runtime close-up root: it is replaced at the next landing site and destroyed with the close-up; nothing is
         /// written to the project.
         /// </summary>
+        // ---------------------------------------------------------------- t783: close-up detail (distance-faded)
+
+        const string DetailShaderName = "Xenoarch/Landscape Close-Up Detail";
+        /// <summary>Fine regolith / medium rock tile sizes (m); both divide <see cref="DetailAnchorGridM"/> so re-anchoring
+        /// never shifts the pattern.</summary>
+        const float DetailFineTileM = 4f, DetailMediumTileM = 32f, DetailAnchorGridM = 256f;
+        /// <summary>Full detail up to this camera distance (m), gone at the second (smoothstep in between).</summary>
+        const float DetailFullM = 60f, DetailGoneM = 400f;
+
+        /// <summary>Swap the runtime material to the project's copy of the SGT Landscape shader that adds distance-faded
+        /// micro detail (same properties / keywords, so SGT drives it exactly as before). Keeps SGT's shader if missing.</summary>
+        static void UseDetailShader(Material m)
+        {
+            var sh = Shader.Find(DetailShaderName);
+            if (sh == null || !sh.isSupported)
+            {
+                Debug.LogWarning($"[Xenoarch] Tony's Moon: '{DetailShaderName}' not available; close-up detail off (SGT Landscape shader kept).");
+                return;
+            }
+            var keywords = m.shaderKeywords;
+            m.shader = sh;
+            m.shaderKeywords = keywords;
+            m.EnableKeyword("_SGT_SHAPE_SPHERE");
+        }
+
+        /// <summary>Feeds the detail shader every frame: textures, a moon-fixed anchor near the rendering camera (snapped to
+        /// a 256 m grid, so the tiling is stable in the moon's frame and precise in float), the world→moon rotation and the
+        /// fade distances. Runs after the landed frame / close-up follower have posed the moon.</summary>
+        [DefaultExecutionOrder(400)]
+        sealed class CloseUpDetail : MonoBehaviour
+        {
+            public SgtSphereLandscape landscape;
+            public Material material;
+
+            static readonly int AlbedoId = Shader.PropertyToID("_XA_DetailAlbedo");
+            static readonly int NormalId = Shader.PropertyToID("_XA_DetailNormal");
+            static readonly int RockAlbedoId = Shader.PropertyToID("_XA_RockAlbedo");
+            static readonly int RockNormalId = Shader.PropertyToID("_XA_RockNormal");
+            static readonly int AnchorId = Shader.PropertyToID("_XA_DetailAnchor");
+            static readonly int BasisId = Shader.PropertyToID("_XA_DetailBasis");
+            static readonly int TilesId = Shader.PropertyToID("_XA_DetailTiles");
+            static readonly int FadeId = Shader.PropertyToID("_XA_DetailFade");
+            static readonly int StrengthId = Shader.PropertyToID("_XA_DetailStrength");
+            static Camera[] s_cams = new Camera[8];
+
+            bool _ready;
+            bool _logged;
+
+            void Start()
+            {
+                if (material == null || material.shader == null || material.shader.name != DetailShaderName) { enabled = false; return; }
+                _ready = EnsureGroundTextures() && _regAlbedo != null && _regNormal != null;
+                if (!_ready)
+                {
+                    material.SetVector(FadeId, new Vector4(DetailFullM, DetailGoneM, 0f, 0f));
+                    enabled = false;
+                    return;
+                }
+                material.SetTexture(AlbedoId, _regAlbedo);
+                material.SetTexture(NormalId, _regNormal);
+                material.SetTexture(RockAlbedoId, _rockAlbedo != null ? _rockAlbedo : _regAlbedo);
+                material.SetTexture(RockNormalId, _rockNormal != null ? _rockNormal : _regNormal);
+                material.SetVector(TilesId, new Vector4(DetailFineTileM, DetailMediumTileM, _regMean, _rockAlbedo != null ? _rockMean : _regMean));
+                material.SetVector(StrengthId, new Vector4(0.85f, 1f, 0.6f, 0.7f));
+                material.SetVector(FadeId, new Vector4(DetailFullM, DetailGoneM, 1f, 0f));
+            }
+
+            void LateUpdate()
+            {
+                if (!_ready || landscape == null || material == null) return;
+                var lt = landscape.transform;
+                var cam = RenderingCamera(lt);
+                if (cam == null) return;
+                var camObj = lt.InverseTransformPoint(cam.transform.position);
+                var anchorObj = new Vector3(
+                    Mathf.Round(camObj.x / DetailAnchorGridM) * DetailAnchorGridM,
+                    Mathf.Round(camObj.y / DetailAnchorGridM) * DetailAnchorGridM,
+                    Mathf.Round(camObj.z / DetailAnchorGridM) * DetailAnchorGridM);
+                material.SetVector(AnchorId, lt.TransformPoint(anchorObj));
+                material.SetMatrix(BasisId, Matrix4x4.Rotate(Quaternion.Inverse(lt.rotation)));
+                if (!_logged)
+                {
+                    _logged = true;
+                    Debug.Log($"[Xenoarch] Tony's Moon close-up detail: Moon_Regolith {DetailFineTileM:0} m + Moon_Rock {DetailMediumTileM:0} m triplanar, full to {DetailFullM:0} m, faded out by {DetailGoneM:0} m (camera '{cam.name}').");
+                }
+            }
+
+            /// <summary>The enabled camera that draws the landscape's layer and is closest to it (player view when landed,
+            /// the space camera in flight).</summary>
+            static Camera RenderingCamera(Transform lt)
+            {
+                int n = Camera.allCamerasCount;
+                if (s_cams.Length < n) s_cams = new Camera[n + 4];
+                n = Camera.GetAllCameras(s_cams);
+                int layerBit = 1 << lt.gameObject.layer;
+                Camera best = null;
+                float bestD = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    var c = s_cams[i];
+                    s_cams[i] = null;
+                    if (c == null || (c.cullingMask & layerBit) == 0 || c.targetTexture != null) continue;
+                    float d = (c.transform.position - lt.position).sqrMagnitude;
+                    if (d < bestD) { bestD = d; best = c; }
+                }
+                return best;
+            }
+        }
+
         sealed class LandingPad : MonoBehaviour
         {
             public SgtSphereLandscape landscape;

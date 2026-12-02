@@ -583,7 +583,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void FillMap()
         {
             if (_map == null) return;
-            _map.Items.Clear(); _map.Rings.Clear(); _map.Lines.Clear();
+            _map.Items.Clear(); _map.Rings.Clear(); _map.Lines.Clear(); _map.ClearCourse();
             var x = X;
             if (x == null || x.Galaxy == null) { _map.Rebuild(); return; }
             if (_galaxy) FillGalaxy(x); else FillSystem(x, ViewedSystem(x));
@@ -605,11 +605,14 @@ namespace DMI.Xenoarch.SpaceFlight
             if (x.FtlRangeLy > 0f)
                 _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = x.FtlRangeLy, color = XenoarchPalette.A(XenoarchPalette.Highlight, 0.45f) });
 
+            // t783 (ZEN-91): selection preview only when it differs from the plotted destination (the course itself is
+            // drawn by PlaceCourseOnGalaxyMap below, from the ship).
             var dest = !string.IsNullOrEmpty(_selectedSystemId) ? x.Galaxy.FindSystem(_selectedSystemId) : null;
-            if (dest != null && dest != here)
+            var plottedSys = x.PlottedBody != null ? x.Galaxy.SystemOf(x.PlottedBody.Id) : null;
+            if (dest != null && dest != here && dest != plottedSys)
             {
                 var col = InFtlRange(x, dest) ? XenoarchPalette.Highlight : (S != null ? S.hud.routeRed : XenoarchPalette.WarnText);
-                _map.Lines.Add(new MapView3D.Line { a = Vector3.zero, b = dest.galacticPosition - here.galacticPosition, color = col });
+                _map.Lines.Add(new MapView3D.Line { a = Vector3.zero, b = dest.galacticPosition - here.galacticPosition, color = XenoarchPalette.A(col, col.a * 0.45f) });
             }
 
             foreach (var s in known)
@@ -631,6 +634,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             _mapCap.text = $"GALACTIC PLANE  ·  FTL RANGE {(x.FtlRangeLy > 0f ? x.FtlRangeLy.ToString("0.#") + " ly" : "—")}";
             SpaceMapShipMarker.PlaceOnGalaxyMap(_map, x, S);
+            SpaceMapShipMarker.PlaceCourseOnGalaxyMap(_map, x, S);
         }
 
         void FillSystem(ExplorationService x, StarSystemDefinition sys)
@@ -686,12 +690,14 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             _systemMaxAU = maxAU;
             SpaceMapShipMarker.PlaceOnSystemMap(_map, x, sys, placed, maxAU, S);
-            // gold sublight route in the current system
+            // t783 (ZEN-91): the plotted course, live from the ship marker to ExplorationService.PlottedBody.
+            SpaceMapShipMarker.PlaceCourseOnSystemMap(_map, x, sys, placed, S);
+            // Selection preview (dimmer gold) only when the selection isn't the plotted destination.
             var gold = S != null ? S.hud.routeGold : XenoarchPalette.Primary;
             var from = x.CurrentBody;
             var to = !string.IsNullOrEmpty(_selectedBodyId) ? x.Galaxy.FindBody(_selectedBodyId) : null;
-            if (from != null && to != null && from != to && sys == x.CurrentSystem && placed.TryGetValue(from.Id, out var a) && placed.TryGetValue(to.Id, out var bpos))
-                _map.Lines.Add(new MapView3D.Line { a = a, b = bpos, color = gold });
+            if (from != null && to != null && from != to && to != x.PlottedBody && sys == x.CurrentSystem && placed.TryGetValue(from.Id, out var a) && placed.TryGetValue(to.Id, out var bpos))
+                _map.Lines.Add(new MapView3D.Line { a = _map.HasShip ? (_map.ShipAtLocation ? _map.ShipAnchor : _map.ShipPos) : a, b = bpos, color = XenoarchPalette.A(gold, gold.a * 0.4f) });
             _mapCap.text = (sys.displayName ?? "SYSTEM").ToUpperInvariant() + "  ·  ORBITS  ·  MOONS EXAGGERATED";
         }
 

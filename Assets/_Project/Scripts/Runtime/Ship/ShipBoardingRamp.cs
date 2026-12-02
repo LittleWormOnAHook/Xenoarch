@@ -185,17 +185,16 @@ namespace DMI.Xenoarch.Ship
                 c = b.center; size = b.size;
             }
 
-            // t778: the hinge goes on the plate edge nearest the Ramp console (the player's side) and the ramp descends away from
-            // it, so the player presses E at the console and walks straight down. Without a console: tip toward plate +Z.
-            var tipLocal = Vector3.forward;
-            string pick = "no console (default)";
+            // t783: pinned. The hinge sits on the plate's open-walkway edge: Mark_1's ship-local -X side (the side the Ramp
+            // console and the Up Console stand on, between the railing posts; the +Z edge carries the railing, red floor
+            // stripe and crates). The ramp tips toward ship +X, so the player stands at the walkway gap, presses E and walks
+            // straight down. (t776 hinged the -Z edge, ad23ae6 the +Z railing edge: both wrong.)
+            var tipLocal = PinnedTipLocal(plate, ship);
+            string pick = $"pinned to the open-walkway edge (ship-local {(HingeSideShipLocal.x < 0f ? "-X" : "+X")})";
             if (console != null)
             {
                 var d = plate.InverseTransformPoint(console.position) - c;
-                float nx = d.x / Mathf.Max(0.01f, size.x * 0.5f), nz = d.z / Mathf.Max(0.01f, size.z * 0.5f);
-                if (Mathf.Abs(nx) >= Mathf.Abs(nz)) tipLocal = new Vector3(nx >= 0f ? -1f : 1f, 0f, 0f);
-                else tipLocal = new Vector3(0f, 0f, nz >= 0f ? -1f : 1f);
-                pick = $"console at plate-local ({d.x:0.00}, {d.z:0.00}) of half-size ({size.x * 0.5f:0.00}, {size.z * 0.5f:0.00})";
+                pick += $"; Ramp console at plate-local ({d.x:0.00}, {d.z:0.00})";
             }
             bool alongX = Mathf.Abs(tipLocal.x) > 0.5f;
             float spanLocal = alongX ? size.x : size.z;
@@ -262,8 +261,21 @@ namespace DMI.Xenoarch.Ship
             string side = Mathf.Abs(tipShip.x) >= Mathf.Abs(tipShip.z)
                 ? (tipShip.x >= 0f ? "toward the ship's RIGHT (+X)" : "toward the ship's LEFT (-X)")
                 : (tipShip.z >= 0f ? "toward the ship's FRONT (+Z)" : "toward the ship's REAR (-Z)");
-            Debug.Log($"[Xenoarch] Boarding ramp hinge: {pick}; hinge on the opposite plate edge, ramp descends {side} (ship-local dir {tipShip.x:0.00}, {tipShip.z:0.00}). hinge y {h.hingeY:0.000}, feet y {h.feetY:0.000}, span {h.plateLength:0.00} m x {h.plateWidth:0.00} m, open {h.openAngleDeg:0.0}° stretch {h.openStretch:0.000} (walk limit {h.maxSlopeDeg:0}°).");
+            Debug.Log($"[Xenoarch] Boarding ramp hinge: {pick}; ramp descends {side} (ship-local dir {tipShip.x:0.00}, {tipShip.z:0.00}). hinge y {h.hingeY:0.000}, feet y {h.feetY:0.000}, span {h.plateLength:0.00} m x {h.plateWidth:0.00} m, open {h.openAngleDeg:0.0}° stretch {h.openStretch:0.000} (walk limit {h.maxSlopeDeg:0}°).");
             return h;
+        }
+
+        /// <summary>t783: ship-local side of the plate that carries the hinge (the open walkway without a railing).</summary>
+        public static readonly Vector3 HingeSideShipLocal = Vector3.left;
+
+        /// <summary>Tip direction in the plate's own frame: the plate axis closest to ship-local -HingeSide (ship +X).</summary>
+        static Vector3 PinnedTipLocal(Transform plate, Transform ship)
+        {
+            var w = ship != null ? ship.TransformDirection(-HingeSideShipLocal) : plate.parent != null ? plate.parent.TransformDirection(-HingeSideShipLocal) : -HingeSideShipLocal;
+            var l = plate.InverseTransformDirection(w);
+            l.y = 0f;
+            if (l.sqrMagnitude < 1e-6f) return Vector3.right;
+            return Mathf.Abs(l.x) >= Mathf.Abs(l.z) ? new Vector3(Mathf.Sign(l.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(l.z));
         }
 
         /// <summary>Open angle / stretch that put the tip's top surface <paramref name="drop"/> metres under the hinge while

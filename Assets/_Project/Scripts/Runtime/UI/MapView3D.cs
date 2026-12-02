@@ -48,6 +48,22 @@ namespace DMI.Xenoarch.UI
         public Color ShipColor = XenoarchPalette.Primary;
         public float ShipAnchorRadius = 6f;
         public string ShipLabel = "SHIP";
+        /// <summary>t783 (ZEN-91): the official plotted course. Drawn from the live ship marker (or <see cref="CourseFrom"/>
+        /// when no ship is on this map) to <see cref="CourseTo"/>; the start follows the ship on every RefreshShip.</summary>
+        public bool HasCourse;
+        public Vector3 CourseFrom, CourseTo;
+        public Color CourseColor = XenoarchPalette.Primary;
+        Vector3 _courseStart;
+
+        public void SetCourse(Vector3 from, Vector3 to, Color color)
+        {
+            HasCourse = true; CourseFrom = from; CourseTo = to; CourseColor = color;
+            _courseStart = CourseStart();
+        }
+
+        public void ClearCourse() { HasCourse = false; }
+
+        Vector3 CourseStart() => HasShip ? (ShipAtLocation ? ShipAnchor : ShipPos) : CourseFrom;
         public event Action<string> Clicked;
         /// <summary>Raised after a double-click focused a body.</summary>
         public event Action<string> Focused;
@@ -223,6 +239,17 @@ namespace DMI.Xenoarch.UI
             {
                 p2.strokeColor = l.color; p2.BeginPath();
                 p2.MoveTo(ToScreen(l.a, out _)); p2.LineTo(ToScreen(l.b, out _)); p2.Stroke();
+            }
+            if (HasCourse)
+            {
+                var c0 = HasShip ? _courseStart : CourseFrom;
+                if ((CourseTo - c0).sqrMagnitude > 1e-10f)
+                {
+                    p2.lineWidth = 2f;
+                    p2.strokeColor = CourseColor;
+                    p2.BeginPath(); p2.MoveTo(ToScreen(c0, out _)); p2.LineTo(ToScreen(CourseTo, out _)); p2.Stroke();
+                    p2.lineWidth = 1f;
+                }
             }
             var order = new List<(float d, int i)>();
             for (int i = 0; i < Items.Count; i++) { ToScreen(Items[i].pos, out float d); order.Add((d, i)); }
@@ -400,6 +427,7 @@ namespace DMI.Xenoarch.UI
         /// <summary>Reposition the YOU label and repaint after a live ship-pose update, without rebuilding the map.</summary>
         public void RefreshShip()
         {
+            if (HasCourse) _courseStart = CourseStart();
             PlaceYouLabel();
             MarkDirtyRepaint();
         }
