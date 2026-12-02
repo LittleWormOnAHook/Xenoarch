@@ -1,4 +1,4 @@
-﻿using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
 using UnityEngine;
@@ -20,7 +20,26 @@ namespace DMI.Xenoarch.Rendering
         const HideFlags Flags = HideFlags.DontSave | HideFlags.HideInHierarchy;
 
         ReflectionProbe _cockpit, _cabin, _airlock, _surface;
-        float _nextShipRefresh, _nextSurfaceRefresh;
+        float _nextSurfaceRefresh;
+
+        // Ship probes are rendered on scene load and then only when the ship lighting signature changes (checked at 1 Hz) and the
+        // player is near the ship. They used to re-render all three (18 cube faces of the whole interior) every 8 s, even
+        // outdoors, and re-walked the scene hierarchy by name each time; anchors are now resolved once per scene and cached.
+        const float ShipCheckInterval = 1f;
+        const float ShipMinRenderGap = 3f;
+        const float ShipNearMeters = 45f;
+        const int AnchorMaxTries = 12;
+        const float AnchorRetrySeconds = 2f;
+        CockpitHelm _helm;
+        Transform _tCockpit, _tAirlock, _tCabinA, _tCabinB;
+        UnityEngine.SceneManagement.Scene _anchorScene; int _anchorTries;
+        float _nextAnchorTry, _nextShipCheck, _nextShipRender;
+        bool _shipDirty = true;
+        bool? _shipEnabled;
+        int _lightSig;
+
+        /// <summary>Ask for one ship probe re-render (e.g. after a scripted lighting change). Honoured when the player is near the ship.</summary>
+        public static void MarkShipDirty() { if (Instance != null) Instance._shipDirty = true; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -50,15 +69,23 @@ namespace DMI.Xenoarch.Rendering
 
         void OnSceneLoaded(Scene s, LoadSceneMode mode)
         {
-            if (s.name == SceneNames.ShipStarter) RefreshShip(force: true);
+            if (s.name == SceneNames.ShipStarter)
+            {
+                _anchorScene = default; _shipDirty = true; _nextShipRender = 0f;
+                RefreshShip(force: true);
+            }
             else ClearSurface();
         }
 
         void LateUpdate()
         {
-            if (Time.unscaledTime >= _nextShipRefresh) RefreshShip(force: false);
             // Surface probe is rendered once on attach (landing). Do not refresh every frame — that hitching
             // was noticeable after the close-up transition.
+            if (Time.unscaledTime >= _nextShipCheck)
+            {
+                _nextShipCheck = Time.unscaledTime + ShipCheckInterval;
+                RefreshShip(force: false);
+            }
         }
 
         /// <summary>Place or move the landable-area probe around a runtime patch (Tony's Moon first; reusable for any body).</summary>
@@ -88,6 +115,9 @@ namespace DMI.Xenoarch.Rendering
             if (_surface != null) _surface.enabled = false;
         }
 
+        bool AnchorsComplete => _tCockpit != null && _tAirlock != null && (_tCabinA != null || _tCabinB != null);
+        bool AnchorsSettled => AnchorsComplete || _anchorTries >= AnchorMaxTries;
+
         void RefreshShip(bool force)
         {
             var scene = SceneManager.GetActiveScene();
@@ -98,37 +128,100 @@ namespace DMI.Xenoarch.Rendering
             }
             SetShipEnabled(true);
 
-            var helm = FindAnyObjectByType<CockpitHelm>();
-            var cockpit = helm != null ? helm.transform : FindNamed("Bridge") ?? FindNamed("Cockpit_Console");
-            var airlock = FindNamed("Airlock");
-            var cabinA = FindNamed("CabinLight_Fwd");
-            var cabinB = FindNamed("CabinLight_Aft");
+            bool changed = ResolveAnchors(scene);
+            int sig = LightingSignature();
+            if (sig != _lightSig) { _lightSig = sig; changed = true; }
+            if (changed) _shipDirty = true;
+            if (!_shipDirty) return;
+            if (!force)
+            {
+                if (Time.unscaledTime < _nextShipRender) return;
+                if (!AnchorsSettled) return;        // ship still spawning: wait for the anchors instead of capturing from the origin
+                if (!NearShip()) return;            // away from the ship: stay dirty, capture once when back
+            }
 
             _cockpit = EnsureProbe(_cockpit, "Cockpit Reflection Probe", 10f, 0.15f, 24f, 128);
-            PlaceFollow(_cockpit, cockpit, Vector3.up * 1.2f);
+            PlaceFollow(_cockpit, _tCockpit, Vector3.up * 1.2f);
 
             _airlock = EnsureProbe(_airlock, "Airlock Reflection Probe", 6f, 0.1f, 16f, 128);
-            PlaceFollow(_airlock, airlock, Vector3.up * 1.1f);
+            PlaceFollow(_airlock, _tAirlock, Vector3.up * 1.1f);
 
             _cabin = EnsureProbe(_cabin, "Cabin Reflection Probe", 16f, 0.2f, 28f, 128);
-            Transform cabinAnchor = cabinA != null ? cabinA : cabinB;
-            if (cabinA != null && cabinB != null)
+            Transform cabinAnchor = _tCabinA != null ? _tCabinA : _tCabinB;
+            if (_tCabinA != null && _tCabinB != null)
             {
-                _cabin.transform.position = Vector3.Lerp(cabinA.position, cabinB.position, 0.5f) + Vector3.up * 1.2f;
-                float span = Vector3.Distance(cabinA.position, cabinB.position) + 8f;
+                _cabin.transform.position = Vector3.Lerp(_tCabinA.position, _tCabinB.position, 0.5f) + Vector3.up * 1.2f;
+                float span = Vector3.Distance(_tCabinA.position, _tCabinB.position) + 8f;
                 _cabin.size = new Vector3(Mathf.Max(12f, span), 6f, Mathf.Max(10f, span * 0.5f));
             }
             else PlaceFollow(_cabin, cabinAnchor, Vector3.up * 1.2f);
 
-            if (force || Time.unscaledTime >= _nextShipRefresh)
+            RenderNow(_cockpit);
+            RenderNow(_airlock);
+            RenderNow(_cabin);
+            _shipDirty = false;
+            _nextShipRender = Time.unscaledTime + ShipMinRenderGap;
+        }
+
+        /// <summary>Resolves the helm / airlock / cabin anchors once per scene (a few retries while the ship spawns). True when something changed.</summary>
+        bool ResolveAnchors(Scene scene)
+        {
+            bool changed = false;
+            if (_anchorScene != scene)
             {
-                RenderIfReady(_cockpit, ref _nextShipRefresh, 8f);
-                float dummy = 0f;
-                RenderIfReady(_airlock, ref dummy, 8f);
-                RenderIfReady(_cabin, ref dummy, 8f);
+                _anchorScene = scene; _anchorTries = 0; _nextAnchorTry = 0f;
+                _helm = null; _tCockpit = _tAirlock = _tCabinA = _tCabinB = null;
+                changed = true;
+            }
+            if (AnchorsComplete || _anchorTries >= AnchorMaxTries || Time.unscaledTime < _nextAnchorTry) return changed;
+            _anchorTries++;
+            _nextAnchorTry = Time.unscaledTime + AnchorRetrySeconds;
+            bool hadCockpit = _tCockpit != null, hadAirlock = _tAirlock != null, hadA = _tCabinA != null, hadB = _tCabinB != null;
+            if (_helm == null) _helm = FindAnyObjectByType<CockpitHelm>();
+            if (_tCockpit == null) _tCockpit = _helm != null ? _helm.transform : FindNamed("Bridge") ?? FindNamed("Cockpit_Console");
+            if (_tAirlock == null) _tAirlock = FindNamed("Airlock");
+            if (_tCabinA == null) _tCabinA = FindNamed("CabinLight_Fwd");
+            if (_tCabinB == null) _tCabinB = FindNamed("CabinLight_Aft");
+            return changed || hadCockpit != (_tCockpit != null) || hadAirlock != (_tAirlock != null) || hadA != (_tCabinA != null) || hadB != (_tCabinB != null);
+        }
+
+        /// <summary>Within ~45 m of the ship's cockpit / airlock (or no player rig to measure from).</summary>
+        bool NearShip()
+        {
+            var anchor = _tCockpit != null ? _tCockpit : _tAirlock;
+            if (anchor == null) return true;
+            var rig = DMI.Xenoarch.Player.PlayerRigLocator.Find();
+            if (rig == null || rig.Root == null) return true;
+            return (rig.Root.position - anchor.position).sqrMagnitude <= ShipNearMeters * ShipNearMeters;
+        }
+
+        /// <summary>Cheap hash of what the ship probes actually capture: ambient and the sun light (quantised, so slow drift does not retrigger every check).</summary>
+        static int LightingSignature()
+        {
+            unchecked
+            {
+                int h = 17;
+                var a = RenderSettings.ambientLight;
+                h = h * 31 + Mathf.RoundToInt(a.r * 40f); h = h * 31 + Mathf.RoundToInt(a.g * 40f); h = h * 31 + Mathf.RoundToInt(a.b * 40f);
+                h = h * 31 + Mathf.RoundToInt(RenderSettings.ambientIntensity * 20f);
+                h = h * 31 + (int)RenderSettings.ambientMode;
+                var sun = RenderSettings.sun;
+                if (sun != null && sun.isActiveAndEnabled)
+                {
+                    var f = sun.transform.forward;
+                    h = h * 31 + Mathf.RoundToInt(f.x * 20f); h = h * 31 + Mathf.RoundToInt(f.y * 20f); h = h * 31 + Mathf.RoundToInt(f.z * 20f);
+                    h = h * 31 + Mathf.RoundToInt(sun.intensity * 10f);
+                    h = h * 31 + Mathf.RoundToInt(sun.color.r * 20f); h = h * 31 + Mathf.RoundToInt(sun.color.g * 20f); h = h * 31 + Mathf.RoundToInt(sun.color.b * 20f);
+                }
+                return h;
             }
         }
 
+        static void RenderNow(ReflectionProbe probe)
+        {
+            if (probe == null || !probe.enabled || !QualitySettings.realtimeReflectionProbes) return;
+            probe.RenderProbe();
+        }
         static void PlaceFollow(ReflectionProbe probe, Transform target, Vector3 localOffset)
         {
             if (probe == null || target == null) return;
@@ -137,6 +230,8 @@ namespace DMI.Xenoarch.Rendering
 
         void SetShipEnabled(bool on)
         {
+            if (_shipEnabled == on) return;
+            _shipEnabled = on;
             if (_cockpit != null) _cockpit.enabled = on;
             if (_cabin != null) _cabin.enabled = on;
             if (_airlock != null) _airlock.enabled = on;

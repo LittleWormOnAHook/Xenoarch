@@ -54,6 +54,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _prevOmegaDeg = Vector3.zero;
             _smoothedG = 0f;
             GForce = 0f;
+            CurrentGForce = 0f;   // the G-force vision volume reads this static; a hidden HUD must not leave it stuck high
             HighGStrength = 0f;
             HighG = false;
             GText = "0.0 G";
@@ -163,6 +164,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _prevOmegaDeg = p != null ? p.AngularVelocity : Vector3.zero;
                 _smoothedG = 0f;
                 GForce = 0f;
+                CurrentGForce = 0f;
                 HighG = false;
                 HighGStrength = 0f;
                 GText = "0.0 G";
@@ -178,6 +180,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _prevOmegaDeg = p.AngularVelocity;
                 _smoothedG = 0f;
                 GForce = 0f;
+                CurrentGForce = 0f;
                 HighG = false;
                 HighGStrength = 0f;
                 GText = "0.0 G";

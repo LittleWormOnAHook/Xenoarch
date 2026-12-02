@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89dc5c604608c504da7f833c00a8e345, type: 3}
+  m_Name: Ship_Screen_C
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.ShipSkinBucket
+  items:
+  - original: {fileID: 2100000, guid: 92f73440ff679dd44856ae9d0de7afa2, type: 2}
+    material: {fileID: 2100000, guid: 679eede6723e4012966474b6f2d14220, type: 2}
+  - original: {fileID: 2100000, guid: 056962124370f33419888aa023dad50b, type: 2}
+    material: {fileID: 2100000, guid: f4163bac8dea4fc894fc158f7d331dea, type: 2}
+  - original: {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+    material: {fileID: 2100000, guid: 701c45c3feae4513ade774bb371cd90c, type: 2}
+  - original: {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+    material: {fileID: 2100000, guid: 84945ccc8c494e538201de3dff910f0b, type: 2}
+  - original: {fileID: 2100000, guid: 2e19349182bbe4b8d95a6a7eeab4fcbc, type: 2}
+    material: {fileID: 2100000, guid: 67097cfa6b614be3b396dc9e6e71c1bf, type: 2}
+  - original: {fileID: 2100000, guid: e87ac34075d25d04b9b76b91cdfac9e2, type: 2}
+    material: {fileID: 2100000, guid: 41e7332134f24aabbd7e6697e21ffd61, type: 2}
+  - original: {fileID: 2100000, guid: 19d46ac2024fbb3489274cf76fa72762, type: 2}
+    material: {fileID: 2100000, guid: da5ce9cd0a344cb6947190ab793fdaab, type: 2}
+  - original: {fileID: 2100000, guid: 06a55a5eac788104295feb6d36b57a66, type: 2}
+    material: {fileID: 2100000, guid: ffd8b37d8cd74d1ab2382d4f8c0d2005, type: 2}
+  - original: {fileID: 2100000, guid: 5b18c0b4cb13f9647b9a0b72319c88d8, type: 2}
+    material: {fileID: 2100000, guid: 50822783a47f49a790b0d88a856b4e82, type: 2}
+  - original: {fileID: 2100000, guid: b51fde51f27395049abe799adf3f2a94, type: 2}
+    material: {fileID: 2100000, guid: 09dbc946a9c64cf9a592a1abf35b64cb, type: 2}
+  - original: {fileID: 2100000, guid: 6809534aa6ffb4d4f9f3f9cf6087c452, type: 2}
+    material: {fileID: 2100000, guid: 73c9abe927b6451bac49d04f1c701156, type: 2}

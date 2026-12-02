@@ -31,11 +31,21 @@ namespace DMI.Xenoarch.Player
 
     public static class PlayerRigLocator
     {
-        /// <summary>Finds the first active IPlayerRig in the loaded scenes (one player per scene by design).</summary>
+        // The scene-wide MonoBehaviour scan used to run on every call (MinimapHud every 0.15 s, DigSiteFlags every 0.25 s, ...).
+        // The found rig is cached and only re-resolved when it is gone (destroyed / inactive / disabled).
+        static MonoBehaviour s_cached;
+        static IPlayerRig s_cachedRig;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() { s_cached = null; s_cachedRig = null; }
+
+        /// <summary>Finds the first active IPlayerRig in the loaded scenes (one player per scene by design). Cached while the rig stays active.</summary>
         public static IPlayerRig Find()
         {
+            if (s_cached != null && s_cached.isActiveAndEnabled) return s_cachedRig;
+            s_cached = null; s_cachedRig = null;
             foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude))
-                if (mb is IPlayerRig rig && mb.isActiveAndEnabled) return rig;
+                if (mb is IPlayerRig rig && mb.isActiveAndEnabled) { s_cached = mb; s_cachedRig = rig; return rig; }
             return null;
         }
     }

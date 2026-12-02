@@ -36,7 +36,8 @@ namespace DMI.Xenoarch.SpaceFlight
             float vmax = h != null && h.gVignetteMax > 0.01f ? h.gVignetteMax : 0.62f;
             float bmax = h != null && h.gBlurMax > 0.01f ? h.gBlurMax : 0.55f;
             float g = SpaceFlightMeters.CurrentGForce;
-            float target = Mathf.Clamp01((g - start) / Mathf.Max(0.1f, full - start));
+            // Only while the flight HUD is up: landing / leaving the helm / autoland hide it, and the vision must ease out then.
+            float target = SpaceFlightHud.Visible ? Mathf.Clamp01((g - start) / Mathf.Max(0.1f, full - start)) : 0f;
             _shown = Mathf.MoveTowards(_shown, target, Time.unscaledDeltaTime * 6f);
             Ensure();
             if (_vol == null) return;

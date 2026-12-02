@@ -54,10 +54,34 @@ namespace DMI.Xenoarch.Ship
         public List<Entry> entries = new List<Entry>();
         public List<ScreenEntry> screens = new List<ScreenEntry>();
 
+        [Tooltip("Resources folder holding this set's lazily loaded variant buckets (<vehicle>_<palette>_<wear>, <vehicle>_<palette>_Dynamic, <vehicle>_Screen_<A|B|C>). " +
+                 "Empty = variants are referenced directly by the lists above (all load with the set).")]
+        public string bucketFolder = "";
+
         Dictionary<Material, Entry> _byOriginal;
         Dictionary<Material, ScreenEntry> _screenByOriginal;
 
         void OnEnable() { _byOriginal = null; _screenByOriginal = null; }
+
+        static readonly Dictionary<string, ShipSkinBucket> s_buckets = new Dictionary<string, ShipSkinBucket>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetBuckets() => s_buckets.Clear();
+
+        /// <summary>Editor tooling: forget cached buckets / indexes after the set or its buckets were rebuilt.</summary>
+        public void InvalidateCaches() { _byOriginal = null; _screenByOriginal = null; s_buckets.Clear(); }
+
+        ShipSkinBucket Bucket(string suffix)
+        {
+            if (string.IsNullOrEmpty(bucketFolder)) return null;
+            string key = bucketFolder + "/" + vehicle + "_" + suffix;
+            if (!s_buckets.TryGetValue(key, out var b))
+            {
+                b = Resources.Load<ShipSkinBucket>(key);
+                s_buckets[key] = b;   // null is cached too: a missing bucket is not re-probed every Apply
+            }
+            return b;
+        }
 
         void Index()
         {
@@ -76,6 +100,12 @@ namespace DMI.Xenoarch.Ship
             for (int w = (int)wear; w >= 0; w--)
                 foreach (var v in e.variants)
                     if (v.palette == palette && (int)v.wear == w && v.material != null) return v.material;
+            if (!string.IsNullOrEmpty(bucketFolder))
+                for (int w = (int)wear; w >= 0; w--)
+                {
+                    var m = Bucket(palette + "_" + (Wear)w)?.Get(original);
+                    if (m != null) return m;
+                }
             return null;
         }
 
@@ -84,9 +114,10 @@ namespace DMI.Xenoarch.Ship
         {
             if (original == null || palette == Palette.Stock) return null;
             if (_byOriginal == null) Index();
-            if (!_byOriginal.TryGetValue(original, out var e) || e.dynamic == null) return null;
-            foreach (var d in e.dynamic) if (d.palette == palette && d.material != null) return d.material;
-            return null;
+            if (!_byOriginal.TryGetValue(original, out var e)) return null;
+            if (e.dynamic != null)
+                foreach (var d in e.dynamic) if (d.palette == palette && d.material != null) return d.material;
+            return Bucket(palette + "_Dynamic")?.Get(original);
         }
 
         public Material ResolveScreen(Material original, ScreenDetail detail)
@@ -94,7 +125,8 @@ namespace DMI.Xenoarch.Ship
             if (original == null || detail == ScreenDetail.None) return null;
             if (_screenByOriginal == null) Index();
             if (!_screenByOriginal.TryGetValue(original, out var s)) return null;
-            return detail == ScreenDetail.A ? s.detailA : detail == ScreenDetail.B ? s.detailB : s.detailC;
+            var direct = detail == ScreenDetail.A ? s.detailA : detail == ScreenDetail.B ? s.detailB : s.detailC;
+            return direct != null ? direct : Bucket("Screen_" + detail)?.Get(original);
         }
     }
 }

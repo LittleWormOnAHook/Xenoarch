@@ -19,6 +19,8 @@ namespace DMI.Xenoarch.SpaceFlight
         VisualElement _aglVe;
         Label _aglTitle, _aglRead, _aglUnit, _aglLandLab;
         bool _aglBuilt;
+        Label[] _aglLabs;
+        bool _aglHidden;   // HideAgl runs every non-flight frame: only touch the UI on the shown -> hidden edge
 
         void BuildAgl()
         {
@@ -50,9 +52,11 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void HideAgl()
         {
-            if (!_aglBuilt) return;
+            if (!_aglBuilt || _aglHidden) return;
+            _aglHidden = true;
             _aglVe.style.display = DisplayStyle.None;
-            foreach (var lab in new[] { _aglTitle, _aglRead, _aglUnit, _aglLandLab })
+            _aglLabs ??= new[] { _aglTitle, _aglRead, _aglUnit, _aglLandLab };
+            foreach (var lab in _aglLabs)
                 lab.style.display = DisplayStyle.None;
         }
 
@@ -80,6 +84,7 @@ namespace DMI.Xenoarch.SpaceFlight
             float y = H * 0.5f - th * 0.5f;
             y = Mathf.Clamp(y, H * 0.22f, H * 0.58f - th);
 
+            _aglHidden = false;
             _aglVe.style.display = DisplayStyle.Flex;
             _aglVe.style.left = x;
             _aglVe.style.top = y;

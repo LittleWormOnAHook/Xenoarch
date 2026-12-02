@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89dc5c604608c504da7f833c00a8e345, type: 3}
+  m_Name: Ship_Olive_Clean
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.ShipSkinBucket
+  items:
+  - original: {fileID: 2100000, guid: 0b5b09d9598354d43988c1f2e1659217, type: 2}
+    material: {fileID: 2100000, guid: c8b27275aef8436fbae0a3734c425c8b, type: 2}
+  - original: {fileID: 2100000, guid: ed5af04a642fb465bb24967727f4edf1, type: 2}
+    material: {fileID: 2100000, guid: 7bada0b27e5e43fe9f9092a585ebb273, type: 2}
+  - original: {fileID: 2100000, guid: 123710952ff3d4e1f912cbba8999099c, type: 2}
+    material: {fileID: 2100000, guid: 3ea226fb0de44dc5a26287b0153aea50, type: 2}
+  - original: {fileID: 2100000, guid: 1ebe73a1e88082041b56b85d18292c06, type: 2}
+    material: {fileID: 2100000, guid: f1b87d9492c9404d85e931bdce4c4b7e, type: 2}
+  - original: {fileID: 2100000, guid: 841e0134815e84b73a1e385166a16015, type: 2}
+    material: {fileID: 2100000, guid: 5451a48d00224b119a1a5a99cc03d22a, type: 2}
+  - original: {fileID: 2100000, guid: c0fa76df0602d4e8c9afa31f3397c578, type: 2}
+    material: {fileID: 2100000, guid: 50759d2b68cf4e44b949affd5aa9d9af, type: 2}
+  - original: {fileID: 2100000, guid: 9cd5224cb17a24227836032b0789b573, type: 2}
+    material: {fileID: 2100000, guid: 4fc42066d7364b0992803cd585c4c286, type: 2}
+  - original: {fileID: 2100000, guid: 7a9fc8b9600194f6ab2d5d7e7f7c815c, type: 2}
+    material: {fileID: 2100000, guid: ac0c4747243f4462b6e5c58ee0a54017, type: 2}
+  - original: {fileID: 2100000, guid: 913d1b533493840aa9a987a75346f53c, type: 2}
+    material: {fileID: 2100000, guid: 6d4660e5ad0a47a3bfe3e2b5bfe3e844, type: 2}
+  - original: {fileID: 2100000, guid: 361049982fa1745c5a8557b3df45ff11, type: 2}
+    material: {fileID: 2100000, guid: 20a1d3fb2b264337bb38b54f8c520459, type: 2}
+  - original: {fileID: 2100000, guid: 84435f2fa88e649908199f734d5f302e, type: 2}
+    material: {fileID: 2100000, guid: 64d9bea71f0547c7893bd1d907d07485, type: 2}
+  - original: {fileID: 2100000, guid: 5e32c61bac44a44648664772ddadca39, type: 2}
+    material: {fileID: 2100000, guid: 90044f72818b4ae9bff88f634a3498a7, type: 2}
+  - original: {fileID: 2100000, guid: d0f93dbf9f16a43e2889f63e2540eb80, type: 2}
+    material: {fileID: 2100000, guid: 7db3465390bb42e69f344d1e058fce64, type: 2}
+  - original: {fileID: 2100000, guid: d2b126f2189474420aeb39780ff5ead5, type: 2}
+    material: {fileID: 2100000, guid: 9b630bd7e1244c7a8166748985c884f5, type: 2}
+  - original: {fileID: 2100000, guid: b1f6be534fb234305832b7e2e037e656, type: 2}
+    material: {fileID: 2100000, guid: 4e39649d30474c539592f5f1fe2c4939, type: 2}
+  - original: {fileID: 2100000, guid: b252998e0ea504897a526b1b456a2618, type: 2}
+    material: {fileID: 2100000, guid: 5104527d22b14095a090f2d1ad3859fd, type: 2}
+  - original: {fileID: 2100000, guid: a022401cccb7d48369034faed96e1bd5, type: 2}
+    material: {fileID: 2100000, guid: fcb163506fad4b84b29effee2c8bebcd, type: 2}
+  - original: {fileID: 2100000, guid: 69b59ff49f42f432497a52108bacfd6f, type: 2}
+    material: {fileID: 2100000, guid: ffc62b9b9adf468f8e0fb005eb508bbc, type: 2}
+  - original: {fileID: 2100000, guid: 7d7678fc5476f4b838f412620e6007ee, type: 2}
+    material: {fileID: 2100000, guid: 04e50dbc724b4cebbb4f13184bd992b2, type: 2}
+  - original: {fileID: 2100000, guid: d0f0224650cf440c2a614a4b0e2da132, type: 2}
+    material: {fileID: 2100000, guid: e363e1a4848343b0afa1f614f51afed5, type: 2}
+  - original: {fileID: 2100000, guid: 2a3738557299040c9a00fc6a524b7265, type: 2}
+    material: {fileID: 2100000, guid: 8ae4087b5dd34f24b84ff9f87e0fc062, type: 2}
+  - original: {fileID: 2100000, guid: 9a8055345a483374398692b5104525ad, type: 2}
+    material: {fileID: 2100000, guid: 2df6f7240e7f40e78990ccd225b317e0, type: 2}
+  - original: {fileID: 2100000, guid: 4701a35c41b3336429fbae5fc352f477, type: 2}
+    material: {fileID: 2100000, guid: 92bd7f7f58b4426488d503f47e6a9323, type: 2}

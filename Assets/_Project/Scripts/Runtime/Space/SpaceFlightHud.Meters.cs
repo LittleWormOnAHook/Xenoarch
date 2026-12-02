@@ -27,6 +27,9 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly Label[] _rollTicks = new Label[3];
         Label _gMaxLab, _gThreshLab, _gZeroLab;
         bool _metersBuilt;
+        Label[] _meterLabs;        // cached once: SetMeterDisplay used to allocate a new Label[18] on every call
+        int _meterDisplay = -1;    // -1 unknown, 0 hidden, 1 shown (the hide path runs every non-flight frame)
+        bool _meterHideApplied;    // UI writes of HideMeters already applied; cleared when the meters tick again
         float _glocShown;
         bool _gBlackout;
         float _gHighFor, _gBlinkT;
@@ -105,6 +108,8 @@ namespace DMI.Xenoarch.SpaceFlight
             }
 
             _metersBuilt = true;
+            _meterDisplay = -1;
+            _meterHideApplied = false;
         }
 
         Label CapLab() => L(10f, XenoarchPalette.Secondary, true, TextAnchor.MiddleLeft);
@@ -115,6 +120,8 @@ namespace DMI.Xenoarch.SpaceFlight
             _meters.Reset();
             _glocShown = 0f;
             _gBlackout = false; _gHighFor = 0f;
+            if (_meterHideApplied) return;   // already hidden: no per-frame allocations / style writes while on foot or landed
+            _meterHideApplied = true;
             if (_root != null) _root.style.translate = new Translate(0, 0);
             SetMeterDisplay(false);
             if (_glocVe != null) _glocVe.style.display = DisplayStyle.None;
@@ -124,10 +131,13 @@ namespace DMI.Xenoarch.SpaceFlight
         void SetMeterDisplay(bool on)
         {
             if (!_metersBuilt) return;
+            if (!on && _meterDisplay == 0) return;   // already hidden
+            _meterDisplay = on ? 1 : 0;
             var d = on ? DisplayStyle.Flex : DisplayStyle.None;
             _meterVe.style.display = d;
-            foreach (var lab in new[] { _pitchCap, _pitchRead, _bankCap, _bankRead, _gCap, _gRead, _gTag,
-                         _gMaxLab, _gThreshLab, _gZeroLab, _altLab, _altVal, _vsLab, _vsVal, _thrLabM, _thrVal, _dvLab, _dvVal })
+            _meterLabs ??= new[] { _pitchCap, _pitchRead, _bankCap, _bankRead, _gCap, _gRead, _gTag,
+                         _gMaxLab, _gThreshLab, _gZeroLab, _altLab, _altVal, _vsLab, _vsVal, _thrLabM, _thrVal, _dvLab, _dvVal };
+            foreach (var lab in _meterLabs)
                 lab.style.display = d;
             foreach (var l in _pitchTicks) l.style.display = d;
             foreach (var l in _rollTicks) l.style.display = d;
@@ -136,6 +146,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void TickMeters(SpaceFlightDirector d, SpaceFlightSettings s)
         {
             if (!_metersBuilt) return;
+            _meterHideApplied = false;
             _meters.Tick(d, s, Time.deltaTime);
             _meterVe.MarkDirtyRepaint();
             ApplyGloc(s);

@@ -72,6 +72,8 @@ namespace DMI.Xenoarch.EditorTools
             }
             EditorUtility.SetDirty(set); AssetDatabase.SaveAssets();
             Debug.Log($"[ShipSkins] {assetPath}: {set.entries.Count} materials, {set.screens.Count} screens, {n} variants ({missing} without a vendor original).");
+            // Keep the set lazy: re-split the freshly added hard references into the Resources buckets.
+            if (!string.IsNullOrEmpty(set.bucketFolder)) ShipSkinSetSplitter.Split(set, new System.Text.StringBuilder());
             return set;
         }
     }
