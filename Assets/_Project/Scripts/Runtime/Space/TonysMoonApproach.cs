@@ -186,6 +186,46 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
+            SpaceArrivalGate.Register(s_arrival);
+        }
+
+        // t770/t771: lets FTL / sublight arrivals wait for (and pre-stream) the Planet Forge close-up.
+        static readonly SpaceArrivalGate.CloseUpProvider s_arrival = new SpaceArrivalGate.CloseUpProvider
+        {
+            handles = id => TonysMoonIds.IsBody(id),
+            expected = id => IsClose || (Instance != null && Instance.InsideShell()),
+            loaded = id => !IsClose ? 0
+                : TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null ? TonysMoonPlanetForgeHook.CloseUpBuiltChunks()
+                : (CloseUpSource == "planet-forge" ? 0 : 1),
+            prewarm = (id, seconds) => Instance != null && Instance.Prewarm(seconds),
+        };
+
+        float _prewarmUntil;
+
+        bool TryDistance(out SpaceFlightDirector d, out double dist)
+        {
+            d = SpaceFlightDirector.Instance;
+            dist = double.MaxValue;
+            if (d == null || d.Builder == null || d.Origin == null) return false;
+            if (!d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null) return false;
+            _anchor = a;
+            dist = SpaceVector3d.Distance(d.Origin.Focus, a.position);
+            return true;
+        }
+
+        bool InsideShell() => TryDistance(out _, out var dist) && dist <= ApproachShellMeters;
+
+        /// <summary>Start streaming the close-up a little before the swap shell (sublight ETA / FTL arrival) and keep it
+        /// for <paramref name="seconds"/> even above the exit altitude. Refused beyond 1.25x the swap shell or the space
+        /// camera's far clip, where the true-scale close-up would be clipped and the far impostor must stay.</summary>
+        public bool Prewarm(float seconds)
+        {
+            if (!TryDistance(out var d, out var dist)) return false;
+            float far = d.CameraRig != null && d.CameraRig.SpaceCamera != null ? d.CameraRig.SpaceCamera.farClipPlane : float.MaxValue;
+            if (dist > ApproachShellMeters * 1.25 || dist > far) return false;
+            _prewarmUntil = Mathf.Max(_prewarmUntil, Time.unscaledTime + seconds);
+            EnsureClose(playFx: false);
+            return IsClose;
         }
 
         void OnDisable()
@@ -207,7 +247,7 @@ namespace DMI.Xenoarch.SpaceFlight
             double dist = SpaceVector3d.Distance(d.Origin.Focus, a.position);
             double alt = dist - CloseUpRadiusMeters;
             if (!IsClose && dist <= ApproachShellMeters) EnterClose();
-            else if (IsClose && alt > ApproachExitAltitudeMeters) RestoreFar(playFx: true);
+            else if (IsClose && alt > ApproachExitAltitudeMeters && Time.unscaledTime >= _prewarmUntil) RestoreFar(playFx: true);
             MaybePlayAtmosphereEntry((float)alt, d);
         }
 

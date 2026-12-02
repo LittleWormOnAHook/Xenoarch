@@ -161,6 +161,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (main != null && main != SpaceCamera && main != Interior) Bind(main);
             if (Interior == null) { SpaceCamera.enabled = false; return; }
             SpaceCamera.enabled = true;
+            // t770: FTL preload builds the destination behind the tunnel; draw only the sky until the drop-out reveal.
+            int mask = SpaceArrivalGate.HideSpaceLayer ? 0 : 1 << _layer;
+            if (SpaceCamera.cullingMask != mask) SpaceCamera.cullingMask = mask;
             SyncFromInterior();
             var o = SpaceFloatingOrigin.Instance;
             var s = SpaceFlightSettings.Active;

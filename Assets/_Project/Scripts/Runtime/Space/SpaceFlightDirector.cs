@@ -139,7 +139,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!aboard) _showSpaceAfterArrival = false;
 
             bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling) || _showSpaceAfterArrival);
-            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence);
+            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence && !SpaceArrivalGate.FtlPreloadActive);
+            // t770: from the FTL midpoint the destination system is built (space layer culled, tunnel in front) so its
+            // planets / close-ups are loaded by the time the drop-out flash reveals them.
 
             if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
             if (!SpaceViewShown || x.Ship.currentSystemId != _builtSystemId) ShowSpaceView();

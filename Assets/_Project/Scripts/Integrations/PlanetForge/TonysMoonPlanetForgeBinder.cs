@@ -151,6 +151,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 query.heights = heights;
                 TonysMoonPlanetForgeHook.SampleSurfaceRadius = query.Sample;
                 TonysMoonPlanetForgeHook.PrepareSurfaceQuery = query.Prepare;
+                TonysMoonPlanetForgeHook.CloseUpBuiltChunks = query.BuiltChunks;
                 TonysMoonPlanetForgeHook.CloseUpRoot = root;
                 if (root.GetComponent<DisableGpuDrivenRendering>() == null)
                     root.AddComponent<DisableGpuDrivenRendering>();
@@ -636,6 +637,13 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             void OnDestroy()
             {
                 if (TonysMoonPlanetForgeHook.CloseUpRoot == gameObject) TonysMoonPlanetForgeHook.ClearSurfaceQuery();
+            }
+
+            /// <summary>SGT visuals (atlas chunks) built so far; 0 until the quadtree is activated.</summary>
+            public int BuiltChunks()
+            {
+                if (landscape == null || !landscape.IsActivated || landscape.visuals == null) return 0;
+                return landscape.visuals.Count;
             }
 
             /// <summary>Only syncs LOD observers. No synchronous ForceUpdateLOD / CompleteAllPendingJobs: heights come from

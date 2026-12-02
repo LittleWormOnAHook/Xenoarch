@@ -590,6 +590,27 @@ namespace DMI.Xenoarch.SpaceFlight
         public PlanetMeshSettings planetMesh = new PlanetMeshSettings();
         public ApproachScaleSettings approachScale = new ApproachScaleSettings();
         public StarTracerSettings starTracers = new StarTracerSettings();
+        [Tooltip("FTL / sublight arrival: hold the drop-out effect until the destination planet or moon has loaded.")]
+        public ArrivalHoldSettings arrivalHold = new ArrivalHoldSettings();
+
+        [Serializable]
+        public sealed class ArrivalHoldSettings
+        {
+            [Tooltip("Hold the FTL / sublight drop-out until the destination body (and its Planet Forge close-up) is loaded.")]
+            public bool enabled = true;
+            [Tooltip("FTL: the tunnel is always held at least this many extra seconds before the drop-out flash (the destination system is built behind it from the jump midpoint).")]
+            [Range(0f, 10f)] public float ftlMinExtraHoldSeconds = 1.6f;
+            [Tooltip("FTL: never hold the tunnel longer than this, loaded or not.")]
+            [Range(0.5f, 20f)] public float ftlMaxWaitSeconds = 5f;
+            [Tooltip("The destination counts as loaded once its close-up mesh count has stayed unchanged this long.")]
+            [Range(0f, 3f)] public float readySettleSeconds = 0.35f;
+            [Tooltip("Sublight: start streaming the destination close-up when the sublight ETA drops below this (seconds).")]
+            [Range(0f, 20f)] public float sublightPrewarmSeconds = 4f;
+            [Tooltip("Sublight: when the close-up is not ready at drop-out, keep the star tracers streaming at least this long.")]
+            [Range(0f, 5f)] public float sublightHoldMinSeconds = 0.6f;
+            [Tooltip("Sublight: never hold the drop-out tracers longer than this.")]
+            [Range(0f, 10f)] public float sublightHoldMaxSeconds = 2.5f;
+        }
         [Tooltip("Rolling Burst collision patches around the ship / player / rovers on landable bodies (visual LOD is separate).")]
         public DMI.Xenoarch.Planetary.PlanetaryCollisionSettings planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
 
@@ -633,6 +654,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
                 if (_active.approachScale == null) _active.approachScale = new ApproachScaleSettings();
                 if (_active.starTracers == null) _active.starTracers = new StarTracerSettings();
+                if (_active.arrivalHold == null) _active.arrivalHold = new ArrivalHoldSettings();
                 if (_active.planetaryCollision == null) _active.planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
                 return _active;
             }
@@ -651,6 +673,13 @@ namespace DMI.Xenoarch.SpaceFlight
             if (planetMesh.lodScreenHeights == null || planetMesh.lodScreenHeights.Length == 0)
                 planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
             if (approachScale == null) approachScale = new ApproachScaleSettings();
+            if (arrivalHold == null) arrivalHold = new ArrivalHoldSettings();
+            arrivalHold.ftlMinExtraHoldSeconds = Mathf.Clamp(arrivalHold.ftlMinExtraHoldSeconds, 0f, 10f);
+            arrivalHold.ftlMaxWaitSeconds = Mathf.Clamp(arrivalHold.ftlMaxWaitSeconds, Mathf.Max(0.5f, arrivalHold.ftlMinExtraHoldSeconds), 20f);
+            arrivalHold.readySettleSeconds = Mathf.Clamp(arrivalHold.readySettleSeconds, 0f, 3f);
+            arrivalHold.sublightPrewarmSeconds = Mathf.Clamp(arrivalHold.sublightPrewarmSeconds, 0f, 20f);
+            arrivalHold.sublightHoldMinSeconds = Mathf.Clamp(arrivalHold.sublightHoldMinSeconds, 0f, 5f);
+            arrivalHold.sublightHoldMaxSeconds = Mathf.Clamp(arrivalHold.sublightHoldMaxSeconds, arrivalHold.sublightHoldMinSeconds, 10f);
             approachScale.closeUpRadiusKm = Mathf.Clamp(approachScale.closeUpRadiusKm, 10f, 1000f);
             if (planetaryCollision == null) planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
             planetaryCollision.Sanitize();

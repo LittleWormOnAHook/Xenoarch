@@ -871,6 +871,7 @@ namespace DMI.Xenoarch.SpaceFlight
             double bestT = double.PositiveInfinity;
             SpaceVector3d bestHit = start, bestCenter = start;
             string bestName = null;
+            string bestBodyId = null;   // t771: body drops feed the arrival gate (stations don't stream a close-up)
 
             foreach (var kv in b.Bodies)
             {
@@ -889,7 +890,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (!SpaceFlightMath.SegmentHitsSphere(start, proposed, a.position, dropR, out double tHit, out var hit))
                     continue;
                 if (tHit >= bestT) continue;
-                bestT = tHit; bestHit = hit; bestCenter = a.position; bestName = a.displayName;
+                bestT = tHit; bestHit = hit; bestCenter = a.position; bestName = a.displayName; bestBodyId = kv.Key;
             }
 
             void ConsiderDock(SpaceDockPoints dk)
@@ -909,7 +910,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (!SpaceFlightMath.SegmentHitsSphere(start, proposed, ap, dropR, out double tHit, out var hit))
                     return;
                 if (tHit >= bestT) return;
-                bestT = tHit; bestHit = hit; bestCenter = ap; bestName = dk.displayName;
+                bestT = tHit; bestHit = hit; bestCenter = ap; bestName = dk.displayName; bestBodyId = null;
             }
             if (b.Stations != null) foreach (var dk in b.Stations) ConsiderDock(dk);
             if (b.LandableDocks != null) foreach (var dk in b.LandableDocks) ConsiderDock(dk);
@@ -917,11 +918,19 @@ namespace DMI.Xenoarch.SpaceFlight
             if (double.IsPositiveInfinity(bestT))
             {
                 if (SublightEngaged && _subTargetId != null && TrySubTarget(out var tp, out float tr))
+                {
                     SublightEta = (float)(System.Math.Max(0.0, SpaceVector3d.Distance(tp, start) - TonysMoonApproach.SublightDropDistance(_subTargetId, tr, s)) / System.Math.Max(1.0, SublightSpeed));
+                    // t771: start streaming the destination close-up a few seconds before the drop (no-op when too far).
+                    var ah = s.arrivalHold;
+                    if (ah != null && ah.enabled && !_subTargetLocal && SublightEta < ah.sublightPrewarmSeconds)
+                        SpaceArrivalGate.Prewarm(_subTargetId, ah.sublightPrewarmSeconds + ah.sublightHoldMaxSeconds);
+                }
                 return false;
             }
 
             HardCutSublight(string.IsNullOrEmpty(bestName) ? "Sublight: dropping out." : ("Sublight: dropping out near " + bestName + "."));
+            // t771: hold the drop-out tracers briefly only if this body's close-up isn't loaded yet.
+            if (bestBodyId != null) SpaceArrivalGate.OnSublightDrop(bestBodyId);
             end = bestHit;
             var inward = (bestCenter - bestHit).Normalized;
             var look = inward.ToVector3();

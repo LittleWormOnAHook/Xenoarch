@@ -39,6 +39,13 @@ namespace DMI.Xenoarch.SpaceFlight
 
         Transform _ship;
         Vector3 _contact;
+        // t776: vertical correction (metres along local up) that seats the gear on the baked collision patch.
+        float _groundOffset;
+        float _surfaceR;
+        float _nextSnap;
+        int _snaps;
+        bool _grounded;
+        readonly List<Vector3> _feet = new List<Vector3>(4);
         Bounds _hull;
         float _deckY;
         bool _attached;
@@ -101,23 +108,14 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         /// <summary>Mark_1_StandMode (the ship the player walks in), searched in the loaded scenes.</summary>
-        public static Transform FindShip()
-        {
-            var plate = ShipRampGeometry.FindPlate();
-            if (plate != null)
-            {
-                for (var t = plate; t != null; t = t.parent)
-                    if (t.name.StartsWith("Mark_1")) return t;
-                return plate.root;
-            }
-            var go = GameObject.Find("Mark_1_StandMode");
-            return go != null ? go.transform : null;
-        }
+        public static Transform FindShip() => ShipRampGeometry.FindShip();
 
         bool Init(Transform ship)
         {
             _ship = ship;
             if (!ShipRampGeometry.TryFeet(ship, out _contact)) return false;
+            ShipRampGeometry.GearFeet(ship, _feet);
+            if (_feet.Count == 0) _feet.Add(_contact);
             _hull = ShipRampGeometry.HullBounds(ship);
             var plate = ShipRampGeometry.FindPlate();
             var plateBox = plate != null ? plate.GetComponent<BoxCollider>() : null;
@@ -207,12 +205,16 @@ namespace DMI.Xenoarch.SpaceFlight
             var radial = o.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return;
             var dir = radial.Normalized.ToVector3();
-            float surfaceR = TonysMoonLanding.LandingSurfaceRadius > 1000f
-                ? TonysMoonLanding.LandingSurfaceRadius
-                : TonysMoonLanding.SampledSurfaceRadius(dir);
+            // Radius frozen at attach: the landing clamp may raise LandingSurfaceRadius later, which would re-open a gap
+            // after the ground snap below has seated the gear.
+            if (_surfaceR < 1000f)
+                _surfaceR = TonysMoonLanding.LandingSurfaceRadius > 1000f
+                    ? TonysMoonLanding.LandingSurfaceRadius
+                    : TonysMoonLanding.SampledSurfaceRadius(dir);
             var inv = SpaceToInterior(d);
             var t = _closeUp.transform;
-            var pos = _contact - (inv * dir) * surfaceR;
+            var up = inv * dir;
+            var pos = _contact - up * _surfaceR + up * _groundOffset;
             var rot = inv * _closeUpSpaceRot;
             if ((t.position - pos).sqrMagnitude > 1e-6f || Quaternion.Angle(t.rotation, rot) > 1e-4f)
                 t.SetPositionAndRotation(pos, rot);
@@ -229,10 +231,53 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!_attached) { UpdateGravity(); return; }
             if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }
             Place();
+            SnapToGround();
             Stamp();
             AimSun();
             if (d.Builder != null) d.Builder.ShowShipModel(false);
             UpdateGravity();
+        }
+
+        /// <summary>t776: seat Mark_1's landing gear on the actual baked PlanetaryLocalCollider patch. Rays go down from
+        /// each gear foot; the highest ground (relative to its own foot) is moved to exactly foot height, so no foot is
+        /// buried and the gap under the others is only the terrain's own slope. Polls quickly until the patch under the
+        /// feet exists, then re-checks a few times. Patches are children of the moon frame, so they move with it.</summary>
+        void SnapToGround()
+        {
+            if (_local == null || _closeUp == null || Time.unscaledTime < _nextSnap) return;
+            if (_grounded && _snaps >= 6) return;
+            _nextSnap = Time.unscaledTime + (_grounded ? 2f : 0.25f);
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || d.Builder == null) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            var radial = d.Origin.Focus - centre;
+            if (radial.SqrMagnitude < 1.0) return;
+            var up = (SpaceToInterior(d) * radial.Normalized.ToVector3()).normalized;
+            float best = float.NegativeInfinity;
+            int hits = 0;
+            for (int i = 0; i < _feet.Count; i++)
+            {
+                var f = _feet[i];
+                if (_local.RaycastPatches(new Ray(f + up * 60f, -up), 160f, out var hit))
+                {
+                    hits++;
+                    best = Mathf.Max(best, Vector3.Dot(hit.point - f, up));
+                }
+            }
+            if (hits == 0)
+            {
+                if (!_grounded) _local.EnsureGroundNow(_contact, SiteAnchor);
+                return;
+            }
+            _snaps++;
+            if (Mathf.Abs(best) > 0.02f && Mathf.Abs(best) < 500f)
+            {
+                _groundOffset -= best;
+                Place();
+                Physics.SyncTransforms();
+                Debug.Log($"[Xenoarch] Landed frame: gear seated on the collision patch ({hits}/{_feet.Count} feet hit, moved the moon {-best:+0.00;-0.00} m, total {_groundOffset:+0.00;-0.00} m).");
+            }
+            _grounded = true;
         }
 
         void UpdateGravity()

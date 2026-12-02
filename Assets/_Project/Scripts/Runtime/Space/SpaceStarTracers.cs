@@ -42,6 +42,13 @@ namespace DMI.Xenoarch.SpaceFlight
                     vel = d.Origin.FocusRotation * Vector3.forward * speed;
             }
 
+            // t771: sublight arrival hold: keep the streaks at sublight pace (briefly, capped) while the destination
+            // close-up streams in, instead of revealing a half-built planet.
+            if (want && SpaceArrivalGate.TracerHoldActive && d.Origin != null)
+            {
+                float hold = Mathf.Max(cfg.speedThreshold + 1f, cfg.sublightReferenceSpeed * 0.5f);
+                if (speed < hold) { speed = hold; vel = d.Origin.FocusRotation * Vector3.forward * speed; }
+            }
             float target = (want && speed > cfg.speedThreshold) ? 1f : 0f;
             float fade = cfg != null ? Mathf.Max(0.05f, cfg.fadeSeconds) : 0.6f;
             _weight = Mathf.MoveTowards(_weight, target, Time.deltaTime / fade);

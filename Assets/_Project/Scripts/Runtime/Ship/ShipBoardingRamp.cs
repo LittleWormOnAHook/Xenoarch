@@ -165,7 +165,7 @@ namespace DMI.Xenoarch.Ship
         public static ShipRampHinge Create(Transform plate)
         {
             if (plate == null) return null;
-            var ship = TonysMoonLandedFrame.FindShip();
+            var ship = ShipRampGeometry.ShipOf(plate);
             if (ship == null || !ShipRampGeometry.TryFeet(ship, out var feet)) { Debug.LogWarning("[Xenoarch] Boarding ramp: landing feet not found."); return null; }
             var box = plate.GetComponent<BoxCollider>();
             Vector3 c, size;
@@ -197,6 +197,14 @@ namespace DMI.Xenoarch.Ship
             var tilted = pivot.TransformDirection(Quaternion.AngleAxis(10f, Vector3.right) * Vector3.forward);
             h._sign = tilted.y < tipDir.y ? 1f : -1f;
 
+            // t776: the first build bound an inactive look-alike ship (Mark_1_Fake) whose feet measured 4 mm below the
+            // hinge, so the "ramp" opened 1.1°. A real boarding ramp drops metres: refuse to install a no-op hinge.
+            if (h.hingeY - h.feetY < 1f)
+            {
+                Debug.LogWarning($"[Xenoarch] Boarding ramp: feet y {h.feetY:0.00} is not below the hinge y {h.hingeY:0.00} on '{ship.name}'; ramp not installed.");
+                Destroy(go);
+                return null;
+            }
             float drop = Mathf.Max(0.1f, h.hingeY - h.feetY + 0.03f);
             float maxSlope = MaxWalkSlopeDeg;
             var fpc = Object.FindAnyObjectByType<DMI.Xenoarch.Player.FirstPersonController>();
@@ -351,13 +359,18 @@ namespace DMI.Xenoarch.Ship
     public static class ShipRampGeometry
     {
         public const string PlateName = "Plate_Form_Ext_01";
+        public const string ShipName = "Mark_1_StandMode";
         static Transform s_plate;
 
         public static void ClearCache() { s_plate = null; }
 
+        /// <summary>The walkable ship's boarding plate. Only ACTIVE plates count (t776: Ship_Starter also holds an inactive
+        /// Mark_1_Fake copy whose plate was picked first); one under Mark_1_StandMode wins over any other Mark_1 copy.</summary>
         public static Transform FindPlate()
         {
-            if (s_plate != null) return s_plate;
+            if (s_plate != null && s_plate.gameObject.activeInHierarchy) return s_plate;
+            s_plate = null;
+            Transform fallback = null;
             var list = new List<Transform>(1024);
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
@@ -365,18 +378,58 @@ namespace DMI.Xenoarch.Ship
                 if (!sc.isLoaded) continue;
                 foreach (var root in sc.GetRootGameObjects())
                 {
+                    if (!root.activeInHierarchy) continue;
                     list.Clear();
-                    root.GetComponentsInChildren(true, list);
+                    root.GetComponentsInChildren(false, list);
                     foreach (var t in list)
                     {
-                        if (t.name != PlateName) continue;
+                        if (t.name != PlateName || !t.gameObject.activeInHierarchy) continue;
                         for (var p = t.parent; p != null; p = p.parent)
-                            if (p.name.StartsWith("Mark_1")) { s_plate = t; return t; }
-                        if (s_plate == null) s_plate = t;
+                        {
+                            if (p.name == ShipName) { s_plate = t; return t; }
+                            if (fallback == null && p.name.StartsWith("Mark_1")) fallback = t;
+                        }
                     }
                 }
             }
+            s_plate = fallback;
             return s_plate;
+        }
+
+        /// <summary>Mark_1_StandMode above the plate (exact name first, then the outermost Mark_1* ancestor).</summary>
+        public static Transform ShipOf(Transform plate)
+        {
+            if (plate == null) return null;
+            Transform any = null;
+            for (var p = plate.parent; p != null; p = p.parent)
+            {
+                if (p.name == ShipName) return p;
+                if (p.name.StartsWith("Mark_1")) any = p;
+            }
+            return any != null ? any : plate.root;
+        }
+
+        public static Transform FindShip()
+        {
+            var plate = FindPlate();
+            if (plate != null) return ShipOf(plate);
+            var go = GameObject.Find(ShipName);
+            return go != null ? go.transform : null;
+        }
+
+        /// <summary>Bottom-centre of every active landing-gear collider (Gear_*), in world space.</summary>
+        public static int GearFeet(Transform ship, List<Vector3> feet)
+        {
+            feet.Clear();
+            if (ship == null) return 0;
+            foreach (var col in ship.GetComponentsInChildren<Collider>(false))
+            {
+                if (!col.name.StartsWith("Gear_") || !col.enabled || col.isTrigger) continue;
+                var b = col.bounds;
+                if (b.size.sqrMagnitude < 1e-6f) continue;
+                feet.Add(new Vector3(b.center.x, b.min.y, b.center.z));
+            }
+            return feet.Count;
         }
 
         /// <summary>World point under the landing gear: XZ = centre of the gear colliders, Y = their lowest point.</summary>
@@ -387,7 +440,7 @@ namespace DMI.Xenoarch.Ship
             float minY = float.MaxValue;
             Vector3 sum = Vector3.zero;
             int n = 0;
-            foreach (var col in ship.GetComponentsInChildren<Collider>(true))
+            foreach (var col in ship.GetComponentsInChildren<Collider>(false))
             {
                 if (!col.name.StartsWith("Gear_") || !col.enabled || col.isTrigger) continue;
                 var b = col.bounds;

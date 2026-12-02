@@ -23,6 +23,7 @@ namespace DMI.Xenoarch.Ship
     {
         public float spoolSeconds = 1.4f;
         public float dropSeconds = 0.9f;
+        const float HoldTunnelLevel = 0.55f;
         public string autosaveSlot = "auto";
 
         [Header("Jump duration (scales with distance)")]
@@ -197,6 +198,9 @@ namespace DMI.Xenoarch.Ship
             DMI.Xenoarch.Galaxy.SunDirector.Hidden = true; // no sun / lens flare inside the tunnel
             if (dust != null) dust.SetActive(true);
             bool arrived = false;
+            var holdCfg = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active.arrivalHold;
+            bool holdArrival = holdCfg != null && holdCfg.enabled;
+            float holdLevel = 0f;   // tunnel level the jump eases to (0 = old fade-out; set at CommitTravel)
             for (float t = 0f; t < jumpSeconds; t += Time.deltaTime)
             {
                 JumpElapsed = t;
@@ -219,7 +223,9 @@ namespace DMI.Xenoarch.Ship
                 else { audio.volume = loopVol; audio.pitch = loopPitch; }
                 var em = streaks.emission; em.rateOverTime = Mathf.Lerp(600f, 5200f, env);
                 if (hud != null) hud.Tick(t);
-                float tin = Mathf.Clamp01(t / 0.8f), tout = Mathf.Clamp01((jumpSeconds - t) / 0.5f);
+                // t770: with the arrival hold the tunnel eases to a held level instead of out, so it can stay up while the
+                // destination streams in; the drop-out flash below takes it from there.
+                float tin = Mathf.Clamp01(t / 0.8f), tout = Mathf.Lerp(holdLevel, 1f, Mathf.Clamp01((jumpSeconds - t) / 0.5f));
                 float tunnelA = Mathf.Lerp(0.35f, 1f, tin) * Mathf.Lerp(0.7f, 1f, env) * tout;
                 TunnelTick(tunnelMat, tunnelA, tunnelSpinSign, 0.4f + 0.6f * tin);
                 TunnelTick(innerMat, tunnelA * 0.9f, tunnelSpinSign * 1.8f, 0.6f + 0.9f * tin, InnerTint);
@@ -228,6 +234,12 @@ namespace DMI.Xenoarch.Ship
                 {
                     arrived = true;
                     if (!x.CommitTravel(to, out var why)) Debug.LogWarning($"[Xenoarch] FTL: arrival failed ({why})");
+                    else if (holdArrival)
+                    {
+                        // Build the destination system (planet, Park, close-up) now, culled behind the tunnel.
+                        DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.BeginFtlPreload(to.Id);
+                        holdLevel = HoldTunnelLevel;
+                    }
                     EnvironmentDirector.ApplySky(session, gameObject.scene.name);
                     DMI.Xenoarch.Galaxy.SunDirector.Refresh();       // new star distance / size / light
                     DMI.Xenoarch.Galaxy.OrbitViewDirector.Refresh(); // planet outside the window (if any)
@@ -237,6 +249,27 @@ namespace DMI.Xenoarch.Ship
             }
 
             JumpElapsed = jumpSeconds;
+
+            // t770/t771: arrival hold. Keep the tunnel up (at least ftlMinExtraHoldSeconds, at most ftlMaxWaitSeconds)
+            // until the destination planet / moon close-up has loaded and settled, then drop out.
+            if (holdLevel > 0f && DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.FtlPreloadActive)
+            {
+                float held = 0f;
+                var emH = streaks.emission; emH.rateOverTime = 1500f;
+                while (!DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.FtlHoldDone(to.Id, held))
+                {
+                    float tj = jumpSeconds + held;
+                    float holdA = 0.7f * holdLevel;
+                    TunnelTick(tunnelMat, holdA, tunnelSpinSign, 1f);
+                    TunnelTick(innerMat, holdA * 0.9f, tunnelSpinSign * 1.8f, 1.5f, InnerTint);
+                    CoreTick(coreMat, 0.75f * holdLevel, tj);
+                    audio.volume = Mathf.MoveTowards(audio.volume, 0.3f, Time.deltaTime * 0.5f);
+                    yield return null;
+                    held += Time.deltaTime;
+                }
+                Debug.Log($"[Xenoarch] FTL: held the drop-out {held:0.00} s for {to.displayName} to load.");
+            }
+            DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.RevealFtlPreload();
             CurrentPhase = Phase.Drop;
 
             // Drop-out flash
@@ -262,6 +295,7 @@ namespace DMI.Xenoarch.Ship
             if (innerMat != null) Destroy(innerMat);
             if (coreMat != null) Destroy(coreMat);
             DMI.Xenoarch.Galaxy.SunDirector.Hidden = false;
+            DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.EndFtlPreload();
             Destroy(root);
             if (disabledInput) rig.SetInputEnabled(true);
             Running = false;
@@ -293,6 +327,7 @@ namespace DMI.Xenoarch.Ship
                 _ftlRig = null;
             }
             DMI.Xenoarch.Galaxy.SunDirector.Hidden = false;
+            DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.EndFtlPreload();
             if (!Running) return;
             Running = false;
             CurrentPhase = Phase.Idle;

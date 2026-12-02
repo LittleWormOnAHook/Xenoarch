@@ -24,6 +24,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public static GameObject CloseUpRoot;
         /// <summary>Rolling Burst collision patches for the active close-up planet (the only planet physics), or null.</summary>
         public static DMI.Xenoarch.Planetary.PlanetaryLocalCollider LocalCollider;
+        /// <summary>t770: how many SGT landscape chunks the active close-up has built (0 while not activated). Used by
+        /// <see cref="SpaceArrivalGate"/> to hold FTL / sublight drop-outs until the moon is on screen.</summary>
+        public static Func<int> CloseUpBuiltChunks;
 
         public static bool Ready => Create != null;
 
@@ -33,6 +36,7 @@ namespace DMI.Xenoarch.SpaceFlight
             PrepareSurfaceQuery = null;
             CloseUpRoot = null;
             LocalCollider = null;
+            CloseUpBuiltChunks = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
