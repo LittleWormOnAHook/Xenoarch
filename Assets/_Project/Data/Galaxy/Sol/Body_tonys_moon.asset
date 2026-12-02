@@ -28,7 +28,7 @@ MonoBehaviour:
   archaeologicalPotential: 0.55
   seed: 77001
   mapColor: {r: 0.72, g: 0.62, b: 0.52, a: 1}
-  orbitSkybox: {fileID: 2100000, guid: 69c914b44f4533d4ab264d51319c9aa2, type: 2}
+  orbitSkybox: {fileID: 2100000, guid: 8ba5043e1a9251278cb647dc04d2b025, type: 2}
   orbitView: {fileID: 0}
   description: A small airless moon in the outer asteroid belt. Fly it, land anywhere,
     and dig on the patch that loads under the ship.

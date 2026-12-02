@@ -12,8 +12,14 @@ namespace DMI.Xenoarch.SpaceFlight
     /// Unity Terrain pad is created. The close-up landscape is briefly aligned so the landing radial
     /// is world +Y (CharacterController is world-Y), then restored when the player re-boards.
     /// </summary>
+    [DefaultExecutionOrder(1000)]
     public sealed class TonysMoonVisit : MonoBehaviour
     {
+        /// <summary>On-foot Sol intensity (matches the space StarLight).</summary>
+        const float SurfaceSunIntensity = 1.6f;
+        /// <summary>Flat ambient fill so the night side / shadows stay readable (linear colour).</summary>
+        static readonly Color SurfaceAmbient = new Color(0.07f, 0.072f, 0.08f, 1f);
+
         public static TonysMoonVisit Active { get; private set; }
         public static bool IsActive => Active != null;
         public static void EndIfActive() { if (Active != null) Active.Leave(silent: true); }
@@ -34,6 +40,23 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly Dictionary<int, int> _layerWas = new Dictionary<int, int>(256);
         GameObject _hullBlocker;
         GameObject _beacon;
+        Vector3 _shipPosAtBlocker;
+        float _nextPlayerClamp;
+
+        // Surface environment taken over while on foot (restored on Leave).
+        Light _sun;
+        Quaternion _sunRot;
+        float _sunIntensity;
+        LightShadows _sunShadows;
+        int _sunMask;
+        int _sunLayers;
+        Color _sunColor;
+        bool _sunTaken;
+        Material _skyBefore;
+        bool _skySwapped;
+        UnityEngine.Rendering.AmbientMode _ambModeBefore;
+        Color _ambBefore;
+        bool _ambSwapped;
 
         static FirstPersonController Player() => Object.FindAnyObjectByType<FirstPersonController>();
 
@@ -120,7 +143,9 @@ namespace DMI.Xenoarch.SpaceFlight
             }
 
             _hullBlocker = MakeHullBlocker();
+            _shipPosAtBlocker = d.Builder.ShipModel != null ? d.Builder.ShipModel.position : o.FocusWorld;
             _beacon = MakeBeacon(beaconAt, look);
+            TakeSurfaceEnvironment();
 
             _returnPos = fpc.transform.position;
             _returnRot = fpc.transform.rotation;
@@ -213,10 +238,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 float surfaceR = TonysMoonLanding.SampledSurfaceRadius(dir);
                 if (surfaceR < 100f) continue;
                 var ground = centreWorld + dir * surfaceR;
-                if (Physics.Raycast(ground + dir * 30f, -dir, out var hit, 60f, ~0, QueryTriggerInteraction.Ignore))
+                // Snap onto the live, refined landscape collider (the neighbourhood sample can sit a little above it).
+                if (TryLandscapeHit(centreWorld, dir, surfaceR, out var hitPoint))
                 {
-                    float live = Vector3.Distance(centreWorld, hit.point);
-                    if (live > surfaceR - 50f) ground = hit.point;
+                    float live = Vector3.Distance(centreWorld, hitPoint);
+                    if (live > surfaceR - 50f) ground = hitPoint;
                 }
                 // 0.5–1.0 m above the real surface so the capsule is never inside the collider.
                 float hover = Mathf.Clamp(0.7f + ccSkin, 0.5f, 1.0f);
@@ -325,13 +351,154 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void LateUpdate()
         {
+            if (Active != this) return;
             // SGT LOD can spawn new chunks after the initial stamp; keep them walkable and collide-able.
-            if (Active == this) StampWalkLayer();
+            StampWalkLayer();
+            AimSun();
+            FollowShip();
+            if (Time.unscaledTime >= _nextPlayerClamp)
+            {
+                _nextPlayerClamp = Time.unscaledTime + 0.25f;
+                ClampPlayer();
+            }
+        }
+
+        /// <summary>Highest landscape-collider hit along <paramref name="dir"/> from above (ignores hull, beacon, player).</summary>
+        static bool TryLandscapeHit(Vector3 centreWorld, Vector3 dir, float aroundR, out Vector3 point)
+        {
+            point = default;
+            var root = TonysMoonPlanetForgeHook.CloseUpRoot;
+            if (root == null) return false;
+            var from = centreWorld + dir * (aroundR + 120f);
+            var hits = Physics.RaycastAll(from, -dir, 400f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            bool any = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.collider == null || !h.collider.transform.IsChildOf(root.transform)) continue;
+                if (h.distance < best) { best = h.distance; point = h.point; any = true; }
+            }
+            return any;
+        }
+
+        /// <summary>If the refined collider ends up above the player's feet (LOD grew under them), lift them onto it.</summary>
+        void ClampPlayer()
+        {
+            var fpc = Player();
+            var d = SpaceFlightDirector.Instance;
+            if (fpc == null || d == null || d.Origin == null || d.Builder == null) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            var centreWorld = d.Origin.FocusWorld - (d.Origin.Focus - centre).ToVector3();
+            var pos = fpc.transform.position;
+            var dir = pos - centreWorld;
+            if (dir.sqrMagnitude < 1f) return;
+            float r = dir.magnitude;
+            dir /= r;
+            var cc = fpc.GetComponent<CharacterController>();
+            var feet = cc != null ? new Vector3(pos.x, cc.bounds.min.y, pos.z) : pos;
+            if (!TryLandscapeHit(centreWorld, dir, r, out var ground)) return;
+            float groundR = Vector3.Distance(centreWorld, ground);
+            float feetR = Vector3.Distance(centreWorld, feet);
+            if (feetR >= groundR - 0.25f) return;
+            fpc.Teleport(pos + dir * (groundR - feetR + 0.3f), fpc.transform.rotation);
+        }
+
+        /// <summary>Keep the hull blocker on the parked ship when the landing clamp lifts it onto refined ground.</summary>
+        void FollowShip()
+        {
+            var d = SpaceFlightDirector.Instance;
+            var ship = d != null && d.Builder != null ? d.Builder.ShipModel : null;
+            if (ship == null) return;
+            var delta = ship.position - _shipPosAtBlocker;
+            if (delta.sqrMagnitude < 1e-6f) return;
+            _shipPosAtBlocker = ship.position;
+            if (_hullBlocker != null) _hullBlocker.transform.position += delta;
+        }
+
+        /// <summary>Real Sol lighting on foot: the cabin sun (URP main, shadowed) is re-aimed along Sol's light, the
+        /// moon gets a soft flat ambient fill and the deep-space Milky Way sky (not a painted planet sky).</summary>
+        void TakeSurfaceEnvironment()
+        {
+            var sd = DMI.Xenoarch.Galaxy.SunDirector.Instance;
+            var l = sd != null && sd.SunLight != null ? sd.SunLight : RenderSettings.sun;
+            if (l != null && l.type == LightType.Directional)
+            {
+                _sun = l;
+                _sunRot = l.transform.rotation;
+                _sunIntensity = l.intensity;
+                _sunShadows = l.shadows;
+                _sunMask = l.cullingMask;
+                _sunLayers = l.renderingLayerMask;
+                _sunColor = l.color;
+                _sunTaken = true;
+                l.shadows = LightShadows.Soft;
+                l.intensity = SurfaceSunIntensity;
+                l.cullingMask = _sunMask | (1 << _walkLayer);
+                l.renderingLayerMask = _sunLayers | SpaceSystemBuilder.SpaceLitRenderingLayer | 1;
+                var star = SpaceFlightDirector.Instance != null && SpaceFlightDirector.Instance.Builder != null
+                    ? SpaceFlightDirector.Instance.Builder.StarLight : null;
+                if (star != null) l.color = star.color;
+                AimSun();
+            }
+
+            _ambModeBefore = RenderSettings.ambientMode;
+            _ambBefore = RenderSettings.ambientLight;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = SurfaceAmbient;
+            _ambSwapped = true;
+
+            var milky = SpaceCameraRig.ResolveMilkyWaySky();
+            if (milky != null && RenderSettings.skybox != milky)
+            {
+                _skyBefore = RenderSettings.skybox;
+                RenderSettings.skybox = milky;
+                _skySwapped = true;
+            }
+            DynamicGI.UpdateEnvironment();
+        }
+
+        void AimSun()
+        {
+            if (!_sunTaken || _sun == null) return;
+            var b = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+            var star = b != null ? b.StarLight : null;
+            // StarLight points from Sol to the ship (same frame as the visible star and the aligned close-up).
+            if (star != null) _sun.transform.rotation = star.transform.rotation;
+        }
+
+        void RestoreSurfaceEnvironment()
+        {
+            if (_sunTaken && _sun != null)
+            {
+                _sun.transform.rotation = _sunRot;
+                _sun.intensity = _sunIntensity;
+                _sun.shadows = _sunShadows;
+                _sun.cullingMask = _sunMask;
+                _sun.renderingLayerMask = _sunLayers;
+                _sun.color = _sunColor;
+            }
+            _sunTaken = false;
+            _sun = null;
+            if (_ambSwapped)
+            {
+                RenderSettings.ambientMode = _ambModeBefore;
+                RenderSettings.ambientLight = _ambBefore;
+                _ambSwapped = false;
+            }
+            if (_skySwapped)
+            {
+                if (_skyBefore != null) RenderSettings.skybox = _skyBefore;
+                _skySwapped = false;
+                _skyBefore = null;
+            }
+            DynamicGI.UpdateEnvironment();
         }
 
         public void Leave(bool silent = false)
         {
             Persist();
+            RestoreSurfaceEnvironment();
             DMI.Xenoarch.Rendering.XenoarchProbeRig.DetachSurface();
             if (_beacon != null) Destroy(_beacon);
             if (_hullBlocker != null) Destroy(_hullBlocker);
@@ -356,6 +523,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Active == this) Active = null;
             if (_haveGravity) Physics.gravity = _gravityBefore;
+            if (_sunTaken || _ambSwapped || _skySwapped) RestoreSurfaceEnvironment();
         }
     }
 

@@ -47,12 +47,21 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
-                // Keep triangles small enough that chords do not cut under visible ridges, without the 500 km LOD explosion.
-                landscape.MinimumTriangleSize = Mathf.Max(16f, radius * 0.0004f);
+                // NMS-style near field: ~5 m finest triangles (~0.6 m vertex spacing at the observer, like a Unity
+                // Terrain). The distance quadtree keeps far terrain coarse and cheap.
+                landscape.MinimumTriangleSize = MinimumTriangleSizeFor(radius);
+                landscape.Detail = LodDetail;
+                landscape.InitDetail = LodInitDetail;
+                landscape.LodBudget = LodBudgetSeconds;
+                landscape.LodSteps = LodStepsPerUpdate;
                 var col = landscape.GetComponent<SgtLandscapeCollider>();
                 if (col == null) col = landscape.gameObject.AddComponent<SgtLandscapeCollider>();
                 // Match the visual LOD so the collider is not a coarser, lower shell the ship can slip under.
                 col.MinimumTriangleSize = landscape.MinimumTriangleSize;
+                // SgtLandscapeCollider caches its max depth in OnEnable (with its 0.5 m default, before we set the size),
+                // and only enables chunks at exactly that depth. Re-enable so the finest visual chunks get live colliders.
+                col.enabled = false;
+                col.enabled = true;
                 var mat = ResolveLandscapeMaterial();
                 if (mat == null)
                 {
@@ -64,8 +73,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var albedo = LoadMoonAlbedoTexture();
                 if (albedo != null) landscape.AlbedoTex = albedo;
                 ApplyMoonTextures(mat, albedo);
-                landscape.CastShadows = false;
-                landscape.ReceiveShadows = false;
+                // Sol casts real shadows across craters and the parked ship on foot.
+                landscape.CastShadows = true;
+                landscape.ReceiveShadows = true;
                 landscape.CompressBounds = false;
                 root.AddComponent<OwnedMaterial>().material = mat;
                 HookSpaceCameraObserver(landscape);
@@ -79,25 +89,44 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 height = EnsureReadableHeight(height, ref ownedHeight);
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
-                // ~1 km of relief on a 60 km moon (crisp from orbit, natural from the surface).
-                landscape.HeightRange = Mathf.Clamp(radius * (1000f / 60000f), 800f, 1200f);
+                // Macro relief only ~200 m on a 60 km moon (~0.3% of radius): a clean sphere from orbit.
+                landscape.HeightRange = MacroReliefFor(radius);
 
+                // Near-field hills and small craters. They are high-frequency, so the distance quadtree cannot resolve
+                // them from orbit (smooth silhouette) and they appear as LOD refines on approach / on foot. All of this
+                // is CPU displacement, so GetLocalPoint, the collider and the mesh stay identical.
+                var relief = TileableRelief();
                 var biome = SgtLandscapeBiome.Create(layer, landscape.transform);
                 // Colour comes from landscape.AlbedoTex (Moon_Albedo_8k). Biome Color/gradient would hide it.
                 biome.Color = false;
-                // Color / variation only. Displace stays off so the same heightmap is not applied twice
-                // (landscape.HeightTex already displaces the sphere).
-                biome.Layers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeLayer
+                // Add on top of the macro HeightTex (CW defaults Replace = true, which would wipe the macro relief).
+                biome.Replace = false;
+                if (relief != null)
                 {
-                    Enabled = true,
-                    Displace = false,
-                    HeightTexture = height,
-                    HeightMidpoint = 0.5f,
-                    HeightRange = landscape.HeightRange,
-                    GlobalSize = Mathf.Max(1000f, radius / 280f * 1000f),
-                    LocalTiling = new Vector2(1f, 1f),
-                    Strata = 1f
-                });
+                    biome.Layers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeLayer
+                    {
+                        Enabled = true,
+                        Displace = true,
+                        HeightTexture = relief,
+                        HeightMidpoint = 0.5f,
+                        HeightRange = HillReliefM,
+                        GlobalSize = HillTileM,
+                        LocalTiling = new Vector2(1f, 1f),
+                        Strata = 1f
+                    });
+                    biome.Layers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeLayer
+                    {
+                        Enabled = true,
+                        Displace = true,
+                        HeightTexture = relief,
+                        HeightMidpoint = 0.5f,
+                        HeightRange = BumpReliefM,
+                        GlobalSize = BumpTileM,
+                        LocalTiling = new Vector2(1f, 1f),
+                        Strata = 1f
+                    });
+                }
+                AddGroundTextures(layer, landscape);
 
                 if (ownedHeight)
                 {
@@ -125,6 +154,290 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
         const string LandscapeMatPath = "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape/Required/Shaders/SGT_Landscape_Sphere.mat";
         const string MoonAlbedoPath = "Assets/_Project/Art/Space/Sol/Moon_Albedo_8k.jpg";
+
+        // ---------------------------------------------------------------- terrain tuning (t726–t737)
+
+        /// <summary>Finest SGT triangle (m). 5 m ≈ 0.6 m vertex spacing (8×8 tessellation) at the observer.</summary>
+        const float FinestTriangleM = 5f;
+        /// <summary>Quadtree detail (CW default 5). Higher refines a little further out from the observer.</summary>
+        const float LodDetail = 6f;
+        /// <summary>Detail used on the first build after a swap/rebuild (CW default 0 = coarsest).</summary>
+        const float LodInitDetail = 2f;
+        /// <summary>Seconds per frame SGT may spend on LOD (CW default 0.001 s).</summary>
+        const float LodBudgetSeconds = 0.004f;
+        /// <summary>LOD chunks per update (CW default 30).</summary>
+        const int LodStepsPerUpdate = 90;
+        /// <summary>Synchronous ForceUpdateLOD passes before a height sample (landing, airlock).</summary>
+        const int PrepareIterations = 4;
+        /// <summary>Macro relief on the reference 60 km moon (m), clamped 160–240 m.</summary>
+        const float MacroReliefAt60Km = 200f;
+        /// <summary>Near-field hills / small craters: tile size and range (m).</summary>
+        const float HillTileM = 2400f, HillReliefM = 55f;
+        /// <summary>Fine bumps: tile size and range (m).</summary>
+        const float BumpTileM = 260f, BumpReliefM = 6f;
+        /// <summary>Close-up ground detail (Moon_Regolith / Moon_Rock): tile size (m) and runtime texture size.</summary>
+        const float RegolithTileM = 6f, RockTileM = 9f;
+        const int GroundTexSize = 1024;
+        /// <summary>Constant biome mask byte. With SGT's texture blend ((mask + 0.3)^3 after its sharpness curve) 119 ≈ 40%
+        /// regolith detail over Moon_Albedo_8k, so the macro map still reads from orbit and the detail reads up close.</summary>
+        const byte GroundMaskByte = 119;
+        /// <summary>Rock on slopes steeper than this (deg).</summary>
+        const float RockMinSlopeDeg = 24f, RockSlopeFalloffDeg = 10f;
+
+        static float MinimumTriangleSizeFor(float radius) => Mathf.Clamp(radius * (FinestTriangleM / 60000f), 4f, 6f);
+
+        static float MacroReliefFor(float radius) => Mathf.Clamp(radius * (MacroReliefAt60Km / 60000f), 160f, 240f);
+
+        static Texture2D _relief;
+        static Texture2D _groundMask;
+        static Texture2D _regAlbedo, _regNormal, _rockAlbedo, _rockNormal;
+        static bool _groundFailed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetGroundStatics() => _groundFailed = false;
+
+        /// <summary>Tileable R8 relief (value-noise hills + crater bowls), readable so SGT's CPU jobs can sample it.</summary>
+        static Texture2D TileableRelief()
+        {
+            if (_relief != null) return _relief;
+            const int size = 1024;
+            var h = new float[size * size];
+            var rng = new System.Random(77001);
+            int[] periods = { 4, 8, 16, 32, 64 };
+            float amp = 0.5f;
+            for (int o = 0; o < periods.Length; o++)
+            {
+                int P = periods[o];
+                var lattice = new float[P * P];
+                for (int i = 0; i < lattice.Length; i++) lattice[i] = (float)rng.NextDouble() * 2f - 1f;
+                float cell = (float)size / P;
+                for (int y = 0; y < size; y++)
+                {
+                    float fy = y / cell;
+                    int y0 = (int)fy;
+                    float ty = fy - y0; ty = ty * ty * ty * (ty * (ty * 6f - 15f) + 10f);
+                    int ya = (y0 % P) * P, yb = ((y0 + 1) % P) * P;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float fx = x / cell;
+                        int x0 = (int)fx;
+                        float tx = fx - x0; tx = tx * tx * tx * (tx * (tx * 6f - 15f) + 10f);
+                        int xa = x0 % P, xb = (x0 + 1) % P;
+                        float a = Mathf.Lerp(lattice[ya + xa], lattice[ya + xb], tx);
+                        float b = Mathf.Lerp(lattice[yb + xa], lattice[yb + xb], tx);
+                        h[y * size + x] += Mathf.Lerp(a, b, ty) * amp;
+                    }
+                }
+                amp *= 0.5f;
+            }
+            // Crater bowls with raised rims (wrapped distances so the tile stays seamless).
+            for (int c = 0; c < 36; c++)
+            {
+                float cx = (float)rng.NextDouble() * size, cy = (float)rng.NextDouble() * size;
+                float r = Mathf.Lerp(0.012f, 0.07f, (float)(rng.NextDouble() * rng.NextDouble())) * size;
+                float depth = Mathf.Lerp(0.35f, 0.8f, (float)rng.NextDouble());
+                int ext = Mathf.CeilToInt(r * 1.6f);
+                for (int dy = -ext; dy <= ext; dy++)
+                {
+                    int y = ((int)cy + dy) % size; if (y < 0) y += size;
+                    for (int dx = -ext; dx <= ext; dx++)
+                    {
+                        float d = Mathf.Sqrt(dx * dx + dy * dy) / r;
+                        if (d > 1.6f) continue;
+                        int x = ((int)cx + dx) % size; if (x < 0) x += size;
+                        float bowl = d < 1f ? (d * d - 1f) * depth : 0f;
+                        float rim = Mathf.Exp(-(d - 1f) * (d - 1f) * 18f) * depth * 0.35f;
+                        h[y * size + x] += bowl + rim;
+                    }
+                }
+            }
+            float min = float.MaxValue, max = float.MinValue;
+            for (int i = 0; i < h.Length; i++) { if (h[i] < min) min = h[i]; if (h[i] > max) max = h[i]; }
+            float inv = max > min ? 1f / (max - min) : 1f;
+            var px = new byte[h.Length];
+            for (int i = 0; i < h.Length; i++) px[i] = (byte)Mathf.Clamp(Mathf.RoundToInt((h[i] - min) * inv * 255f), 0, 255);
+            var t = new Texture2D(size, size, TextureFormat.R8, false, true);
+            t.name = "Tony's Moon Relief (runtime)";
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Bilinear;
+            t.hideFlags = HideFlags.HideAndDontSave;
+            t.SetPixelData(px, 0);
+            t.Apply(false, false);
+            _relief = t;
+            return _relief;
+        }
+
+        static Texture2D GroundMask()
+        {
+            if (_groundMask != null) return _groundMask;
+            const int size = 8;
+            var t = new Texture2D(size, size, TextureFormat.R8, false, true);
+            t.name = "Tony's Moon Ground Mask (runtime)";
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Bilinear;
+            t.hideFlags = HideFlags.HideAndDontSave;
+            var px = new byte[size * size];
+            for (int i = 0; i < px.Length; i++) px[i] = GroundMaskByte;
+            t.SetPixelData(px, 0);
+            t.Apply(false, false);
+            _groundMask = t;
+            return t;
+        }
+
+        /// <summary>Unity-Terrain-style close-up ground: Moon_Regolith everywhere, Moon_Rock on steep slopes, partially
+        /// blended over Moon_Albedo_8k. Textures are packed for SGT (albedo.a = AO; normal = xy, smoothness, height).</summary>
+        static void AddGroundTextures(int layer, SgtSphereLandscape landscape)
+        {
+            if (!EnsureGroundTextures()) return;
+            var tb = SgtLandscapeBiome.Create(layer, landscape.transform);
+            tb.name = "Ground Textures";
+            tb.Color = false;
+            tb.Replace = false;
+            tb.Mask = GroundMask();
+            tb.MaskSharpness = 1f;
+            tb.TextureLayers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeTexture
+            {
+                Enabled = true,
+                AlbedoTexture = _regAlbedo,
+                NormalTexture = _regNormal,
+                GlobalSize = RegolithTileM,
+                LocalTiling = new Vector2(1f, 1f),
+                StrataWeight = 0f
+            });
+            if (_rockAlbedo != null && _rockNormal != null)
+            {
+                tb.TextureLayers.Add(new SgtLandscapeBiome.SgtLandscapeBiomeTexture
+                {
+                    Enabled = true,
+                    AlbedoTexture = _rockAlbedo,
+                    NormalTexture = _rockNormal,
+                    GlobalSize = RockTileM,
+                    LocalTiling = new Vector2(1f, 1f),
+                    StrataWeight = 0f,
+                    UseMinSlope = true,
+                    MinSlope = RockMinSlopeDeg,
+                    MinSlopeFalloff = RockSlopeFalloffDeg
+                });
+            }
+        }
+
+        static bool EnsureGroundTextures()
+        {
+            if (_regAlbedo != null && _regNormal != null) return true;
+            if (_groundFailed) return false;
+#if UNITY_EDITOR
+            try
+            {
+                if (!BuildGroundLayer("Moon_Regolith", 0, out _regAlbedo, out _regNormal)) { _groundFailed = true; return false; }
+                BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal);
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                _groundFailed = true;
+                Debug.LogWarning("[Xenoarch] Tony's Moon: ground detail textures skipped: " + e.Message);
+                return false;
+            }
+#else
+            _groundFailed = true;
+            return false;
+#endif
+        }
+
+#if UNITY_EDITOR
+        static bool BuildGroundLayer(string name, byte heightByte, out Texture2D albedo, out Texture2D normal)
+        {
+            albedo = null;
+            normal = null;
+            string dir = "Assets/_Project/Art/Terrain/SolPBR/" + name + "/" + name;
+            var a = LoadRaw(dir + "_Albedo.jpg");
+            var n = LoadRaw(dir + "_Normal.png");
+            var m = LoadRaw(dir + "_Mask.png");
+            try
+            {
+                if (a == null || n == null) return false;
+                int size = GroundTexSize;
+                var ap = Downsample(a, size);
+                var np = Downsample(n, size);
+                var mp = m != null ? Downsample(m, size) : null;
+                var outA = new Color32[size * size];
+                var outN = new Color32[size * size];
+                for (int i = 0; i < outA.Length; i++)
+                {
+                    // Terrain mask map: R metallic, G AO, B height, A smoothness. Dusty regolith stays rough.
+                    byte ao = mp != null ? mp[i].g : (byte)255;
+                    byte smooth = mp != null ? (byte)(mp[i].a * 0.5f) : (byte)30;
+                    outA[i] = new Color32(ap[i].r, ap[i].g, ap[i].b, ao);
+                    outN[i] = new Color32(np[i].r, np[i].g, smooth, heightByte);
+                }
+                albedo = MakePacked(name + " Albedo (SGT runtime)", size, outA, false);
+                normal = MakePacked(name + " Normal (SGT runtime)", size, outN, true);
+                return true;
+            }
+            finally
+            {
+                if (a != null) Object.Destroy(a);
+                if (n != null) Object.Destroy(n);
+                if (m != null) Object.Destroy(m);
+            }
+        }
+
+        static Texture2D LoadRaw(string assetPath)
+        {
+            var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", assetPath));
+            if (!System.IO.File.Exists(full)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            t.hideFlags = HideFlags.HideAndDontSave;
+            if (!t.LoadImage(System.IO.File.ReadAllBytes(full), false))
+            {
+                Object.Destroy(t);
+                return null;
+            }
+            return t;
+        }
+
+        static Color32[] Downsample(Texture2D src, int size)
+        {
+            var px = src.GetPixels32();
+            int w = src.width, h = src.height;
+            var o = new Color32[size * size];
+            int fx = Mathf.Max(1, w / size), fy = Mathf.Max(1, h / size);
+            for (int y = 0; y < size; y++)
+            {
+                int sy0 = Mathf.Min(h - fy, y * h / size);
+                for (int x = 0; x < size; x++)
+                {
+                    int sx0 = Mathf.Min(w - fx, x * w / size);
+                    int r = 0, g = 0, b = 0, al = 0;
+                    for (int j = 0; j < fy; j++)
+                    {
+                        int row = (sy0 + j) * w;
+                        for (int i = 0; i < fx; i++)
+                        {
+                            var c = px[row + sx0 + i];
+                            r += c.r; g += c.g; b += c.b; al += c.a;
+                        }
+                    }
+                    int k = fx * fy;
+                    o[y * size + x] = new Color32((byte)(r / k), (byte)(g / k), (byte)(b / k), (byte)(al / k));
+                }
+            }
+            return o;
+        }
+
+        static Texture2D MakePacked(string name, int size, Color32[] px, bool linear)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear);
+            t.name = name;
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 4;
+            t.hideFlags = HideFlags.HideAndDontSave;
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
+#endif
 
         static Texture2D LoadMoonAlbedoTexture()
         {
@@ -316,12 +629,15 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             {
                 if (landscape == null) landscape = GetComponentInChildren<SgtSphereLandscape>();
                 if (landscape == null) return;
-                // Refresh the visual / collider LOD at the ship without a full MarkForRebuild hitch every sample.
-                landscape.ForceUpdateLOD();
-                landscape.CompleteAllPendingJobs();
-                var col = landscape.GetComponent<SgtLandscapeCollider>();
-                if (col == null) col = landscape.GetComponentInChildren<SgtLandscapeCollider>();
-                if (col != null) col.MarkForRebuild();
+                // Refine the visual / collider LOD at the observers now. Never MarkForRebuild here: that disposes the
+                // whole quadtree and restarts it at InitDetail, so the ground under a landing ship was coarse.
+                var hook = landscape.GetComponent<SpaceCameraObserver>();
+                if (hook != null) hook.Sync();
+                for (int i = 0; i < PrepareIterations; i++)
+                {
+                    landscape.ForceUpdateLOD();
+                    landscape.CompleteAllPendingJobs();
+                }
             }
 
             public float Sample(Vector3 dirFromCentre)
@@ -362,9 +678,10 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 {
                     var h = hits[i];
                     if (h.collider == null) continue;
+                    // Landscape colliders only: the hull blocker, beacon and player share the walk layer on foot and
+                    // would otherwise read as "ground" and lift the parked ship onto itself.
                     bool onLandscape = landscape != null && (h.collider.transform == landscape.transform || h.collider.transform.IsChildOf(landscape.transform));
-                    if (!onLandscape && landscape != null && h.collider.gameObject.layer != landscape.gameObject.layer)
-                        continue;
+                    if (!onLandscape) continue;
                     float live = Vector3.Distance(centre, h.point);
                     if (live <= r - maxDisp - 2000f || live >= r + maxDisp + 2000f) continue;
                     if (!any || live > worldR) { worldR = live; any = true; }
@@ -459,18 +776,26 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         sealed class DisableGpuDrivenRendering : MonoBehaviour
         {
             int _lastCount = -1;
+            float _next;
 
             void OnEnable() => _lastCount = -1;
 
             void LateUpdate()
             {
                 var rs = GetComponentsInChildren<MeshRenderer>(true);
-                if (rs.Length == _lastCount) return;
+                if (rs.Length == _lastCount && Time.unscaledTime < _next) return;
                 _lastCount = rs.Length;
+                _next = Time.unscaledTime + 1f;
                 for (int i = 0; i < rs.Length; i++)
                 {
-                    if (rs[i] != null)
-                        DMI.Xenoarch.Rendering.GpuDrivenRenderingUtil.Disallow(rs[i]);
+                    var r = rs[i];
+                    if (r == null) continue;
+                    DMI.Xenoarch.Rendering.GpuDrivenRenderingUtil.Disallow(r);
+                    // Sol's StarLight only lights renderers on the SpaceLit rendering layer (URP light layers are on).
+                    // Also keep the default bit so the on-foot sun (cabin sun re-aimed at Sol) lights them.
+                    r.renderingLayerMask |= (uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    r.receiveShadows = true;
                 }
             }
         }
@@ -478,26 +803,38 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         sealed class SpaceCameraObserver : MonoBehaviour
         {
             public SgtSphereLandscape landscape;
+            readonly System.Collections.Generic.List<Transform> _want = new System.Collections.Generic.List<Transform>(3);
 
             void LateUpdate() => Sync();
 
+            /// <summary>LOD follows the space camera, the 3P ship hull (so the ground under the skids is always the
+            /// finest LOD) and, on foot, the player's camera.</summary>
             public void Sync()
             {
                 if (landscape == null) landscape = GetComponent<SgtSphereLandscape>();
                 if (landscape == null) return;
-                Transform space = null;
+                _want.Clear();
                 var d = SpaceFlightDirector.Instance;
                 if (d != null && d.CameraRig != null && d.CameraRig.SpaceCamera != null)
-                    space = d.CameraRig.SpaceCamera.transform;
+                    _want.Add(d.CameraRig.SpaceCamera.transform);
+                var ship = d != null && d.Builder != null ? d.Builder.ShipModel : null;
+                if (ship != null && !_want.Contains(ship)) _want.Add(ship);
+                if (TonysMoonVisit.IsActive)
+                {
+                    var cam = Camera.main;
+                    if (cam != null && !_want.Contains(cam.transform)) _want.Add(cam.transform);
+                }
                 var list = landscape.Observers;
-                if (space == null)
+                if (_want.Count == 0)
                 {
                     if (list.Count > 0) list.Clear();
                     return;
                 }
-                if (list.Count == 1 && list[0] == space) return;
+                bool same = list.Count == _want.Count;
+                for (int i = 0; same && i < _want.Count; i++) same = list[i] == _want[i];
+                if (same) return;
                 list.Clear();
-                list.Add(space);
+                list.AddRange(_want);
             }
         }
     }

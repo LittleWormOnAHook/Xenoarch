@@ -153,11 +153,10 @@ namespace DMI.Xenoarch.EditorTools
                 ? null
                 : AssetDatabase.LoadAssetAtPath<CelestialBodyDefinition>("Assets/_Project/Data/Galaxy/Sol/Body_ceres.asset")?.environment;
             var ceres = AssetDatabase.LoadAssetAtPath<CelestialBodyDefinition>("Assets/_Project/Data/Galaxy/Sol/Body_ceres.asset");
-            if (ceres != null)
-            {
-                body.environment = ceres.environment;
-                body.orbitSkybox = ceres.orbitSkybox;
-            }
+            if (ceres != null) body.environment = ceres.environment;
+            // Airless moon: the deep-space Milky Way (same material as SpaceCameraRig), never a painted planet orbit sky.
+            var cfg = AssetDatabase.LoadAssetAtPath<XenoarchConfig>("Assets/_Project/Resources/XenoarchConfig.asset");
+            body.orbitSkybox = cfg != null ? cfg.defaultSpaceSkybox : null;
             EditorUtility.SetDirty(body);
 
             var sol = AssetDatabase.LoadAssetAtPath<StarSystemDefinition>("Assets/_Project/Data/Galaxy/System_Sol.asset");

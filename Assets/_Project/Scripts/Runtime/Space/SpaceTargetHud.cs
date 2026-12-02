@@ -474,20 +474,32 @@ namespace DMI.Xenoarch.SpaceFlight
             float r = a.radius * a.ImpostorFactor;
             var centre = a.transform.position;
             var camPos = cam.transform.position;
-            bool closeMoon = TonysMoonIds.IsBody(near.body.Id) && TonysMoonApproach.IsClose;
+            bool moon = TonysMoonIds.IsBody(near.body.Id);
+            bool closeMoon = moon && TonysMoonApproach.IsClose;
             void Mark(string id, string label)
             {
                 if (used + _poiArrowUsed >= s.targeting.maxLandingMarkers) return;
                 var dir = SurfaceDir(id);
-                var worldDir = (a.transform.rotation * dir).normalized;
-                float rad = r;
-                if (closeMoon)
+                Vector3 wp, c0 = centre;
+                // Tony's Moon: anchor POIs to the live 60 km moon frame (close-up rotation incl. on-foot alignment)
+                // and its live displaced surface, or the far impostor's current radius.
+                if (moon && TonysMoonLanding.TryPoiWorld(id, dir, a, out var poiWorld, out var poiCentre))
                 {
-                    float sampled = TonysMoonLanding.SampledSurfaceRadius(worldDir);
-                    if (sampled > 100f) rad = sampled;
+                    wp = poiWorld;
+                    c0 = poiCentre;
                 }
-                var wp = centre + worldDir * rad;
-                var nrm = (wp - centre).normalized;
+                else
+                {
+                    var worldDir = (a.transform.rotation * dir).normalized;
+                    float rad = r;
+                    if (closeMoon)
+                    {
+                        float sampled = TonysMoonLanding.SampledSurfaceRadius(worldDir);
+                        if (sampled > 100f) rad = sampled;
+                    }
+                    wp = centre + worldDir * rad;
+                }
+                var nrm = (wp - c0).normalized;
                 bool farSide = Vector3.Dot(nrm, (camPos - wp).normalized) < 0.15f;
                 float dist = Vector3.Distance(camPos, wp);
                 string text = label + "\n" + FormatRange(dist);

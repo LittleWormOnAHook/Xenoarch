@@ -188,6 +188,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId);
 
         bool _busy;
+        float _nextClamp;
         Canvas _fadeCanvas;
         Image _fade;
 
@@ -279,8 +280,8 @@ namespace DMI.Xenoarch.SpaceFlight
             yield return null;
             yield return null;
             if (prepare != null) prepare();
-            // Lat/lon from the current ship position, not a fixed pad.
-            SurfaceCoord(dir.ToVector3(), out float lat, out float lon);
+            // Lat/lon from the current ship position (in the moon's own frame), not a fixed pad.
+            SurfaceCoord(Quaternion.Inverse(MoonFrameRotation(anchor)) * dir.ToVector3(), out float lat, out float lon);
             LandingLatitude = lat;
             LandingLongitude = lon;
             float surfaceR = SampledSurfaceRadius(dir.ToVector3());
@@ -296,8 +297,6 @@ namespace DMI.Xenoarch.SpaceFlight
             // Sit the measured lowest skid on the highest surface under the hull footprint (0-0.25 m contact).
             float surfaceFoot = FootprintSurfaceRadius(up, landRot);
             if (surfaceFoot > 100f) { surfaceR = surfaceFoot; LandingSurfaceRadius = surfaceR; }
-            double touch = TouchdownRadius(up, landRot);
-            var touchPos = centre + dir * touch;
 
             p.BeginAutopilot();
             p.HaltMotion();
@@ -305,8 +304,21 @@ namespace DMI.Xenoarch.SpaceFlight
             Toast.Show($"Landing on {TonysMoonIds.DisplayName}…", 3f);
 
             // Kill forward drift, auto-level pitch/roll in place, then descend straight down onto the surface.
+            // The touchdown height is re-sampled all the way down (live collider + GetLocalPoint floor) as SGT
+            // refines the LOD under the hull, instead of trusting the one sample taken when G was pressed.
             yield return Fly(o, p, d, from, fromRot, from, landRot, 0.45f);
-            yield return Fly(o, p, d, o.Focus, landRot, touchPos, landRot, TouchdownSeconds);
+            yield return DescendTracking(o, p, d, anchor, dir, landRot, TouchdownSeconds);
+            // Final seat on the refined surface before the settle bump.
+            prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
+            if (prepare != null) prepare();
+            yield return null;
+            var seatDir = (o.Focus - anchor.position).Normalized;
+            double seat = TouchdownRadius(up, landRot);
+            float seatFoot = FootprintSurfaceRadius(up, landRot);
+            if (seatFoot > 100f) LandingSurfaceRadius = seatFoot;
+            var touchPos = anchor.position + seatDir * seat;
+            o.Focus = touchPos;
+            d.StoreShipPose();
             yield return TouchdownSettle(o, p, d, touchPos, landRot, up);
 
             d.CaptureOrbit(body);
@@ -347,7 +359,8 @@ namespace DMI.Xenoarch.SpaceFlight
             Quaternion look = fromRot;
             if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out float r))
             {
-                var dir = SurfaceDir(LandingLatitude, LandingLongitude);
+                d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var moonAnchor);
+                var dir = (MoonFrameRotation(moonAnchor) * SurfaceDir(LandingLatitude, LandingLongitude)).normalized;
                 float R = LandingSurfaceRadius > 1000f ? LandingSurfaceRadius : SampledSurfaceRadius(dir);
                 // Straight up, 0° pitch, about two to three ship heights, then the player takes over.
                 float lift = Mathf.Max(TakeoffHoverHeightM, MeasureSkidOffset() + 2f);
@@ -400,6 +413,46 @@ namespace DMI.Xenoarch.SpaceFlight
             if (d != null) d.StoreShipPose();
         }
 
+        /// <summary>Straight-down descent whose end radius follows the live surface: every ~0.12 s the LOD at the
+        /// observers is refined and the footprint (collider rays + GetLocalPoint) re-sampled. Never moves below it.</summary>
+        IEnumerator DescendTracking(SpaceFloatingOrigin o, SpaceShipPilot p, SpaceFlightDirector d, SpaceAnchor anchor,
+            SpaceVector3d dir, Quaternion rot, float seconds)
+        {
+            seconds = Mathf.Max(0.2f, seconds);
+            var up = dir.ToVector3();
+            double startR = (o.Focus - anchor.position).Magnitude;
+            double targetR = TouchdownRadius(up, rot);
+            float t = 0f, resample = 0f;
+            int samples = 0;
+            var prev = o.Focus;
+            while (t < 1f)
+            {
+                float dt = Time.deltaTime;
+                t = Mathf.Min(1f, t + dt / seconds);
+                resample -= dt;
+                if (resample <= 0f || t >= 1f)
+                {
+                    resample = 0.12f;
+                    // Synchronous LOD refine every third sample in the lower part of the descent (spreads the cost).
+                    var prep = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
+                    if (prep != null && t > 0.35f && (samples++ % 3 == 0 || t >= 1f)) prep();
+                    double live = TouchdownRadius(up, rot);
+                    if (live > 100.0) targetR = live;
+                }
+                float s = Mathf.SmoothStep(0f, 1f, t);
+                double r = startR + (targetR - startR) * s;
+                if (r < targetR) r = targetR;
+                var pos = anchor.position + dir * r;
+                var vel = dt > 1e-5f ? ((pos - prev) / dt).ToVector3() : Vector3.zero;
+                prev = pos;
+                o.Focus = pos;
+                o.FocusRotation = rot;
+                p.SetExternalMotion(vel, rot);
+                d.StoreShipPose();
+                yield return null;
+            }
+        }
+
         IEnumerator Fly(SpaceFloatingOrigin o, SpaceShipPilot p, SpaceFlightDirector d,
             SpaceVector3d a, Quaternion ra, SpaceVector3d b, Quaternion rb, float seconds)
         {
@@ -424,6 +477,50 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         static Vector3 SurfaceDir(float lat, float lon) => TonysMoonWorld.Dir(lat, lon);
+
+        // ---------------------------------------------------------------- moon frame / POIs
+
+        /// <summary>World rotation of Tony's Moon's surface frame: the live close-up (including the on-foot +Y
+        /// alignment) when it is active, otherwise the far impostor. POI lat/lon are expressed in this frame.</summary>
+        public static Quaternion MoonFrameRotation(SpaceAnchor farAnchor)
+        {
+            var root = TonysMoonApproach.IsClose ? TonysMoonPlanetForgeHook.CloseUpRoot : null;
+            if (root != null) return root.transform.rotation;
+            return farAnchor != null ? farAnchor.transform.rotation : Quaternion.identity;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, float> _poiRadius = new System.Collections.Generic.Dictionary<string, float>();
+        static readonly System.Collections.Generic.Dictionary<string, float> _poiAt = new System.Collections.Generic.Dictionary<string, float>();
+        static GameObject _poiRoot;
+
+        /// <summary>World position of a POI (moon-frame direction <paramref name="localDir"/>) on the live surface:
+        /// close-up = live displaced radius (collider + GetLocalPoint), far = the impostor's current radius.</summary>
+        public static bool TryPoiWorld(string id, Vector3 localDir, SpaceAnchor farAnchor, out Vector3 world, out Vector3 centre)
+        {
+            world = default;
+            centre = default;
+            if (farAnchor == null || localDir.sqrMagnitude < 1e-8f) return false;
+            var worldDir = (MoonFrameRotation(farAnchor) * localDir).normalized;
+            var root = TonysMoonApproach.IsClose ? TonysMoonPlanetForgeHook.CloseUpRoot : null;
+            if (root == null)
+            {
+                centre = farAnchor.transform.position;
+                world = centre + worldDir * (farAnchor.radius * farAnchor.ImpostorFactor);
+                return true;
+            }
+            if (root != _poiRoot) { _poiRoot = root; _poiRadius.Clear(); _poiAt.Clear(); }
+            string key = id ?? "";
+            float now = Time.unscaledTime;
+            if (!_poiRadius.TryGetValue(key, out float rad) || !_poiAt.TryGetValue(key, out float at) || now - at > 0.5f)
+            {
+                rad = SampledSurfaceRadius(worldDir);
+                _poiRadius[key] = rad;
+                _poiAt[key] = now;
+            }
+            centre = root.transform.position;
+            world = centre + worldDir * rad;
+            return true;
+        }
 
         static void SurfaceCoord(Vector3 dir, out float lat, out float lon)
         {
@@ -479,7 +576,10 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             // After touchdown, visual LOD can still refine upward. Keep the ship (and therefore the 1P
             // helm / SpaceCamera, which is posed from Focus) on or above the rendered surface.
-            if (!IsTouchedDown || _busy || TonysMoonVisit.IsActive) return;
+            // Also runs on foot: if finer LOD refines upward under the parked ship it is lifted onto the new surface.
+            if (!IsTouchedDown || _busy) return;
+            if (Time.unscaledTime < _nextClamp) return;
+            _nextClamp = Time.unscaledTime + 0.2f;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
             if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
