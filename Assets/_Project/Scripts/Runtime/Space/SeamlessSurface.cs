@@ -82,12 +82,18 @@ namespace DMI.Xenoarch.SpaceFlight
             return ok;
         }
 
-        /// <summary>Give a surface object (rover, deployed equipment) its own rolling collision patch.</summary>
+        /// <summary>Give a surface object (rover, deployed equipment) its own rolling collision patch.
+        /// t861u: always (re)binds the transform. <see cref="EnsureGround"/> with the same key creates a PINNED stream when it
+        /// has to cook a patch (drop point off every active patch); the old "only if no stream" test then never attached the
+        /// object, so its patch stayed at the drop point while it drove away. SetAnchor is idempotent (no allocation).</summary>
         public static void Track(object key, Transform t)
         {
             var c = Active?.Collider;
-            if (c != null && t != null && !c.HasAnchor(key)) c.SetAnchor(key, t);
+            if (c != null && t != null) c.SetAnchor(key, t);
         }
+
+        /// <summary>Ask the body's collider for a top-priority (non-blocking) patch on an anchored key.</summary>
+        public static void RequestCoverage(object key) => Active?.Collider?.RequestCoverage(key);
 
         public static void Untrack(object key)
         {

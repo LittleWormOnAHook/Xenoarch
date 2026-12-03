@@ -13,8 +13,8 @@ namespace DMI.Xenoarch.Planetary
         [Tooltip("Edge length of one rolling collision patch (m).")]
         [Min(16f)] public float patchSizeMeters = 128f;
 
-        [Tooltip("Cells per patch edge. 64 = 65x65 = 4225 vertices / 8192 triangles (2 m spacing at 128 m).")]
-        [Range(8, 254)] public int gridResolution = 64;
+        [Tooltip("Cells per patch edge. 128 = 129x129 = 16641 vertices / 32768 triangles (1 m spacing at 128 m). t863u: 2 m cells could not follow the sub-2 m relief the visual mesh shows (small crater rims, bumps); generation and the PhysX cook run off the main thread, so the finer grid costs worker time, not frame time.")]
+        [Range(8, 254)] public int gridResolution = 128;
 
         [Tooltip("A new patch is generated when the predicted anchor point is this far (m, along the surface) from the active patch centre.")]
         [Min(1f)] public float recenterDistanceMeters = 20f;

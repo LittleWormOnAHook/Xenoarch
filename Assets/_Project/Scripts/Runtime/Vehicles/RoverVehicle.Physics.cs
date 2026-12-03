@@ -393,8 +393,99 @@ namespace DMI.Xenoarch.Vehicles
 
         void ApplyDriveState(bool driving)
         {
+            // t861u: on a seamless planet make sure a collision patch is under the rover (and bound to it) BEFORE it is
+            // re-simulated, then verify it is on top of that patch. No-op on flat scenes.
+            if (Live && SpaceFlight.SeamlessSurface.Landed && SpaceFlight.SeamlessSurface.GroundReady)
+            {
+                SpaceFlight.SeamlessSurface.Track(RoverDirector.RoverAnchorKey, transform);
+                SpaceFlight.SeamlessSurface.EnsureGround(transform.position, RoverDirector.RoverAnchorKey);
+            }
             if (driving) StartDrivingPhysics();
             else StartParkedPhysics(true);
+            SeamlessGroundGuard(true);
+        }
+
+        // ---------------------------------------------------------------- t861u: seamless-surface ground safety
+
+        static RoverVehicle s_occupied;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOccupied() => s_occupied = null;
+
+        /// <summary>True while a player is anywhere in a live rover's board / drive / get-out sequence (seated in it), not
+        /// only while driving like <see cref="AnySeated"/>.</summary>
+        public static bool AnyOccupied => s_occupied != null && s_occupied.Live && s_occupied._state != State.Parked;
+
+        float _guardLostSince = -1f;
+        float _nextGroundEnsure;
+        float _nextGuardLog;
+
+        /// <summary>
+        /// t861u: on a seamless planet the ground is a rolling collision patch, a single-sided triangle sheet rather than a
+        /// solid TerrainCollider: a wheel or chassis that ends up under it (teleport, snap, depenetration push, a long frame)
+        /// keeps falling and nothing pushes it back. Called by <see cref="RoverDirector"/> ~10x per second and after every
+        /// parked / driving physics switch: re-requests a patch if one is missing under a wheel, and lifts the rover back on
+        /// top if a wheel's suspension origin (or the chassis centre) is under the sheet. Body-agnostic; no-op on flat scenes
+        /// and while the body is kinematic. Allocation-free unless it logs.
+        /// </summary>
+        public bool SeamlessGroundGuard(bool immediate)
+        {
+            if (!Live || _rb == null || _rb.isKinematic) return false;
+            if (!SpaceFlight.SeamlessSurface.Landed || !SpaceFlight.SeamlessSurface.GroundReady) return false;
+            float now = Time.unscaledTime;
+            float travel = _profile != null ? _profile.EffTravel : suspension;
+            float rest = _profile != null ? _profile.RestFraction : 0.45f;
+            int lost = 0, missed = 0;
+            float lift = 0f;
+            foreach (var w in wheels)
+            {
+                if (w == null || w.collider == null) continue;
+                var attach = w.collider.transform.position;
+                // Rays start 40 m above, so a wheel already under the sheet still finds its top face.
+                if (!SpaceFlight.SeamlessSurface.TryGround(attach, 40f, 80f, out var hit)) { missed++; continue; }
+                float groundY = hit.point.y;
+                if (groundY > attach.y - 0.02f) lost++;   // suspension origin under the ground: this wheel can no longer see it
+                float contactRestY = attach.y - WorldRadius(w.collider) - travel * (1f - rest);
+                lift = Mathf.Max(lift, groundY - contactRestY);
+            }
+            if (chassis != null)
+            {
+                var c = chassis.bounds.center;
+                if (SpaceFlight.SeamlessSurface.TryGround(c, 40f, 80f, out var ch) && ch.point.y > c.y)
+                {
+                    lost += 2;
+                    lift = Mathf.Max(lift, ch.point.y - chassis.bounds.min.y);
+                }
+            }
+            // A wheel with no patch below it (outside every patch; cutouts are holes on purpose and land here too): ask
+            // for coverage now, with a synchronous cook as backstop at most once a second (cheap no-op when covered).
+            if (missed > 0 && now >= _nextGroundEnsure)
+            {
+                _nextGroundEnsure = now + 1f;
+                SpaceFlight.SeamlessSurface.RequestCoverage(RoverDirector.RoverAnchorKey);
+                SpaceFlight.SeamlessSurface.EnsureGround(transform.position, RoverDirector.RoverAnchorKey);
+            }
+            if (lost == 0) { _guardLostSince = -1f; return false; }
+            // One wheel briefly under (hard landing on a rock edge) gets 0.2 s to recover by itself; two or more, the
+            // chassis, or a state switch (immediate) are recovered at once.
+            bool recover = lost >= 2 || immediate || (_guardLostSince >= 0f && now - _guardLostSince > 0.2f);
+            if (!recover) { if (_guardLostSince < 0f) _guardLostSince = now; return false; }
+            _guardLostSince = -1f;
+            float dy = Mathf.Max(0f, lift) + 0.15f;
+            var p = transform.position + Vector3.up * dy;
+            _rb.linearVelocity = Vector3.zero;
+            _rb.angularVelocity = Vector3.zero;
+            transform.position = p;
+            _rb.position = p;
+            Physics.SyncTransforms();
+            SnapToGround();
+            _rb.WakeUp();
+            if (now >= _nextGuardLog)
+            {
+                _nextGuardLog = now + 5f;
+                Debug.LogWarning($"[Xenoarch] Rover: {lost} wheel/chassis point(s) were under the surface collision patch; lifted {dy:0.00} m back onto the ground ({(immediate ? "state switch" : "guard")}).");
+            }
+            return true;
         }
 
         /// <summary>
@@ -420,6 +511,8 @@ namespace DMI.Xenoarch.Vehicles
                 foreach (var h in hits)
                 {
                     if (h.collider.transform.IsChildOf(transform)) continue;
+                    // t861u: ground only: never seat the wheels on the player's capsule or another moving body.
+                    if (h.collider is CharacterController || (h.collider.attachedRigidbody != null && !h.collider.attachedRigidbody.isKinematic)) continue;
                     hit = h; ok = true; break;
                 }
                 if (!ok) continue;
@@ -683,6 +776,7 @@ namespace DMI.Xenoarch.Vehicles
         void RefreshSeatedFlags()
         {
             AnySeated = Live && _state == State.Driving;
+            if (_state == State.Parked && s_occupied == this) s_occupied = null;
             SeatedRover = AnySeated ? this : (SeatedRover == this ? null : SeatedRover);
             ChaseActive = AnySeated && ThirdPerson;
         }

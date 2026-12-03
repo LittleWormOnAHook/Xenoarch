@@ -557,7 +557,11 @@ namespace DMI.Xenoarch.SpaceFlight
             // needs real clearance above the terrain (hysteresis 0.5 / 1.0 m) and the state holds for at least 0.35 s.
             bool geomAboard = insideXZ && p.y >= _contact.y + 0.4f && p.y <= _hull.max.y + 1f;
             // t847u: seated in a surface vehicle (rover) is still outside: moon gravity, helmet, surface systems stay on.
-            bool inRover = DMI.Xenoarch.Vehicles.RoverVehicle.AnySeated;
+            // t861u: the whole board / drive / get-out sequence (AnyOccupied), not only Driving (AnySeated). The player is
+            // Seated while gliding in and out, so "Seated && !AnySeated" called them aboard the SHIP for ~1.5-2.5 s: ship
+            // gravity (9.8) replaced moon gravity under the rover's wheel colliders, the 978-renderer cabin was restored and
+            // the surface systems switched off, right while the rover changed between parked and driving physics.
+            bool inRover = DMI.Xenoarch.Vehicles.RoverVehicle.AnyOccupied;
             bool aboard = _fpc.Seated && !inRover;
             if (!aboard && !inRover && geomAboard)
             {

@@ -127,7 +127,14 @@ namespace DMI.Xenoarch.Vehicles
             if (!rover.PlaceNear(p.transform, vd.deployDistance)) { Destroy(go); why = "No flat ground in front of you."; return false; }
             _rover = rover; _itemId = vd.Id;
             _seamless = seamless;
-            if (seamless) SpaceFlight.SeamlessSurface.Track(RoverAnchorKey, go.transform);
+            if (seamless)
+            {
+                // t861u: bind the rover's own rolling patch to it (Track now re-binds a stream EnsureGround created pinned),
+                // make sure a patch covers where it actually ended up, and verify it sits on top of it.
+                SpaceFlight.SeamlessSurface.Track(RoverAnchorKey, go.transform);
+                SpaceFlight.SeamlessSurface.EnsureGround(go.transform.position, RoverAnchorKey);
+                rover.SeamlessGroundGuard(true);
+            }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (RoverInclinometer.Enabled && go.GetComponent<RoverInclinometer>() == null) go.AddComponent<RoverInclinometer>();   // dev only, default off
 #endif
@@ -187,11 +194,22 @@ namespace DMI.Xenoarch.Vehicles
             }
             else if (ground && _frozenBody != null)
             {
+                // t861u: the patches were out of the physics scene; cook one under the rover before it simulates again.
+                SpaceFlight.SeamlessSurface.EnsureGround(_rover.transform.position, RoverAnchorKey);
                 _frozenBody.isKinematic = false;
                 _frozenBody.WakeUp();
                 _frozenBody = null;
+                _rover.SeamlessGroundGuard(true);
+            }
+            // t861u: under-terrain recovery + coverage backstop, ~10 Hz (parked, driving or on autopilot).
+            if (ground && _frozenBody == null && Time.unscaledTime >= _nextGroundGuard)
+            {
+                _nextGroundGuard = Time.unscaledTime + 0.1f;
+                _rover.SeamlessGroundGuard(false);
             }
         }
+
+        float _nextGroundGuard;
 
         static void LogLayerContact(GameObject rover)
         {

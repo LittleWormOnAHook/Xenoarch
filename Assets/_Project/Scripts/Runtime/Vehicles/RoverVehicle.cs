@@ -424,6 +424,7 @@ namespace DMI.Xenoarch.Vehicles
             if (!CanEnter(p)) return false;
             CancelAutopilot(false);
             _player = p;
+            s_occupied = this;   // t861u: occupied from the first step of boarding (see AnyOccupied)
             _interactor = p.GetComponentInChildren<Interactor>();
             _input = p.GetComponentInChildren<IInteractionInput>();
             StartCoroutine(EnterRoutine());
@@ -576,6 +577,7 @@ namespace DMI.Xenoarch.Vehicles
             UnsubscribeProfileChanges();
             if (Live && _state != State.Parked && _player != null) { ClearDriverArms(); if (_player.Seated) _player.EndSeat(); Release(); }
             if (SeatedRover == this) SeatedRover = null;
+            if (s_occupied == this) s_occupied = null;
             AnySeated = false;
             ChaseActive = false;
             if (Live) ApplyPresence(false);

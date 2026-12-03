@@ -151,7 +151,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
-                // Visual-only quadtree: ~18 m finest triangles (depth 18 at 60 km, ~2.3 m vertex spacing at the
+                // Visual-only quadtree: ~12 m finest triangles (depth 19 at 60 km, ~1.5 m vertex spacing at the
                 // observer). Physics never comes from SGT: see PlanetaryLocalCollider below.
                 landscape.MinimumTriangleSize = MinimumTriangleSizeFor(radius);
                 landscape.Detail = LodDetail;
@@ -271,9 +271,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
         // ---------------------------------------------------------------- terrain tuning (t726–t737)
 
-        /// <summary>Finest SGT triangle (m) on the 60 km reference moon, clamped 16–20 m (depth 18; ≈2.3 m vertex
-        /// spacing with SGT's 8×8 tessellation). Visual only; collision is the rolling Burst patch.</summary>
-        const float FinestTriangleM = 18f;
+        /// <summary>Finest SGT triangle (m) on the 60 km reference moon, clamped 11–13 m (depth 19; ≈1.5 m vertex
+        /// spacing with SGT's 8×8 tessellation). Visual only; collision is the rolling Burst patch (1 m cells).
+        /// t863u: at 18 m (2.25 m vertex spacing) the rendered mesh itself cut the corners of the 6 m bump layer's small
+        /// crater rims, so it disagreed with ANY collider by up to ~1 m there (p99 0.17 m); 1.5 m visual + 1 m collider
+        /// halves that (p99 ~0.07 m, max ~0.55 m). Only the camera's nearest LOD ring gets the extra depth level.</summary>
+        const float FinestTriangleM = 12f;
         /// <summary>Quadtree detail (CW default 5).</summary>
         const float LodDetail = 5f;
         /// <summary>Detail used on the first build after a swap/rebuild (CW default 0 = coarsest).</summary>
@@ -297,7 +300,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         /// <summary>Rock on slopes steeper than this (deg).</summary>
         const float RockMinSlopeDeg = 24f, RockSlopeFalloffDeg = 10f;
 
-        static float MinimumTriangleSizeFor(float radius) => Mathf.Clamp(radius * (FinestTriangleM / 60000f), 16f, 20f);
+        static float MinimumTriangleSizeFor(float radius) => Mathf.Clamp(radius * (FinestTriangleM / 60000f), 11f, 13f);
 
         static float MacroReliefFor(float radius) => Mathf.Clamp(radius * (MacroReliefAt60Km / 60000f), 160f, 240f);
 
