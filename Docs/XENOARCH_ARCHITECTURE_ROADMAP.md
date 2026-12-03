@@ -33,7 +33,7 @@ Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excava
 | Phase | Scope | Status |
 |---|---|---|
 | **0 Benchmarking** | `enableFrameTimingStats` on; `XenoarchBenchmarkHarness` (Editor + Development Player), per-phase avg/p95/p99/spikes, CPU/render/GPU, GC, RAM/VRAM, collider + excavation counters, JSON + Markdown output; capture **baseline before any optimization**. | **Done** (`0a8ff8b`, approved t835u). Editor baseline captured; Development Player baseline still pending. |
-| **1 Performance** | Stream the 20 large music WAVs and drop audio preloading; remove unused `com.unity.visualscripting`; strip/optimize the 3rd-person flight ship clone (987 renderers, 59 lights); remove interior rendering/lighting outside the sealed ship (Pocket Interior visibility); evaluate GRD occlusion; investigate combining the 624-renderer cockpit prop. Preserve cockpit visibility, exterior lighting, ramps, ship look and interior function. Benchmark each change individually. | **In progress**: Stage 1A audit and Stage 1B implemented (see sections 8 and 13); music streaming added via a committed Editor import script (vendor files unchanged); Stage 1B re-benchmarked (`de78aa56`, section 9); Stage 1C implemented and compiled (`5fccfdf`, section 14.1), **not yet benchmarked**. **Checkpoint: Foundation Phase 1 complete pending the Stage 1C benchmark; Phase 2 not started.** |
+| **1 Performance** | Stream the 20 large music WAVs and drop audio preloading; remove unused `com.unity.visualscripting`; strip/optimize the 3rd-person flight ship clone (987 renderers, 59 lights); remove interior rendering/lighting outside the sealed ship (Pocket Interior visibility); evaluate GRD occlusion; investigate combining the 624-renderer cockpit prop. Preserve cockpit visibility, exterior lighting, ramps, ship look and interior function. Benchmark each change individually. | **In progress**: Stage 1A audit and Stage 1B implemented (see sections 8 and 13); music streaming added via a committed Editor import script (vendor files unchanged); Stage 1B re-benchmarked (`de78aa56`, section 9); Stage 1C implemented (`5fccfdf`, section 14.1) and benchmarked (`6dc8bd11`, section 9); walking hiccup root cause fixed and seamless-surface helmet/rover/shuttle wired (14.2, not yet re-benchmarked). **Checkpoint: Foundation Phase 1 complete except the Approach spike watch item (section 10); Phase 2 not started.** |
 | **2 Tony's Moon** | Non-voxel excavation vertical slice (Tier A + B), regional cutout invalidation, universal spatial addressing, extended `IExcavationSurface`, generic upgrade persistence + v1->v2 migration, geological layers, buried chambers, rover compatibility. | Planned (not before Phase 0-1 review). |
 | **3 Streaming and expansion** | Resolve hard `Resources` refs, incremental Addressables (no duplicates), Arrival Readiness, collision-first predictive landing, Surface Lock, GPU-instanced scatter, spherical surface maps, validate on a second world, convert Earth's Moon, Mars, Ceres, Europa (in that order), then remaining suitable bodies. | Planned |
 
@@ -147,8 +147,23 @@ Stage 1B vs. baseline (Editor, measured; routes differ in length, so treat as in
 |---|---|---|---|
 | Baseline | `0a8ff8b8` | Editor | above |
 | Stage 1B | `de78aa56` | Editor | `Logs/Benchmarks/baseline_20261202_215631_editor.md` / `.json`, below |
-| Stage 1C | `5fccfdf` | Editor | **TBD - re-run on the same route (expected effects in 14.1 are untested)** |
+| Stage 1C | `6dc8bd11` (includes `5fccfdf`) | Editor | `Logs/Benchmarks/baseline_20261202_224218_editor.md` / `.json`, below |
 | Dev Player baseline | TBD | Dev Player | TBD |
+
+**Stage 1C Editor re-run (measured)** - `Logs/Benchmarks/baseline_20261202_224218_editor.md` / `.json`, commit `6dc8bd11`, 156.9 s, same machine and settings. **Route differs:** F6 was pressed only after landing on the moon, so SpaceFlight is 0.6 s and the Approach phase is the *re-approach after liftoff* (walk around, liftoff, re-approach, landing), not the first approach from space.
+
+| Phase | Avg ms (FPS) | P95 | P99 | Max | >33 / >50 ms | CPU main avg/p95/p99 | Render thread avg/p95 | GPU avg/p95/p99 | GC KB/frame avg (max) | Collections (g0) | Collider gens (avg/max ms; blocking) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Overall | 19.67 (50.8) | 25.48 | 52.71 | 797.96 | 198 / 101 | 13.42/18.48/44.41 | 7.82/18.20 | 7.71/19.33/22.66 | 40.86 (1,730.5) | 3 | 76 (0.12 / 0.17; 0.00) |
+| SpaceFlight | 15.49 (57.6) | 17.28 | 18.31 | 18.31 | 0 / 0 | 10.23/12.76/13.06 | 5.82/7.55 | 5.02/6.62/6.69 | 20.74 (61.4) | 0 | - |
+| Approach | 25.68 (38.9) | 33.86 | 76.69 | 797.96 | 85 / 51 | 18.27/21.96/60.08 | 7.54/21.89 | 6.22/12.38/29.53 | 54.82 (1,730.5) | 0 | 48 (0.12 / 0.17; 0.00) |
+| Landing | 19.09 (52.4) | 23.75 | 53.00 | 178.09 | 67 / 30 | 13.10/17.34/45.69 | 10.14/19.91 | 11.07/20.44/31.60 | 38.17 (1,716.6) | 2 | 4 (0.13 / 0.14; 0.00) |
+| Walking | 17.57 (56.9) | 21.12 | 31.95 | 61.02 | 40 / 18 | 11.62/14.21/24.81 | 6.82/11.21 | 6.76/18.25/20.57 | 36.41 (1,671.2) | 1 | 24 (0.11 / 0.16; 0.00) |
+| Liftoff | 19.41 (51.6) | 24.12 | 47.68 | 53.12 | 6 / 2 | 13.96/19.32/45.44 | 7.65/8.89 | 6.34/7.02/29.51 | 47.03 (1,631.8) | 0 | - |
+
+Memory: allocated 11,675-11,795 MB (reserved peak 12,580 MB, managed peak 1,156 MB); textures 4,866 MB loaded, 7,372 MB desired, 0 loading / 0 pending. Bake (off-thread `Physics.BakeMesh`) avg 1.99 ms / max 2.65 ms.
+
+Stage 1C vs. Stage 1B (Editor, measured; routes differ, so indicative only): collider generation main-thread cost 3.63 / 10.22 ms -> 0.12 / 0.17 ms with 0.00 ms blocking (frame split works); Approach P95 62.99 -> 33.86 ms, P99 174.62 -> 76.69 ms, FPS 35.1 -> 38.9; Landing max 291.71 -> 178.09 ms, P95 30.93 -> 23.75 ms; Walking P99 32.86 -> 31.95 ms, max 179.81 -> 61.02 ms; GC 78.00 -> 40.86 KB/frame avg, worst GC frame ~353 MB -> 1.73 MB (the 1B handoff spike did not recur, but this run had no first approach from space, so the space-to-approach handoff is **not** re-measured). Walking FPS 60.9 -> 56.9 and RAM peak 11,309 -> 11,795 MB are within route/scene differences and not attributed. **Still open:** Approach worst frames 798.0 ms (t = 129.6 s), 572.0 ms (t = 132.4 s), 313.1 / 240.8 / 203.5 ms (t = 111.6-112.6 s) and 194.3 ms (t = 149.1 s); the Approach P95/P99 targets (25 / 33.3 ms) are still not met.
 
 ## 10. Known issues
 
@@ -160,6 +175,8 @@ Stage 1B vs. baseline (Editor, measured; routes differ in length, so treat as in
 - `Assets/Plugins/` appears as untracked in git; confirm what is intentionally versioned (not changed by this work).
 - Approach/landing stalls: synchronous close-up build (742 ms max) and full-landscape rebuild from the landing pad (692 ms max); see 13.1-13.2. Stage 1B run: 3,435.7 ms / ~353 MB GC spike at the space-to-approach handoff, 216.3 ms pad-flatten hitch, 291.7 ms touchdown frame. Stage 1C targets the first two (14.1); the touchdown frame is not yet explained.
 - Catalog music streaming is applied by an Editor postprocessor; the vendor pack itself stays gitignored (13.5).
+- **Watch item (Stage 1C run):** Approach spikes of 798 ms and 572 ms at t = 129.6 / 132.4 s during the re-approach after liftoff (collider gens were 0.17 ms max with no blocking at that time, so the collider is not the cause; candidates are SGT LOD / close-up re-creation and the re-approach path re-running approach setup). Needs a profiler capture (no Deep Profiling) of that window; the first approach from space also needs a fresh run.
+- **Watch item:** the rover applies gravity from `EnvironmentDirector.Current` (the ship environment, ~1 g) on seamless landings, so it drives as usual instead of in moon gravity (0.045 g would make it barely drivable). Design decision pending.
 - Latest Editor `[PlanetPerf]` showed `tex=10598MB`, likely from `Resources/Space/SpaceFlightSettings` pinning the ship texture graph.
 
 ## 11. Deferred features
@@ -237,7 +254,7 @@ All of the below keep `PlanetaryLocalCollider` as the single collision path (aut
 
 **Phase 3:** Arrival Readiness / Surface Lock built on the Stage 1C gate, texture streaming and `Resources` work (13.3), GPU-instanced scatter.
 
-### 14.1 Stage 1C implemented (2026-12-02, `5fccfdf`; compiled, not benchmarked)
+### 14.1 Stage 1C implemented (2026-12-02, `5fccfdf`; benchmarked at `6dc8bd11`, section 9)
 
 What was done (optimizing the existing systems; no rewrite, no Plugins/CW change, same texture resolution, no loading screen):
 
@@ -255,3 +272,16 @@ Remaining bottlenecks (known): the full SGT rebuild for the landing pad at rough
 Phase 2 dependencies created or kept: `IPlanetHeightSource.DataDisposing` is the hook a Tier A deformable patch needs to stay in sync with provider rebuilds; the collider gate, recentre and frame split are body-agnostic (settings + height source only); the landing pad must migrate from `SgtLandscapeFlatten` (full rebuild) to a Phase 2 localized deformation stamp (Tier A patch + visual) so no landing ever triggers a planet-wide rebuild. Regional cutout invalidation still replaces the global `PlanetaryCutoutRegistry.Version` dirty-all in Phase 2.
 
 Deferred: an explicit horizon cull for SGT chunks (needs plugin-side support or a subclassed feature; measure first), and GRD occlusion (13.6).
+
+### 14.2 Walking hiccup fix and seamless-surface gameplay wiring (2026-12-02; compiled, not benchmarked, not play-tested by the agent)
+
+**Hiccup past the landing area (root cause).** Every collision patch built its own sampling grid around its own (lead-predicted) centre, so two patches covering the same ground sampled the terrain at different points. Each recentre swap therefore moved the triangle surface under the feet by centimetres to decimetres; the capsule sank or was lifted by the foot probe (Editor.log: 54 corrections, 3.58 m total, about 3 generations per 5 s on foot). Near the ship the pinned ship/site patches hid this; past ~64 m only the moving player patch exists. Fix: one shared sampling lattice per `PlanetaryLocalCollider` (`SnapToLattice`): patch centres are snapped to whole cells of a tangent-plane lattice anchored at the first patch (`BuildDirectionsJob.OffsetA/OffsetB`, default 0 = old behaviour), so overlapping and consecutive patches are vertex-identical where they overlap. The lattice re-anchors (logged) after `min(20 km / R, 0.1 rad)` of travel. Pinned patches count as "already there" when within one cell of arc. The foot-contact diagnostic now also reports a long patch ray and the scene/layer of each patch.
+
+**Walk layer 0 vs 29.** The landed-frame walk layer was chosen while the helm camera was in 3rd person (interior culling mask 0), so it differed per landing. `TonysMoonLandedFrame.ChooseWalkLayer` ignores an empty camera mask and physics-ignored layers and is re-run on every attach (logged).
+
+**Seamless surface wiring (body-agnostic).** `SeamlessSurface` (Runtime/Space) is a small provider interface (landed, ground ready, player outside, body, up, collider) with helpers to raycast/ensure/track ground on the collision patches. Tony's Moon registers `TonysMoonSurfaceProvider`; any other seamless spherical body registers its own provider and the gameplay code below works unchanged.
+- Helmet HUD: shown only when the player is outside on a landed seamless surface (hidden inside the ship, on deck, at the helm and in space); environment line shows `Vacuum  <g>` from the body; text stays dirty-checked and allocation-free.
+- Rover: deploy/recall/emergency call work outside on a seamless surface (ground patch ensured at the drop point, no underground spawn); parked rover is frozen while patches are unhosted (helm 3rd-person view) and stowed when the ship lifts off; riding the rover counts as "outside" for moon gravity/helmet logic.
+- Shuttle: Emergency Shuttle Call / dev F7 on a seamless surface builds the shuttle on demand, picks clear ground near the player on the patches (`LandingZonePicker` with a patch-raycast height function), descends from 140 m over 9 s and lands level on its gear; E on the shuttle sends it back to orbit; it is removed at liftoff. No auto-spawn at the ship's landing; flat-scene shuttle behaviour is unchanged.
+
+Limitations: local up is taken as world +Y near the landed site (true for the re-posed landed frame); not yet verified in Play mode by the agent.

@@ -120,6 +120,14 @@ namespace DMI.Xenoarch.UI
         static bool Outdoors(out EnvironmentProfile env)
         {
             env = null;
+            // t847u: seamless landing (the ship scene stays loaded): outdoors = off the ship on that body. Inside the
+            // cabin, on the deck / upper ramp, at the helm or in space flight this stays false.
+            if (SpaceFlight.SeamlessSurface.Landed)
+            {
+                if (!SpaceFlight.SeamlessSurface.PlayerOutside) return false;
+                env = SpaceFlight.SeamlessSurface.Body != null ? SpaceFlight.SeamlessSurface.Body.environment : null;
+                return env == null || !env.breathable;   // no profile = airless body (Tony's Moon)
+            }
             var s = SceneManager.GetActiveScene().name;
             if (s == SceneNames.Bootstrap || s == SceneNames.MainMenu || s == SceneNames.ShipStarter) return false;
             var body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBodyByScene(s);
@@ -169,6 +177,14 @@ namespace DMI.Xenoarch.UI
                     _envAtmo = env.atmosphere;
                     _envTxt.Text = $"{env.surfaceTemperatureC:0}\u00B0C   {env.gravity / 9.81f:0.00} g   {env.atmosphere}";
                 }
+                if (!ReferenceEquals(_env.text, _envTxt.Text)) _env.text = _envTxt.Text;
+            }
+            else if (SpaceFlight.SeamlessSurface.Landed)
+            {
+                // Seamless body without an environment profile: airless; gravity from the body definition.
+                var b = SpaceFlight.SeamlessSurface.Body;
+                float gg = b != null ? b.gravityG : 0f;
+                if (_envTxt.Stale(-1L - HudText.Q(gg, 1000))) _envTxt.Text = $"Vacuum   {gg:0.000} g";
                 if (!ReferenceEquals(_env.text, _envTxt.Text)) _env.text = _envTxt.Text;
             }
         }

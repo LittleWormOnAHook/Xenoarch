@@ -62,6 +62,15 @@ namespace DMI.Xenoarch.Vehicles
         public static bool OnPlanetSurface(out string why)
         {
             why = null;
+            // t847u: seamless landing (no scene switch): the ship scene is also the surface while the player is outside.
+            if (SpaceFlight.SeamlessSurface.Landed)
+            {
+                var sb = SpaceFlight.SeamlessSurface.Body;
+                bool ok = SpaceFlight.SeamlessSurface.PlayerOutside && SpaceFlight.SeamlessSurface.GroundReady
+                    && (sb == null || sb.kind == CelestialKind.Planet || sb.kind == CelestialKind.Moon || sb.kind == CelestialKind.DwarfPlanet);
+                if (!ok) why = SpaceFlight.SeamlessSurface.PlayerOutside ? "The surface isn't ready yet." : "Step outside the ship first.";
+                return ok;
+            }
             var s = XenoarchRuntime.Session;
             string scene = SceneManager.GetActiveScene().name;
             var body = s != null && s.Exploration != null && s.Exploration.Galaxy != null ? s.Exploration.Galaxy.FindBodyByScene(scene) : null;
@@ -79,7 +88,8 @@ namespace DMI.Xenoarch.Vehicles
             if (!OnPlanetSurface(out why)) return false;
             if (_rover != null) { why = "A rover is already deployed."; return false; }
             var s = XenoarchRuntime.Session;
-            var gate = s != null ? BodyGates.RoverBlock(s, s.Exploration.CurrentBody, false) : null;
+            var gateBody = SpaceFlight.SeamlessSurface.Landed && SpaceFlight.SeamlessSurface.Body != null ? SpaceFlight.SeamlessSurface.Body : s?.Exploration?.CurrentBody;
+            var gate = s != null ? BodyGates.RoverBlock(s, gateBody, false) : null;
             if (gate != null) { why = gate; return false; }
             if (s == null || s.Inventory.Count(vd.Id) <= 0) { why = "Must be in your backpack."; return false; }
             var p = FindAnyObjectByType<FirstPersonController>();
@@ -105,8 +115,19 @@ namespace DMI.Xenoarch.Vehicles
                 try { rover = go.AddComponent<RoverVehicle>(); }
                 finally { RoverVehicle.SpawningDeployed = false; }
             }
+            bool seamless = SpaceFlight.SeamlessSurface.Landed;
+            if (seamless)
+            {
+                // Spherical surface: make sure the collision patch covers the drop point before the ground ray (the
+                // player's own patch normally does; this only cooks one if the spot is off its edge).
+                var pf = p.transform.forward; pf.y = 0f; if (pf.sqrMagnitude < 0.01f) pf = Vector3.forward;
+                SpaceFlight.SeamlessSurface.EnsureGround(p.transform.position + pf.normalized * vd.deployDistance, RoverAnchorKey);
+                LogLayerContact(go);
+            }
             if (!rover.PlaceNear(p.transform, vd.deployDistance)) { Destroy(go); why = "No flat ground in front of you."; return false; }
             _rover = rover; _itemId = vd.Id;
+            _seamless = seamless;
+            if (seamless) SpaceFlight.SeamlessSurface.Track(RoverAnchorKey, go.transform);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (RoverInclinometer.Enabled && go.GetComponent<RoverInclinometer>() == null) go.AddComponent<RoverInclinometer>();   // dev only, default off
 #endif
@@ -121,6 +142,68 @@ namespace DMI.Xenoarch.Vehicles
             _rover.CancelAutopilot(false);
             Destroy(_rover.gameObject);
             _rover = null; _itemId = null;
+            EndSeamlessRover();
+        }
+
+        // ---------------------------------------------------------------- seamless planets (t847u)
+
+        /// <summary>Collision-patch anchor key for the deployed rover (its own rolling patch, so a parked rover keeps
+        /// ground under it when the player walks away).</summary>
+        public const string RoverAnchorKey = "rover";
+        bool _seamless;
+        Rigidbody _frozenBody;
+
+        void EndSeamlessRover()
+        {
+            if (!_seamless) return;
+            _seamless = false;
+            _frozenBody = null;
+            SpaceFlight.SeamlessSurface.Untrack(RoverAnchorKey);
+        }
+
+        /// <summary>Per frame while a rover is out on a seamless surface: keep its patch, hold it still while the patches
+        /// are not in the physics scene (3P helm view), and send it home with the ship at liftoff.</summary>
+        void SeamlessTick()
+        {
+            if (!_seamless) return;
+            if (_rover == null) { EndSeamlessRover(); return; }
+            if (!SpaceFlight.SeamlessSurface.Landed)
+            {
+                // Liftoff / landing abandoned: the rover rides home in the hold (the item never left the inventory).
+                if (_rover.Occupied) return;
+                Debug.Log("[Xenoarch] Rover: ship left the surface; rover stowed.");
+                _rover.CancelAutopilot(false);
+                Destroy(_rover.gameObject);
+                _rover = null; _itemId = null;
+                EndSeamlessRover();
+                return;
+            }
+            SpaceFlight.SeamlessSurface.Track(RoverAnchorKey, _rover.transform);
+            bool ground = SpaceFlight.SeamlessSurface.GroundReady;
+            if (!ground && _frozenBody == null && !_rover.Occupied)
+            {
+                var rb = _rover.GetComponent<Rigidbody>();
+                if (rb != null && !rb.isKinematic) { rb.isKinematic = true; _frozenBody = rb; }
+            }
+            else if (ground && _frozenBody != null)
+            {
+                _frozenBody.isKinematic = false;
+                _frozenBody.WakeUp();
+                _frozenBody = null;
+            }
+        }
+
+        static void LogLayerContact(GameObject rover)
+        {
+            var c = SpaceFlight.SeamlessSurface.Active?.Collider;
+            if (c == null || rover == null) return;
+            int ground = c.CollisionLayer;
+            foreach (var col in rover.GetComponentsInChildren<Collider>(true))
+            {
+                if (col.isTrigger || !Physics.GetIgnoreLayerCollision(col.gameObject.layer, ground)) continue;
+                Debug.LogWarning($"[Xenoarch] Rover: collider '{col.name}' on layer {col.gameObject.layer} ignores the surface patch layer {ground}; it will not touch the ground.");
+                break;
+            }
         }
 
         [Tooltip("Seconds between Emergency Rover Call uses.")]
@@ -330,6 +413,7 @@ namespace DMI.Xenoarch.Vehicles
 
         void Update()
         {
+            SeamlessTick();
             if (_rover == null || Time.unscaledTime < _nextCheck) return;
             _nextCheck = Time.unscaledTime + 1f;
             var s = XenoarchRuntime.Session;

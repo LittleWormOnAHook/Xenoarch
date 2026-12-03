@@ -6,6 +6,7 @@ using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Scenes;
 using DMI.Xenoarch.Ship;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -388,14 +389,14 @@ namespace DMI.Xenoarch.Exploration
         const float DescendSeconds = 5f;
         Coroutine _descend;
 
-        void StartDescent(Transform holder, Vector3 ground, string reason)
+        void StartDescent(Transform holder, Vector3 ground, string reason, float height = DescendHeight, float seconds = DescendSeconds)
         {
             if (holder == null) return;
             if (_descend != null) StopCoroutine(_descend);
-            _descend = StartCoroutine(DescendToGround(holder, ground, reason));
+            _descend = StartCoroutine(DescendToGround(holder, ground, reason, height, seconds));
         }
 
-        IEnumerator DescendToGround(Transform holder, Vector3 ground, string reason)
+        IEnumerator DescendToGround(Transform holder, Vector3 ground, string reason, float descendHeight = DescendHeight, float descendSeconds = DescendSeconds)
         {
             ResetPrefabLocalPose(holder);
             // The Creepy Cat craft has no Rigidbody, so this used to teleport ~116 static colliders every frame and
@@ -403,7 +404,7 @@ namespace DMI.Xenoarch.Exploration
             // with MovePosition in FixedUpdate sweeps them like a real moving object instead.
             var rb = EnsureKinematicBody(holder.gameObject);
             holder.gameObject.SetActive(true);
-            var start = new Vector3(ground.x, ground.y + DescendHeight, ground.z);
+            var start = new Vector3(ground.x, ground.y + descendHeight, ground.z);
             holder.SetPositionAndRotation(start, holder.rotation);
             if (rb != null) { rb.position = start; rb.interpolation = RigidbodyInterpolation.Interpolate; }
             // Arrivals: hold at the top until the loading screen is gone (it used to land unseen behind it).
@@ -414,12 +415,12 @@ namespace DMI.Xenoarch.Exploration
             var thrusters = ShuttleThrusters.For(holder);
             if (thrusters != null) thrusters.Ignite();   // reactor afterburners run for the whole descent
             float t = 0f;
-            while (t < DescendSeconds && holder != null)
+            while (t < descendSeconds && holder != null)
             {
                 yield return new WaitForFixedUpdate();
                 if (holder == null) break;
                 t += Time.fixedDeltaTime;
-                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / DescendSeconds));
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / descendSeconds));
                 var p = new Vector3(ground.x, Mathf.Lerp(start.y, ground.y, u), ground.z);
                 if (rb != null) rb.MovePosition(p); else holder.position = p;
             }
@@ -428,7 +429,7 @@ namespace DMI.Xenoarch.Exploration
             {
                 if (rb != null) rb.interpolation = RigidbodyInterpolation.None; // parked: nothing to interpolate, no one-frame pull-back
                 holder.position = ground;
-                GroundByBounds(holder, WorldHeight(holder));
+                GroundByBounds(holder, IsSeamlessShuttle(holder.gameObject) && _seamlessHeight != null ? _seamlessHeight : WorldHeight(holder));
                 if (Mathf.Abs(holder.position.y - ground.y) > 2f)   // the caller already grounded `ground`; a big shift here means a bad bounds read
                 {
                     Debug.LogWarning($"[ShuttleDiag] touchdown snap guard: GroundByBounds moved Y {ground.y:F1} -> {holder.position.y:F1}; restoring");
@@ -495,6 +496,8 @@ namespace DMI.Xenoarch.Exploration
 
         void Update()
         {
+            // t847u: a seamless-surface shuttle never outlives the landing (liftoff / abandoned landing).
+            if (_seamlessShuttle != null && !SeamlessSurface.Landed) DespawnSeamless("the ship left the surface");
             // Dev: F7 brings the shuttle beside the player (lands one if it is missing).
             var cfg = XenoarchRuntime.Session?.Config;
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -535,6 +538,8 @@ namespace DMI.Xenoarch.Exploration
                 float left = EmergencyCooldownRemaining;
                 if (left > 0.5f) { message = $"Emergency shuttle call is cooling down ({left:0}s)."; return false; }
             }
+            // t847u: seamless landing (ship scene stays loaded): bring a shuttle down from above onto the patch surface.
+            if (SeamlessSurface.Landed) return CallSeamless(dev, out message);
             var rig = PlayerRigLocator.Find();
             if (rig == null) { message = "Can't call the shuttle: no player position."; return false; }
             if (Shuttle == null)
@@ -584,6 +589,168 @@ namespace DMI.Xenoarch.Exploration
             StartDescent(Shuttle.transform, landed, dev ? "dev summon (F7)" : "emergency call");
             message = dev ? "Shuttle summoned (dev F7)." : "Shuttle inbound. Landing near your position.";
             return true;
+        }
+
+        // ---------------------------------------------------------------- seamless planets (t847u)
+        // On a seamless landing the player never leaves the ship scene, so there is no surface scene, Terrain or landing
+        // zone set. The shuttle is built on demand, its ground is the body's collision patches (SeamlessSurface), it comes
+        // down from high above the player and it is removed when the ship lifts off. Flat surface scenes are unchanged.
+
+        const float SeamlessDescendHeight = 140f;
+        const float SeamlessDescendSeconds = 9f;
+        const string SeamlessAnchorKey = "shuttle";
+        GameObject _seamlessShuttle;
+        LandingZonePicker.HeightFn _seamlessHeight;
+
+        public bool IsSeamlessShuttle(GameObject go) => go != null && _seamlessShuttle != null && (go == _seamlessShuttle || go.transform.IsChildOf(_seamlessShuttle.transform));
+
+        static LandingZonePicker.HeightFn SeamlessHeight()
+        {
+            return (float x, float z, out float y, out Vector3 n) =>
+            {
+                y = 0f; n = Vector3.up;
+                var rig = PlayerRigLocator.Find();
+                float refY = rig != null ? rig.Root.position.y : 0f;
+                if (!SeamlessSurface.TryGround(new Vector3(x, refY, z), 150f, 400f, out var hit)) return false;
+                y = hit.point.y; n = hit.normal;
+                return true;
+            };
+        }
+
+        /// <summary>Obstacles in the footprint, ignoring the ground patches themselves (the landed ship, rover, rocks count).</summary>
+        bool SeamlessBlocked(Vector3 ground, float radius, Transform ignoreA, Transform ignoreB)
+        {
+            int n = Physics.OverlapBoxNonAlloc(ground + Vector3.up * 2.8f, new Vector3(radius, 2.5f, radius), _buf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = _buf[i];
+                if (c == null || SeamlessSurface.IsGround(c)) continue;
+                if (ignoreA != null && c.transform.IsChildOf(ignoreA)) continue;
+                if (ignoreB != null && c.transform.IsChildOf(ignoreB)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        GameObject BuildSeamlessHolder(Scene scene)
+        {
+            var def = XenoarchRuntime.Session?.Config?.starterShip;
+            if (def == null || def.shuttlePrefab == null) return null;
+            var holder = new GameObject("Shuttle (seamless surface)");
+            if (scene.IsValid() && scene.isLoaded && holder.scene != scene) SceneManager.MoveGameObjectToScene(holder, scene);
+            holder.SetActive(false);
+            var inst = Instantiate(def.shuttlePrefab, holder.transform, false);
+            inst.name = def.shuttlePrefab.name;
+            ResetPrefabLocalPose(holder.transform);
+            foreach (var mc in inst.GetComponentsInChildren<MeshCollider>(true)) if (mc.convex && mc.GetComponentInParent<Rigidbody>(true) == null) mc.convex = false;
+            foreach (var rb in inst.GetComponentsInChildren<Rigidbody>(true)) rb.isKinematic = true;
+            EnsureKinematicBody(holder);
+            if (def.shuttleScale > 0.01f) inst.transform.localScale = Vector3.one * def.shuttleScale;
+            _gears.Clear();
+            if (def.shuttleGearNames != null)
+                foreach (var gn in def.shuttleGearNames)
+                {
+                    var g = FindDeep(inst.transform, gn);
+                    if (g != null) { g.gameObject.SetActive(true); _gears.Add(g); }
+                }
+            var local = LandingZonePicker.LocalBounds(holder.transform);
+            _groundOffset = -GearMinY(holder.transform, local);
+            foreach (var bay in holder.GetComponentsInChildren<ShuttleBayShuttle>(true)) DestroyImmediate(bay); // bay-only menu
+            holder.AddComponent<ShuttleInteractable>();
+            _rules = def.landingRules; if (_rules.angles <= 0) _rules = LandingZonePicker.Rules.Default;
+            _footprint = def.shuttleFootprint > 0f ? def.shuttleFootprint : Mathf.Max(3f, LandingZonePicker.FootprintOf(local));
+            _rules.footprint = _footprint;
+            _yawOffset = def.shuttleYawOffset;
+            return holder;
+        }
+
+        bool CallSeamless(bool dev, out string message)
+        {
+            message = null;
+            if (!SeamlessSurface.PlayerOutside) { message = "Step outside the ship to call the shuttle."; return false; }
+            if (!SeamlessSurface.GroundReady) { message = "The surface isn't ready yet."; return false; }
+            var rig = PlayerRigLocator.Find();
+            if (rig == null) { message = "Can't call the shuttle: no player position."; return false; }
+            if (_seamlessShuttle == null)
+            {
+                _seamlessShuttle = BuildSeamlessHolder(rig.Root.gameObject.scene);
+                if (_seamlessShuttle == null) { message = "No shuttle is available (ShipDefinition.shuttlePrefab is not set)."; return false; }
+            }
+            if (_descend != null) { StopCoroutine(_descend); _descend = null; }
+            Shuttle = _seamlessShuttle;
+            var height = SeamlessHeight();
+            _seamlessHeight = height;
+            var fwd = rig.Root.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            float fp = _footprint > 0f ? _footprint : 8f;
+            var around = rig.Root.position + fwd.normalized * (fp + 6f);
+            // Ground for the craft: a pinned collision patch at the drop point (the player's patch normally covers it).
+            SeamlessSurface.EnsureGround(around, SeamlessAnchorKey);
+            var rules = _rules; if (rules.angles <= 0) rules = LandingZonePicker.Rules.Default; rules.footprint = fp;
+            rules.maxDistance = Mathf.Min(rules.maxDistance > 0f ? rules.maxDistance : 40f, 40f);   // stay on the cooked patches
+            var avoid = new List<(Vector3, float)> { (rig.Root.position, 3f + fp * 0.5f) };
+            var shuttleT = _seamlessShuttle.transform;
+            var pick = LandingZonePicker.Pick(around, avoid, rules, height, (c, rad) => SeamlessBlocked(c, rad, shuttleT, rig.Root), _yawOffset);
+            Vector3 pos; float yaw = rig.Root.eulerAngles.y + 90f; string how = "straight drop";
+            if (pick.found && Vector3.Distance(pick.position, rig.Root.position) <= 80f) { pos = pick.position; yaw = pick.yaw; how = "clear ground " + pick; }
+            else if (!PlaceOnGround(height, around, 40f, out pos) && !PlaceOnGround(height, rig.Root.position + fwd.normalized * 4f, 60f, out pos))
+            {
+                message = "No valid ground near you for the shuttle to land.";
+                return false;
+            }
+            ResetPrefabLocalPose(shuttleT);
+            _seamlessShuttle.SetActive(true);
+            shuttleT.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            GroundByBounds(shuttleT, height);   // gear on the patch surface
+            var landed = shuttleT.position;
+            SeamlessSurface.EnsureGround(landed, SeamlessAnchorKey);
+            Debug.Log($"[ShuttleDiag] CallSeamless dev={dev} body={(SeamlessSurface.Body != null ? SeamlessSurface.Body.displayName : "?")} player={rig.Root.position:F1} ground={landed:F1} via {how}; descending {SeamlessDescendHeight:0} m over {SeamlessDescendSeconds:0} s");
+            if (!dev) _emergencyReadyAt = Time.unscaledTime + Mathf.Max(0f, emergencyCooldown);
+            StartDescent(shuttleT, landed, dev ? "dev summon (F7, seamless surface)" : "emergency call (seamless surface)", SeamlessDescendHeight, SeamlessDescendSeconds);
+            message = dev ? "Shuttle summoned (dev F7)." : "Shuttle inbound. Landing near your position.";
+            return true;
+        }
+
+        /// <summary>"Send the shuttle back": it lifts off and is removed (seamless surfaces only).</summary>
+        public void DismissSeamless()
+        {
+            if (_seamlessShuttle == null) return;
+            if (_descend != null) { StopCoroutine(_descend); _descend = null; }
+            _descend = StartCoroutine(AscendAndRemove(_seamlessShuttle.transform));
+        }
+
+        IEnumerator AscendAndRemove(Transform holder)
+        {
+            var rb = holder != null ? EnsureKinematicBody(holder.gameObject) : null;
+            if (rb != null) rb.interpolation = RigidbodyInterpolation.Interpolate;
+            var thrusters = holder != null ? ShuttleThrusters.For(holder) : null;
+            if (thrusters != null) thrusters.Ignite();
+            var from = holder != null ? holder.position : Vector3.zero;
+            float t = 0f;
+            while (t < 6f && holder != null)
+            {
+                yield return new WaitForFixedUpdate();
+                if (holder == null) break;
+                t += Time.fixedDeltaTime;
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 6f));
+                var p = from + Vector3.up * (u * SeamlessDescendHeight * 1.5f);
+                if (rb != null) rb.MovePosition(p); else holder.position = p;
+            }
+            _descend = null;
+            DespawnSeamless("sent back to orbit");
+        }
+
+        void DespawnSeamless(string why)
+        {
+            if (_descend != null && Shuttle == _seamlessShuttle) { StopCoroutine(_descend); _descend = null; }
+            if (_seamlessShuttle != null)
+            {
+                Debug.Log($"[Xenoarch] Shuttle (seamless surface) removed: {why}.");
+                Destroy(_seamlessShuttle);
+            }
+            if (Shuttle == _seamlessShuttle) Shuttle = null;
+            _seamlessShuttle = null;
+            _seamlessHeight = null;
+            SeamlessSurface.Untrack(SeamlessAnchorKey);
         }
 
         readonly List<Transform> _gears = new List<Transform>();

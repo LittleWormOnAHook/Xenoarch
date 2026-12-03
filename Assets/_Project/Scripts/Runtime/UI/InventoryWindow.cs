@@ -180,7 +180,7 @@ namespace DMI.Xenoarch.UI
                 bool shuttleOn = true;
                 var shuttle = ShuttleDirector.Instance;
                 if (!s.EmergencyShuttleUnlocked) { shuttleLabel = "Emergency Shuttle Call (locked)"; shuttleOn = false; }
-                else if (s.AboardShip) { shuttleLabel = "Emergency Shuttle Call (aboard ship)"; shuttleOn = false; }
+                else if (s.AboardShip && !DMI.Xenoarch.SpaceFlight.SeamlessSurface.PlayerOutside) { shuttleLabel = "Emergency Shuttle Call (aboard ship)"; shuttleOn = false; }
                 else if (shuttle == null) { shuttleLabel = "Emergency Shuttle Call (unavailable)"; shuttleOn = false; }
                 else if (shuttle.EmergencyCooldownRemaining > 0.5f) { shuttleLabel = $"Emergency Shuttle Call ({shuttle.EmergencyCooldownRemaining:0}s)"; shuttleOn = false; }
                 Btn(left, shuttleLabel, () => { _confirmShuttle = true; _confirmRover = false; _confirmFuel = false; Refresh(); }, shuttleOn);
