@@ -548,7 +548,7 @@ namespace DMI.Xenoarch.Ship
         void BuildLeft(ScreenFace face, VisualElement root)
         {
             var L = face.labels;
-            Header(root, "UNC", "RD-X2  V3", "NAV  /  FTL", true);
+            Header(root, "XENO", "RD-X2  V3", "NAV  /  FTL", true);
             L.status = StatusBar(root, new Color(0.07f, 0.2f, 0.12f));
             Section(root, "ROUTE VECTOR", "LOCKED");
             var route = Row(root, 72);
@@ -600,7 +600,7 @@ namespace DMI.Xenoarch.Ship
         void BuildRight(ScreenFace face, VisualElement root)
         {
             var L = face.labels;
-            Header(root, "UNC", "RT-X4  V2", "SYSTEMS  /  SCAN", false);
+            Header(root, "XENO", "RT-X4  V2", "SYSTEMS  /  SCAN", false);
             L.status = StatusBar(root, new Color(0.07f, 0.16f, 0.23f));
             Section(root, "SCANNED PARAMETERS  /  SHIP SYSTEMS", "CONSTELLATION MK I");
 
