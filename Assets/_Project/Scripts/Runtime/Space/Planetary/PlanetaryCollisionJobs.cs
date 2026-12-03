@@ -9,12 +9,15 @@ namespace DMI.Xenoarch.Planetary
     /// <summary>Burst jobs that turn authoritative surface radii into one tangent-plane collision patch.</summary>
     public static class PlanetaryCollisionJobs
     {
-        /// <summary>Unit directions of a (n+1)x(n+1) grid on the tangent plane at <see cref="Centre"/>.</summary>
+        /// <summary>Unit directions of a (n+1)x(n+1) grid on the tangent plane at <see cref="Centre"/>, offset by
+        /// (<see cref="OffsetA"/>, <see cref="OffsetB"/>) metres in that plane. With a shared Centre (the collider's lattice
+        /// origin) and cell-multiple offsets, overlapping patches sample exactly the same directions.</summary>
         [BurstCompile]
         public struct BuildDirectionsJob : IJobParallelFor
         {
             public double3 Centre, TangentA, TangentB;
             public double BaseRadius, HalfSize, Cell;
+            public double OffsetA, OffsetB;
             public int VertsPerEdge;
             [WriteOnly] public NativeArray<double3> Directions;
 
@@ -22,8 +25,8 @@ namespace DMI.Xenoarch.Planetary
             {
                 int ix = i % VertsPerEdge;
                 int iy = i / VertsPerEdge;
-                double x = -HalfSize + ix * Cell;
-                double y = -HalfSize + iy * Cell;
+                double x = OffsetA - HalfSize + ix * Cell;
+                double y = OffsetB - HalfSize + iy * Cell;
                 Directions[i] = math.normalize(Centre * BaseRadius + TangentA * x + TangentB * y);
             }
         }

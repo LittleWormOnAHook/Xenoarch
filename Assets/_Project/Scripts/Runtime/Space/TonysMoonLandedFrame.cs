@@ -155,18 +155,29 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = SpaceFlightSettings.Active;
             if (s != null) _spaceLayer = s.general.spaceLayer;
             _fpc = Object.FindAnyObjectByType<FirstPersonController>();
-            _walkLayer = 0;
-            var dk = s != null ? s.docking : null;
-            if (dk != null)
-            {
-                _walkLayer = dk.visitLayer;
-                var cam = _fpc != null && _fpc.ViewCamera != null ? _fpc.ViewCamera : Camera.main;
-                if (cam != null && (cam.cullingMask & (1 << _walkLayer)) == 0) _walkLayer = 0;
-                if (_fpc != null && Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, _walkLayer)) _walkLayer = 0;
-                if (_walkLayer == _spaceLayer) _walkLayer = 0;
-            }
+            _walkLayer = ChooseWalkLayer();
             Debug.Log($"[Xenoarch] Landed frame: ship '{ship.name}', feet contact {_contact}, deck y {_deckY:0.00}, walk layer {_walkLayer}.");
             return true;
+        }
+
+        /// <summary>
+        /// t849: the walk layer (moon visuals + collision patches). Re-chosen on every attach, which only happens in 1P.
+        /// Touchdown with the helm view in F2 3P used to pick it in Begin() while SpaceCameraRig had zeroed the interior
+        /// camera's culling mask, so "the camera can't see layer 29" fell back to Default (0) for that whole landing
+        /// (Editor.log: walk layer 29 on one landing, 0 on the next).
+        /// </summary>
+        int ChooseWalkLayer()
+        {
+            var s = SpaceFlightSettings.Active;
+            var dk = s != null ? s.docking : null;
+            if (dk == null) return 0;
+            int l = dk.visitLayer;
+            var cam = _fpc != null && _fpc.ViewCamera != null ? _fpc.ViewCamera : Camera.main;
+            // A zero mask is the 3P helm view hiding the interior, not a real "this camera can't see the layer".
+            if (cam != null && cam.cullingMask != 0 && (cam.cullingMask & (1 << l)) == 0) l = 0;
+            if (_fpc != null && Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, l)) l = 0;
+            if (l == _spaceLayer) l = 0;
+            return l;
         }
 
         void Attach()
@@ -175,6 +186,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             _closeUp = TonysMoonPlanetForgeHook.CloseUpRoot;
             if (d == null || d.Origin == null || d.Builder == null || d.CameraRig == null || _closeUp == null) return;
+            if (_fpc == null) _fpc = Object.FindAnyObjectByType<FirstPersonController>();
+            int layer = ChooseWalkLayer();
+            if (layer != _walkLayer) { Debug.Log($"[Xenoarch] Landed frame: walk layer {_walkLayer} -> {layer} (re-chosen in 1P)."); _walkLayer = layer; }
             _closeUpSpaceRot = _closeUp.transform.rotation;
             _follower = _closeUp.GetComponent<TonysMoonApproach.CloseUpFollower>();
             if (_follower != null) _follower.enabled = false;
@@ -413,7 +427,15 @@ namespace DMI.Xenoarch.SpaceFlight
                 bool scene = Physics.Raycast(pos + _up * 1.6f, -_up, out var sh, 4f, ~0, QueryTriggerInteraction.Ignore);
                 sb.Append($", scene raycast hits {(scene ? sh.collider.name : "nothing")}");
             }
-            else sb.Append("no patch under the feet");
+            else
+            {
+                sb.Append("no patch under the feet");
+                // Where IS the surface? A long two-sided search tells a hole (nothing) from a capsule that sank below it.
+                if (_local.RaycastPatches(new Ray(pos + _up * 60f, -_up), 160f, out var far))
+                    sb.Append($" (patch '{far.collider.name}' found {Vector3.Dot(far.point - pos, _up):+0.00;-0.00} m along up from the player)");
+                bool scene = Physics.Raycast(pos + _up * 60f, -_up, out var sh2, 160f, ~0, QueryTriggerInteraction.Ignore);
+                sb.Append($", scene raycast hits {(scene ? $"{sh2.collider.name} at {Vector3.Dot(sh2.point - pos, _up):+0.00;-0.00} m" : "nothing")}");
+            }
             if (cc != null)
             {
                 sb.Append($"; CC enabled {cc.enabled} grounded {cc.isGrounded} flags {cc.collisionFlags} skin {cc.skinWidth:0.000} include {cc.includeLayers.value} exclude {cc.excludeLayers.value}");
@@ -534,8 +556,10 @@ namespace DMI.Xenoarch.SpaceFlight
             // capsule fall through the patch; it also flapped every few frames at the ramp foot. Now: aboard additionally
             // needs real clearance above the terrain (hysteresis 0.5 / 1.0 m) and the state holds for at least 0.35 s.
             bool geomAboard = insideXZ && p.y >= _contact.y + 0.4f && p.y <= _hull.max.y + 1f;
-            bool aboard = _fpc.Seated;
-            if (!aboard && geomAboard)
+            // t847u: seated in a surface vehicle (rover) is still outside: moon gravity, helmet, surface systems stay on.
+            bool inRover = DMI.Xenoarch.Vehicles.RoverVehicle.AnySeated;
+            bool aboard = _fpc.Seated && !inRover;
+            if (!aboard && !inRover && geomAboard)
             {
                 var cc0 = _fpc.GetComponent<CharacterController>();
                 var feet0 = cc0 != null ? new Vector3(p.x, cc0.bounds.min.y, p.z) : p;

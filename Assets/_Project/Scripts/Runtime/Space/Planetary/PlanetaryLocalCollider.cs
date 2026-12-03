@@ -130,6 +130,7 @@ namespace DMI.Xenoarch.Planetary
             if (_source != null) _source.DataDisposing += OnSourceDisposing;
             if (s != null) settings = s.Clone();
             settings.Sanitize();
+            _latticeValid = false;
             if (_patchRoot == null)
             {
                 var go = new GameObject("Planetary Collision Patches");
@@ -405,7 +406,10 @@ namespace DMI.Xenoarch.Planetary
             {
                 if (!s.havePinned) return false;
                 dir = s.pinnedDir;
-                if (s.hasPatch && !s.dirty && math.dot(dir, s.patchDir) > 0.9999999) return false;
+                // Patch centres are lattice-snapped (up to ~0.7 cell from the pin), so "already there" = within one cell.
+                if (s.hasPatch && !s.dirty
+                    && math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * _source.BaseRadius < settings.patchSizeMeters / settings.gridResolution)
+                    return false;
                 score = s.hasPatch ? 1.0 : 1e6;
                 return true;
             }
@@ -479,15 +483,20 @@ namespace DMI.Xenoarch.Planetary
             int n1 = n + 1;
             double R = _source.BaseRadius;
             double half = settings.patchSizeMeters * 0.5;
-            var helper = math.abs(centre.y) < 0.95 ? new double3(0, 1, 0) : new double3(1, 0, 0);
-            var ta = math.normalize(math.cross(helper, centre));
-            var tb = math.cross(centre, ta); // cross(ta, tb) == centre → outward triangle winding
+            double cell = settings.patchSizeMeters / n;
+            // t849: every patch of this planet samples ONE shared lattice (fixed origin + tangent basis, centre snapped to
+            // whole cells). Before, each patch built its own grid around its (lead-predicted) centre, so two patches sampled
+            // the terrain at different points and their triangles disagreed by centimetres to decimetres on rough ground.
+            // Each recentre of the player's patch then moved the ground under the feet (the "hiccup past the landing area",
+            // where no pinned ship patch overlaps): the capsule sank and the ground probe lifted it back. Now overlapping
+            // patches (player, ship, site, rover) are vertex-identical, so a swap or a hand-over changes nothing underfoot.
+            SnapToLattice(ref centre, cell, out var ta, out var tb, out var latticeOrigin, out double offA, out double offB);
 
             long t0 = Stopwatch.GetTimestamp();
             new PlanetaryCollisionJobs.BuildDirectionsJob
             {
-                Centre = centre, TangentA = ta, TangentB = tb, BaseRadius = R,
-                HalfSize = half, Cell = settings.patchSizeMeters / n, VertsPerEdge = n1, Directions = _dirs
+                Centre = latticeOrigin, TangentA = ta, TangentB = tb, BaseRadius = R,
+                HalfSize = half, Cell = cell, OffsetA = offA, OffsetB = offB, VertsPerEdge = n1, Directions = _dirs
             }.Run(n1 * n1);
 
             if (!_source.TryScheduleSurfaceRadii(_dirs, _radii, out var heights, out var scratch))
@@ -509,6 +518,35 @@ namespace DMI.Xenoarch.Planetary
             s.dirty = false;
             s.urgent = false;
             return true;
+        }
+
+        // ---------------------------------------------------------------- shared sampling lattice (t849)
+
+        bool _latticeValid;
+        double3 _latOrigin, _latA, _latB;
+
+        /// <summary>Lattice origin is re-anchored beyond this arc (gnomonic stretch stays under ~0.5 %); patches near a
+        /// re-anchor may differ once, which is the same as the old behaviour on every recentre.</summary>
+        double LatticeMaxArc => math.min(20000.0 / math.max(1.0, _source.BaseRadius), 0.1);
+
+        void SnapToLattice(ref double3 centre, double cell, out double3 ta, out double3 tb, out double3 origin, out double offA, out double offB)
+        {
+            double R = _source.BaseRadius;
+            if (!_latticeValid || math.dot(centre, _latOrigin) < math.cos(LatticeMaxArc))
+            {
+                if (_latticeValid) UnityEngine.Debug.Log($"[Planetary] collision lattice re-anchored ({math.acos(math.clamp(math.dot(centre, _latOrigin), -1.0, 1.0)) * R / 1000.0:0.0} km from the old origin).");
+                var helper = math.abs(centre.y) < 0.95 ? new double3(0, 1, 0) : new double3(1, 0, 0);
+                _latOrigin = centre;
+                _latA = math.normalize(math.cross(helper, centre));
+                _latB = math.cross(centre, _latA); // cross(ta, tb) == origin → outward triangle winding
+                _latticeValid = true;
+            }
+            ta = _latA; tb = _latB; origin = _latOrigin;
+            // Gnomonic projection of the wanted centre onto the origin's tangent plane, snapped to whole cells.
+            var p = centre / math.dot(centre, _latOrigin) - _latOrigin;
+            offA = math.round(math.dot(p, _latA) * R / cell) * cell;
+            offB = math.round(math.dot(p, _latB) * R / cell) * cell;
+            centre = math.normalize(_latOrigin * R + _latA * offA + _latB * offB);
         }
 
         void FinishGeneration(bool syncBake)
@@ -706,6 +744,7 @@ namespace DMI.Xenoarch.Planetary
                 double pOff = s.hasPatch ? math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * R : -1;
                 sb.Append($" | '{s.key}' {(s.anchor != null ? "anchor " + s.anchor.name : s.havePinned ? "pinned" : "none")}");
                 sb.Append($" active {(a != null && a.col != null && a.col.enabled ? "on" : "off")} mesh {(a != null && a.hasMesh)}");
+                if (a != null && a.go != null) sb.Append($" scene {a.go.scene.name} layer {a.go.layer}");
                 sb.Append($" pointToActive {off:0.0}m pointToPatchDir {pOff:0.0}m standbyBaking {s.Standby.baking} dirty {s.dirty} urgent {s.urgent}");
             }
             return sb.ToString();
