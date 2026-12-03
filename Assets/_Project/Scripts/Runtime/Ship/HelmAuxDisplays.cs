@@ -11,18 +11,18 @@ namespace DMI.Xenoarch.Ship
 {
     /// <summary>
     /// Two extra helm screens, bound at runtime by object name so neither the ship scene nor the ship prefab is edited:
-    /// "Screen_B (2)" = SPEED / DRIVE (speed, active engine ION / SUB / FTL, throttle) and "Screen_B (1)" = GALAXY / CHART
+    /// "Screen_1" = SPEED / DRIVE (speed, active engine ION / SUB / FTL, throttle) and "Screen_2" = GALAXY / CHART
     /// (slowly rotating stylised galaxy with the authored star systems). Same technique as <see cref="CockpitFtlDisplays"/>:
     /// UITK panel to a RenderTexture on an instanced copy of the screen material (emission), never touching the vendor
-    /// assets. The existing Screen_D / Screen_B ("Screen_B" exactly) bindings are unaffected.
+    /// assets. NAV / FTL and SYSTEMS / SCAN bind to Screen_3 and Screen_4 (left = NAV, right = SYSTEMS) via <see cref="HelmScreenBinder"/>, not to these faces.
     /// Cost model: every text/value is dirty-checked (strings are only built when the displayed value changes), the speed
     /// face ticks at ~6 Hz, the galaxy face repaints at ~10 Hz, and both skip all work while the cabin is culled by
     /// <see cref="ShipPocketInterior"/> or the screen is not visible to any camera.
     /// </summary>
     public sealed class HelmAuxDisplays : MonoBehaviour
     {
-        public const string SpeedScreenName = "Screen_B (2)";
-        public const string GalaxyScreenName = "Screen_B (1)";
+        public const string SpeedScreenName = HelmScreenBinder.SpeedName;   // Screen_1
+        public const string GalaxyScreenName = HelmScreenBinder.GalaxyName; // Screen_2
         public const int TexWidth = 1280;
         public const int TexHeight = 960;
         const float S = 1.6f;                 // layout is authored at 800x600 (approved mockup) and scaled to the 1280x960 texture
@@ -151,16 +151,10 @@ namespace DMI.Xenoarch.Ship
         // ------------------------------------------------------------------ binding
         void TryBind()
         {
-            MeshRenderer sp = null, ga = null;
-            var all = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
-            foreach (var r in all)
-            {
-                if (r == null) continue;
-                if (_speed == null && r.name == SpeedScreenName) sp = r;
-                else if (_gal == null && r.name == GalaxyScreenName) ga = r;
-            }
-            if (sp != null) _speed = BindFace(sp, "Helm Speed Panel", "Helm_SpeedRT");
-            if (ga != null) _gal = BindFace(ga, "Helm Galaxy Panel", "Helm_GalaxyRT");
+            if (!HelmScreenBinder.TryResolve(out var sp, out _, out _, out var ga))
+                return;
+            if (_speed == null && sp != null) _speed = BindFace(sp, "Helm Speed Panel", "Helm_SpeedRT");
+            if (_gal == null && ga != null) _gal = BindFace(ga, "Helm Galaxy Panel", "Helm_GalaxyRT");
         }
 
         Face BindFace(MeshRenderer r, string panelName, string rtName)

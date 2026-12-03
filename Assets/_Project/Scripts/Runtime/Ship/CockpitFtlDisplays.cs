@@ -120,7 +120,7 @@ namespace DMI.Xenoarch.Ship
         {
             if (!TryBindScreens())
             {
-                Debug.LogWarning("[Xenoarch] Cockpit FTL displays: Screen_D / Screen_B not found in this scene.");
+                Debug.LogWarning("[Xenoarch] Cockpit FTL displays: NAV / SYSTEMS screens not found in this scene.");
                 return;
             }
             if (TryBuildPanels())
@@ -258,37 +258,10 @@ namespace DMI.Xenoarch.Ship
 
         bool TryBindScreens()
         {
-            MeshRenderer left = null, right = null;
-            float best = float.MaxValue;
-            var seats = FindObjectsByType<CockpitSeat>(FindObjectsInactive.Exclude);
-            var helms = FindObjectsByType<CockpitHelm>(FindObjectsInactive.Exclude);
-            Vector3 anchor = seats.Length > 0 ? seats[0].transform.position : helms.Length > 0 ? helms[0].transform.position : Vector3.zero;
-            var all = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
-            // Pair Screen_D + Screen_B that share a parent and sit near the helm.
-            var dList = new List<MeshRenderer>();
-            var bList = new List<MeshRenderer>();
-            foreach (var r in all)
-            {
-                if (r == null) continue;
-                if (r.name == "Screen_D") dList.Add(r);
-                else if (r.name == "Screen_B") bList.Add(r);
-            }
-            foreach (var d in dList)
-            foreach (var b in bList)
-            {
-                if (d.transform.parent != b.transform.parent) continue;
-                float s = (d.transform.position - anchor).sqrMagnitude + (b.transform.position - anchor).sqrMagnitude;
-                if (s >= best) continue;
-                best = s;
-                left = d;
-                right = b;
-            }
-            // Local X of Screen_D is the left screen on the Constellation helm (Computer_01 / RD-X2).
-            if (left == null || right == null) return false;
-            if (left.transform.localPosition.x > right.transform.localPosition.x)
-            { var tmp = left; left = right; right = tmp; }
-            _left = BindFace(left, true);
-            _right = BindFace(right, false);
+            if (!HelmScreenBinder.TryResolve(out _, out var nav, out var sys, out _))
+                return false;
+            _left = BindFace(nav, true);
+            _right = BindFace(sys, false);
             return _left != null && _right != null;
         }
 
@@ -1143,4 +1116,195 @@ namespace DMI.Xenoarch.Ship
         }
 
     }
+    /// <summary>
+    /// Resolves the four helm faces to four distinct UIs. When Screen_1..Screen_4 are present (t854u-t856u):
+    /// Screen_1 = SPEED / DRIVE, Screen_2 = GALAXY / CHART, and Screen_3 / Screen_4 receive NAV / FTL and
+    /// SYSTEMS / SCAN (the left-er of those two by local X is NAV, the right-er is SYSTEMS). Falls back to
+    /// the legacy Screen_D + Screen_B (NAV / SYSTEMS) and Screen_B (2) + Screen_B (1) (SPEED / GALAXY) names
+    /// so older layouts keep working. Never assigns the same renderer to two UIs.
+    /// </summary>
+    public static class HelmScreenBinder
+    {
+        public const string SpeedName = "Screen_1";
+        public const string GalaxyName = "Screen_2";
+        public const string Slot3Name = "Screen_3";
+        public const string Slot4Name = "Screen_4";
+        const float ClusterMeters = 0.25f;
+
+        public static bool TryResolve(out MeshRenderer speed, out MeshRenderer nav, out MeshRenderer systems, out MeshRenderer galaxy)
+        {
+            speed = nav = systems = galaxy = null;
+            var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+            var seats = Object.FindObjectsByType<CockpitSeat>(FindObjectsInactive.Exclude);
+            var helms = Object.FindObjectsByType<CockpitHelm>(FindObjectsInactive.Exclude);
+            Vector3 anchor = seats.Length > 0 ? seats[0].transform.position
+                : helms.Length > 0 ? helms[0].transform.position
+                : Vector3.zero;
+
+            // Group helm-screen candidates by parent and pick the cluster nearest the occupied helm.
+            var buckets = new List<List<MeshRenderer>>(8);
+            var parents = new List<Transform>(8);
+            foreach (var r in all)
+            {
+                if (r == null || !IsCandidate(r)) continue;
+                var parent = r.transform.parent != null ? r.transform.parent : r.transform;
+                int idx = -1;
+                for (int i = 0; i < parents.Count; i++) if (parents[i] == parent) { idx = i; break; }
+                if (idx < 0)
+                {
+                    parents.Add(parent);
+                    buckets.Add(new List<MeshRenderer>(6));
+                    idx = buckets.Count - 1;
+                }
+                buckets[idx].Add(r);
+            }
+
+            List<MeshRenderer> best = null;
+            float bestScore = float.MaxValue;
+            foreach (var list in buckets)
+            {
+                if (list.Count == 0) continue;
+                int numbered = 0;
+                Vector3 c = Vector3.zero;
+                foreach (var r in list)
+                {
+                    c += r.transform.position;
+                    if (NumberOf(r.name) > 0) numbered++;
+                }
+                c /= list.Count;
+                // Prefer a group that already has Screen_1..4; otherwise the closest helm group with 2+ faces.
+                if (numbered == 0 && list.Count < 2) continue;
+                float score = (c - anchor).sqrMagnitude - numbered * 1000f;
+                if (score < bestScore) { bestScore = score; best = list; }
+            }
+            if (best == null) return false;
+
+            Assign(best, out speed, out nav, out systems, out galaxy);
+            if (nav == null || systems == null) return false;
+            Debug.Log("[HelmScreen] mapping: SPEED=" + NameOf(speed)
+                + "  GALAXY=" + NameOf(galaxy)
+                + "  NAV=" + NameOf(nav)
+                + "  SYSTEMS=" + NameOf(systems));
+            return true;
+        }
+
+        static void Assign(List<MeshRenderer> group, out MeshRenderer speed, out MeshRenderer nav, out MeshRenderer systems, out MeshRenderer galaxy)
+        {
+            speed = nav = systems = galaxy = null;
+            var slot = new MeshRenderer[5];
+            foreach (var r in group)
+            {
+                int n = NumberOf(r.name);
+                if (n > 0 && slot[n] == null) slot[n] = r;
+            }
+            speed = slot[1];
+            galaxy = slot[2];
+            var a = slot[3];
+            var b = slot[4];
+            if (a != null && b != null)
+            {
+                if (a.transform.localPosition.x <= b.transform.localPosition.x) { nav = a; systems = b; }
+                else { nav = b; systems = a; }
+            }
+            else if (a != null || b != null)
+            {
+                // Only one of Screen_3 / Screen_4: the remaining leftover face (by local X) takes the other UI.
+                var one = a != null ? a : b;
+                var leftovers = Unused(group, slot);
+                leftovers.Sort(ByLocalX);
+                if (leftovers.Count > 0)
+                {
+                    var other = leftovers[0];
+                    if (one.transform.localPosition.x <= other.transform.localPosition.x) { nav = one; systems = other; }
+                    else { nav = other; systems = one; }
+                }
+                else nav = one;
+            }
+
+            if (speed == null) speed = FindExact(group, "Screen_B (2)");
+            if (galaxy == null) galaxy = FindExact(group, "Screen_B (1)");
+            if (nav == null) nav = FindExact(group, "Screen_D");
+            if (systems == null)
+            {
+                // Exact "Screen_B" only (not "Screen_B (1)" / "(2)" and not a numbered face already used).
+                foreach (var r in group)
+                {
+                    if (r != null && r.name == "Screen_B" && r != speed && r != galaxy && r != nav)
+                    { systems = r; break; }
+                }
+            }
+
+            // Fill any still-missing NAV / SYSTEMS from unused faces, left = NAV, right = SYSTEMS.
+            if (nav == null || systems == null)
+            {
+                var leftovers = Unused(group, new[] { speed, galaxy, nav, systems });
+                leftovers.Sort(ByLocalX);
+                // Collapse overlapping faces so a doubled-up slot does not steal two UIs.
+                var unique = Cluster(leftovers);
+                int i = 0;
+                if (nav == null && i < unique.Count) nav = unique[i++];
+                if (systems == null && i < unique.Count) systems = unique[i++];
+            }
+        }
+
+        static List<MeshRenderer> Unused(List<MeshRenderer> group, IList<MeshRenderer> taken)
+        {
+            var list = new List<MeshRenderer>(group.Count);
+            foreach (var r in group)
+            {
+                if (r == null) continue;
+                bool used = false;
+                for (int i = 0; i < taken.Count; i++) if (taken[i] == r) { used = true; break; }
+                if (!used) list.Add(r);
+            }
+            return list;
+        }
+
+        static List<MeshRenderer> Cluster(List<MeshRenderer> sorted)
+        {
+            var outList = new List<MeshRenderer>(sorted.Count);
+            MeshRenderer last = null;
+            foreach (var r in sorted)
+            {
+                if (last != null && Mathf.Abs(r.transform.localPosition.x - last.transform.localPosition.x) < ClusterMeters)
+                    continue;
+                outList.Add(r);
+                last = r;
+            }
+            return outList;
+        }
+
+        static int ByLocalX(MeshRenderer a, MeshRenderer b) =>
+            a.transform.localPosition.x.CompareTo(b.transform.localPosition.x);
+
+        static MeshRenderer FindExact(List<MeshRenderer> group, string name)
+        {
+            foreach (var r in group) if (r != null && r.name == name) return r;
+            return null;
+        }
+
+        static bool IsCandidate(MeshRenderer r)
+        {
+            if (r.GetComponent<MeshFilter>() == null || r.GetComponent<MeshFilter>().sharedMesh == null) return false;
+            string n = r.name;
+            if (NumberOf(n) > 0) return true;
+            if (n == "Screen_A" || n == "Screen_B" || n == "Screen_C" || n == "Screen_D") return true;
+            if (n.StartsWith("Screen_B (", System.StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        // Screen_1..Screen_4, plus bare "1".."4" when the object lives under a cockpit / screen parent.
+        static int NumberOf(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return 0;
+            if (n == "Screen_1") return 1;
+            if (n == "Screen_2") return 2;
+            if (n == "Screen_3") return 3;
+            if (n == "Screen_4") return 4;
+            return 0;
+        }
+
+        static string NameOf(MeshRenderer r) => r != null ? r.name : "(none)";
+    }
+
 }
