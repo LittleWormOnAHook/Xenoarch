@@ -201,6 +201,23 @@ namespace DMI.Xenoarch.SpaceFlight
         };
 
         float _prewarmUntil;
+        bool _assetsWarm;
+        float _nextAssetStep;
+
+        /// <summary>Stage 1C: build the close-up's CPU assets one per step (0.25 s apart) while still in space flight, so
+        /// the swap-shell / arrival frame only creates SGT objects instead of decoding and generating textures.</summary>
+        void StepAssetPrewarm()
+        {
+            if (_assetsWarm || Time.unscaledTime < _nextAssetStep) return;
+            var warm = TonysMoonPlanetForgeHook.PrewarmAssets;
+            if (warm == null) return;
+            _nextAssetStep = Time.unscaledTime + 0.25f;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _assetsWarm = warm();
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (ms > 50.0) Debug.Log($"[Xenoarch] Tony's Moon asset prewarm step took {ms:0} ms (first build on this machine; cached for next sessions).");
+            if (_assetsWarm) DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker("close-up assets warm");
+        }
 
         bool TryDistance(out SpaceFlightDirector d, out double dist)
         {
@@ -244,6 +261,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
             _anchor = a;
+            if (!IsClose) StepAssetPrewarm();
             double dist = SpaceVector3d.Distance(d.Origin.Focus, a.position);
             double alt = dist - CloseUpRadiusMeters;
             if (!IsClose && dist <= ApproachShellMeters) EnterClose();

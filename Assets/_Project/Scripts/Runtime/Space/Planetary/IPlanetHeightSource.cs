@@ -25,12 +25,14 @@ namespace DMI.Xenoarch.Planetary
 
         /// <summary>
         /// Schedules the authoritative surface radius for each direction. <paramref name="unitDirs"/> is read during the
-        /// call. The returned handle must be completed in the same frame, before the provider's LateUpdate (its data may
-        /// be rebuilt there), then <paramref name="scratch"/> disposed.
+        /// call. The handle may stay in flight across a frame boundary, but must be completed (then
+        /// <paramref name="scratch"/> disposed) no later than <see cref="DataDisposing"/>.
         /// </summary>
         bool TryScheduleSurfaceRadii(NativeArray<double3> unitDirs, NativeArray<double> outRadius, out JobHandle handle, out IDisposable scratch);
 
         /// <summary>Synchronous single sample (m). Same function as <see cref="TryScheduleSurfaceRadii"/>.</summary>
         double SampleSurfaceRadius(double3 unitDir);
+        /// <summary>Raised right before the provider rebuilds or releases the data scheduled jobs read (complete them here).</summary>
+        event Action DataDisposing;
     }
 }

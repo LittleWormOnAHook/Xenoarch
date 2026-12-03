@@ -68,9 +68,17 @@ namespace DMI.Xenoarch.SpaceFlight
             var o = d.Origin;
             var live = SpaceFlightReadout.Capture();
             Throttle01 = live.throttle01;
-            ThrText = $"{Mathf.RoundToInt(Throttle01 * 100f)}%";
+            // Stage 1C (GC): rebuilt only when the displayed value changes.
+            int thr = Mathf.RoundToInt(Throttle01 * 100f);
+            if (_thrTxt.Stale(thr)) _thrTxt.Text = $"{thr}%";
+            ThrText = _thrTxt.Text;
             DeltaVRangeAU = RemainingRangeAU(s);
-            DvText = FormatAu(DeltaVRangeAU);
+            float au = Mathf.Max(0f, DeltaVRangeAU);
+            long auKey = au >= 10f ? DMI.Xenoarch.UI.HudText.Band(3, DMI.Xenoarch.UI.HudText.Q(au, 10))
+                : au >= 1f ? DMI.Xenoarch.UI.HudText.Band(2, DMI.Xenoarch.UI.HudText.Q(au, 100))
+                : DMI.Xenoarch.UI.HudText.Band(1, DMI.Xenoarch.UI.HudText.Q(au, 1000));
+            if (_dvTxt.Stale(auKey)) _dvTxt.Text = FormatAu(DeltaVRangeAU);
+            DvText = _dvTxt.Text;
 
             var q = o != null ? o.FocusRotation : (d != null ? d.ShipRotation : Quaternion.identity);
             var fwd = q * Vector3.forward;
@@ -236,8 +244,11 @@ namespace DMI.Xenoarch.SpaceFlight
             float maxG = Mathf.Max(thresh + 0.5f, s.hud.maxGDisplay);
             HighG = GForce >= thresh;
             HighGStrength = HighG ? Mathf.Clamp01((GForce - thresh) / (maxG - thresh)) : 0f;
-            GText = $"{GForce:0.0} G";
+            if (_gTxt.Stale(DMI.Xenoarch.UI.HudText.Q(GForce, 10))) _gTxt.Text = $"{GForce:0.0} G";
+            GText = _gTxt.Text;
         }
+
+        DMI.Xenoarch.UI.HudText _thrTxt, _dvTxt, _gTxt;
 
         static bool TryNearestBody(SpaceFlightDirector d, out SpaceVector3d pos, out float radius, out string name, out double dist)
         {

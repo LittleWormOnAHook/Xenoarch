@@ -28,6 +28,15 @@ namespace DMI.Xenoarch.Planetary
         [Tooltip("Patches stay off while the anchor is higher than this above the highest possible ground (base radius + max relief), m.")]
         [Min(0f)] public float enableThresholdAglMeters = 1500f;
 
+        [Tooltip("Stage 1C: the recenter distance grows by the anchor's surface speed x this (s), capped at 45% of the patch half-size, so a fast ship / rover rebuilds less often while the lead keeps ground ahead of it.")]
+        [Range(0f, 3f)] public float recenterSpeedSeconds = 0.6f;
+
+        [Tooltip("Stage 1C time-to-touchdown gate: below the enable threshold, a moving anchor only gets (re)built patches when it is within max(this, descent rate x touchdownLeadSeconds) of the highest possible ground (m).")]
+        [Min(0f)] public float minActiveAglMeters = 150f;
+
+        [Tooltip("Stage 1C time-to-touchdown gate: seconds of descent the patch must be ready ahead of.")]
+        [Range(1f, 30f)] public float touchdownLeadSeconds = 8f;
+
         [Tooltip("Emergency safeguard only: lift the player if their feet are this far below the authoritative surface (m) and they are not inside an excavation cutout.")]
         [Min(0.5f)] public float emergencyClampDepthMeters = 3f;
 
@@ -48,6 +57,9 @@ namespace DMI.Xenoarch.Planetary
             maxLeadFraction = Mathf.Clamp(maxLeadFraction, 0f, 0.9f);
             enableThresholdAglMeters = Mathf.Max(0f, enableThresholdAglMeters);
             emergencyClampDepthMeters = Mathf.Max(0.5f, emergencyClampDepthMeters);
+            recenterSpeedSeconds = Mathf.Clamp(recenterSpeedSeconds, 0f, 3f);
+            minActiveAglMeters = Mathf.Max(0f, minActiveAglMeters);
+            touchdownLeadSeconds = Mathf.Clamp(touchdownLeadSeconds, 1f, 30f);
         }
 
         public PlanetaryCollisionSettings Clone() => (PlanetaryCollisionSettings)MemberwiseClone();

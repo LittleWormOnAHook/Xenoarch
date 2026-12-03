@@ -50,6 +50,8 @@ namespace DMI.Xenoarch.SpaceFlight
             _aglBuilt = true;
         }
 
+        DMI.Xenoarch.UI.HudText _aglValTxt;
+
         void HideAgl()
         {
             if (!_aglBuilt || _aglHidden) return;
@@ -97,8 +99,18 @@ namespace DMI.Xenoarch.SpaceFlight
             var readCol = touch ? XenoarchPalette.Primary : (hot ? new Color(1f, 0.72f, 0.28f, 1f) : XenoarchPalette.Text);
             string unit;
             string val;
-            if (agl >= 1000f) { val = (agl / 1000f).ToString(agl >= 10000f ? "0" : "0.00"); unit = "km AGL"; }
-            else { val = agl < 10f ? agl.ToString("0.0") : agl.ToString("0"); unit = "m AGL"; }
+            // Stage 1C (GC): format only when the displayed digits change (band + value rounded like the format string).
+            long aglKey = agl >= 10000f ? DMI.Xenoarch.UI.HudText.Band(4, DMI.Xenoarch.UI.HudText.Q(agl / 1000f, 1))
+                : agl >= 1000f ? DMI.Xenoarch.UI.HudText.Band(3, DMI.Xenoarch.UI.HudText.Q(agl / 1000f, 100))
+                : agl >= 10f ? DMI.Xenoarch.UI.HudText.Band(2, DMI.Xenoarch.UI.HudText.Q(agl, 1))
+                : DMI.Xenoarch.UI.HudText.Band(1, DMI.Xenoarch.UI.HudText.Q(agl, 10));
+            if (_aglValTxt.Stale(aglKey))
+            {
+                if (agl >= 1000f) _aglValTxt.Text = (agl / 1000f).ToString(agl >= 10000f ? "0" : "0.00");
+                else _aglValTxt.Text = agl < 10f ? agl.ToString("0.0") : agl.ToString("0");
+            }
+            val = _aglValTxt.Text;
+            unit = agl >= 1000f ? "km AGL" : "m AGL";
 
             _aglTitle.style.display = DisplayStyle.Flex;
             _aglRead.style.display = DisplayStyle.Flex;

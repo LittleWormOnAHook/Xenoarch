@@ -59,6 +59,9 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void OnDisable() { SpaceTargeting.HudActive = false; }
 
+        DMI.Xenoarch.UI.HudText _lockTxt;
+        object _lockFor;
+
         static VisualElement E() => new VisualElement { pickingMode = PickingMode.Ignore };
 
         static Label L(float size, Color col, bool bold = true)
@@ -263,7 +266,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 _lockLabel.style.display = locked == null ? DisplayStyle.Flex : DisplayStyle.None;
                 if (locked == null)
                 {
-                    _lockLabel.text = $"LOCKING  {bt.name}  {tg.LockProgress * 100f:0}%";
+                    // Stage 1C (GC): rebuilt only when the target or the shown percentage changes.
+                    long lk = DMI.Xenoarch.UI.HudText.Q(tg.LockProgress * 100f, 1);
+                    if (!ReferenceEquals(_lockFor, bt) | _lockTxt.Stale(lk)) { _lockFor = bt; _lockTxt.Text = $"LOCKING  {bt.name}  {tg.LockProgress * 100f:0}%"; }
+                    if (!ReferenceEquals(_lockLabel.text, _lockTxt.Text)) _lockLabel.text = _lockTxt.Text;
                     _lockLabel.style.left = bpos.x + BracketSize * 0.5f + 8f; _lockLabel.style.top = bpos.y - BracketSize * 0.5f;
                 }
             }

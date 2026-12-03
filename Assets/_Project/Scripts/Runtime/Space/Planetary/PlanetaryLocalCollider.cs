@@ -88,6 +88,7 @@ namespace DMI.Xenoarch.Planetary
             public bool haveLast;
             public bool dirty;
             public bool urgent;               // a consumer saw no patch under this anchor: regenerate at the anchor now
+            public bool gateOpen;             // time-to-touchdown gate state (hysteresis)
             public float nextUrgent;          // throttle for urgent requests (unscaled time)
             public Slot Standby => active == a ? b : a;
         }
@@ -101,6 +102,7 @@ namespace DMI.Xenoarch.Planetary
             public JobHandle handle;
             public IDisposable scratch;
             public long startTicks;
+            public long scheduleTicks;      // main-thread cost of StartGeneration
         }
 
         // ---------------------------------------------------------------- setup
@@ -123,7 +125,9 @@ namespace DMI.Xenoarch.Planetary
 
         public void Init(IPlanetHeightSource source, PlanetaryCollisionSettings s)
         {
+            if (_source != null) _source.DataDisposing -= OnSourceDisposing;
             _source = source;
+            if (_source != null) _source.DataDisposing += OnSourceDisposing;
             if (s != null) settings = s.Clone();
             settings.Sanitize();
             if (_patchRoot == null)
@@ -140,6 +144,12 @@ namespace DMI.Xenoarch.Planetary
 
         void OnEnable() { if (!s_all.Contains(this)) s_all.Add(this); }
 
+        /// <summary>Stage 1C: the provider is about to rebuild / release its data: finish the in-flight generation now.</summary>
+        void OnSourceDisposing()
+        {
+            if (_gen.running) FinishGeneration(syncBake: false);
+        }
+
         void OnDisable()
         {
             s_all.Remove(this);
@@ -148,6 +158,7 @@ namespace DMI.Xenoarch.Planetary
 
         void OnDestroy()
         {
+            if (_source != null) _source.DataDisposing -= OnSourceDisposing;
             CompleteEverything();
             if (_hosted && _patchRoot != null) Destroy(_patchRoot.gameObject);
             foreach (var s in _streamList) { DestroySlot(s.a); DestroySlot(s.b); }
@@ -329,10 +340,25 @@ namespace DMI.Xenoarch.Planetary
 
         // ---------------------------------------------------------------- frame loop
 
+        /// <summary>
+        /// Stage 1C frame split (non-blocking): a generation is scheduled at the END of frame N (<see cref="LateUpdate"/>
+        /// of the late-order <see cref="PlanetaryLocalColliderLate"/> host, after SGT's own LateUpdate, the only place SGT can
+        /// rebuild / dispose its height data) and completed at the START of frame N+1 (here, execution order -200, before
+        /// any SGT code runs). The Burst height / vertex / index jobs therefore overlap rendering instead of stalling the
+        /// main thread in LateUpdate, and SGT can never dispose data under a running job. The previous collider stays
+        /// enabled until the replacement is cooked and swapped (A/B), so coverage never drops.
+        /// </summary>
         void Update()
         {
             if (_source == null) return;
+            if (_gen.running) FinishGeneration(syncBake: false);
             PollBakes();
+        }
+
+        /// <summary>End-of-frame half of the frame split: pick the most urgent stream and schedule its generation.</summary>
+        internal void LateTick()
+        {
+            if (_source == null) return;
             if (!Ready || _gen.running) return;
             if (PlanetaryCutoutRegistry.Version != _cutoutVersion)
             {
@@ -356,8 +382,17 @@ namespace DMI.Xenoarch.Planetary
         void LateUpdate()
         {
             SyncHostedPose();
-            // Complete inside this frame, before the provider's own LateUpdate may dispose / rebuild its height data.
-            if (_gen.running) FinishGeneration(syncBake: false);
+            EnsureLateHost();
+        }
+
+        PlanetaryLocalColliderLate _late;
+
+        void EnsureLateHost()
+        {
+            if (_late != null) return;
+            _late = GetComponent<PlanetaryLocalColliderLate>();
+            if (_late == null) _late = gameObject.AddComponent<PlanetaryLocalColliderLate>();
+            _late.owner = this;
         }
 
         /// <summary>Where this stream's patch should be; false if no new patch is needed now.</summary>
@@ -393,6 +428,8 @@ namespace DMI.Xenoarch.Planetary
             var lead = s.velocity * settings.predictiveLeadSeconds;
             // Only the tangential part moves the patch; vertical speed (descent) does not.
             var up = local / r;
+            double radialSpeed = math.dot(s.velocity, up);
+            double surfaceSpeed = math.length(s.velocity - up * radialSpeed);
             lead -= up * math.dot(lead, up);
             double leadLen = math.length(lead);
             double maxLead = half * settings.maxLeadFraction;
@@ -400,7 +437,16 @@ namespace DMI.Xenoarch.Planetary
             dir = math.normalize(local + lead);
 
             double alt = r - (_source.BaseRadius + _source.MaxReliefMeters);
-            if (alt > settings.enableThresholdAglMeters) return false;
+            if (alt > settings.enableThresholdAglMeters) { s.gateOpen = false; return false; }
+
+            // Stage 1C time-to-touchdown gate. alt is measured above the HIGHEST possible ground, so an anchor with
+            // alt > gate cannot touch terrain within touchdownLeadSeconds at its current descent rate: no (re)builds while
+            // a fast ship crosses the band above the terrain (the old 1.5 km gate rebuilt every 20 m there). The existing
+            // patch is kept. 30% hysteresis so the gate does not flap.
+            double gate = math.max(settings.minActiveAglMeters, math.max(0.0, -radialSpeed) * settings.touchdownLeadSeconds);
+            if (s.gateOpen) gate *= 1.3;
+            s.gateOpen = alt <= gate;
+            if (!s.gateOpen) return false;
 
             if (!s.hasPatch) { score = 1e6; return true; }
             // Coverage guard (zero-gap rule): measured from the anchor's ACTUAL position, not the lead-predicted one. If the
@@ -414,7 +460,10 @@ namespace DMI.Xenoarch.Planetary
                 return true;
             }
             double off = math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * _source.BaseRadius;
-            if (!s.dirty && off < settings.recenterDistanceMeters) return false;
+            // Stage 1C: speed-scaled recenter (smoothed velocity), capped so lead + recenter stays inside the patch.
+            double recenter = math.clamp(settings.recenterDistanceMeters + surfaceSpeed * settings.recenterSpeedSeconds,
+                settings.recenterDistanceMeters, half * 0.45);
+            if (!s.dirty && off < recenter) return false;
             score = s.dirty ? 1e5 + off : off;
             return true;
         }
@@ -456,7 +505,7 @@ namespace DMI.Xenoarch.Planetary
             }.Schedule(vh);
             JobHandle.ScheduleBatchedJobs();
 
-            _gen = new Gen { running = true, stream = s, slot = slot, centre = centre, handle = ih, scratch = scratch, startTicks = t0 };
+            _gen = new Gen { running = true, stream = s, slot = slot, centre = centre, handle = ih, scratch = scratch, startTicks = t0, scheduleTicks = Stopwatch.GetTimestamp() - t0 };
             s.dirty = false;
             s.urgent = false;
             return true;
@@ -471,7 +520,9 @@ namespace DMI.Xenoarch.Planetary
             g.handle.Complete();
             long t1 = Stopwatch.GetTimestamp();
             try { g.scratch?.Dispose(); } catch (Exception e) { Debug.LogWarning("[Planetary] height scratch dispose: " + e.Message); }
-            PlanetaryPerfTelemetry.ReportGeneration(PlanetaryPerfTelemetry.TicksToMs(t1 - g.startTicks), PlanetaryPerfTelemetry.TicksToMs(t1 - t0));
+            // Stage 1C: "gen" = main-thread cost (schedule + any wait); the jobs now run across the frame boundary, so the
+            // wall time from schedule to completion includes rendering and is not a cost.
+            PlanetaryPerfTelemetry.ReportGeneration(PlanetaryPerfTelemetry.TicksToMs(g.scheduleTicks + (t1 - t0)), PlanetaryPerfTelemetry.TicksToMs(t1 - t0));
 
             var slot = g.slot;
             if (slot == null || slot.mesh == null || !_streamList.Contains(g.stream)) return;

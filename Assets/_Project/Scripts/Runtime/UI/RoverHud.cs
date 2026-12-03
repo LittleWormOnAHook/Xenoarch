@@ -175,8 +175,11 @@ namespace DMI.Xenoarch.UI
             v01 = Mathf.Clamp01(v01);
             fill.style.width = Length.Percent(v01 * 100f);
             fill.style.backgroundColor = warn ? XenoarchPalette.WarnText : new Color(0.3f, 0.85f, 1f);
-            txt.text = label;
+            if (!ReferenceEquals(txt.text, label)) txt.text = label;
         }
+
+        // Stage 1C (GC): cached readouts, rebuilt only when the displayed value changes.
+        HudText _speedTxt, _fuelStr, _boostStr;
 
         void Update()
         {
@@ -211,9 +214,11 @@ namespace DMI.Xenoarch.UI
             float fuel01 = d.Fuel01;
             bool chase = RoverVehicle.ChaseActive;
             XenoarchUI.Show(_speed, !chase);
-            _speed.text = $"{rover.SpeedKph:0} km/h";
-            SetBar(_fuelFill, _fuelTxt, fuel01, $"{d.Fuel:0}/{d.FuelCapacity:0}", fuel01 <= 0.2f);
-            SetBar(_boostFill, _boostTxt, rover.Boost01, $"{rover.Boost01 * 100f:0}%", false);
+            if (_speedTxt.Stale(HudText.Q(rover.SpeedKph, 1))) _speed.text = _speedTxt.Text = $"{rover.SpeedKph:0} km/h";
+            if (_fuelStr.Stale(HudText.Q(d.Fuel, 1) * 1000003L + HudText.Q(d.FuelCapacity, 1))) _fuelStr.Text = $"{d.Fuel:0}/{d.FuelCapacity:0}";
+            if (_boostStr.Stale(HudText.Q(rover.Boost01 * 100f, 1))) _boostStr.Text = $"{rover.Boost01 * 100f:0}%";
+            SetBar(_fuelFill, _fuelTxt, fuel01, _fuelStr.Text, fuel01 <= 0.2f);
+            SetBar(_boostFill, _boostTxt, rover.Boost01, _boostStr.Text, false);
             if (d.Fuel <= 0.01f) _warn.text = "OUT OF FUEL — R to refuel";
             else if (fuel01 <= 0.2f) _warn.text = "LOW FUEL";
             else _warn.text = "";

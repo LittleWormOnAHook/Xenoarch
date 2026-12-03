@@ -218,8 +218,12 @@ namespace DMI.Xenoarch.UI
 
             if (tool.SweepSignal > 0f && tool.SweepAimed)
             {
-                _signal.text = $"SIGNAL  {Mathf.RoundToInt(tool.SweepSignal * 100f)}%";
-                _dist.text = $"{tool.SweepDistance:0.0} m";
+                // Stage 1C (GC): rebuilt only when the shown value changes. (RoundToInt kept: same digits as before.)
+                int pct = Mathf.RoundToInt(tool.SweepSignal * 100f);
+                if (_sigTxt.Stale(pct)) _sigTxt.Text = $"SIGNAL  {pct}%";
+                if (_distTxt.Stale(HudText.Q(tool.SweepDistance, 10))) _distTxt.Text = $"{tool.SweepDistance:0.0} m";
+                if (!ReferenceEquals(_signal.text, _sigTxt.Text)) _signal.text = _sigTxt.Text;
+                if (!ReferenceEquals(_dist.text, _distTxt.Text)) _dist.text = _distTxt.Text;
             }
             else
             {
@@ -227,5 +231,7 @@ namespace DMI.Xenoarch.UI
                 _dist.text = "";
             }
         }
+
+        HudText _sigTxt, _distTxt;
     }
 }

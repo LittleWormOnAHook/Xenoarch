@@ -2,6 +2,10 @@ using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.SpaceFlight;
 using SpaceGraphicsToolkit;
 using SpaceGraphicsToolkit.Landscape;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
 
 #if UNITY_EDITOR
@@ -25,6 +29,105 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             TonysMoonPlanetForgeHook.Create = Create;
             TonysMoonPlanetForgeHook.LoadMoonAlbedo = LoadMoonAlbedoTexture;
             TonysMoonPlanetForgeHook.ApplyMoonAlbedo = ApplyMoonTextures;
+            TonysMoonPlanetForgeHook.PrewarmAssets = PrewarmStep;
+        }
+
+        // ---------------------------------------------------------------- Stage 1C: cached, progressive close-up assets
+        //
+        // Create() used to build every CPU-side asset of the close-up in the frame the ship crossed the swap shell (or the
+        // arrival gate pre-warmed it): decode six 2048² PNG/JPG sources + GetPixels32 copies (~100+ MB managed), the
+        // 1024² relief noise, the readable height map. PrewarmStep() builds ONE of those per call, long before arrival
+        // (TonysMoonApproach steps it in space flight), and the results are kept for the session and written to a
+        // disk cache (Library/XenoarchCache in the Editor), so later sessions only read raw bytes. Same pixels as
+        // before (deterministic), so the collider, landing and POI heights are unchanged. Nothing lowers resolution.
+
+        static int _prewarmStep;
+        static Texture2D _heightCached;
+        static bool _heightCachedOwned;
+
+        /// <summary>Build the next missing close-up asset (one per call). Returns true once everything is warm.</summary>
+        public static bool PrewarmStep()
+        {
+            try
+            {
+                switch (_prewarmStep)
+                {
+                    case 0: TileableRelief(); break;
+                    case 1: EnsureGroundLayer(rock: false); break;
+                    case 2: EnsureGroundLayer(rock: true); break;
+                    case 3: CachedHeight(out _); break;
+                    case 4: LoadMoonAlbedoTexture(); break;
+                    default: return true;
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Xenoarch] Tony's Moon prewarm step " + _prewarmStep + " failed (Create will retry): " + e.Message);
+            }
+            _prewarmStep++;
+            return _prewarmStep > 4;
+        }
+
+        /// <summary>Readable, pole-corrected height map, built once per session and shared by every close-up.</summary>
+        static Texture2D CachedHeight(out bool owned)
+        {
+            if (_heightCached != null) { owned = _heightCachedOwned; return _heightCached; }
+            Texture2D height = LoadExampleHeightmap();
+            owned = false;
+            if (height == null)
+            {
+                height = MakeProceduralHeight();
+                owned = true;
+            }
+            height = EnsureReadableHeight(height, ref owned);
+            if (height != null && !PlanetHeightPoleFix.IsCorrected(height))
+            {
+                height = PlanetHeightPoleFix.Apply(height);
+                owned = true;
+            }
+            if (height != null && owned) height.hideFlags = HideFlags.HideAndDontSave;
+            _heightCached = height;
+            _heightCachedOwned = owned;
+            return height;
+        }
+
+        static string CacheDir()
+        {
+#if UNITY_EDITOR
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Library", "XenoarchCache"));
+#else
+            return System.IO.Path.Combine(Application.temporaryCachePath, "XenoarchCache");
+#endif
+        }
+
+        static byte[] CacheRead(string file, int minBytes)
+        {
+            try
+            {
+                var path = System.IO.Path.Combine(CacheDir(), file);
+                if (!System.IO.File.Exists(path)) return null;
+                var b = System.IO.File.ReadAllBytes(path);
+                return b.Length >= minBytes ? b : null;
+            }
+            catch (System.Exception) { return null; }
+        }
+
+        static void CacheWrite(string file, byte[] bytes)
+        {
+            try
+            {
+                var dir = CacheDir();
+                System.IO.Directory.CreateDirectory(dir);
+                var path = System.IO.Path.Combine(dir, file);
+                var tmp = path + ".tmp";
+                System.IO.File.WriteAllBytes(tmp, bytes);
+                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+                System.IO.File.Move(tmp, path);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Xenoarch] Tony's Moon asset cache write skipped: " + e.Message);
+            }
         }
 
         static GameObject Create(Transform parent, float radius)
@@ -81,19 +184,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 landscape.CompressBounds = false;
                 root.AddComponent<OwnedMaterial>().material = mat;
                 HookSpaceCameraObserver(landscape);
-                Texture2D height = LoadExampleHeightmap();
-                bool ownedHeight = false;
-                if (height == null)
-                {
-                    height = MakeProceduralHeight();
-                    ownedHeight = true;
-                }
-                height = EnsureReadableHeight(height, ref ownedHeight);
-                if (height != null && !PlanetHeightPoleFix.IsCorrected(height))
-                {
-                    height = PlanetHeightPoleFix.Apply(height);
-                    ownedHeight = true;
-                }
+                // Stage 1C: shared per session (built ahead of arrival by PrewarmStep); not destroyed with the close-up.
+                Texture2D height = CachedHeight(out _);
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
                 // Macro relief only ~200 m on a 60 km moon (~0.3% of radius): a clean sphere from orbit.
@@ -134,12 +226,6 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     });
                 }
                 AddGroundTextures(layer, landscape);
-
-                if (ownedHeight)
-                {
-                    var hold = root.AddComponent<OwnedTexture>();
-                    hold.texture = height;
-                }
 
                 // One authoritative height function for visuals, collision, landing and POIs.
                 var heights = landscape.gameObject.AddComponent<SgtPlanetHeightSource>();
@@ -223,13 +309,21 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static bool _groundFailed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetGroundStatics() => _groundFailed = false;
+        static void ResetGroundStatics() { _groundFailed = false; _rockTried = false; _prewarmStep = 0; }
 
         /// <summary>Tileable R8 relief (value-noise hills + crater bowls), readable so SGT's CPU jobs can sample it.</summary>
         static Texture2D TileableRelief()
         {
             if (_relief != null) return _relief;
             const int size = 1024;
+            // Deterministic (seed 77001): bump the version if the generator below changes.
+            const string cacheFile = "tonysmoon_relief_v1_77001_1024.r8";
+            var cached = CacheRead(cacheFile, size * size);
+            if (cached != null && cached.Length == size * size)
+            {
+                _relief = MakeRelief(size, cached);
+                return _relief;
+            }
             var h = new float[size * size];
             var rng = new System.Random(77001);
             int[] periods = { 4, 8, 16, 32, 64 };
@@ -285,6 +379,13 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             float inv = max > min ? 1f / (max - min) : 1f;
             var px = new byte[h.Length];
             for (int i = 0; i < h.Length; i++) px[i] = (byte)Mathf.Clamp(Mathf.RoundToInt((h[i] - min) * inv * 255f), 0, 255);
+            CacheWrite(cacheFile, px);
+            _relief = MakeRelief(size, px);
+            return _relief;
+        }
+
+        static Texture2D MakeRelief(int size, byte[] px)
+        {
             var t = new Texture2D(size, size, TextureFormat.R8, false, true);
             t.name = "Tony's Moon Relief (runtime)";
             t.wrapMode = TextureWrapMode.Repeat;
@@ -292,8 +393,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             t.hideFlags = HideFlags.HideAndDontSave;
             t.SetPixelData(px, 0);
             t.Apply(false, false);
-            _relief = t;
-            return _relief;
+            return t;
         }
 
         static Texture2D GroundMask()
@@ -350,15 +450,30 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             }
         }
 
+        static bool _rockTried;
+
         static bool EnsureGroundTextures()
         {
-            if (_regAlbedo != null && _regNormal != null) return true;
+            if (!EnsureGroundLayer(rock: false)) return false;
+            EnsureGroundLayer(rock: true);
+            return true;
+        }
+
+        /// <summary>Build (or load from the disk cache) one packed ground layer. Regolith is required; rock is optional.</summary>
+        static bool EnsureGroundLayer(bool rock)
+        {
+            if (!rock && _regAlbedo != null && _regNormal != null) return true;
+            if (rock && (_rockTried || (_rockAlbedo != null && _rockNormal != null))) return _rockAlbedo != null;
             if (_groundFailed) return false;
 #if UNITY_EDITOR
             try
             {
+                if (rock)
+                {
+                    _rockTried = true;
+                    return BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal, out _rockMean);
+                }
                 if (!BuildGroundLayer("Moon_Regolith", 0, out _regAlbedo, out _regNormal, out _regMean)) { _groundFailed = true; return false; }
-                BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal, out _rockMean);
                 return true;
             }
             catch (System.Exception e)
@@ -380,44 +495,144 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             normal = null;
             meanLum = 0.3f;
             string dir = "Assets/_Project/Art/Terrain/SolPBR/" + name + "/" + name;
+            int size = GroundTexSize;
+            int px = size * size;
+            string cacheFile = GroundCacheFile(name, size, heightByte, dir + "_Albedo.jpg", dir + "_Normal.png", dir + "_Mask.png");
+            const int Magic = 0x58414731; // "XAG1"
+            var cached = cacheFile != null ? CacheRead(cacheFile, 12 + px * 8) : null;
+            if (cached != null && cached.Length == 12 + px * 8 && System.BitConverter.ToInt32(cached, 0) == Magic && System.BitConverter.ToInt32(cached, 4) == size)
+            {
+                meanLum = System.BitConverter.ToSingle(cached, 8);
+                using (var ca = new NativeArray<byte>(px * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory))
+                using (var cn = new NativeArray<byte>(px * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory))
+                {
+                    NativeArray<byte>.Copy(cached, 12, ca, 0, px * 4);
+                    NativeArray<byte>.Copy(cached, 12 + px * 4, cn, 0, px * 4);
+                    albedo = MakePacked(name + " Albedo (SGT runtime)", size, ca.Reinterpret<Color32>(1), false);
+                    normal = MakePacked(name + " Normal (SGT runtime)", size, cn.Reinterpret<Color32>(1), true);
+                }
+                return true;
+            }
+
             var a = LoadRaw(dir + "_Albedo.jpg");
             var n = LoadRaw(dir + "_Normal.png");
             var m = LoadRaw(dir + "_Mask.png");
+            var ap = default(NativeArray<Color32>);
+            var np = default(NativeArray<Color32>);
+            var mp = default(NativeArray<Color32>);
+            var outA = default(NativeArray<Color32>);
+            var outN = default(NativeArray<Color32>);
             try
             {
                 if (a == null || n == null) return false;
-                int size = GroundTexSize;
-                var ap = Downsample(a, size);
-                var np = Downsample(n, size);
-                var mp = m != null ? Downsample(m, size) : null;
-                var outA = new Color32[size * size];
-                var outN = new Color32[size * size];
-                for (int i = 0; i < outA.Length; i++)
-                {
-                    // Terrain mask map: R metallic, G AO, B height, A smoothness. Dusty regolith stays rough.
-                    byte ao = mp != null ? mp[i].g : (byte)255;
-                    byte smooth = mp != null ? (byte)(mp[i].a * 0.5f) : (byte)30;
-                    outA[i] = new Color32(ap[i].r, ap[i].g, ap[i].b, ao);
-                    outN[i] = new Color32(np[i].r, np[i].g, smooth, heightByte);
-                }
+                // Burst downsample straight from the decoded pixel memory (no GetPixels32 copies of the 2048² sources).
+                ap = Downsample(a, size);
+                np = Downsample(n, size);
+                bool hasMask = m != null;
+                if (hasMask) mp = Downsample(m, size);
+                outA = new NativeArray<Color32>(px, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                outN = new NativeArray<Color32>(px, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                // Terrain mask map: R metallic, G AO, B height, A smoothness. Dusty regolith stays rough.
+                new PackGroundJob { A = ap, N = np, M = hasMask ? mp : ap, HasMask = hasMask, HeightByte = heightByte, OutA = outA, OutN = outN }
+                    .Schedule(px, 4096).Complete();
                 // Same luminance the shader computes (sRGB texture sampled as linear colour).
                 double sum = 0.0;
-                for (int i = 0; i < outA.Length; i += 7)
+                for (int i = 0; i < px; i += 7)
                 {
                     var c = outA[i];
                     float r = Mathf.GammaToLinearSpace(c.r / 255f), g = Mathf.GammaToLinearSpace(c.g / 255f), b = Mathf.GammaToLinearSpace(c.b / 255f);
                     sum += 0.299f * r + 0.587f * g + 0.114f * b;
                 }
-                meanLum = Mathf.Max(0.02f, (float)(sum / ((outA.Length + 6) / 7)));
+                meanLum = Mathf.Max(0.02f, (float)(sum / ((px + 6) / 7)));
                 albedo = MakePacked(name + " Albedo (SGT runtime)", size, outA, false);
                 normal = MakePacked(name + " Normal (SGT runtime)", size, outN, true);
+                if (cacheFile != null)
+                {
+                    var bytes = new byte[12 + px * 8];
+                    System.BitConverter.GetBytes(Magic).CopyTo(bytes, 0);
+                    System.BitConverter.GetBytes(size).CopyTo(bytes, 4);
+                    System.BitConverter.GetBytes(meanLum).CopyTo(bytes, 8);
+                    NativeArray<byte>.Copy(outA.Reinterpret<byte>(4), 0, bytes, 12, px * 4);
+                    NativeArray<byte>.Copy(outN.Reinterpret<byte>(4), 0, bytes, 12 + px * 4, px * 4);
+                    CacheWrite(cacheFile, bytes);
+                }
                 return true;
             }
             finally
             {
+                if (ap.IsCreated) ap.Dispose();
+                if (np.IsCreated) np.Dispose();
+                if (mp.IsCreated) mp.Dispose();
+                if (outA.IsCreated) outA.Dispose();
+                if (outN.IsCreated) outN.Dispose();
                 if (a != null) Object.Destroy(a);
                 if (n != null) Object.Destroy(n);
                 if (m != null) Object.Destroy(m);
+            }
+        }
+
+        /// <summary>Cache file name keyed on the source files' size + timestamp (a re-exported texture rebuilds the cache).</summary>
+        static string GroundCacheFile(string name, int size, byte heightByte, params string[] assetPaths)
+        {
+            try
+            {
+                long key = 1469598103934665603L;
+                foreach (var ap in assetPaths)
+                {
+                    var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", ap));
+                    var fi = new System.IO.FileInfo(full);
+                    long v = fi.Exists ? fi.Length ^ fi.LastWriteTimeUtc.Ticks : 0L;
+                    key = (key ^ v) * 1099511628211L;
+                }
+                return $"tonysmoon_ground_v1_{name}_{size}_{heightByte}_{key:x16}.bin";
+            }
+            catch (System.Exception) { return null; }
+        }
+
+        [BurstCompile]
+        struct DownsampleJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<byte> Src;
+            public int W, H, Bpp, OR, OG, OB, OA, Size, Fx, Fy;
+            [WriteOnly] public NativeArray<Color32> Dst;
+
+            public void Execute(int i)
+            {
+                int y = i / Size, x = i - y * Size;
+                int sy0 = math.min(H - Fy, y * H / Size);
+                int sx0 = math.min(W - Fx, x * W / Size);
+                int r = 0, g = 0, b = 0, al = 0;
+                for (int j = 0; j < Fy; j++)
+                {
+                    int row = (sy0 + j) * W;
+                    for (int k = 0; k < Fx; k++)
+                    {
+                        int p = (row + sx0 + k) * Bpp;
+                        r += Src[p + OR]; g += Src[p + OG]; b += Src[p + OB];
+                        al += OA >= 0 ? Src[p + OA] : 255;
+                    }
+                }
+                int nn = Fx * Fy;
+                Dst[i] = new Color32((byte)(r / nn), (byte)(g / nn), (byte)(b / nn), (byte)(al / nn));
+            }
+        }
+
+        [BurstCompile]
+        struct PackGroundJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<Color32> A, N, M;
+            public bool HasMask;
+            public byte HeightByte;
+            [WriteOnly] public NativeArray<Color32> OutA, OutN;
+
+            public void Execute(int i)
+            {
+                var ap = A[i];
+                var np = N[i];
+                byte ao = HasMask ? M[i].g : (byte)255;
+                byte smooth = HasMask ? (byte)(M[i].a * 0.5f) : (byte)30;
+                OutA[i] = new Color32(ap.r, ap.g, ap.b, ao);
+                OutN[i] = new Color32(np.r, np.g, smooth, HeightByte);
             }
         }
 
@@ -435,36 +650,38 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             return t;
         }
 
-        static Color32[] Downsample(Texture2D src, int size)
+        /// <summary>Box-downsample a decoded source to size² (same arithmetic as the old GetPixels32 loop). Caller disposes.</summary>
+        static NativeArray<Color32> Downsample(Texture2D src, int size)
         {
-            var px = src.GetPixels32();
             int w = src.width, h = src.height;
-            var o = new Color32[size * size];
-            int fx = Mathf.Max(1, w / size), fy = Mathf.Max(1, h / size);
-            for (int y = 0; y < size; y++)
+            int bpp, oR, oG, oB, oA;
+            switch (src.format)
             {
-                int sy0 = Mathf.Min(h - fy, y * h / size);
-                for (int x = 0; x < size; x++)
-                {
-                    int sx0 = Mathf.Min(w - fx, x * w / size);
-                    int r = 0, g = 0, b = 0, al = 0;
-                    for (int j = 0; j < fy; j++)
-                    {
-                        int row = (sy0 + j) * w;
-                        for (int i = 0; i < fx; i++)
-                        {
-                            var c = px[row + sx0 + i];
-                            r += c.r; g += c.g; b += c.b; al += c.a;
-                        }
-                    }
-                    int k = fx * fy;
-                    o[y * size + x] = new Color32((byte)(r / k), (byte)(g / k), (byte)(b / k), (byte)(al / k));
-                }
+                case TextureFormat.RGBA32: bpp = 4; oR = 0; oG = 1; oB = 2; oA = 3; break;
+                case TextureFormat.ARGB32: bpp = 4; oR = 1; oG = 2; oB = 3; oA = 0; break;
+                case TextureFormat.BGRA32: bpp = 4; oR = 2; oG = 1; oB = 0; oA = 3; break;
+                case TextureFormat.RGB24: bpp = 3; oR = 0; oG = 1; oB = 2; oA = -1; break;
+                default: bpp = 0; oR = oG = oB = oA = 0; break;
             }
-            return o;
+            var dst = new NativeArray<Color32>(size * size, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            int fx = Mathf.Max(1, w / size), fy = Mathf.Max(1, h / size);
+            if (bpp > 0)
+            {
+                var raw = src.GetPixelData<byte>(0);
+                new DownsampleJob { Src = raw, W = w, H = h, Bpp = bpp, OR = oR, OG = oG, OB = oB, OA = oA, Size = size, Fx = fx, Fy = fy, Dst = dst }
+                    .Schedule(size * size, 1024).Complete();
+                return dst;
+            }
+            // Unusual decode format: fall back to Unity's conversion.
+            using (var conv = new NativeArray<Color32>(src.GetPixels32(), Allocator.TempJob))
+            {
+                new DownsampleJob { Src = conv.Reinterpret<byte>(4), W = w, H = h, Bpp = 4, OR = 0, OG = 1, OB = 2, OA = 3, Size = size, Fx = fx, Fy = fy, Dst = dst }
+                    .Schedule(size * size, 1024).Complete();
+            }
+            return dst;
         }
 
-        static Texture2D MakePacked(string name, int size, Color32[] px, bool linear)
+        static Texture2D MakePacked(string name, int size, NativeArray<Color32> px, bool linear)
         {
             var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear);
             t.name = name;
@@ -472,7 +689,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 4;
             t.hideFlags = HideFlags.HideAndDontSave;
-            t.SetPixels32(px);
+            t.SetPixelData(px, 0);
             t.Apply(true, true);
             return t;
         }
@@ -775,6 +992,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             public SgtPlanetHeightSource heights;
             public PlanetaryLocalCollider local;
 
+            /// <summary>Natural relief spread (m) under the flat disk below which no pad is built (gear contact tolerance).</summary>
+            const double FlatEnoughSpreadM = 0.25;
+
             SgtLandscapeFlatten _pad;
             Vector3 _dir;
             float _flat, _blend;
@@ -809,24 +1029,48 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 }
 
                 // Pad height = mean authoritative surface over the flat disk (cut and fill balance; the gear sits on it).
+                // Stage 1C: the 25 samples go to SGT as ONE batch (one schedule, one completion) instead of 25 blocking
+                // GetLocalPoint round trips.
                 var helper = Mathf.Abs(dir.y) < 0.95f ? Vector3.up : Vector3.right;
                 var t1 = Vector3.Cross(helper, dir).normalized;
                 var t2 = Vector3.Cross(dir, t1);
+                const int n = 25;
+                var dirs = new NativeArray<double3>(n, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                var radii = new NativeArray<double>(n, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
                 double sum = 0.0, min = double.MaxValue, max = double.MinValue;
-                int n = 0;
-                void Sample(float dist, float ang)
+                try
                 {
-                    var off = (t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang)) * dist;
-                    var p = (dir * (float)R + off).normalized;
-                    double r = heights.SampleSurfaceRadius(new Unity.Mathematics.double3(p.x, p.y, p.z));
-                    sum += r; n++;
-                    if (r < min) min = r;
-                    if (r > max) max = r;
+                    int k = 0;
+                    void Dir(float dist, float ang)
+                    {
+                        var off = (t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang)) * dist;
+                        var p = (dir * (float)R + off).normalized;
+                        dirs[k++] = new double3(p.x, p.y, p.z);
+                    }
+                    Dir(0f, 0f);
+                    for (int i = 0; i < 8; i++) Dir(flatR * 0.5f, i * Mathf.PI * 0.25f);
+                    for (int i = 0; i < 16; i++) Dir(flatR, i * Mathf.PI * 0.125f);
+                    if (!heights.SampleSurfaceRadii(dirs, radii))
+                        for (int i = 0; i < n; i++) radii[i] = heights.SampleSurfaceRadius(dirs[i]);
+                    for (int i = 0; i < n; i++)
+                    {
+                        double r = radii[i];
+                        sum += r;
+                        if (r < min) min = r;
+                        if (r > max) max = r;
+                    }
                 }
-                Sample(0f, 0f);
-                for (int i = 0; i < 8; i++) Sample(flatR * 0.5f, i * Mathf.PI * 0.25f);
-                for (int i = 0; i < 16; i++) Sample(flatR, i * Mathf.PI * 0.125f);
+                finally { dirs.Dispose(); radii.Dispose(); }
                 double meanR = sum / n;
+
+                // Stage 1C: a site that is already flat within the gear's contact tolerance needs no pad, so skip the
+                // full-landscape SGT rebuild (the measured ~216 ms descent hitch) entirely. SGT has no partial rebuild;
+                // rough sites still flatten (safe landing first) until Phase 2 localized deformation replaces this.
+                if (max - min <= FlatEnoughSpreadM)
+                {
+                    Debug.Log($"[Xenoarch] Landing pad: site already flat (spread {max - min:0.00} m <= {FlatEnoughSpreadM:0.00} m over {n} samples); no flatten, no landscape rebuild.");
+                    return false;
+                }
 
                 if (_pad != null)
                 {

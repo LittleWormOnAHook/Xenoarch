@@ -31,6 +31,9 @@ namespace DMI.Xenoarch.SpaceFlight
         /// touchdown point, fully-flat radius (m), outer blend radius (m). Returns true when the landscape was rebuilt (the
         /// caller waits a couple of frames before sampling heights again). Null when no close-up is active.</summary>
         public static Func<Vector3, float, float, bool> EnsureLandingPad;
+        /// <summary>Stage 1C: build the next CPU-side close-up asset (relief, ground layers, height, albedo) ahead of arrival,
+        /// one per call. Returns true once everything is warm. Bound at boot; survives close-up swaps.</summary>
+        public static Func<bool> PrewarmAssets;
 
         public static bool Ready => Create != null;
 

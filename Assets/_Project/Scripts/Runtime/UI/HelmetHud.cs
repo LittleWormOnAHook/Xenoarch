@@ -51,7 +51,7 @@ namespace DMI.Xenoarch.UI
                 fill.style.width = Length.Percent(v01 * 100f);
                 bool warn = warnHigh ? v01 > 0.6f : v01 < 0.25f;
                 fill.style.backgroundColor = warn ? XenoarchPalette.WarnText : (warnHigh ? new Color(0.95f, 0.68f, 0.25f) : new Color(0.3f, 0.85f, 1f));
-                value.text = text;
+                if (!ReferenceEquals(value.text, text)) value.text = text;
             }
         }
 
@@ -152,12 +152,29 @@ namespace DMI.Xenoarch.UI
             HudLayout.BottomInset = show ? 0.105f : 0f;
             if (!show) return;
 
-            _o2.Set(O2, $"{O2 * 100f:0}%", false);
-            _n2.Set(N2, $"{N2 * 100f:0}%", false);
-            _co2.Set(CO2, $"{CO2 * 2.5f:0.0}%", true);   // scrubber load shown as cabin CO2 %, 0-2.5
-            _suit.Set(SuitIntegrity, $"{SuitIntegrity * 100f:0}%", false);
-            if (env != null) _env.text = $"{env.surfaceTemperatureC:0}\u00B0C   {env.gravity / 9.81f:0.00} g   {env.atmosphere}";
+            // Stage 1C (GC): strings are rebuilt only when the displayed value changes.
+            if (_o2Txt.Stale(HudText.Q(O2 * 100f, 1))) _o2Txt.Text = $"{O2 * 100f:0}%";
+            if (_n2Txt.Stale(HudText.Q(N2 * 100f, 1))) _n2Txt.Text = $"{N2 * 100f:0}%";
+            if (_co2Txt.Stale(HudText.Q(CO2 * 2.5f, 10))) _co2Txt.Text = $"{CO2 * 2.5f:0.0}%";
+            if (_suitTxt.Stale(HudText.Q(SuitIntegrity * 100f, 1))) _suitTxt.Text = $"{SuitIntegrity * 100f:0}%";
+            _o2.Set(O2, _o2Txt.Text, false);
+            _n2.Set(N2, _n2Txt.Text, false);
+            _co2.Set(CO2, _co2Txt.Text, true);   // scrubber load shown as cabin CO2 %, 0-2.5
+            _suit.Set(SuitIntegrity, _suitTxt.Text, false);
+            if (env != null)
+            {
+                long k = HudText.Q(env.surfaceTemperatureC, 1) * 100003L + HudText.Q(env.gravity / 9.81f, 100);
+                if (_envTxt.Stale(k) || !ReferenceEquals(_envAtmo, env.atmosphere) && !Equals(_envAtmo, env.atmosphere))
+                {
+                    _envAtmo = env.atmosphere;
+                    _envTxt.Text = $"{env.surfaceTemperatureC:0}\u00B0C   {env.gravity / 9.81f:0.00} g   {env.atmosphere}";
+                }
+                if (!ReferenceEquals(_env.text, _envTxt.Text)) _env.text = _envTxt.Text;
+            }
         }
+
+        HudText _o2Txt, _n2Txt, _co2Txt, _suitTxt, _envTxt;
+        object _envAtmo;
 
         void Simulate(bool outdoors)
         {

@@ -24,6 +24,28 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         public float extraReliefMeters;
 
         public bool IsReady => landscape != null && landscape.isActiveAndEnabled && landscape.IsActivated;
+
+        /// <summary>Raised from SGT's own Dispose (rebuild or disable), before any landscape / feature data is released.</summary>
+        public event Action DataDisposing;
+        SgtLandscape _hooked;
+
+        void OnEnable() => Hook();
+        void Start() => Hook();
+        void OnDestroy() { if (_hooked != null) _hooked.OnDispose -= RaiseDisposing; _hooked = null; }
+
+        void Hook()
+        {
+            if (_hooked == landscape) return;
+            if (_hooked != null) _hooked.OnDispose -= RaiseDisposing;
+            _hooked = landscape;
+            if (_hooked != null) _hooked.OnDispose += RaiseDisposing;
+        }
+
+        void RaiseDisposing()
+        {
+            try { DataDisposing?.Invoke(); }
+            catch (Exception e) { Debug.LogWarning("[Planetary] DataDisposing handler: " + e.Message); }
+        }
         public Transform Frame => landscape != null ? landscape.transform : transform;
         public string BodyId => bodyId;
         public double BaseRadius => landscape != null ? landscape.Radius : 0.0;
@@ -36,6 +58,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             handle = default;
             scratch = null;
             if (!IsReady || !unitDirs.IsCreated || unitDirs.Length == 0) return false;
+            Hook();
             int n = unitDirs.Length;
             var points = new NativeList<double3>(n, Allocator.TempJob);
             SgtLandscape.PendingPoints pending = null;
@@ -62,6 +85,19 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 Points = pending.Points, Directions = pending.Directions, Heights = pending.Heights, Radius = outRadius
             }.Schedule(n, 256, pending.Handle);
             scratch = new Scratch(pending, handle);
+            return true;
+        }
+
+        /// <summary>
+        /// Stage 1C: many authoritative samples in ONE SGT schedule + one completion (instead of one GetLocalPoint per
+        /// point, each allocating its own PendingPoints and completing synchronously). Blocks only for this batch.
+        /// </summary>
+        public bool SampleSurfaceRadii(NativeArray<double3> unitDirs, NativeArray<double> outRadius)
+        {
+            Hook();
+            if (!TryScheduleSurfaceRadii(unitDirs, outRadius, out var handle, out var scratch)) return false;
+            handle.Complete();
+            scratch?.Dispose();
             return true;
         }
 
