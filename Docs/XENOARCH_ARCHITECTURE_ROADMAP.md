@@ -33,7 +33,7 @@ Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excava
 | Phase | Scope | Status |
 |---|---|---|
 | **0 Benchmarking** | `enableFrameTimingStats` on; `XenoarchBenchmarkHarness` (Editor + Development Player), per-phase avg/p95/p99/spikes, CPU/render/GPU, GC, RAM/VRAM, collider + excavation counters, JSON + Markdown output; capture **baseline before any optimization**. | **Done** (`0a8ff8b`, approved t835u). Editor baseline captured; Development Player baseline still pending. |
-| **1 Performance** | Stream the 20 large music WAVs and drop audio preloading; remove unused `com.unity.visualscripting`; strip/optimize the 3rd-person flight ship clone (987 renderers, 59 lights); remove interior rendering/lighting outside the sealed ship (Pocket Interior visibility); evaluate GRD occlusion; investigate combining the 624-renderer cockpit prop. Preserve cockpit visibility, exterior lighting, ramps, ship look and interior function. Benchmark each change individually. | **In progress**: Stage 1A audit and Stage 1B implemented (see sections 8 and 13); music streaming added via a committed Editor import script (vendor files unchanged); Stage 1C (terrain/collider) next after the Stage 1B re-benchmark. |
+| **1 Performance** | Stream the 20 large music WAVs and drop audio preloading; remove unused `com.unity.visualscripting`; strip/optimize the 3rd-person flight ship clone (987 renderers, 59 lights); remove interior rendering/lighting outside the sealed ship (Pocket Interior visibility); evaluate GRD occlusion; investigate combining the 624-renderer cockpit prop. Preserve cockpit visibility, exterior lighting, ramps, ship look and interior function. Benchmark each change individually. | **In progress**: Stage 1A audit and Stage 1B implemented (see sections 8 and 13); music streaming added via a committed Editor import script (vendor files unchanged); Stage 1B re-benchmarked (`de78aa56`, section 9); Stage 1C implemented and compiled (`5fccfdf`, section 14.1), **not yet benchmarked**. **Checkpoint: Foundation Phase 1 complete pending the Stage 1C benchmark; Phase 2 not started.** |
 | **2 Tony's Moon** | Non-voxel excavation vertical slice (Tier A + B), regional cutout invalidation, universal spatial addressing, extended `IExcavationSurface`, generic upgrade persistence + v1->v2 migration, geological layers, buried chambers, rover compatibility. | Planned (not before Phase 0-1 review). |
 | **3 Streaming and expansion** | Resolve hard `Resources` refs, incremental Addressables (no duplicates), Arrival Readiness, collision-first predictive landing, Surface Lock, GPU-instanced scatter, spherical surface maps, validate on a second world, convert Earth's Moon, Mars, Ceres, Europa (in that order), then remaining suitable bodies. | Planned |
 
@@ -95,7 +95,9 @@ Known harness limits: IMGUI indicator and a 2 s rover poll add tiny allocations 
 | **Stage 1B** music streaming | **Implemented** | `Editor/Audio/BackgroundMusicStreamingPostprocessor.cs` (t839s3680): `OnPreprocessAudio` + menu `Tools/Xenoarch/Audio/Apply Music Streaming` + one idempotent domain-reload check. Sets Streaming + Vorbis 0.7, `preloadAudioData = false`, `loadInBackground = true` on every catalog clip (20 vendor WAVs + `MainMenu_Intro.mp3`). Vendor WAVs stay byte-identical and gitignored; only Unity import metadata changes. `BackgroundMusicDirector` uses `AudioSource.Play()` / `clip.length` only (no `GetData()`), so streaming is compatible. Manual: first Editor launch after this change reimports unmatched clips (can take a few minutes). |
 | **Stage 1B** cockpit prop combine | Investigated, not combined | Section 13.6 |
 | **Stage 1B** GRD GPU occlusion | Evaluated, left off | Section 13.6 |
-| Stage 1C terrain / collider | Not started | Proposed scope in section 14 |
+| **Stage 1C fix** held scanner `AssertionException` (`HandheldScannerScreen`) | Implemented (`a1ccb86`) | Root cause: the panel's UIDocument was parented under the player root, which already carries the `InteractionPromptHud` UIDocument with different PanelSettings (Unity's nested-UIDocument rule asserts). Panel is now a root-level HideAndDontSave object owned by `Teardown`. |
+| **Stage 1C fix** "no patch under the feet" / jitter past the ship | Implemented (`a1ccb86`) | Zero-gap guard: `PlanetaryLocalCollider` regenerates when the anchor's actual offset exceeds 75 % of the patch half-size or on an urgent `RequestCoverage`; `TonysMoonLandedFrame` re-asserts the player anchor every frame and backstops a gap > 0.3 s with a synchronous `EnsureGroundNow` (max 1/s, logged with `DescribeCoverage`). Why the stream stopped generating in the 1B session (`gen=-` from t~35 s on foot) is not proven; the new diagnostics log stream state. |
+| **Stage 1C** terrain / collider / approach / landing / HUD GC | Implemented (`5fccfdf`), compiled, **not benchmarked** | Section 14.1 |
 
 ## 9. Benchmark results
 
@@ -127,10 +129,25 @@ Memory (overall): RAM allocated 12,026-12,067 MB (reserved peak 12,604 MB, manag
 
 Also tracked every run: collider rebuild count, CPU main/render, GPU, GC, RAM, VRAM, texture residency.
 
+**Stage 1B Editor re-run (measured)** - `Logs/Benchmarks/baseline_20261202_215631_editor.md` / `.json`, commit `de78aa56`, 153.6 s (shorter route than the baseline: no Liftoff or Rover phase), same machine and settings.
+
+| Phase | Avg ms (FPS) | P95 | P99 | Max | >33 / >50 ms | CPU main avg/p95/p99 | Render thread avg/p95 | GPU avg/p95/p99 | GC KB/frame | Collections (g0) | Collider gens (avg/max ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Overall | 17.28 (57.7) | 25.77 | 59.27 | 3,435.72 | 282 / 131 | 13.96/19.53/47.61 | 6.81/13.52 | 7.84/9.31/24.92 | 78.00 (max 352,773.1) | 4 | 73 (3.63 / 10.22) |
+| SpaceFlight | 12.51 (78.9) | 19.05 | 25.42 | 3,435.72 | 19 / 11 | 15.59/13.64/20.36 | 3.96/5.82 | 9.87/4.94/5.85 | 163.19 (max 352,773.1) | 3 | - |
+| Approach | 28.50 (35.1) | 62.99 | 174.62 | 241.61 | 172 / 96 | 21.13/52.18/98.35 | 10.01/31.35 | 8.32/25.80/51.78 | 58.62 | 0 | 63 (3.67 / 10.22) |
+| Landing | 19.60 (51.0) | 30.93 | 56.42 | 291.71 | 53 / 19 | 13.48/21.26/46.84 | 9.86/22.71 | 8.73/19.23/35.91 | 44.64 | 0 | 3 (3.68 / 3.73) |
+| Walking | 16.42 (60.9) | 19.05 | 32.86 | 179.81 | 38 / 5 | 10.80/12.87/25.80 | 6.84/8.90 | 6.06/7.74/8.73 | 35.91 | 1 | 7 (3.29 / 3.50) |
+
+Memory: allocated 11,034-11,309 MB (reserved peak 11,856 MB, managed peak 1,067 MB); textures 4,556-4,605 MB loaded, 7,050 MB desired, 0 loading / 0 pending.
+
+Stage 1B vs. baseline (Editor, measured; routes differ in length, so treat as indicative): overall 40.1 -> 57.7 FPS; Approach 27.8 -> 35.1 FPS, P95 84.14 -> 62.99 ms, P99 237.29 -> 174.62 ms, max 742.10 -> 241.61 ms; Walking 48.3 -> 60.9 FPS, GC 482.76 -> 35.91 KB/frame; RAM peak 12,067 -> 11,309 MB. **New regression:** one 3,435.7 ms frame with ~353 MB GC at t = 32.9 s (end of SpaceFlight, right before Approach); worst Landing frame 291.7 ms at t = 71.4 s (touchdown). Approach targets (P95 < 25 ms, P99 < 33.3 ms) are still not met.
+
 | Run | Commit | Build | Notes |
 |---|---|---|---|
 | Baseline | `0a8ff8b8` | Editor | above |
-| Stage 1B | (this stage) | Editor | **TBD - Anthony's re-run on the same route** |
+| Stage 1B | `de78aa56` | Editor | `Logs/Benchmarks/baseline_20261202_215631_editor.md` / `.json`, below |
+| Stage 1C | `5fccfdf` | Editor | **TBD - re-run on the same route (expected effects in 14.1 are untested)** |
 | Dev Player baseline | TBD | Dev Player | TBD |
 
 ## 10. Known issues
@@ -141,7 +158,7 @@ Also tracked every run: collider rebuild count, CPU main/render, GPU, GC, RAM, V
 - The 3rd-person flight ship clones all 987 renderers and 59 lights of `Mark_1_StandMode`.
 - `TonysMoonDiggerHook.Attach` is never called; Tony's Moon dig sites fall back to a stepped trench mesh. Digger is still in 39 flat-terrain scenes.
 - `Assets/Plugins/` appears as untracked in git; confirm what is intentionally versioned (not changed by this work).
-- Approach/landing stalls: synchronous close-up build (742 ms max) and full-landscape rebuild from the landing pad (692 ms max); see 13.1-13.2.
+- Approach/landing stalls: synchronous close-up build (742 ms max) and full-landscape rebuild from the landing pad (692 ms max); see 13.1-13.2. Stage 1B run: 3,435.7 ms / ~353 MB GC spike at the space-to-approach handoff, 216.3 ms pad-flatten hitch, 291.7 ms touchdown frame. Stage 1C targets the first two (14.1); the touchdown frame is not yet explained.
 - Catalog music streaming is applied by an Editor postprocessor; the vendor pack itself stays gitignored (13.5).
 - Latest Editor `[PlanetPerf]` showed `tex=10598MB`, likely from `Resources/Space/SpaceFlightSettings` pinning the ship texture graph.
 
@@ -219,5 +236,22 @@ All of the below keep `PlanetaryLocalCollider` as the single collision path (aut
 **Phase 2 (depends on Stage 1C and the excavation contract):** regional cutout invalidation (replace the global `PlanetaryCutoutRegistry.Version` dirty-all), the Tier A deformable patch synchronized with the collider, Tier B Geo-Journal folding in hidden windows, a pooled 64-hole `SgtLandscapeCave` budget, and universal spatial addressing.
 
 **Phase 3:** Arrival Readiness / Surface Lock built on the Stage 1C gate, texture streaming and `Resources` work (13.3), GPU-instanced scatter.
+
+### 14.1 Stage 1C implemented (2026-12-02, `5fccfdf`; compiled, not benchmarked)
+
+What was done (optimizing the existing systems; no rewrite, no Plugins/CW change, same texture resolution, no loading screen):
+
+1. **Collider gate** (`PlanetaryLocalCollider.TryWantedCentre`): a stream only generates when AGL < max(`minActiveAglMeters` 150 m, descent speed x `touchdownLeadSeconds` 8 s), with x1.3 hysteresis while open. On foot / rover (AGL ~ 0) it is always open.
+2. **Speed-scaled recentre**: recentre distance = clamp(base + surface speed x `recenterSpeedSeconds` 0.6 s, base, 45 % of the half-size), so the next patch is requested ahead of a fast rover. The zero-gap guard from `a1ccb86` (75 % of half-size or urgent request) still overrides.
+3. **Non-blocking generation**: the frame is split. `PlanetaryLocalColliderLate` (execution order 2000, after SGT's LateUpdate at 1000) picks and schedules one generation; `PlanetaryLocalCollider.Update` (order -200) completes it at the start of the next frame, so the Burst height/vertex/index jobs overlap rendering. If SGT rebuilds or disables first, the new `IPlanetHeightSource.DataDisposing` event (raised from SGT's own `OnDispose`, before any landscape or feature data is freed) completes the job early. The A/B swap is unchanged, so the previous patch stays active until the new one is baked. Telemetry `gen` now reports main-thread cost (schedule + wait) instead of wall time.
+4. **Approach asset prewarm and cache** (`TonysMoonApproach.StepAssetPrewarm` -> `TonysMoonPlanetForgeBinder.PrewarmStep`): while still in space flight, one CPU asset per 0.25 s step (relief, regolith and rock ground layers, height, albedo). Ground layers use Burst downsampling straight from `GetPixelData` (no `GetPixels32` managed copy) and a disk cache (`Library/XenoarchCache` in the Editor, `Application.temporaryCachePath` in players) keyed by source size/mtime. Hypothesis being tested: the 3.4 s / 353 MB spike is the first-time ground texture build at the space-to-approach handoff.
+5. **Landing pad**: the 25 height samples go to SGT as one batched schedule (`SgtPlanetHeightSource.SampleSurfaceRadii`) instead of 25 blocking `GetLocalPoint` calls; when the natural spread under the flat disk is <= 0.25 m the flatten and the full-landscape rebuild are skipped. Rough sites (the 1B site had 2.3 m spread) still use `SgtLandscapeFlatten` and the full rebuild, because SGT has no partial rebuild; safe landing comes first.
+6. **HUD GC**: `HudText` caches each formatted string by quantized value (HelmetHud O2/N2/CO2/suit/environment, RoverHud speed/fuel/boost, DetectorSweepHud signal/distance, AGL tape, SpaceTargetHud lock label, flight meters thrust/dV/g); UI Toolkit text/width are assigned only when they change.
+
+Expected, **untested** effects (to be confirmed by the Stage 1C re-run): no high-resolution collider work far above the surface; fewer approach collider generations; lower main-thread cost per generation; no multi-second spike at the handoff on the second and later sessions (first run on a machine still pays the build once, spread over steps); no pad rebuild at flat sites; lower GC in Walking / Landing / flight HUD.
+
+Remaining bottlenecks (known): the full SGT rebuild for the landing pad at rough sites (~216 ms measured); the 291.7 ms touchdown frame (cause not isolated: seat stamp, re-pose or LOD); sustained 50-240 ms approach frames from SGT LOD and close-up creation; `SampleSurfaceRadius` single samples still used by some per-event callers (landing seat / footprint); texture residency (13.3).
+
+Phase 2 dependencies created or kept: `IPlanetHeightSource.DataDisposing` is the hook a Tier A deformable patch needs to stay in sync with provider rebuilds; the collider gate, recentre and frame split are body-agnostic (settings + height source only); the landing pad must migrate from `SgtLandscapeFlatten` (full rebuild) to a Phase 2 localized deformation stamp (Tier A patch + visual) so no landing ever triggers a planet-wide rebuild. Regional cutout invalidation still replaces the global `PlanetaryCutoutRegistry.Version` dirty-all in Phase 2.
 
 Deferred: an explicit horizon cull for SGT chunks (needs plugin-side support or a subclassed feature; measure first), and GRD occlusion (13.6).
