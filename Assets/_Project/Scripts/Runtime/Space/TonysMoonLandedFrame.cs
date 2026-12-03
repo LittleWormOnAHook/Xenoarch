@@ -62,7 +62,13 @@ namespace DMI.Xenoarch.SpaceFlight
         bool _lightReported;
         // t783: per-frame ground probe registered on the FirstPersonController while the player is off the ship.
         bool _probeOn;
-        bool _diagDone;
+        float _nextDiag;
+        // Coverage-gap tracking (no enabled patch under the feet): start time of the current gap, -1 = covered.
+        float _gapSince = -1f;
+        float _lastGap;
+        float _nextBackstop;
+        float _nextGapLog;
+        int _gapEpisodes;
         int _corrections;
         float _correctedM;
         float _nextCorrectionLog;
@@ -273,6 +279,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!_attached) { UpdateGravity(); return; }
             if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }
             Place();
+            // The player's rolling patch must exist for the whole landed stay. Attach() registers it only if the
+            // FirstPersonController was already found, and nothing re-registered it afterwards. Idempotent per frame.
+            if (_local != null && _fpc != null && !_fpc.Seated) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _fpc.transform);
             SnapToGround();
             GroundGuard();
             Stamp();
@@ -322,15 +331,18 @@ namespace DMI.Xenoarch.SpaceFlight
             // invisible to the probe and fell on for ~2 s until the 3 m GroundGuard caught it (the "fall through, then reset").
             if (f._local.RaycastPatches(new Ray(feet + up * 3f, -up), 8f, out var hit))
             {
+                f._gapSince = -1f;
                 groundY = hit.point.y;
                 return true;
             }
-            // t789: no patch under the feet (the next one is still baking, or the player outran it): fall back to the
-            // authoritative surface (the same height function the patches are built from), so there is never an unsupported
-            // gap at a patch edge.
+            // t789: no patch under the feet: fall back to the authoritative surface for this frame, AND get a real patch
+            // here. Before, the fallback silently held the capsule up with no collider under it (every frame: fall, lift =
+            // the jitter past the ship) while nothing asked the collider to cover the spot.
             double sr = f._local.SurfaceRadiusAt(feet);
             float delta = (float)(sr - r);
             if (Mathf.Abs(delta) > 60f) return false;
+            // Only a gap when the feet are actually at ground level (not on the deck / ramp, metres above the terrain).
+            if (delta > -2f) f.OnCoverageGap(feet);
             groundY = (feet + up * delta).y;
             return true;
         }
@@ -345,11 +357,36 @@ namespace DMI.Xenoarch.SpaceFlight
 
         float _nextFlip;
 
+        /// <summary>No enabled patch under the feet. Ask for a top-priority (non-blocking) patch at once; if the gap
+        /// outlives ~0.3 s, cook one synchronously (backstop, max 1/s) so a gap can never persist.</summary>
+        void OnCoverageGap(Vector3 feet)
+        {
+            if (_local == null) return;
+            float now = Time.unscaledTime;
+            if (_gapSince < 0f || now - _lastGap > 0.2f) { _gapSince = now; _gapEpisodes++; }
+            _lastGap = now;
+            if (_fpc != null && !_local.HasAnchor(PlanetaryLocalCollider.PlayerAnchor))
+                _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _fpc.transform);
+            _local.RequestCoverage(PlanetaryLocalCollider.PlayerAnchor);
+            if (now - _gapSince > 0.3f && now >= _nextBackstop)
+            {
+                _nextBackstop = now + 1f;
+                if (now >= _nextGapLog)
+                {
+                    _nextGapLog = now + 20f;
+                    Debug.LogWarning($"[Xenoarch] Landed frame: coverage gap under the feet for {now - _gapSince:0.00} s (episode {_gapEpisodes}); cooking a patch now. {_local.DescribeCoverage(feet)}");
+                }
+                _local.EnsureGroundNow(feet, PlanetaryLocalCollider.PlayerAnchor);
+                Physics.SyncTransforms();
+                PlanetaryPerfTelemetry.Marker("ground gap backstop");
+            }
+        }
+
         void OnCorrected(FirstPersonController fpc, float lifted)
         {
             _corrections++;
             _correctedM += lifted;
-            if (!_diagDone && lifted > 0.03f) { _diagDone = true; DiagnoseFootContact(fpc); }
+            if (lifted > 0.03f && Time.unscaledTime >= _nextDiag) { _nextDiag = Time.unscaledTime + 20f; DiagnoseFootContact(fpc); }
             if (Time.unscaledTime >= _nextCorrectionLog)
             {
                 _nextCorrectionLog = Time.unscaledTime + 10f;
@@ -391,7 +428,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     sb.Append($", capsule overlaps patch {touches}");
                 }
             }
-            sb.Append($"; queriesHitBackfaces {Physics.queriesHitBackfaces}.");
+            sb.Append($"; queriesHitBackfaces {Physics.queriesHitBackfaces}; coverage: {_local.DescribeCoverage(pos)}.");
             Debug.LogWarning(sb.ToString());
         }
 

@@ -87,6 +87,8 @@ namespace DMI.Xenoarch.Planetary
             public double3 velocity;
             public bool haveLast;
             public bool dirty;
+            public bool urgent;               // a consumer saw no patch under this anchor: regenerate at the anchor now
+            public float nextUrgent;          // throttle for urgent requests (unscaled time)
             public Slot Standby => active == a ? b : a;
         }
 
@@ -266,6 +268,20 @@ namespace DMI.Xenoarch.Planetary
 
         public bool HasAnchor(object key) => key != null && _streams.ContainsKey(key);
 
+        /// <summary>
+        /// A consumer (ground probe) found no enabled patch under this anchor. The stream regenerates centred on the anchor
+        /// with top priority on the next free generation (non-blocking; throttled to 4 Hz per stream so a point that is
+        /// legitimately inside an excavation cutout cannot spin the generator).
+        /// </summary>
+        public void RequestCoverage(object key)
+        {
+            if (key == null || !_streams.TryGetValue(key, out var s) || s.anchor == null) return;
+            float now = Time.unscaledTime;
+            if (now < s.nextUrgent) return;
+            s.nextUrgent = now + 0.25f;
+            s.urgent = true;
+        }
+
         /// <summary>t778: the height function changed under existing patches (landing-pad flatten): regenerate every patch
         /// from the new function (the active collider stays until its replacement is cooked, so there is no gap).</summary>
         public void InvalidateAll()
@@ -387,6 +403,16 @@ namespace DMI.Xenoarch.Planetary
             if (alt > settings.enableThresholdAglMeters) return false;
 
             if (!s.hasPatch) { score = 1e6; return true; }
+            // Coverage guard (zero-gap rule): measured from the anchor's ACTUAL position, not the lead-predicted one. If the
+            // anchor is within a quarter patch of the active patch's edge (or a consumer reported no patch under it), the
+            // patch is regenerated on the anchor at top priority whatever the predictive recenter logic decided.
+            double actualOff = math.acos(math.clamp(math.dot(local / r, s.patchDir), -1.0, 1.0)) * _source.BaseRadius;
+            if (s.urgent || actualOff > half * 0.75)
+            {
+                if (s.urgent) dir = math.normalize(local); // the anchor is uncovered right now: centre on it, no lead
+                score = 1e6 + actualOff;
+                return true;
+            }
             double off = math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * _source.BaseRadius;
             if (!s.dirty && off < settings.recenterDistanceMeters) return false;
             score = s.dirty ? 1e5 + off : off;
@@ -432,6 +458,7 @@ namespace DMI.Xenoarch.Planetary
 
             _gen = new Gen { running = true, stream = s, slot = slot, centre = centre, handle = ih, scratch = scratch, startTicks = t0 };
             s.dirty = false;
+            s.urgent = false;
             return true;
         }
 
@@ -611,6 +638,26 @@ namespace DMI.Xenoarch.Planetary
                 if (a.col.Raycast(ray, out var h, maxDistance) && h.distance < best) { best = h.distance; hit = h; any = true; }
             }
             return any;
+        }
+
+        /// <summary>One-line state of every stream relative to <paramref name="worldPoint"/> (diagnostics only; allocates).</summary>
+        public string DescribeCoverage(Vector3 worldPoint)
+        {
+            var sb = new System.Text.StringBuilder(256);
+            sb.Append($"ready {Ready} hosted {_hosted} genRunning {_gen.running} streams {_streamList.Count}");
+            if (Frame == null || _source == null) return sb.ToString();
+            var dir = math.normalizesafe((double3)(float3)Frame.InverseTransformPoint(worldPoint), new double3(0, 1, 0));
+            double R = _source.BaseRadius;
+            foreach (var s in _streamList)
+            {
+                var a = s.active;
+                double off = a != null && a.hasMesh ? math.acos(math.clamp(math.dot(dir, a.centreDir), -1.0, 1.0)) * R : -1;
+                double pOff = s.hasPatch ? math.acos(math.clamp(math.dot(dir, s.patchDir), -1.0, 1.0)) * R : -1;
+                sb.Append($" | '{s.key}' {(s.anchor != null ? "anchor " + s.anchor.name : s.havePinned ? "pinned" : "none")}");
+                sb.Append($" active {(a != null && a.col != null && a.col.enabled ? "on" : "off")} mesh {(a != null && a.hasMesh)}");
+                sb.Append($" pointToActive {off:0.0}m pointToPatchDir {pOff:0.0}m standbyBaking {s.Standby.baking} dirty {s.dirty} urgent {s.urgent}");
+            }
+            return sb.ToString();
         }
 
         public bool IsPatchCollider(Collider c)

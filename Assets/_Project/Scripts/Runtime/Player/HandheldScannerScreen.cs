@@ -84,8 +84,11 @@ namespace DMI.Xenoarch.Player
             // Off-screen RT only: do not map game-view pixels onto this panel (would steal HUD clicks).
             _panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
 
+            // Root-level on purpose: the player root carries a UIDocument (InteractionPromptHud), and Unity treats any
+            // UIDocument below another one as a nested child that must share the parent's PanelSettings. Parenting
+            // this panel under the held tool made `panelSettings = _panelSettings` assert (Clone != shared asset)
+            // and left the screen blank. Lifetime is owned by Teardown/OnDestroy, not by the transform hierarchy.
             var go = new GameObject("Held Scanner Panel");
-            go.transform.SetParent(transform, false);
             go.hideFlags = HideFlags.HideAndDontSave;
             _doc = go.AddComponent<UIDocument>();
             _doc.panelSettings = _panelSettings;
