@@ -448,10 +448,46 @@ namespace DMI.Xenoarch.SpaceFlight
             ShipModelHalfWidth = Mathf.Max(1f, b.extents.x + Mathf.Abs(b.center.x - root.transform.position.x));
             ShipModel = root.transform;
             _shipVisual = visual.transform;
+            // Foundation Phase 1B: the 3P copy is an exterior view; drop its cabin subtrees (bounds above are measured first,
+            // so landing / docking geometry is unchanged). Thruster FX subtrees are always kept.
+            if (StripThirdPersonInterior) StripCabin(inst, s.thrusters != null ? s.thrusters.nameContains : null, s.general.verboseLog);
             root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters);   // on the wrapper, so the copy itself stays script-free
             root.SetActive(false);
             if (s.general.verboseLog) Debug.Log($"[Space] 3P ship model {prefab.name}: radius {ShipModelRadius:0.#} m, centre {ShipModelCenter}");
             return ShipModel;
+        }
+
+        /// <summary>Foundation Phase 1B: strip the cabin (<see cref="ThirdPersonCabinRoots"/>) from the 3P exterior copy. Off = full copy, as before.</summary>
+        public static bool StripThirdPersonInterior = true;
+        /// <summary>Direct children of the 3P copy that hold only cabin content (Mark_1: 970 of 987 renderers, 40 of 59 lights).</summary>
+        public static readonly string[] ThirdPersonCabinRoots = { "_Interior", "_Props" };
+
+        static void StripCabin(GameObject inst, string keepNameContains, bool log)
+        {
+            if (inst == null) return;
+            var t = inst.transform;
+            int renderers = 0, lights = 0, roots = 0;
+            for (int i = t.childCount - 1; i >= 0; i--)
+            {
+                var c = t.GetChild(i);
+                if (System.Array.IndexOf(ThirdPersonCabinRoots, c.name) < 0) continue;
+                if (!string.IsNullOrEmpty(keepNameContains) && HasDescendantNamed(c, keepNameContains)) continue;   // never strip engine FX
+                renderers += c.GetComponentsInChildren<Renderer>(true).Length;
+                lights += c.GetComponentsInChildren<Light>(true).Length;
+                roots++;
+                c.gameObject.SetActive(false);
+                Destroy(c.gameObject);
+            }
+            int keptR = 0, keptL = 0;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) if (r.gameObject.activeInHierarchy) keptR++;
+            foreach (var l in inst.GetComponentsInChildren<Light>(true)) if (l.gameObject.activeInHierarchy) keptL++;
+            if (log || roots > 0) Debug.Log($"[Space] 3P ship copy: stripped {roots} cabin root(s), {renderers} renderer(s), {lights} light(s); exterior keeps {keptR} renderer(s), {keptL} light(s).");
+        }
+
+        static bool HasDescendantNamed(Transform root, string part)
+        {
+            foreach (var x in root.GetComponentsInChildren<Transform>(true)) if (x.name.Contains(part)) return true;
+            return false;
         }
 
         public void ShowShipModel(bool show) { if (ShipModel != null && ShipModel.gameObject.activeSelf != show) ShipModel.gameObject.SetActive(show); }
