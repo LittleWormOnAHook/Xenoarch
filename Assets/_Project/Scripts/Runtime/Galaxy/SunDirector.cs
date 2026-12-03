@@ -8,6 +8,7 @@ namespace DMI.Xenoarch.Galaxy
     /// <summary>
     /// The local star in every play scene: a "[Sun]" object with a visible sun disc (Xenoarch/SunDisc, drawn far out
     /// along the sun light so walls hide it) and a URP data-driven lens flare (LensFlareComponentSRP, occluded by depth).
+    /// While the in-system 3D star is in view (space flight), the disc and flare are hidden; SpaceStarVisual owns those.
     /// Size and brightness are physical: the disc's angular diameter is 2·atan(R★ / d) (Earth / Moon 0.533°, Mars 0.35°,
     /// Jupiter 0.10°, Proxima b 0.68° of a dim red star) and the flare / light scale with the flux L / d² (perceptually
     /// compressed, sqrt). Distance comes from the body data (moons / stations use their planet's orbit), star radius and
@@ -195,7 +196,16 @@ namespace DMI.Xenoarch.Galaxy
             Shader.SetGlobalVector(SunDirId, toSun);
             Shader.SetGlobalColor(SunColorId, View.color);
             Shader.SetGlobalFloat(SunSizeId, View.angularDiameterDeg * 0.5f * Mathf.Deg2Rad);
-            bool show = !Hidden && cam != null;
+            // The in-system 3D star already has the photosphere, corona and flare. This billboard was aimed
+            // with the cabin light (ship-relative) so it stuck to the ship's orientation in flight.
+            bool spaceStar = false;
+            var flight = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            if (flight != null && flight.SpaceViewShown)
+            {
+                var rig = flight.CameraRig;
+                spaceStar = rig != null && rig.SpaceCamera != null && rig.SpaceCamera.enabled;
+            }
+            bool show = !Hidden && cam != null && !spaceStar;
             if (_flare != null && _flare.enabled != show) _flare.enabled = show;
             if (_disc == null) return;
             if (_disc.gameObject.activeSelf != show) _disc.gameObject.SetActive(show);
@@ -221,6 +231,9 @@ namespace DMI.Xenoarch.Galaxy
             _quad.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
             return _quad;
         }
+
+        /// <summary>Shared procedural flare data used by the cabin sun and the in-system 3D star.</summary>
+        public static LensFlareDataSRP SharedFlareData() => FlareData();
 
         /// <summary>Runtime lens flare: core glow, wide halo, faint ring, anamorphic streak and a few ghosts toward the
         /// screen centre. Procedural shapes only (no textures).</summary>

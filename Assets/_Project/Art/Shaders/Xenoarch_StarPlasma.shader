@@ -1,5 +1,6 @@
 // HDR unlit photosphere for the in-system 3D star (SpaceSystemBuilder). Scrolling granulation,
-// limb darkening, and a distance LOD so a distant star stays a cheap bright disc.
+// faculae, limb darkening with a thin chromosphere rim, and a distance LOD so a distant star
+// stays a cheap bright disc.
 Shader "Xenoarch/StarPlasma"
 {
     Properties
@@ -48,7 +49,7 @@ Shader "Xenoarch/StarPlasma"
             float Fbm(float2 p)
             {
                 float s = 0, a = 0.5;
-                [unroll] for (int n = 0; n < 3; n++) { s += VNoise(p) * a; p = p * 2.05 + 11.3; a *= 0.5; }
+                [unroll] for (int n = 0; n < 4; n++) { s += VNoise(p) * a; p = p * 2.05 + 11.3; a *= 0.5; }
                 return s;
             }
             half4 frag(Varyings i) : SV_Target
@@ -56,9 +57,10 @@ Shader "Xenoarch/StarPlasma"
                 float3 n = normalize(i.nWS);
                 float3 v = normalize(GetCameraPositionWS() - i.posWS);
                 float mu = saturate(dot(n, v));
-                float limb = 0.45 + 0.55 * mu;
+                float limb = 0.38 + 0.62 * pow(mu, 0.85);
 
                 float gran = 1;
+                float fac = 0;
                 float lod = saturate(_Lod);
                 if (lod < 0.92)
                 {
@@ -67,15 +69,23 @@ Shader "Xenoarch/StarPlasma"
                     // Slow wrap around the sphere, plus a second layer when close.
                     float2 uv = float2(atan2(p.z, p.x) * 1.59155 + t * 0.018, p.y * 6.0 + t * 0.01);
                     float n1 = Fbm(uv * lerp(3.5, 1.2, lod));
-                    gran = lerp(0.7, 1.25, n1);
+                    gran = lerp(0.58, 1.35, n1);
                     if (lod < 0.55)
                     {
                         float n2 = Fbm(uv * 7.0 - t * 0.04);
-                        gran *= lerp(0.9, 1.14, n2);
+                        gran *= lerp(0.88, 1.16, n2);
+                        // Sparse bright faculae on the face.
+                        fac = pow(saturate(Fbm(uv * 1.55 + t * 0.008) - 0.62) * 2.4, 1.5);
                     }
                     gran = lerp(1, gran, _Granulation * (1 - lod));
                 }
+
                 float3 c = _Color.rgb * _Brightness * limb * gran;
+                // Faculae (near only) and a thin hot chromosphere at the limb.
+                float fade = 1.0 - lod;
+                c += _Color.rgb * fac * 2.4 * fade * mu;
+                float rim = pow(1.0 - mu, 3.0);
+                c += _Color.rgb * float3(1.35, 0.55, 0.18) * _Brightness * rim * 0.35 * fade;
                 return half4(c, 1);
             }
             ENDHLSL
