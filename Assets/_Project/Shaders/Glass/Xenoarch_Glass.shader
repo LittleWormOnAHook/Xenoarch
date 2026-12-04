@@ -18,13 +18,26 @@ Shader "Xenoarch/Glass"
     Properties
     {
         [Header(Surface)]
-        _BaseColor("Tint", Color) = (0.82, 0.93, 1.0, 1)
+        _BaseColor("Tint (alpha = clarity)", Color) = (0.82, 0.93, 1.0, 1)
         _Opacity("Base Opacity", Range(0, 1)) = 0.04
         _AbsorptionDensity("Absorption Density", Range(0, 30)) = 3
         _Thickness("Thickness (m)", Range(0, 0.2)) = 0.012
         _SpecColor("Specular (F0)", Color) = (0.04, 0.04, 0.04, 1)
         _Smoothness("Smoothness", Range(0, 1)) = 0.96
         _ReflectionStrength("Reflection Strength", Range(0, 2)) = 1
+        _FresnelOpacity("Edge Opacity (Fresnel)", Range(0, 1)) = 0.1
+        _TintStrength("Tint Absorption Strength", Range(0, 16)) = 4
+        _TintBody("Tint Body Color", Range(0, 3)) = 1
+        _LightClamp("Direct Light Max Brightness", Range(0.5, 16)) = 3
+
+        [Header(Reflection Source)]
+        [Enum(Scene Probes, 0, Gradient Sky, 1, Custom Cubemap, 2)] _ReflectionSource("Reflection Source", Float) = 1
+        _ReflectionCube("Custom Cubemap", Cube) = "" {}
+        _ReflectTop("Gradient Zenith", Color) = (0.30, 0.42, 0.62, 1)
+        _ReflectHorizon("Gradient Horizon", Color) = (0.55, 0.65, 0.78, 1)
+        _ReflectBottom("Gradient Ground", Color) = (0.10, 0.11, 0.13, 1)
+        _ReflectionMax("Reflection Max Brightness", Range(0, 8)) = 2
+        _BackFaceReflection("Reflection Seen From Behind (outer pane)", Range(0, 1)) = 0
 
         [Header(Normal Map Optional And Weak)]
         [Toggle(_NORMALMAP)] _UseNormalMap("Use Normal Map", Float) = 0
@@ -39,10 +52,10 @@ Shader "Xenoarch/Glass"
         [Toggle(_XGLASS_FX)] _FxEnabled("Enable Effect Layers", Float) = 0
         _EffectsIntensity("Effects Intensity", Range(0, 1)) = 1
         [Toggle(_SCENECOLOR)] _UseSceneColor("Blur / Refraction (needs Opaque Texture)", Float) = 0
-        _EffectEmission("Effect Self-Light", Range(0, 0.5)) = 0.03
+        _EffectEmission("Effect Self-Light", Range(0, 1)) = 0.3
 
         [Header(Pane Edge Mask)]
-        [Enum(UV Edge, 0, Vertex Color R, 1, Mask Texture, 2, Object Bounds, 3)] _EdgeMode("Edge Source", Float) = 0
+        [Enum(UV Edge, 0, Vertex Color R, 1, Mask Texture, 2, Object Bounds, 3)] _EdgeMode("Edge Source", Float) = 3
         [NoScaleOffset] _EdgeMaskTex("Edge Mask (R = edge)", 2D) = "black" {}
         _BoundsCenter("Bounds Center (object space)", Vector) = (0, 0, 0, 0)
         _BoundsExtents("Bounds Half Size (object space)", Vector) = (0, 0, 0, 0)
@@ -56,6 +69,8 @@ Shader "Xenoarch/Glass"
         _Moisture("Moisture", Range(0, 1)) = 0
         _MoistureEdgeWidth("Edge Width", Range(0.05, 0.9)) = 0.3
         _MoistureFog("Fog Density", Range(0, 1)) = 0.55
+        _MoistureOpacity("Fog Opacity", Range(0, 1)) = 0.6
+        _MoistureDropOpacity("Droplet Opacity", Range(0, 1)) = 0.6
         _MoistureColor("Fog Tint", Color) = (0.86, 0.93, 1, 1)
         _MoistureDropScale("Droplets Per Meter", Range(2, 60)) = 14
         _MoistureDropSize("Droplet Size", Range(0.2, 1.2)) = 0.6
@@ -73,10 +88,12 @@ Shader "Xenoarch/Glass"
         _DirtStreakLength("Streak Length", Range(0.5, 20)) = 5
         _DirtMap("Dirt Texture (R)", 2D) = "black" {}
         _DirtMapStrength("Dirt Texture Strength", Range(0, 1)) = 0
+        _DirtOpacity("Dirt Opacity", Range(0, 1)) = 0.7
 
         [Header(Dust)]
         _Dust("Dust Specks", Range(0, 1)) = 0
         _DustScale("Dust Density (per m)", Range(20, 200)) = 70
+        _DustOpacity("Dust Opacity", Range(0, 1)) = 0.8
 
         [Header(Rain Outer Glass)]
         _Wetness("Wetness", Range(0, 1)) = 0
@@ -85,6 +102,7 @@ Shader "Xenoarch/Glass"
         _RainSpeed("Roll Speed", Range(0, 3)) = 1
         _RainStreakAirflow("Streak Length With Airflow", Range(0, 12)) = 6
         _RainRefraction("Drop Refraction (needs Scene Color)", Range(0, 1)) = 0.6
+        _RainOpacity("Rain Opacity", Range(0, 1)) = 0.6
 
         [Header(Ice Crystals)]
         _Cold("Cold", Range(0, 1)) = 0
@@ -99,11 +117,13 @@ Shader "Xenoarch/Glass"
         _Scratches("Scratches", Range(0, 1)) = 0
         _ScratchScale("Scratch Density (per m)", Range(2, 80)) = 14
         _ScratchGlint("Glint Strength", Range(0, 10)) = 2.5
+        _ScratchOpacity("Scratch Opacity", Range(0, 1)) = 0.5
 
         [Header(Impact Crack)]
         _Crack("Crack Amount", Range(0, 1)) = 0
         _CrackCenter("Crack Center (pane UV)", Vector) = (0.5, 0.5, 0, 0)
         _CrackScale("Crack Density", Range(2, 30)) = 9
+        _CrackOpacity("Crack Opacity", Range(0, 1)) = 0.9
 
         [Header(HUD Projection)]
         _Hud("HUD Tint", Range(0, 1)) = 0
@@ -111,11 +131,13 @@ Shader "Xenoarch/Glass"
         _HudRect("HUD Area (pane UV x y w h)", Vector) = (0.2, 0.15, 0.6, 0.45)
         _HudScan("Scanline Shimmer", Range(0, 1)) = 0.4
         _HudLines("Scanline Count", Range(20, 400)) = 140
+        _HudOpacity("HUD Opacity", Range(0, 1)) = 0.4
 
         [Header(Heat)]
         _Heat("Heat Haze", Range(0, 1)) = 0
         _HeatColor("Heat Tint", Color) = (1, 0.45, 0.15, 1)
         _HeatDistort("Heat Distortion", Range(0, 1)) = 0.35
+        _HeatOpacity("Heat Opacity", Range(0, 1)) = 0.3
     }
 
     SubShader
@@ -128,6 +150,105 @@ Shader "Xenoarch/Glass"
             "IgnoreProjector" = "True"
         }
         LOD 300
+
+        // Pass 0: multiplicative transmission tint (glass absorbs the colours it is not). Drawn first so only
+        // what is behind the pane is tinted, never the reflections and highlights added by the lit pass below.
+        Pass
+        {
+            Name "TintTransmit"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Blend DstColor Zero
+            ZWrite Off
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertT
+            #pragma fragment FragT
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
+                float  _Opacity, _AbsorptionDensity, _Thickness;
+                float4 _SpecColor;
+                float  _Smoothness, _ReflectionStrength, _FresnelOpacity, _LightClamp;
+                float  _ReflectionSource, _ReflectionMax;
+                float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
+                float4 _ReflectionCube_HDR;
+                float  _MoistureOpacity, _MoistureDropOpacity, _DirtOpacity, _DustOpacity, _RainOpacity;
+                float  _ScratchOpacity, _CrackOpacity, _HudOpacity, _HeatOpacity;
+                float  _BumpScale;
+                float  _EffectsIntensity, _EffectEmission;
+                float  _EdgeMode;
+                float4 _BoundsCenter, _BoundsExtents;
+                float4 _GravityDirWS, _AirflowWS;
+                float  _Airflow;
+                float  _Moisture, _MoistureEdgeWidth, _MoistureFog;
+                float4 _MoistureColor;
+                float  _MoistureDropScale, _MoistureDropSize, _MoistureDrip, _MoistureDripSpeed, _MoistureAnim, _MoistureBlur;
+                float  _Dirt;
+                float4 _DirtColor;
+                float  _DirtScale, _DirtEdgeBias, _DirtStreaks, _DirtStreakLength;
+                float4 _DirtMap_ST;
+                float  _DirtMapStrength;
+                float  _Dust, _DustScale;
+                float  _Wetness, _RainScale, _RainDropSize, _RainSpeed, _RainStreakAirflow, _RainRefraction;
+                float  _Cold, _FrostScale, _FrostEdgeReach;
+                float4 _FrostColor;
+                float  _FrostOpacity, _FrostSparkle, _FrostBlur;
+                float  _Scratches, _ScratchScale, _ScratchGlint;
+                float  _Crack;
+                float4 _CrackCenter;
+                float  _CrackScale;
+                float  _Hud;
+                float4 _HudColor, _HudRect;
+                float  _HudScan, _HudLines;
+                float  _Heat;
+                float4 _HeatColor;
+                float  _HeatDistort;
+            CBUFFER_END
+
+            struct AttributesT
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct VaryingsT
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS   : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            VaryingsT VertT(AttributesT IN)
+            {
+                VaryingsT OUT = (VaryingsT)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
+                OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                return OUT;
+            }
+
+            half4 FragT(VaryingsT i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                float3 V = SafeNormalize(GetWorldSpaceViewDir(i.positionWS));
+                float ndv = abs(dot(SafeNormalize(i.normalWS), V));
+                float path = _Thickness / max(ndv, 0.15);
+                float k = _TintStrength * saturate(_BaseColor.a) * (_Opacity * 3.0 + path * 10.0);
+                float3 T = exp(-(1.0 - saturate(_BaseColor.rgb)) * k);
+                return half4(T, 1.0);
+            }
+            ENDHLSL
+        }
 
         Pass
         {
@@ -173,14 +294,22 @@ Shader "Xenoarch/Glass"
             #endif
 
             TEXTURE2D(_BumpMap);      SAMPLER(sampler_BumpMap);
+            TEXTURECUBE(_ReflectionCube); SAMPLER(sampler_ReflectionCube);
+            float XG_P4(float x) { float s = x * x; return s * s; }
             TEXTURE2D(_DirtMap);      SAMPLER(sampler_DirtMap);
             TEXTURE2D(_EdgeMaskTex);  SAMPLER(sampler_EdgeMaskTex);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
+                float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
                 float  _Opacity, _AbsorptionDensity, _Thickness;
                 float4 _SpecColor;
-                float  _Smoothness, _ReflectionStrength;
+                float  _Smoothness, _ReflectionStrength, _FresnelOpacity, _LightClamp;
+                float  _ReflectionSource, _ReflectionMax;
+                float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
+                float4 _ReflectionCube_HDR;
+                float  _MoistureOpacity, _MoistureDropOpacity, _DirtOpacity, _DustOpacity, _RainOpacity;
+                float  _ScratchOpacity, _CrackOpacity, _HudOpacity, _HeatOpacity;
                 float  _BumpScale;
                 float  _EffectsIntensity, _EffectEmission;
                 float  _EdgeMode;
@@ -491,6 +620,19 @@ Shader "Xenoarch/Glass"
                 float  blur;
                 float2 refr;
             };
+
+
+            // One effect layer: coverage * its own opacity is added on top of the base glass alpha, tints the pane
+            // and self-lights a little so the layer stays readable in a dark cabin.
+            void XG_Layer(inout FxOut fx, float cov, float opacity, float3 col, float lit)
+            {
+                float a = saturate(cov) * opacity;
+                fx.alphaAdd += a;
+                fx.tint += col * a;
+                fx.tintW += a;
+                fx.emission += col * (a * lit * _EffectEmission);
+            }
+
         #endif
 
             half4 Frag(Varyings i) : SV_Target
@@ -518,10 +660,13 @@ Shader "Xenoarch/Glass"
 
                 float ndv = saturate(dot(N, V));
                 float absorb = 1.0 - exp(-_AbsorptionDensity * _Thickness / max(ndv, 0.15));
-                float alpha = saturate(_Opacity + absorb);
+                float baseA = saturate(_BaseColor.a);
+                float alpha = saturate(_Opacity * baseA + min(absorb, 0.3) * baseA + XG_P4(1.0 - ndv) * _FresnelOpacity * baseA);
+                alpha = min(alpha, 0.95);
+                float bodyA = alpha;
                 float3 albedo = _BaseColor.rgb;
                 float smoothness = _Smoothness;
-                float3 emission = 0;
+                float3 emission = _BaseColor.rgb * (saturate(bodyA * 3.0) * baseA * _TintBody);
 
             #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
                 float sceneW = 0.0;
@@ -566,7 +711,7 @@ Shader "Xenoarch/Glass"
                     fx.smoothMul = 1.0;
 
                     // ---------------- moisture / condensation (inner glass)
-                    float M = _Moisture * I;
+                    float M = _Moisture * I * step(0.001, _MoistureOpacity + _MoistureDropOpacity);
                     if (M > 0.001)
                     {
                         float edgeN = e + (XG_Fbm(pcS * 3.1) - 0.5) * 0.25;
@@ -580,12 +725,10 @@ Shader "Xenoarch/Glass"
                         XG_AddWater(XG_Rolling(qg * _MoistureDropScale * 0.55, t, edgeM * _MoistureDrip, _MoistureDripSpeed, 2.5, _MoistureDropSize, 0.0), AgW, BgW, nW, mass, rim, trail);
                         fog *= 1.0 - saturate(trail * 0.9 + mass * 0.7);
                         fx.nOff += nW * 0.35;
-                        fx.alphaAdd += fog * 0.35 + rim * 0.18 + mass * 0.04 + trail * 0.03;
-                        fx.tint += _MoistureColor.rgb * fog;
-                        fx.tintW += fog;
+                        XG_Layer(fx, fog, _MoistureOpacity, _MoistureColor.rgb, 1.0);
+                        XG_Layer(fx, rim * 0.9 + mass * 0.7 + trail * 0.4, _MoistureDropOpacity, lerp(_MoistureColor.rgb, float3(1, 1, 1), 0.5), 1.0);
                         fx.smoothMul *= 1.0 - fog * 0.85;
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.5));
-                        fx.emission += _MoistureColor.rgb * fog * _EffectEmission;
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
                     #if defined(_SCENECOLOR)
                         sceneW = max(sceneW, saturate(max(fog * 0.9, mass)));
@@ -608,9 +751,7 @@ Shader "Xenoarch/Glass"
                             dirt = saturate(dirt + SAMPLE_TEXTURE2D_LOD(_DirtMap, sampler_DirtMap, duv, 0).r * _DirtMapStrength);
                         }
                         dirt *= D;
-                        fx.alphaAdd += dirt * 0.55 * _DirtColor.a;
-                        fx.tint += _DirtColor.rgb * dirt;
-                        fx.tintW += dirt;
+                        XG_Layer(fx, dirt, _DirtOpacity * _DirtColor.a, _DirtColor.rgb, 0.3);
                         fx.smoothMul *= 1.0 - dirt * 0.8;
                     }
                     float DU = _Dust * I;
@@ -622,13 +763,13 @@ Shader "Xenoarch/Glass"
                         float present = step(XG_H21(did + 2.2), DU * 0.5);
                         float spot = (1.0 - smoothstep(0.05, 0.14 + 0.1 * dr.x, length(frac(dp) - (0.25 + 0.5 * dr)))) * present;
                         float scat = 0.15 + pow(saturate(dot(mainLight.direction, -V)), 4.0) * 2.0;
-                        fx.alphaAdd += spot * 0.35;
+                        XG_Layer(fx, spot, _DustOpacity, float3(0.92, 0.9, 0.85), 0.5);
                         fx.emission += lightCol * spot * scat * 0.6;
                         fx.smoothMul *= 1.0 - spot * 0.5;
                     }
 
                     // ---------------- rain (outer glass)
-                    float W = _Wetness * I;
+                    float W = _Wetness * I * step(0.001, _RainOpacity);
                     if (W > 0.001)
                     {
                         float3 flowWS = SafeNormalize(lerp(gravWS, airWS, air));
@@ -646,7 +787,7 @@ Shader "Xenoarch/Glass"
                         XG_AddWater(XG_Rolling(qf * _RainScale * 0.8, t, W * (0.45 + air * 0.5), spd, tall, _RainDropSize, air * 2.5), AqW, BqW, nW, mass, rim, trail);
                         XG_AddWater(XG_Rolling(qf * _RainScale * 1.35 + 5.7, t, W * (0.35 + air * 0.5), spd * 1.3, tall * 0.8, _RainDropSize * 0.8, air * 2.5), AqW, BqW, nW, mass, rim, trail);
                         fx.nOff += nW * 0.45;
-                        fx.alphaAdd += rim * 0.2 + mass * 0.03 + trail * 0.025 + W * 0.01;
+                        XG_Layer(fx, rim * 0.9 + mass * 0.7 + trail * 0.4 + W * 0.05, _RainOpacity, float3(0.85, 0.93, 1.0), 0.8);
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.6 + W * 0.3));
                     #if defined(_SCENECOLOR)
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
@@ -667,11 +808,9 @@ Shader "Xenoarch/Glass"
                         float2 cg = XG_Crystals(pcS * _FrostScale, saturate(C * 1.4), N, H, t);
                         float cry = cg.x * smoothstep(0.0, 0.5, cover);
                         float frost = saturate(haze * 0.6 + cry);
-                        fx.alphaAdd += frost * _FrostOpacity;
-                        fx.tint += _FrostColor.rgb * frost;
-                        fx.tintW += frost;
+                        XG_Layer(fx, frost, _FrostOpacity, _FrostColor.rgb, 1.0);
                         fx.smoothMul *= 1.0 - haze * 0.7;
-                        fx.emission += lightCol * cg.y * cover * _FrostSparkle + _FrostColor.rgb * frost * _EffectEmission;
+                        fx.emission += lightCol * cg.y * cover * _FrostSparkle;
                         float3 fN = (AsW * (XG_Fbm(pcS * 55.0) - 0.5) + BsW * (XG_Fbm(pcS * 55.0 + 9.0) - 0.5)) * haze * 0.6;
                         fx.nOff += fN;
                     #if defined(_SCENECOLOR)
@@ -685,7 +824,7 @@ Shader "Xenoarch/Glass"
                     if (SC > 0.001)
                     {
                         float2 sg = XG_Scratch(pcS * _ScratchScale, AsW, BsW, H);
-                        fx.alphaAdd += sg.x * 0.1 * SC;
+                        XG_Layer(fx, sg.x * SC, _ScratchOpacity, float3(0.9, 0.95, 1.0), 0.6);
                         fx.emission += lightCol * sg.y * _ScratchGlint * SC;
                     }
 
@@ -695,9 +834,7 @@ Shader "Xenoarch/Glass"
                     {
                         float2 ck = XG_Crack(paneUV, _CrackCenter.xy, CR, _CrackScale);
                         float cm = saturate(ck.x + ck.y);
-                        fx.alphaAdd += cm * 0.6;
-                        fx.tint += float3(0.9, 0.95, 1.0) * cm;
-                        fx.tintW += cm;
+                        XG_Layer(fx, cm, _CrackOpacity, float3(0.9, 0.95, 1.0), 0.8);
                         fx.emission += lightCol * ck.x * 0.12 + 0.01 * ck.x;
                     }
 
@@ -711,7 +848,7 @@ Shader "Xenoarch/Glass"
                         float shimmer = 0.6 + 0.4 * XG_VNoise(float2(paneUV.y * 18.0, t * 2.5));
                         float level = box * HU * (0.35 + _HudScan * scan * shimmer);
                         fx.emission += _HudColor.rgb * level * 0.12;
-                        fx.alphaAdd += box * HU * 0.02;
+                        XG_Layer(fx, box * HU, _HudOpacity, _HudColor.rgb, 0.5);
                     }
 
                     // ---------------- heat haze / thermal tint
@@ -720,7 +857,7 @@ Shader "Xenoarch/Glass"
                     {
                         float hm = HE * (0.3 + 0.7 * e) * (0.6 + 0.4 * XG_Fbm(pcS * 5.0 + float2(0.0, -t * 0.6)));
                         fx.emission += _HeatColor.rgb * hm * 0.15;
-                        fx.alphaAdd += hm * 0.03;
+                        XG_Layer(fx, hm, _HeatOpacity, _HeatColor.rgb, 0.5);
                     #if defined(_SCENECOLOR)
                         float2 hq = float2(XG_Fbm(pcS * 9.0 + t * 0.5), XG_Fbm(pcS * 9.0 - t * 0.43 + 7.0)) - 0.5;
                         sceneW = max(sceneW, saturate(hm * 1.2));
@@ -740,18 +877,9 @@ Shader "Xenoarch/Glass"
             #endif
 
                 float3 specColor = _SpecColor.rgb * _ReflectionStrength;
-
-                SurfaceData sd = (SurfaceData)0;
-                sd.albedo = albedo;
-                sd.specular = specColor;
-                sd.metallic = 0.0;
-                sd.smoothness = saturate(smoothness);
-                sd.occlusion = 1.0;
-                sd.emission = emission;
-                sd.alpha = alpha;
-                sd.normalTS = half3(0, 0, 1);
-                sd.clearCoatMask = 0.0;
-                sd.clearCoatSmoothness = 1.0;
+                // Double sided outer pane (Cull Off) seen from the cabin: show its effects only, no reflection of the cabin.
+                float behindK = ((_Cull < 0.5) && (flip < 0.0)) ? _BackFaceReflection : 1.0;
+                specColor *= behindK;
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;
@@ -764,7 +892,52 @@ Shader "Xenoarch/Glass"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
-                half4 color = UniversalFragmentPBR(inputData, sd);
+                // Own lighting (no shadows, no scene SSAO): direct lights + ambient + a controlled reflection term.
+                half alphaB = alpha;
+                BRDFData brdf;
+                InitializeBRDFData(albedo, 0.0, specColor, saturate(smoothness), alphaB, brdf);
+
+                float3 direct = LightingPhysicallyBased(brdf, GetMainLight(), N, V);
+            #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    Light dl = GetAdditionalLight(lightIndex, i.positionWS);
+                    direct += LightingPhysicallyBased(brdf, dl, N, V);
+                }
+                #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light al = GetAdditionalLight(lightIndex, i.positionWS);
+                    direct += LightingPhysicallyBased(brdf, al, N, V);
+                LIGHT_LOOP_END
+            #endif
+                direct = min(direct, _LightClamp.xxx);
+
+                float3 rv = reflect(-V, N);
+                float3 env;
+                [branch] if (_ReflectionSource < 0.5)
+                {
+                    env = GlossyEnvironmentReflection(half3(rv), i.positionWS, brdf.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
+                }
+                else if (_ReflectionSource < 1.5)
+                {
+                    float up = rv.y;
+                    float3 sky = up > 0.0 ? lerp(_ReflectHorizon.rgb, _ReflectTop.rgb, saturate(sqrt(up)))
+                                          : lerp(_ReflectHorizon.rgb, _ReflectBottom.rgb, saturate(-up * 3.0));
+                    env = lerp(sky, _ReflectHorizon.rgb, brdf.perceptualRoughness * 0.5);
+                }
+                else
+                {
+                    half4 ec = SAMPLE_TEXTURECUBE_LOD(_ReflectionCube, sampler_ReflectionCube, rv, PerceptualRoughnessToMipmapLevel(brdf.perceptualRoughness));
+                    env = DecodeHDREnvironment(ec, _ReflectionCube_HDR);
+                }
+                env = min(env, _ReflectionMax.xxx);
+                half fres = XG_P4(1.0 - saturate(dot(N, V)));
+                float3 indirect = inputData.bakedGI * brdf.diffuse + env * EnvironmentBRDFSpecular(brdf, fres) * behindK;
+
+                half4 color = half4(direct + indirect + emission, alpha);
 
             #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
                 if (sceneW > 0.01)
@@ -789,7 +962,9 @@ Shader "Xenoarch/Glass"
                 }
             #endif
 
-                color.rgb = MixFog(color.rgb, i.fogFactor);
+                // premultiplied output: the fog colour only covers what the glass itself covers
+                half fogI = ComputeFogIntensity(i.fogFactor);
+                color.rgb = color.rgb * fogI + unity_FogColor.rgb * ((1.0h - fogI) * color.a);
                 return color;
             }
             ENDHLSL

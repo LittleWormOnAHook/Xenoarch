@@ -13,6 +13,7 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _XGLASS_FX
+  - _SCENECOLOR
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -27,21 +28,60 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Cull: 2
+    - _Opacity: 0.04
+    - _AbsorptionDensity: 3
+    - _Thickness: 0.012
+    - _Smoothness: 0.96
+    - _ReflectionStrength: 1
+    - _FresnelOpacity: 0.1
+    - _TintStrength: 4
+    - _TintBody: 1
+    - _LightClamp: 3
+    - _ReflectionSource: 1
+    - _ReflectionMax: 2
     - _ZWrite: 0
     - _FxEnabled: 1
     - _EffectsIntensity: 1
+    - _EffectEmission: 0.3
+    - _EdgeMode: 3
     - _BumpScale: 0.05
     - _UseNormalMap: 0
+    - _MoistureEdgeWidth: 0.3
+    - _MoistureFog: 0.55
+    - _MoistureDrip: 0.35
+    - _MoistureAnim: 0.25
+    - _Wetness: 0
+    - _Cold: 0
+    - _Dirt: 0.12
+    - _Dust: 0.15
+    - _Scratches: 0
+    - _Crack: 0
+    - _Hud: 0
+    - _Heat: 0
     - _Moisture: 0
-    - _Dirt: 0.22
+    - _FrostEdgeReach: 0.6
+    - _FrostSparkle: 1.5
+    - _Cull: 0
+    - _UseSceneColor: 1
+    - _BackFaceReflection: 0
     - _DirtScale: 4
     - _DirtStreaks: 0.6
     - _DirtEdgeBias: 0.5
-    - _Dust: 0.25
-    - _Wetness: 0
-    - _Cold: 0
-    - _Scratches: 0.0
-    m_Colors: []
+    - _MoistureOpacity: 0
+    - _MoistureDropOpacity: 0
+    - _RainOpacity: 0.7
+    - _FrostOpacity: 0.85
+    - _DirtOpacity: 0.7
+    - _DustOpacity: 0.8
+    - _ScratchOpacity: 0.5
+    - _CrackOpacity: 0.9
+    - _HudOpacity: 0.4
+    - _HeatOpacity: 0.3
+    m_Colors:
+    - _BaseColor: {r: 0.8, g: 0.92, b: 1, a: 1}
+    - _SpecColor: {r: 0.04, g: 0.04, b: 0.04, a: 1}
+    - _ReflectTop: {r: 0.32, g: 0.45, b: 0.7, a: 1}
+    - _ReflectHorizon: {r: 0.62, g: 0.72, b: 0.85, a: 1}
+    - _ReflectBottom: {r: 0.12, g: 0.12, b: 0.14, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

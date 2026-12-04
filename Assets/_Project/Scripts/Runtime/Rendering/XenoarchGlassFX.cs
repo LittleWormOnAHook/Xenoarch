@@ -71,6 +71,10 @@ namespace DMI.Xenoarch.Rendering
         [Tooltip("Ship speed (m/s) at which the airflow across the canopy is at full strength, in an atmosphere.")]
         [Min(1f)] public float airflowFullSpeed = 150f;
 
+        [Header("Inner pane (Glass_Interior)")]
+        [Tooltip("Rain and rolling water only ever run on the OUTER pane (they are seen through the cabin glass). Ice crystals may also creep onto the inner pane: 0 = outer only, 1 = same as outer.")]
+        [Range(0f, 1f)] public float innerFrost = 0.5f;
+
         [Header("Directions (local to this object)")]
         [Tooltip("Cabin down: where drops, drips and dirt streaks run.")]
         public Vector3 gravityLocal = new Vector3(0f, -1f, 0f);
@@ -203,8 +207,9 @@ namespace DMI.Xenoarch.Rendering
                 if (r == null) continue;
                 r.GetPropertyBlock(_mpb);
                 _mpb.SetFloat(IdIntensity, effectsIntensity);
-                _mpb.SetFloat(IdWetness, _curWet);
-                _mpb.SetFloat(IdCold, _curCold);
+                bool inner = IsInner(r);
+                _mpb.SetFloat(IdWetness, inner ? 0f : _curWet);
+                _mpb.SetFloat(IdCold, inner ? _curCold * innerFrost : _curCold);
                 _mpb.SetFloat(IdAirflow, _curAir);
                 _mpb.SetVector(IdAirflowWS, air);
                 _mpb.SetVector(IdGravityWS, grav);
@@ -216,7 +221,7 @@ namespace DMI.Xenoarch.Rendering
                     _mpb.SetVector(IdBoundsExtents, b.extents);
                 }
                 if (driveEffects || moistureFromTemperature)
-                    _mpb.SetFloat(IdMoisture, _curMoisture);
+                    _mpb.SetFloat(IdMoisture, inner ? _curMoisture : 0f);   // condensation and edge fog: inner pane only
                 if (driveEffects)
                 {
                     _mpb.SetFloat(IdDirt, dirt);
@@ -228,6 +233,14 @@ namespace DMI.Xenoarch.Rendering
                 }
                 r.SetPropertyBlock(_mpb);
             }
+        }
+
+        /// <summary>The cabin-facing pane: its material culls front faces (M_Xenoarch_Glass_Inner) or the mesh is named Interior.</summary>
+        static bool IsInner(Renderer r)
+        {
+            var m = r.sharedMaterial;
+            if (m != null && m.HasProperty("_Cull")) return Mathf.Approximately(m.GetFloat("_Cull"), (float)UnityEngine.Rendering.CullMode.Front);
+            return r.name.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // ---- body climate hook ---------------------------------------------------------------------------------

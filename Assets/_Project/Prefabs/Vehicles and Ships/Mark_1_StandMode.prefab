@@ -33569,6 +33569,7 @@ GameObject:
   - component: {fileID: 1690293135778243400}
   - component: {fileID: 6686935286985437046}
   - component: {fileID: 5621848965695813362}
+  - component: {fileID: 7284301297567093305}
   m_Layer: 0
   m_Name: Spaceship_Constellation_Body_1
   m_TagString: Untagged
@@ -33695,6 +33696,48 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: f580a0bb69387ac4cabc5d806613234d, type: 3}
+--- !u!114 &7284301297567093305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736756790222172208}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b1e8d3d58dff7149a796ceaf6bd128e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Rendering.XenoarchGlassFX
+  renderers:
+  - {fileID: 3493674612808341470}
+  - {fileID: 1528362238424005357}
+  autoFindChildGlass: 1
+  useObjectBoundsForEdges: 1
+  effectsIntensity: 1
+  autoFromBody: 1
+  wetness: 0
+  cold: 0
+  airflow: 0
+  fadeInSeconds: 6
+  fadeOutSeconds: 10
+  coldRangeC: {x: 5, y: -70}
+  airlessColdReachMeters: 20000
+  airflowFullSpeed: 150
+  innerFrost: 0.5
+  gravityLocal: {x: 0, y: -1, z: 0}
+  airflowLocal: {x: 0, y: 0, z: -1}
+  moistureFromTemperature: 0
+  cabinTemperatureC: 21
+  cabinHumidity: 0.6
+  fallbackOutsideC: -20
+  driveEffects: 0
+  moisture: 0
+  dirt: 0
+  dust: 0
+  scratches: 0
+  crack: 0
+  hud: 0
+  heat: 0
 --- !u!1 &1737923203827513267
 GameObject:
   m_ObjectHideFlags: 0
@@ -109500,7 +109543,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6681088b5e4d4418f8dffbc5dc0ac435, type: 2}
+  - {fileID: 2100000, guid: b94ea667db00d964598fed22626774dd, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -160986,7 +161029,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6681088b5e4d4418f8dffbc5dc0ac435, type: 2}
+  - {fileID: 2100000, guid: 11310c5acadf00c46bdfe2a15d6347f3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
