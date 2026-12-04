@@ -1,7 +1,8 @@
 // Xenoarch/Glass : single-pass URP transparent specular glass with optional, cheap, runtime-drivable effect layers.
 //
-//  - Surface: tint, base opacity + thickness absorption (grazing edges get denser), specular F0 + smoothness,
-//    reflection probe / Forward+ probe reflections through URP's own PBR path, optional (weak) normal map.
+//  - Surface: tint, base opacity + thickness absorption (grazing edges get denser), Specular Color + Specular
+//    (direct glints) + Reflection (environment, including edges) + smoothness. Own lighting; default reflections
+//    are Gradient Sky (no URP probe sampling). Optional (weak) normal map.
 //  - Effects (keyword _XGLASS_FX, everything inside is skipped when off; each layer also skips itself at amount 0):
 //      Moisture (inner)   : fog + droplets + slow drips near the pane edges, animated fade
 //      Dirt / dust        : procedural grime with streaks (or a texture), dust specks that catch the light
@@ -22,9 +23,10 @@ Shader "Xenoarch/Glass"
         _Opacity("Base Opacity", Range(0, 1)) = 0.04
         _AbsorptionDensity("Absorption Density", Range(0, 30)) = 3
         _Thickness("Thickness (m)", Range(0, 0.2)) = 0.012
-        _SpecColor("Specular (F0)", Color) = (0.04, 0.04, 0.04, 1)
+        _SpecColor("Specular Color", Color) = (0.04, 0.04, 0.04, 1)
+        _Specular("Specular", Range(0, 8)) = 1
         _Smoothness("Smoothness", Range(0, 1)) = 0.96
-        _ReflectionStrength("Reflection Strength", Range(0, 2)) = 1
+        _ReflectionStrength("Reflection", Range(0, 8)) = 1
         _FresnelOpacity("Edge Opacity (Fresnel)", Range(0, 1)) = 0.1
         _TintStrength("Tint Absorption Strength", Range(0, 16)) = 4
         _TintBody("Tint Body Color", Range(0, 3)) = 1
@@ -222,7 +224,7 @@ Shader "Xenoarch/Glass"
                 float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
                 float  _Opacity, _AbsorptionDensity, _Thickness;
                 float4 _SpecColor;
-                float  _Smoothness, _ReflectionStrength, _FresnelOpacity, _LightClamp;
+                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _LightClamp;
                 float  _ReflectionSource, _ReflectionMax;
                 float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
                 float4 _ReflectionCube_HDR;
@@ -368,7 +370,7 @@ Shader "Xenoarch/Glass"
                 float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
                 float  _Opacity, _AbsorptionDensity, _Thickness;
                 float4 _SpecColor;
-                float  _Smoothness, _ReflectionStrength, _FresnelOpacity, _LightClamp;
+                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _LightClamp;
                 float  _ReflectionSource, _ReflectionMax;
                 float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
                 float4 _ReflectionCube_HDR;
@@ -798,6 +800,16 @@ Shader "Xenoarch/Glass"
 
         #endif
 
+            // Direct lighting with a separate Specular scale so sun glints respond to that slider.
+            // Matches URP LightingPhysicallyBased when specK is 1 (no shadows on this shader).
+            float3 XG_Direct(BRDFData brdf, Light light, float3 N, float3 V, float specK)
+            {
+                float ndl = saturate(dot(N, light.direction));
+                float3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation * ndl);
+                float3 spec = DirectBRDFSpecular(brdf, N, light.direction, V) * brdf.specular * specK;
+                return radiance * (brdf.diffuse + spec);
+            }
+
             // Box projection for the live cabin cubemap: the probe sits at _ReflProbePos, the cabin box is an oriented box
             // (_ReflBoxW2L rotates world into box space, _ReflBoxHalf = half size in metres).
             float3 XG_BoxProject(float3 posWS, float3 dirWS)
@@ -1098,10 +1110,11 @@ Shader "Xenoarch/Glass"
                 }
             #endif
 
-                float3 specColor = _SpecColor.rgb * _ReflectionStrength;
+                float3 specColor = _SpecColor.rgb;
                 // Double sided outer pane (Cull Off) seen from the cabin: show its effects only, no reflection of the cabin.
                 float behindK = ((_Cull < 0.5) && (flip < 0.0)) ? _BackFaceReflection : 1.0;
-                specColor *= behindK;
+                float specK = _Specular * behindK;
+                float reflK = _ReflectionStrength * behindK;
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;
@@ -1119,7 +1132,7 @@ Shader "Xenoarch/Glass"
                 BRDFData brdf;
                 InitializeBRDFData(albedo, 0.0, specColor, saturate(smoothness), alphaB, brdf);
 
-                float3 direct = LightingPhysicallyBased(brdf, GetMainLight(), N, V);
+                float3 direct = XG_Direct(brdf, GetMainLight(), N, V, specK);
             #if defined(_ADDITIONAL_LIGHTS)
                 uint pixelLightCount = GetAdditionalLightsCount();
                 #if USE_CLUSTER_LIGHT_LOOP
@@ -1127,12 +1140,12 @@ Shader "Xenoarch/Glass"
                 {
                     CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
                     Light dl = GetAdditionalLight(lightIndex, i.positionWS);
-                    direct += LightingPhysicallyBased(brdf, dl, N, V);
+                    direct += XG_Direct(brdf, dl, N, V, specK);
                 }
                 #endif
                 LIGHT_LOOP_BEGIN(pixelLightCount)
                     Light al = GetAdditionalLight(lightIndex, i.positionWS);
-                    direct += LightingPhysicallyBased(brdf, al, N, V);
+                    direct += XG_Direct(brdf, al, N, V, specK);
                 LIGHT_LOOP_END
             #endif
                 direct = min(direct, _LightClamp.xxx);
@@ -1158,8 +1171,18 @@ Shader "Xenoarch/Glass"
                     env = DecodeHDREnvironment(ec, _ReflectionCube_HDR);
                 }
                 env = min(env, _ReflectionMax.xxx);
+                // EnvironmentBRDFSpecular lerps to a greyscale grazing term (smoothness + F0), so Specular Color
+                // and Reflection Strength used to nearly disappear at the angles you actually see on a canopy.
+                // F90 stays tinted by Specular Color and fades to 0 when that color is black. At the default
+                // dielectric 0.04 / smoothness 0.96 / Reflection 1 the result matches the previous look.
                 half fres = XG_P4(1.0 - saturate(dot(N, V)));
-                float3 indirect = inputData.bakedGI * brdf.diffuse + env * EnvironmentBRDFSpecular(brdf, fres) * behindK;
+                float specLum = max(specColor.r, max(specColor.g, specColor.b));
+                float3 specHue = specLum > 1e-5 ? specColor / specLum : 0;
+                float presence = saturate(specLum / 0.04);
+                float3 F90 = specHue * presence * saturate(smoothness + specLum);
+                float surfaceReduction = 1.0 / (brdf.roughness2 + 1.0);
+                float3 envBRDF = surfaceReduction * lerp(specColor, F90, fres);
+                float3 indirect = inputData.bakedGI * brdf.diffuse + env * envBRDF * reflK;
 
                 half4 color = half4(direct + indirect + emission, alpha);
 

@@ -16,6 +16,10 @@ really colours what you see through the pane) and the lit pass (premultiplied al
 - Base alpha = tint.a * Base Opacity (+ capped absorption and "Edge Opacity (Fresnel)"). Effects add their own coverage on top.
 - Reflection Source: Gradient Sky (default, never shows scene probes or dark world shapes), Scene Probes (Unity probes: in Play the glass
   uses the runtime cabin / exterior glass probes), Custom Cubemap. "Reflection Max Brightness" and "Direct Light Max Brightness" clamp glare.
+- Specular Color tints both sun glints and environment reflections (including the edges). Black turns them off; the default 0.04 grey is clear-glass dielectric. The inner material is currently white, so facing reflections there are strong.
+- Specular (0-8, default 1) scales direct-light glints. Reflection (0-8, default 1) scales the environment / cube / gradient reflection, including grazing edges. These are not overwritten by the FX script.
+- From inside the ship, the outer pane still hides its reflections unless you raise "Reflection Seen From Behind". Tune Specular / Reflection / Specular Color on the inner pane for the cockpit view, or on the outer pane while looking at the ship from outside.
+- "Enable Effect Layers" is a material keyword. The Plexstone Glass FX script drives wetness, frost, airflow, cracks and flight amounts through a MaterialPropertyBlock, but it cannot turn that keyword back on and it never writes the shared materials.
 - No shadows are received and no screen space occlusion is applied (own lighting, not the Lit shader).
 
 ## Layers (each has its own Opacity slider; all skipped at 0)
