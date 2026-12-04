@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Ship;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -98,7 +101,7 @@ namespace DMI.Xenoarch.Rendering
 
         protected override void Dispose(bool disposing)
         {
-            CoreUtils.Destroy(_ssrMat);
+            if (_ssrMat != null) CoreUtils.Destroy(_ssrMat);
             _ssrMat = null;
         }
 
@@ -106,52 +109,31 @@ namespace DMI.Xenoarch.Rendering
         {
             public TextureHandle color;
             public TextureHandle depth;
-            public override void Reset()
-            {
-                color = TextureHandle.nullHandle;
-                depth = TextureHandle.nullHandle;
-            }
+            public override void Reset() { color = TextureHandle.nullHandle; depth = TextureHandle.nullHandle; }
         }
 
         sealed class CopyPass : ScriptableRenderPass
         {
-            int _down;
+            int _down = 2;
 
-            public void Setup(int down) { _down = down; }
+            public void Setup(int down) { _down = Mathf.Clamp(down, 1, 4); }
 
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
                 var resources = frameData.Get<UniversalResourceData>();
                 if (!resources.cameraColor.IsValid()) return;
-                var data = frameData.GetOrCreate<SsrFrameData>();
+                var desc = renderGraph.GetTextureDesc(resources.cameraColor);
+                desc.name = "_XenoSSRColor";
+                desc.width = Mathf.Max(1, desc.width / _down);
+                desc.height = Mathf.Max(1, desc.height / _down);
+                desc.clearBuffer = false;
+                desc.msaaSamples = MSAASamples.None;
+                var color = renderGraph.CreateTexture(desc);
+                renderGraph.AddBlitPass(resources.cameraColor, color, Vector2.one, Vector2.zero, passName: "Glass SSR Color Copy");
 
-                var colorDesc = renderGraph.GetTextureDesc(resources.cameraColor);
-                colorDesc.name = "_XenoSSRColor";
-                colorDesc.clearBuffer = false;
-                colorDesc.msaaSamples = UnityEngine.Rendering.MSAASamples.None;
-                int dw = Mathf.Max(1, colorDesc.width / _down);
-                int dh = Mathf.Max(1, colorDesc.height / _down);
-                colorDesc.width = dw;
-                colorDesc.height = dh;
-                var colorCopy = renderGraph.CreateTexture(colorDesc);
-                renderGraph.AddBlitPass(resources.cameraColor, colorCopy, Vector2.one, Vector2.zero, passName: "Glass SSR Copy Color");
-                data.color = colorCopy;
-
-                TextureHandle depthSrc = resources.cameraDepthTexture.IsValid()
-                    ? resources.cameraDepthTexture
-                    : resources.cameraDepth;
-                if (depthSrc.IsValid())
-                {
-                    var depthDesc = renderGraph.GetTextureDesc(depthSrc);
-                    depthDesc.name = "_XenoSSRDepth";
-                    depthDesc.clearBuffer = false;
-                    depthDesc.msaaSamples = UnityEngine.Rendering.MSAASamples.None;
-                    depthDesc.width = dw;
-                    depthDesc.height = dh;
-                    var depthCopy = renderGraph.CreateTexture(depthDesc);
-                    renderGraph.AddBlitPass(depthSrc, depthCopy, Vector2.one, Vector2.zero, passName: "Glass SSR Copy Depth");
-                    data.depth = depthCopy;
-                }
+                var ssr = frameData.GetOrCreate<SsrFrameData>();
+                ssr.color = color;
+                ssr.depth = resources.cameraDepth;
             }
         }
 
@@ -176,8 +158,15 @@ namespace DMI.Xenoarch.Rendering
             public void Setup(Material mat, float intensity, int steps, float thickness, float maxDist, float edge,
                 List<Renderer> glass, Dictionary<Renderer, bool> interior, Camera cam)
             {
-                _mat = mat; _intensity = intensity; _steps = steps; _thickness = thickness;
-                _maxDist = maxDist; _edge = edge; _glass = glass; _interior = interior; _cam = cam;
+                _mat = mat;
+                _intensity = intensity;
+                _steps = steps;
+                _thickness = thickness;
+                _maxDist = maxDist;
+                _edge = edge;
+                _glass = glass;
+                _interior = interior;
+                _cam = cam;
             }
 
             class PassData
@@ -255,13 +244,28 @@ namespace DMI.Xenoarch.Rendering
 
     /// <summary>
     /// Finds the ship Glass and Glass_Interior meshes and registers them with <see cref="XenoarchGlassSSRFeature"/>.
-    /// Does not modify Glass.mat, the Mark_1 prefab, or any scene asset.
+    /// Assigns dedicated runtime reflection probes so high specular does not pick up the near-black
+    /// cockpit / cabin probes used by hull metals. Does not modify Glass.mat, the Mark_1 prefab, or any scene asset.
     /// </summary>
     public sealed class XenoarchGlassSSR : MonoBehaviour
     {
         const HideFlags Flags = HideFlags.DontSave | HideFlags.HideInHierarchy;
+        const float FindInterval = 2f;
+        const float CheckInterval = 1f;
+        const float MinRenderGap = 3f;
+        const int UiLayer = 5;
+
         static XenoarchGlassSSR _instance;
-        float _nextFind;
+
+        readonly List<Renderer> _interiorGlass = new List<Renderer>(4);
+        readonly List<Renderer> _exteriorGlass = new List<Renderer>(4);
+
+        ReflectionProbe _innerProbe, _outerProbe;
+        CockpitHelm _helm;
+        float _nextFind, _nextCheck, _nextRender;
+        int _lightSig;
+        int _boundKey;
+        bool _dirty = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -283,18 +287,30 @@ namespace DMI.Xenoarch.Rendering
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             XenoarchGlassSSRFeature.ClearRegistered();
+            SetProbesEnabled(false);
         }
 
-        void OnSceneLoaded(Scene s, LoadSceneMode mode) { _nextFind = 0f; FindGlass(); }
+        void OnSceneLoaded(Scene s, LoadSceneMode mode)
+        {
+            _helm = null;
+            _dirty = true;
+            _nextFind = 0f;
+            _nextRender = 0f;
+            FindGlass();
+        }
 
         void LateUpdate()
         {
             if (Time.unscaledTime >= _nextFind) FindGlass();
+            PlaceProbes();
+            if (Time.unscaledTime >= _nextCheck) RefreshProbes();
         }
 
         void FindGlass()
         {
-            _nextFind = Time.unscaledTime + 2f;
+            _nextFind = Time.unscaledTime + FindInterval;
+            _interiorGlass.Clear();
+            _exteriorGlass.Clear();
             XenoarchGlassSSRFeature.ClearRegistered();
             for (int s = 0; s < SceneManager.sceneCount; s++)
             {
@@ -303,23 +319,271 @@ namespace DMI.Xenoarch.Rendering
                 var roots = scene.GetRootGameObjects();
                 for (int i = 0; i < roots.Length; i++) Walk(roots[i].transform);
             }
+            BindRenderers();
         }
 
-        static void Walk(Transform t)
+        void Walk(Transform t)
         {
             if (t == null) return;
             string n = t.name;
             if (n == "Glass_Interior" || n.StartsWith("Glass_Interior"))
             {
                 var r = t.GetComponent<Renderer>();
-                if (r != null) XenoarchGlassSSRFeature.Register(r, interior: true);
+                if (r != null)
+                {
+                    _interiorGlass.Add(r);
+                    XenoarchGlassSSRFeature.Register(r, interior: true);
+                }
             }
             else if (n == "Glass" || (n.StartsWith("Glass") && !n.Contains("Tube") && !n.Contains("Tunnel")))
             {
                 var r = t.GetComponent<Renderer>();
-                if (r != null) XenoarchGlassSSRFeature.Register(r, interior: false);
+                if (r != null)
+                {
+                    _exteriorGlass.Add(r);
+                    XenoarchGlassSSRFeature.Register(r, interior: false);
+                }
             }
             for (int i = 0; i < t.childCount; i++) Walk(t.GetChild(i));
+        }
+
+        void BindRenderers()
+        {
+            Bind(_interiorGlass, _innerProbe);
+            Bind(_exteriorGlass, _outerProbe);
+        }
+
+        static void Bind(List<Renderer> list, ReflectionProbe probe)
+        {
+            if (probe == null) return;
+            var anchor = probe.transform;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null) continue;
+                // Simple + a dedicated anchor so the glass never blends with the near-black
+                // cockpit / cabin probes used by hull metals. Material asset is not touched.
+                r.reflectionProbeUsage = ReflectionProbeUsage.Simple;
+                r.probeAnchor = anchor;
+            }
+        }
+
+        void RefreshProbes()
+        {
+            _nextCheck = Time.unscaledTime + CheckInterval;
+            var scene = SceneManager.GetActiveScene();
+            if (scene.name != SceneNames.ShipStarter)
+            {
+                SetProbesEnabled(false);
+                return;
+            }
+            if (_interiorGlass.Count == 0 && _exteriorGlass.Count == 0) return;
+
+            EnsureProbes();
+            SetProbesEnabled(true);
+            BindRenderers();
+            PlaceProbes();
+
+            int sig = LightingSignature();
+            if (sig != _lightSig) { _lightSig = sig; _dirty = true; }
+            int key = GlassKey();
+            if (key != _boundKey) { _boundKey = key; _dirty = true; }
+            if (!_dirty) return;
+            if (Time.unscaledTime < _nextRender) return;
+
+            RenderHidden();
+            _dirty = false;
+            _nextRender = Time.unscaledTime + MinRenderGap;
+        }
+
+        void EnsureProbes()
+        {
+            if (_innerProbe == null)
+            {
+                // Skybox clear fills window directions (no black voids). Space layer is excluded so
+                // the HDR sun / corona cannot bake a red tint into the inner cubemap.
+                _innerProbe = MakeProbe("Glass Interior Reflection Probe", includeSpace: false,
+                    size: 16f, near: 0.12f, far: 28f, res: 128, boxProjection: true);
+            }
+            if (_outerProbe == null)
+            {
+                // Exterior only: skybox + space layer, no box projection so the sky is not squashed.
+                _outerProbe = MakeProbe("Glass Exterior Reflection Probe", includeSpace: true,
+                    size: 36f, near: 0.4f, far: 400f, res: 128, boxProjection: false);
+            }
+        }
+
+        ReflectionProbe MakeProbe(string name, bool includeSpace, float size, float near, float far, int res, bool boxProjection)
+        {
+            var go = new GameObject(name);
+            go.hideFlags = Flags;
+            go.transform.SetParent(transform, false);
+            var p = go.AddComponent<ReflectionProbe>();
+            p.mode = ReflectionProbeMode.Realtime;
+            p.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            // No time slicing: all faces finish while the glass meshes stay hidden.
+            p.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            p.resolution = res;
+            p.hdr = true;
+            p.boxProjection = boxProjection;
+            p.intensity = 1f;
+            p.importance = 20;
+            p.nearClipPlane = near;
+            p.farClipPlane = far;
+            p.size = Vector3.one * size;
+            p.clearFlags = ReflectionProbeClearFlags.Skybox;
+            p.backgroundColor = new Color(0.04f, 0.045f, 0.06f, 1f);
+            int spaceLayer = 30;
+            var fs = SpaceFlightSettings.Active;
+            if (fs != null) spaceLayer = fs.general.spaceLayer;
+            int ui = 1 << UiLayer;
+            int space = 1 << spaceLayer;
+            p.cullingMask = includeSpace ? ~(ui) : ~(ui | space);
+            p.enabled = true;
+            return p;
+        }
+
+        void PlaceProbes()
+        {
+            if (_innerProbe == null && _outerProbe == null) return;
+            if (_helm == null) _helm = FindAnyObjectByType<CockpitHelm>();
+
+            Vector3 dir = Vector3.forward;
+            if (_helm != null && _helm.windowDirection.sqrMagnitude > 0.01f)
+                dir = _helm.windowDirection.normalized;
+
+            if (_innerProbe != null && _innerProbe.enabled)
+            {
+                Vector3 pos;
+                if (TryBounds(_interiorGlass, out var ib))
+                    pos = ib.center - dir * 0.6f;
+                else if (_helm != null)
+                    pos = _helm.transform.position + Vector3.up * 1.2f;
+                else
+                    pos = _innerProbe.transform.position;
+                _innerProbe.transform.position = pos;
+                if (ib.size.sqrMagnitude > 0.01f)
+                {
+                    var padded = ib.size + new Vector3(4f, 3f, 4f);
+                    _innerProbe.size = new Vector3(Mathf.Max(12f, padded.x), Mathf.Max(6f, padded.y), Mathf.Max(10f, padded.z));
+                }
+            }
+
+            if (_outerProbe != null && _outerProbe.enabled)
+            {
+                Vector3 pos;
+                if (TryBounds(_exteriorGlass, out var eb))
+                {
+                    float outward = Mathf.Max(eb.extents.x, eb.extents.y, eb.extents.z) * 0.35f + 1.8f;
+                    pos = eb.center + dir * outward;
+                }
+                else if (_helm != null)
+                    pos = _helm.transform.position + dir * 3.5f + Vector3.up * 1.2f;
+                else
+                    pos = _outerProbe.transform.position;
+                _outerProbe.transform.position = pos;
+            }
+        }
+
+        void RenderHidden()
+        {
+            // Hide both glass meshes so they are not captured as dark sheets in either cubemap.
+            int n = _interiorGlass.Count + _exteriorGlass.Count;
+            var cached = n > 0 ? new Renderer[n] : null;
+            var was = n > 0 ? new bool[n] : null;
+            int k = 0;
+            CacheAndHide(_interiorGlass, cached, was, ref k);
+            CacheAndHide(_exteriorGlass, cached, was, ref k);
+            if (_innerProbe != null && _innerProbe.enabled) _innerProbe.RenderProbe();
+            if (_outerProbe != null && _outerProbe.enabled) _outerProbe.RenderProbe();
+            if (cached != null)
+            {
+                for (int i = 0; i < k; i++)
+                    if (cached[i] != null) cached[i].enabled = was[i];
+            }
+        }
+
+        static void CacheAndHide(List<Renderer> list, Renderer[] cached, bool[] was, ref int k)
+        {
+            if (cached == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null) continue;
+                cached[k] = r;
+                was[k] = r.enabled;
+                r.enabled = false;
+                k++;
+            }
+        }
+
+        void SetProbesEnabled(bool on)
+        {
+            if (_innerProbe != null) _innerProbe.enabled = on;
+            if (_outerProbe != null) _outerProbe.enabled = on;
+        }
+
+        static bool TryBounds(List<Renderer> list, out Bounds b)
+        {
+            b = default;
+            bool any = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null) continue;
+                if (!any) { b = r.bounds; any = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            return any;
+        }
+
+        int GlassKey()
+        {
+            unchecked
+            {
+                int h = 17;
+                h = h * 31 + _interiorGlass.Count;
+                h = h * 31 + _exteriorGlass.Count;
+                if (_interiorGlass.Count > 0 && _interiorGlass[0] != null) h = h * 31 + _interiorGlass[0].name.GetHashCode();
+                if (_exteriorGlass.Count > 0 && _exteriorGlass[0] != null) h = h * 31 + _exteriorGlass[0].name.GetHashCode();
+                return h;
+            }
+        }
+
+        int LightingSignature()
+        {
+            unchecked
+            {
+                int h = 17;
+                var a = RenderSettings.ambientLight;
+                h = h * 31 + Mathf.RoundToInt(a.r * 40f);
+                h = h * 31 + Mathf.RoundToInt(a.g * 40f);
+                h = h * 31 + Mathf.RoundToInt(a.b * 40f);
+                h = h * 31 + Mathf.RoundToInt(RenderSettings.ambientIntensity * 20f);
+                h = h * 31 + (int)RenderSettings.ambientMode;
+                var sky = RenderSettings.skybox;
+                if (sky != null) h = h * 31 + sky.name.GetHashCode();
+                var sun = RenderSettings.sun;
+                if (sun != null && sun.isActiveAndEnabled)
+                {
+                    var f = sun.transform.forward;
+                    h = h * 31 + Mathf.RoundToInt(f.x * 20f);
+                    h = h * 31 + Mathf.RoundToInt(f.y * 20f);
+                    h = h * 31 + Mathf.RoundToInt(f.z * 20f);
+                    h = h * 31 + Mathf.RoundToInt(sun.intensity * 10f);
+                    h = h * 31 + Mathf.RoundToInt(sun.color.r * 20f);
+                    h = h * 31 + Mathf.RoundToInt(sun.color.g * 20f);
+                    h = h * 31 + Mathf.RoundToInt(sun.color.b * 20f);
+                }
+                if (_helm != null)
+                {
+                    var f = _helm.transform.forward;
+                    h = h * 31 + Mathf.RoundToInt(f.x * 8f);
+                    h = h * 31 + Mathf.RoundToInt(f.y * 8f);
+                    h = h * 31 + Mathf.RoundToInt(f.z * 8f);
+                }
+                return h;
+            }
         }
     }
 }
