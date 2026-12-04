@@ -47,7 +47,7 @@ Shader "Xenoarch/SunDisc"
             // Cool stars stay yellow / red, hot stars stay blue: only the red-heavy ones shift toward orange.
             float3 WarmShift(float3 tint)
             {
-                return lerp(float3(1, 1, 1), float3(1.0, 0.56, 0.2), saturate((tint.r - tint.b) * 2.0 + 0.15));
+                return lerp(float3(1, 1, 1), float3(1.0, 0.82, 0.28), saturate((tint.r - tint.b) * 2.0 + 0.15));
             }
             // Smooth, always-positive radial glow (r in star radii). Chromosphere + inner glow + wide corona.
             float GlowProfile(float u)
@@ -81,7 +81,7 @@ Shader "Xenoarch/SunDisc"
                     float life = pow(saturate(sin(3.14159265 * phase)), 1.3);
                     float hcur = hh * lerp(0.3, 1.0, smoothstep(0.0, 0.55, phase));
                     float ridge = pow(saturate(1.0 - xn * xn), 0.7) * hcur * (1.0 + 0.07 * sin(xn * 8.0 + t * 0.6 + h1 * 6.0));
-                    float th = max(0.010 + 0.022 * hcur, thMin);
+                    float th = max(0.028 + 0.10 * hcur, thMin);
                     float d = u - ridge;
                     float core = exp(-(d * d) / (th * th));
                     float d2 = d - 0.035 * hcur * (0.5 + 0.5 * sin(xn * 5.0 + h1 * 9.0));
@@ -94,6 +94,41 @@ Shader "Xenoarch/SunDisc"
                 return acc;
             }
 
+            // Short, thicker flame tongues at the limb. They lean and whip over time, then taper out.
+            float Tails(float ang, float u, float t, float S, float hMin, float hMax, float seed, float rot, float thMin)
+            {
+                float cellW = 6.2831853 / S;
+                float a = ang + t * rot;
+                float baseCell = floor(a / cellW);
+                float acc = 0.0;
+                [unroll] for (int j = -1; j <= 1; j++)
+                {
+                    float k = baseCell + j;
+                    float kk = fmod(k + S * 8.0, S);
+                    float h1 = Hash(float2(kk, seed));
+                    float h2 = Hash(float2(kk * 1.7 + 3.1, seed + 5.3));
+                    float ph = t / lerp(6.0, 14.0, h2) + h1;
+                    float epoch = floor(ph);
+                    float phase = frac(ph);
+                    float2 sd = float2(kk + epoch * 13.37, seed + 17.0);
+                    float present = step(0.22, Hash(sd));
+                    float hh = lerp(hMin, hMax, Hash(sd + 7.7));
+                    float lean = 0.35 * sin(t * 3.1 + h1 * 6.2831853);
+                    float center = (k + 0.5) * cellW + (Hash(sd + 9.1) - 0.5) * 0.45 * cellW;
+                    float hw = lerp(0.35, 0.7, Hash(sd + 3.3)) * hh + 0.03;
+                    float xn = (a - center) / hw + lean * saturate(u / max(hh, 1e-4));
+                    float life = pow(saturate(sin(3.14159265 * phase)), 0.85);
+                    float hcur = hh * lerp(0.45, 1.0, smoothstep(0.0, 0.4, phase));
+                    float shape = saturate(1.0 - abs(xn));
+                    float ridge = hcur * pow(shape, 0.55) * (1.0 + 0.18 * sin(t * 5.5 + h1 * 8.0));
+                    float along = saturate(1.0 - u / max(ridge, 1e-4));
+                    float th = max(0.040 + 0.14 * hcur * along, thMin);
+                    float core = exp(-pow(max(u, 0.0) / max(ridge, 1e-4), 1.6) * 3.2) * shape;
+                    float tip = exp(-pow(abs(u - ridge), 2.0) / (th * th)) * 0.7 * shape;
+                    acc += present * life * along * (core + tip);
+                }
+                return acc;
+            }
             half4 frag(Varyings i) : SV_Target
             {
                 float2 q = i.uv - 0.5;
@@ -130,14 +165,15 @@ Shader "Xenoarch/SunDisc"
                 float3 halo = col * GlowProfile(u) * fade * glow;
 
                 float arcAmt = 1.0 - smoothstep(0.08, 0.25, pxr);
-                if (arcAmt > 0.001 && u > -0.05 && u < 2.2)
+                if (arcAmt > 0.001 && u > -0.05 && u < 0.6)
                 {
                     float ang = atan2(q.y, q.x);
-                    float thMin = pxr * 0.8;
-                    float ap = Arcs(ang, u, t, 6.0, 0.35, 1.6, 1.0, 0.004, thMin) * 0.5
-                             + Arcs(ang, u, t, 11.0, 0.08, 0.45, 2.0, -0.006, thMin);
-                    float arcFade = 1.0 - smoothstep(1.3, 2.2, u);
-                    halo += warm * ap * glow * 0.9 * arcAmt * arcFade * fade;
+                                        float thMin = pxr * 0.8;
+                    float loops = Arcs(ang, u, t, 8.0, 0.06, 0.32, 1.0, 0.004, thMin);
+                    float tails = Tails(ang, u, t, 14.0, 0.04, 0.16, 3.0, 0.018, thMin);
+                    float loopFade = 1.0 - smoothstep(0.38, 0.55, u);
+                    float tailFade = 1.0 - smoothstep(0.18, 0.28, u);
+                    halo += warm * (loops * 0.7 * loopFade + tails * 1.15 * tailFade) * glow * 0.9 * arcAmt * fade;
                 }
                 float3 c = discCol * disc + halo * (1.0 - disc);
                 c *= 1.0 + (Hash(i.positionCS.xy) - 0.5) * 0.04;
