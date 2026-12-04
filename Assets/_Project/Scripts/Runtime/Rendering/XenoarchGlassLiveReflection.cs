@@ -28,6 +28,12 @@ namespace DMI.Xenoarch.Rendering
         [Range(32, 512)] public int outerResolution = 128;
         [Tooltip("Cube faces rendered per second per capture (time slicing). 30 = a full refresh every 0.2 s, one face per ~2 frames at 60 fps.")]
         [Range(1f, 120f)] public float facesPerSecond = 30f;
+        [Tooltip("Cube faces per second while the ship is flying, entering an atmosphere or landing. The cabin barely changes, and a full-scene capture costs the most exactly when the frame is already heavy.")]
+        [Range(0.5f, 120f)] public float flightFacesPerSecond = 3f;
+        [Tooltip("Hard cap on cube faces rendered in one frame (after the first fill). 1 keeps the capture from ever spiking a frame.")]
+        [Range(1, 6)] public int maxFacesPerFrame = 1;
+        [Tooltip("Frame time (s) the face budget will credit. Stops a slow frame from earning many faces and slowing the next frame further.")]
+        [Range(0.01f, 0.25f)] public float maxBudgetDeltaSeconds = 0.05f;
         [Tooltip("Seconds a capture stays allocated after it stops being needed (avoids re-creating it when the player steps in and out).")]
         [Min(0f)] public float releaseDelaySeconds = 6f;
         public bool captureShadows;
@@ -79,14 +85,15 @@ namespace DMI.Xenoarch.Rendering
         public Vector3 InnerBoxCenter { get; private set; }
         public Vector3 InnerBoxHalf { get; private set; }
         public Matrix4x4 InnerBoxW2L { get; private set; }
-        bool _innerActive, _outerActive;
+        bool _innerActive, _outerActive, _flying;
 
         public GlassLiveReflection(GlassLiveReflectionSettings s) { _s = s; }
 
         /// <summary>One time-sliced update. Call every frame in Play mode. With one double-sided pane, pass the same bounds for both:
         /// the cabin cube is live while the player is aboard (<paramref name="playerOutside"/> false), the exterior cube while outside.</summary>
-        public void Tick(float dt, Transform anchor, Renderer[] glass, Bounds innerBounds, Bounds outerBounds, Vector3? helmPoint, bool playerOutside)
+        public void Tick(float dt, Transform anchor, Renderer[] glass, Bounds innerBounds, Bounds outerBounds, Vector3? helmPoint, bool playerOutside, bool flying = false)
         {
+            _flying = flying;
             bool wantInner = _s.innerLive && !playerOutside;
             bool wantOuter = _s.outerLive && (!_s.outerOnlyWhenOutside || playerOutside);
             _innerActive = wantInner; _outerActive = wantOuter;
@@ -160,9 +167,14 @@ namespace DMI.Xenoarch.Rendering
             var cd = c.cam.GetUniversalAdditionalCameraData();
             if (cd != null) cd.renderShadows = _s.captureShadows;
 
-            c.budget += dt * _s.facesPerSecond;
-            int faces = Mathf.Min(6, Mathf.FloorToInt(c.budget));
-            if (!c.Ready) faces = Mathf.Max(faces, 2);          // first fill: a few faces per frame
+            // Rate: slow while flying / landing. Credit at most maxBudgetDeltaSeconds per frame and render at most maxFacesPerFrame,
+            // otherwise a 200 ms frame earns 6 faces (a full cube) and the next frame is slower still.
+            float rate = _flying ? Mathf.Min(_s.facesPerSecond, _s.flightFacesPerSecond) : _s.facesPerSecond;
+            c.budget += Mathf.Min(dt, Mathf.Max(0.01f, _s.maxBudgetDeltaSeconds)) * rate;
+            c.budget = Mathf.Min(c.budget, 2f);
+            int cap = Mathf.Clamp(_s.maxFacesPerFrame, 1, 6);
+            int faces = Mathf.Min(cap, Mathf.FloorToInt(c.budget));
+            if (!c.Ready) faces = Mathf.Max(faces, _flying ? 1 : 2);   // first fill: a couple of faces per frame (one in flight)
             if (faces <= 0) return;
             c.budget = Mathf.Max(0f, c.budget - faces);
 

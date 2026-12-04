@@ -55,6 +55,8 @@ namespace DMI.Xenoarch.Studio
             Res(ship, "Ship SFX", "XenoarchShipSfx");
             Assets(ship, "Ship Skins", "DMI.Xenoarch.Ship.ShipSkinSet");
             Scene(ship, "Console Power", "DMI.Xenoarch.Ship.ConsolePower", null);
+            Scene(ship, "Console Screens: NAV + SYSTEMS", "DMI.Xenoarch.Ship.CockpitFtlDisplays", "Refresh intervals for the two FTL console screens (idle 5 s by default; live interval during a jump).");
+            Scene(ship, "Console Screens: SPEED + GALAXY", "DMI.Xenoarch.Ship.HelmAuxDisplays", "Refresh intervals for the speed and galaxy console screens.");
             Scene(ship, "Shuttle Lift", "DMI.Xenoarch.Ship.ShuttleLift", null);
 
             // ---- 2. Landing ----------------------------------------------------------------------------------

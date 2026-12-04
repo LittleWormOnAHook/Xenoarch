@@ -30,8 +30,6 @@ namespace DMI.Xenoarch.Ship
         const float SecondsPerYear = 31557600f;
         const float GalaxyDegPerSec = 2.5f;
         const float MaxLy = 14f;
-        const float SpeedTick = 0.16f;
-        const float GalaxyTick = 0.1f;
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -108,8 +106,14 @@ namespace DMI.Xenoarch.Ship
             public bool flipU, flipV;
         }
 
+        [Header("Console refresh (SPEED + GALAXY screens)")]
+        [Tooltip("Seconds between speed-screen updates. Also refreshes at once when the screen comes into view.")]
+        [Range(0.05f, 60f)] public float speedRefreshSeconds = 1f;
+        [Tooltip("Seconds between galaxy-map updates (the map rotation steps at this rate). 5 s = calm, almost free.")]
+        [Range(0.05f, 60f)] public float galaxyRefreshSeconds = 5f;
+
         Face _speed, _gal;
-        bool _speedBuilt, _galBuilt;
+        bool _speedBuilt, _galBuilt, _speedSeen, _galSeen;
         float _nextBind, _nextSpeed, _nextGal;
         int _bindTries;
 
@@ -141,9 +145,11 @@ namespace DMI.Xenoarch.Ship
             float t = Time.unscaledTime;
             if (_speed != null && !_speedBuilt) TryBuildSpeed();
             if (_gal != null && !_galBuilt) TryBuildGalaxy();
-            if (ShipPocketInterior.IsCulled) return;
-            if (_speedBuilt && t >= _nextSpeed && Visible(_speed)) { _nextSpeed = t + SpeedTick; UpdateSpeed(false); }
-            if (_galBuilt && t >= _nextGal && Visible(_gal)) { _nextGal = t + GalaxyTick; UpdateGalaxy(false); }
+            if (ShipPocketInterior.IsCulled) { _speedSeen = _galSeen = false; return; }
+            bool vs = _speedBuilt && Visible(_speed), vg = _galBuilt && Visible(_gal);
+            if (vs && (t >= _nextSpeed || !_speedSeen)) { _nextSpeed = t + Mathf.Max(0.05f, speedRefreshSeconds); UpdateSpeed(false); }
+            if (vg && (t >= _nextGal || !_galSeen)) { _nextGal = t + Mathf.Max(0.05f, galaxyRefreshSeconds); UpdateGalaxy(false); }
+            _speedSeen = vs; _galSeen = vg;
         }
 
         static bool Visible(Face f) => f != null && f.renderer != null && f.renderer.enabled && f.renderer.isVisible;
@@ -162,7 +168,7 @@ namespace DMI.Xenoarch.Ship
             var f = new Face { renderer = r, filter = r.GetComponent<MeshFilter>(), original = r.sharedMaterial };
             if (f.filter == null || f.filter.sharedMesh == null) return null;
 
-            f.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            f.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4 };
             f.rt.Create();
 
             var src = XenoarchUI.LoadPanelSettings();

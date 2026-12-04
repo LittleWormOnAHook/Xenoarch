@@ -105,10 +105,16 @@ namespace DMI.Xenoarch.Ship
             public Label stage, window, heading, swirl, coords;
         }
 
+        [Header("Console refresh (NAV + SYSTEMS screens)")]
+        [Tooltip("Seconds between screen updates while idle. Static readouts do not need more; 5 s keeps the screens calm and cheap. The screens also refresh at once when you sit down.")]
+        [Range(0.05f, 60f)] public float idleRefreshSeconds = 5f;
+        [Tooltip("Seconds between screen updates while an FTL jump is running (the progress bar and clock need to feel live).")]
+        [Range(0.05f, 10f)] public float liveRefreshSeconds = 0.25f;
+
         ScreenFace _left, _right;
         ScreenViewWindow _view;
         float _nextIdleRepaint;
-        bool _bound;
+        bool _bound, _wasActive;
 
         void Awake()
         {
@@ -167,11 +173,18 @@ namespace DMI.Xenoarch.Ship
         {
             if (!_bound) return;
             bool ftl = ShipFtlSequence.Active != null && ShipFtlSequence.Active.Running;
-            if (ftl || Time.unscaledTime >= _nextIdleRepaint)
+            // Someone is at the helm (or the screen window is open) and the interior is rendered: only then do the screens matter.
+            bool culled = ShipPocketInterior.IsCulled;
+            bool active = !culled && (CockpitSeat.Occupied != null || (_view != null && UIState.BlocksGameplay));
+            float now = Time.unscaledTime;
+            float live = Mathf.Max(0.05f, liveRefreshSeconds);
+            if (ftl) _nextIdleRepaint = Mathf.Min(_nextIdleRepaint, now + live);   // a jump started: drop to the live rate
+            if (now >= _nextIdleRepaint || (active && !_wasActive))
             {
-                ApplyLive(false);
-                if (!ftl) _nextIdleRepaint = Time.unscaledTime + 0.2f;
+                if (!culled || ftl) ApplyLive(false);
+                _nextIdleRepaint = now + (ftl ? live : Mathf.Max(0.05f, idleRefreshSeconds));
             }
+            _wasActive = active;
             TickCursorInput();
         }
 
@@ -280,7 +293,7 @@ namespace DMI.Xenoarch.Ship
             r.gameObject.layer = IgnoreRaycastLayer;
             face.collider = col;
 
-            face.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = left ? "FTL_NavRT" : "FTL_SysRT", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            face.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = left ? "FTL_NavRT" : "FTL_SysRT", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4 };
             face.rt.Create();
 
             var src = XenoarchUI.LoadPanelSettings();

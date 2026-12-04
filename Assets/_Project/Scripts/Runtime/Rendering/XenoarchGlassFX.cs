@@ -397,7 +397,9 @@ namespace DMI.Xenoarch.Rendering
             if (!hi) ib = ho ? ob : new Bounds(transform.position, Vector3.one);
             if (!ho) ob = ib;
             Vector3? helmPoint = _helm != null ? _helm.transform.position : (Vector3?)null;
-            _live.Tick(dt, transform, _glassArr, ib, ob, helmPoint, _outside);
+            var fsn = _flightSensor;
+            bool flying = fsn != null && (fsn.Speed > 5f || fsn.AtmoFlight > 0.01f || fsn.InFtl);
+            _live.Tick(dt, transform, _glassArr, ib, ob, helmPoint, _outside, flying);
         }
 
         bool EvaluateOutside()

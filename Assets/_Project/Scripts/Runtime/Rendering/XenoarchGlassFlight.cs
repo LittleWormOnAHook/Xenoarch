@@ -49,6 +49,8 @@ namespace DMI.Xenoarch.Rendering
         [Range(0f, 1f)] public float solarHeatGain = 0.9f;
 
         [Header("Speed / warp streaks")]
+        [Tooltip("Master switch for the glass warp / sublight / ion / FTL / plasma streak layer in Play. OFF by default (the game has its own sublight effect). Turn on to bring the old streaks back; nothing is deleted.")]
+        public bool warpStreaksEnabled = false;
         [ColorUsage(false, true)] public Color ionBoostColor = new Color(0.7f, 0.9f, 1.3f, 1f);
         [ColorUsage(false, true)] public Color sublightColor = new Color(1.3f, 1f, 0.45f, 1f);
         [ColorUsage(false, true)] public Color ftlColor = new Color(0.5f, 0.75f, 2f, 1f);
@@ -183,7 +185,8 @@ namespace DMI.Xenoarch.Rendering
 
             float sum = ion + sub + ftl + plasmaStreak;
             float warpTarget = Mathf.Clamp01(Mathf.Max(Mathf.Max(ion, sub), Mathf.Max(ftl, plasmaStreak)));
-            Warp = Mathf.MoveTowards(Warp, warpTarget, dt * (warpTarget > Warp ? _s.warpRiseFall.x : _s.warpRiseFall.y));
+            if (!_s.warpStreaksEnabled) { warpTarget = 0f; sum = 0f; Warp = 0f; }
+            else Warp = Mathf.MoveTowards(Warp, warpTarget, dt * (warpTarget > Warp ? _s.warpRiseFall.x : _s.warpRiseFall.y));
             if (sum > 1e-4f)
             {
                 Vector4 c = (Vector4)_s.ionBoostColor * ion + (Vector4)_s.sublightColor * sub + (Vector4)_s.ftlColor * ftl + (Vector4)plasmaCol * plasmaStreak;

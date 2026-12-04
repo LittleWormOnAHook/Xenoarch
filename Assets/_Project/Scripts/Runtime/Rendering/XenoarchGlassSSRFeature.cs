@@ -293,7 +293,7 @@ namespace DMI.Xenoarch.Rendering
         const HideFlags Flags = HideFlags.DontSave | HideFlags.HideInHierarchy;
         const float FindInterval = 2f;
         const float CheckInterval = 1f;
-        const float MinRenderGap = 3f;
+        const float MinRenderGap = 12f;   // was 3 s: two full-scene cube captures every time the ship turned (sun / helm direction changed)
         const int UiLayer = 5;
 
         static XenoarchGlassSSR _instance;
@@ -342,9 +342,24 @@ namespace DMI.Xenoarch.Rendering
 
         void LateUpdate()
         {
-            if (Time.unscaledTime >= _nextFind) FindGlass();
+            if (Time.unscaledTime >= _nextFind)
+            {
+                // The full scene walk (every root, GetComponent + sharedMaterials per renderer) used to run every 2 s forever,
+                // a GC / CPU hitch on the big planet scenes. Re-scan only when nothing is registered or a registered pane is gone;
+                // scene loads still force a scan through OnSceneLoaded.
+                if (NeedsFind()) FindGlass();
+                else _nextFind = Time.unscaledTime + FindInterval;
+            }
             PlaceProbes();
             if (Time.unscaledTime >= _nextCheck) RefreshProbes();
+        }
+
+        bool NeedsFind()
+        {
+            if (_interiorGlass.Count == 0 && _exteriorGlass.Count == 0) return true;
+            for (int i = 0; i < _interiorGlass.Count; i++) if (_interiorGlass[i] == null) return true;
+            for (int i = 0; i < _exteriorGlass.Count; i++) if (_exteriorGlass[i] == null) return true;
+            return false;
         }
 
         void FindGlass()
