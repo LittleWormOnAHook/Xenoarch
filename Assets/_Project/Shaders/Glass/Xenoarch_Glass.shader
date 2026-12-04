@@ -83,6 +83,17 @@ Shader "Xenoarch/Glass"
         _MoistureAnim("Animated Fade", Range(0, 1)) = 0.25
         _MoistureBlur("Fog Blur (px)", Range(0, 8)) = 2.5
 
+        [Header(Droplet Textures Real Water Shapes)]
+        [NoScaleOffset] _DropAtlas("Drop Sprites 2x2 (R mask, GB slope, A height)", 2D) = "black" {}
+        [NoScaleOffset] _StreakTex("Running Streak (R mask, GB slope)", 2D) = "black" {}
+        [NoScaleOffset] _MicroDropTex("Micro Droplets (R mask, GB slope)", 2D) = "black" {}
+        _DropTexBlend("Textured Drops (0 = procedural fallback)", Range(0, 1)) = 0
+        _DropTexNormal("Textured Drop Normal Strength", Range(0, 2)) = 1
+        _StreakTexTiling("Streak Texture Repeats Per Roll", Range(0.5, 8)) = 2
+        _MicroDropBlend("Micro Droplets Amount", Range(0, 1)) = 0
+        _MicroDropScale("Micro Droplet Tiles Per m", Range(0.2, 12)) = 1.6
+        _MicroDropStrength("Micro Droplet Normal Strength", Range(0, 2)) = 0.6
+
         [Header(Dirt)]
         _Dirt("Dirt", Range(0, 1)) = 0
         [HDR] _DirtColor("Dirt Color", Color) = (0.2, 0.17, 0.12, 1)
@@ -243,6 +254,9 @@ Shader "Xenoarch/Glass"
                 float  _DirtEdgeMode, _DirtEdgeWidth, _DirtEdgeSoft, _DustEdgeMode, _DustEdgeWidth, _DustEdgeSoft;
                 float  _RainEdgeMode, _RainEdgeWidth, _RainEdgeSoft, _FrostEdgeMode, _FrostEdgeWidth, _FrostEdgeSoft;
                 float  _ScratchEdgeMode, _ScratchEdgeWidth, _ScratchEdgeSoft, _HeatEdgeMode, _HeatEdgeWidth, _HeatEdgeSoft;
+                float  _DropTexBlend, _DropTexNormal, _StreakTexTiling, _MicroDropBlend, _MicroDropScale, _MicroDropStrength;
+                float4 _ReflProbePos, _ReflBoxCenter, _ReflBoxHalf;
+                float4x4 _ReflBoxW2L;
             CBUFFER_END
 
             struct AttributesT
@@ -332,6 +346,9 @@ Shader "Xenoarch/Glass"
             float XG_P4(float x) { float s = x * x; return s * s; }
             TEXTURE2D(_DirtMap);      SAMPLER(sampler_DirtMap);
             TEXTURE2D(_EdgeMaskTex);  SAMPLER(sampler_EdgeMaskTex);
+            TEXTURE2D(_DropAtlas);    SAMPLER(sampler_DropAtlas);
+            TEXTURE2D(_StreakTex);    SAMPLER(sampler_StreakTex);
+            TEXTURE2D(_MicroDropTex); SAMPLER(sampler_MicroDropTex);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -378,6 +395,9 @@ Shader "Xenoarch/Glass"
                 float  _DirtEdgeMode, _DirtEdgeWidth, _DirtEdgeSoft, _DustEdgeMode, _DustEdgeWidth, _DustEdgeSoft;
                 float  _RainEdgeMode, _RainEdgeWidth, _RainEdgeSoft, _FrostEdgeMode, _FrostEdgeWidth, _FrostEdgeSoft;
                 float  _ScratchEdgeMode, _ScratchEdgeWidth, _ScratchEdgeSoft, _HeatEdgeMode, _HeatEdgeWidth, _HeatEdgeSoft;
+                float  _DropTexBlend, _DropTexNormal, _StreakTexTiling, _MicroDropBlend, _MicroDropScale, _MicroDropStrength;
+                float4 _ReflProbePos, _ReflBoxCenter, _ReflBoxHalf;
+                float4x4 _ReflBoxW2L;
             CBUFFER_END
 
             struct Attributes
@@ -488,7 +508,18 @@ Shader "Xenoarch/Glass"
                 float2 d = f - c;
                 float dd = length(d);
                 float m = (1.0 - smoothstep(rad * 0.8, rad, dd)) * present * step(0.005, rad);
-                return float4(d / max(rad, 1e-3) * m, m, 0.0);
+                float4 res = float4(d / max(rad, 1e-3) * m, m, 0.0);
+                [branch] if (_DropTexBlend > 0.001)
+                {
+                    float2 su = d / max(rad * 1.12, 1e-3) * 0.5 + 0.5;
+                    float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
+                    float variant = floor(XG_H21(id + 12.7) * 2.0);
+                    float2 auv = (clamp(su, 0.002, 0.998) + float2(variant, 0.0)) * 0.5;
+                    float4 tx = SAMPLE_TEXTURE2D_LOD(_DropAtlas, sampler_DropAtlas, auv, 0);
+                    float tm = tx.r * inside * present * step(0.005, rad);
+                    res = lerp(res, float4((tx.gb * 2.0 - 1.0) * (_DropTexNormal * tm), tm, 0.0), _DropTexBlend);
+                }
+                return res;
             }
 
             // Rolling drop with a thin wet trail. p in cell units, +y = flow direction.
@@ -517,7 +548,25 @@ Shader "Xenoarch/Glass"
                 float tw = rad * 0.3 * (1.0 - 0.5 * saturate(behind));
                 float tr = (1.0 - smoothstep(tw * 0.6, tw, abs(f.x - x)))
                          * smoothstep(0.0, 0.02, behind) * saturate(1.0 - behind * 1.4) * present * fade;
-                return float4(d / max(rad, 1e-3) * m, m, tr);
+                float4 res = float4(d / max(rad, 1e-3) * m, m, tr);
+                [branch] if (_DropTexBlend > 0.001)
+                {
+                    float2 su = d / max(rad * 1.12, 1e-3) * 0.5 + 0.5;
+                    float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
+                    float variant = floor(XG_H21(id + 12.7) * 2.0);
+                    float2 auv = (clamp(su, 0.002, 0.998) + float2(variant, 1.0)) * 0.5;
+                    float4 tx = SAMPLE_TEXTURE2D_LOD(_DropAtlas, sampler_DropAtlas, auv, 0);
+                    float tm = tx.r * inside * present * fade * step(0.005, rad);
+                    float2 ts = (tx.gb * 2.0 - 1.0) * (_DropTexNormal * tm);
+                    float cx = (f.x - x) / max(tw * 5.0, 1e-4) * 0.5 + 0.5;
+                    float inX = step(0.0, cx) * step(cx, 1.0);
+                    float4 st = SAMPLE_TEXTURE2D_LOD(_StreakTex, sampler_StreakTex, float2(clamp(cx, 0.002, 0.998), f.y * _StreakTexTiling + cellR * 5.3), 0);
+                    float env = smoothstep(0.0, 0.02, behind) * saturate(1.0 - behind * 1.4) * present * fade;
+                    float trm = st.r * inX * env;
+                    float2 trs = float2((st.g * 2.0 - 1.0) * trm * _DropTexNormal, 0.0);
+                    res = lerp(res, float4(ts + trs, tm, trm), _DropTexBlend);
+                }
+                return res;
             }
 
             void XG_AddWater(float4 b, float3 Aw, float3 Bw, inout float3 nOff, inout float mass, inout float rim, inout float trail)
@@ -526,6 +575,15 @@ Shader "Xenoarch/Glass"
                 mass = max(mass, b.z);
                 rim = max(rim, b.z * smoothstep(0.55, 1.0, length(b.xy)));
                 trail = max(trail, b.w);
+            }
+
+            // Fine droplets from a real (CC0) droplet texture, filled in as the layer's wetness rises.
+            float4 XG_Micro(float2 p, float fill, float lod)
+            {
+                float4 tx = SAMPLE_TEXTURE2D_LOD(_MicroDropTex, sampler_MicroDropTex, p, lod);
+                float thr = 0.04 + 0.5 * (1.0 - saturate(fill));
+                float m = smoothstep(thr, thr + 0.12, tx.r) * step(0.001, fill) * _MicroDropBlend;
+                return float4((tx.gb * 2.0 - 1.0) * (_DropTexNormal * m * _MicroDropStrength), m, 0.0);
             }
 
             // ------------------------------------------------------------------ ice
@@ -616,6 +674,13 @@ Shader "Xenoarch/Glass"
                 A = normalize(cross(B, nOS));
             }
 
+            // World direction projected onto the actual surface (object space): drops follow this, never a screen axis.
+            float3 XG_SurfDir(float3 dirWS, float3 nOS)
+            {
+                float3 d = TransformWorldToObjectDir(dirWS);
+                return d - nOS * dot(d, nOS);
+            }
+
             // 0 = pane centre, 1 = pane edge. paneUV = 0..1 across the pane.
             float XG_Edge(Varyings i, out float2 paneUV)
             {
@@ -684,6 +749,24 @@ Shader "Xenoarch/Glass"
 
         #endif
 
+            // Box projection for the live cabin cubemap: the probe sits at _ReflProbePos, the cabin box is an oriented box
+            // (_ReflBoxW2L rotates world into box space, _ReflBoxHalf = half size in metres).
+            float3 XG_BoxProject(float3 posWS, float3 dirWS)
+            {
+                float3 pL = mul((float3x3)_ReflBoxW2L, posWS - _ReflBoxCenter.xyz);
+                float3 dL = mul((float3x3)_ReflBoxW2L, dirWS);
+                float3 hs = max(_ReflBoxHalf.xyz, 0.01);
+                pL = clamp(pL, -hs * 0.97, hs * 0.97);
+                dL = float3(abs(dL.x) < 1e-4 ? 1e-4 : dL.x, abs(dL.y) < 1e-4 ? 1e-4 : dL.y, abs(dL.z) < 1e-4 ? 1e-4 : dL.z);
+                float3 t1 = (hs - pL) / dL;
+                float3 t2 = (-hs - pL) / dL;
+                float3 tf = max(t1, t2);
+                float dist = max(min(min(tf.x, tf.y), tf.z), 0.0);
+                float3 hitL = pL + dL * dist;
+                float3 hitW = mul(transpose((float3x3)_ReflBoxW2L), hitL);
+                return hitW + _ReflBoxCenter.xyz - _ReflProbePos.xyz;
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
@@ -750,15 +833,16 @@ Shader "Xenoarch/Glass"
                     float3 As = normalize(cross(ref1, pN));
                     float3 Bs = cross(pN, As);
                     float2 pcS = float2(dot(pM, As), dot(pM, Bs));
+                    float microLod = max(0.0, log2(max(max(length(ddx(pcS)), length(ddy(pcS))), 1e-6) * _MicroDropScale * 1024.0));
                     float3 AsW = TransformObjectToWorldDir(As);
                     float3 BsW = TransformObjectToWorldDir(Bs);
 
                     // gravity frame (cabin down) and rain frame (gravity blended toward the airflow)
                     float3 gravWS = SafeNormalize(_GravityDirWS.xyz);
                     float3 airWS = SafeNormalize(_AirflowWS.xyz);
-                    float air = saturate(_Airflow);
+                    float air = saturate((_Airflow - 0.03) / 0.97);   // below ~3 % airflow the flow is exactly gravity
                     float3 Ag, Bg;
-                    XG_Frame(TransformWorldToObjectDir(gravWS), pN, Bs, Ag, Bg);
+                    XG_Frame(XG_SurfDir(gravWS, nOS), pN, Bs, Ag, Bg);
                     float2 qg = float2(dot(pM, Ag), dot(pM, Bg));
                     float3 AgW = TransformObjectToWorldDir(Ag);
                     float3 BgW = TransformObjectToWorldDir(Bg);
@@ -779,6 +863,8 @@ Shader "Xenoarch/Glass"
                         XG_AddWater(XG_Beads(qg * _MoistureDropScale, t, edgeM * 0.9, _MoistureDropSize, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
                         XG_AddWater(XG_Beads(qg * _MoistureDropScale * 2.3 + 4.7, t * 1.3, edgeM * 1.2, _MoistureDropSize * 0.7, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
                         XG_AddWater(XG_Rolling(qg * _MoistureDropScale * 0.55, t, edgeM * _MoistureDrip, _MoistureDripSpeed, 2.5, _MoistureDropSize, 0.0, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
+                        [branch] if (_MicroDropBlend > 0.001)
+                            XG_AddWater(XG_Micro(pcS * _MicroDropScale, edgeM, microLod), AgW, BgW, nW, mass, rim, trail);
                         fog *= 1.0 - saturate(trail * 0.9 + mass * 0.7);
                         fx.nOff += nW * 0.35;
                         XG_Layer(fx, fog, _MoistureOpacity, _MoistureColor.rgb, 1.0);
@@ -831,7 +917,7 @@ Shader "Xenoarch/Glass"
                     {
                         float3 flowWS = SafeNormalize(lerp(gravWS, airWS, air));
                         float3 Aq, Bq;
-                        XG_Frame(TransformWorldToObjectDir(flowWS), pN, Bs, Aq, Bq);
+                        XG_Frame(XG_SurfDir(flowWS, nOS), pN, Bs, Aq, Bq);
                         float2 qf = float2(dot(pM, Aq), dot(pM, Bq));
                         float3 AqW = TransformObjectToWorldDir(Aq);
                         float3 BqW = TransformObjectToWorldDir(Bq);
@@ -843,6 +929,8 @@ Shader "Xenoarch/Glass"
                         XG_AddWater(XG_Beads(qf * _RainScale * 3.1 + 11.3, t * 0.7, beadFill * 1.1, _RainDropSize * 0.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
                         XG_AddWater(XG_Rolling(qf * _RainScale * 0.8, t, W * (0.45 + air * 0.5), spd, tall, _RainDropSize, air * 2.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
                         XG_AddWater(XG_Rolling(qf * _RainScale * 1.35 + 5.7, t, W * (0.35 + air * 0.5), spd * 1.3, tall * 0.8, _RainDropSize * 0.8, air * 2.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
+                        [branch] if (_MicroDropBlend > 0.001)
+                            XG_AddWater(XG_Micro(pcS * _MicroDropScale, beadFill * 0.8, microLod), AqW, BqW, nW, mass, rim, trail);
                         fx.nOff += nW * 0.45;
                         XG_Layer(fx, rim * 0.9 + mass * 0.7 + W * 0.05, _RainOpacity, _RainColor.rgb, 0.8);
                         XG_Layer(fx, trail * 0.4, _RainOpacity, _RainTrailColor.rgb, 0.8);
@@ -989,7 +1077,9 @@ Shader "Xenoarch/Glass"
                 }
                 else
                 {
-                    half4 ec = SAMPLE_TEXTURECUBE_LOD(_ReflectionCube, sampler_ReflectionCube, rv, PerceptualRoughnessToMipmapLevel(brdf.perceptualRoughness));
+                    float3 rvc = rv;
+                    [branch] if (_ReflProbePos.w > 0.5) rvc = XG_BoxProject(i.positionWS, rv);
+                    half4 ec = SAMPLE_TEXTURECUBE_LOD(_ReflectionCube, sampler_ReflectionCube, rvc, PerceptualRoughnessToMipmapLevel(brdf.perceptualRoughness));
                     env = DecodeHDREnvironment(ec, _ReflectionCube_HDR);
                 }
                 env = min(env, _ReflectionMax.xxx);

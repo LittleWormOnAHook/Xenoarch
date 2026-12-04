@@ -12,76 +12,170 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _XGLASS_FX
   - _SCENECOLOR
+  - _XGLASS_FX
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_GPUInstancingVariants: 0
   m_CustomRenderQueue: 3000
   stringTagMap: {}
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DirtMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DropAtlas:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EdgeMaskTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MicroDropTex:
+        m_Texture: {fileID: 2800000, guid: 2e65b168c6ae71d4c9419cb0235db84c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ReflectionCube:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _StreakTex:
+        m_Texture: {fileID: 2800000, guid: 78962d45683ed344a9d285282c7db6d6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Opacity: 0.04
     - _AbsorptionDensity: 3
-    - _Thickness: 0.012
-    - _Smoothness: 0.96
-    - _ReflectionStrength: 1
-    - _FresnelOpacity: 0.1
-    - _TintStrength: 4
-    - _TintBody: 1
-    - _LightClamp: 3
-    - _ReflectionSource: 1
-    - _ReflectionMax: 2
-    - _ZWrite: 0
-    - _FxEnabled: 1
-    - _EffectsIntensity: 1
-    - _EffectEmission: 0.3
-    - _EdgeMode: 3
+    - _Airflow: 0
+    - _BackFaceReflection: 0
     - _BumpScale: 0.05
-    - _UseNormalMap: 0
+    - _Cold: 0
+    - _Crack: 0
+    - _CrackOpacity: 0.9
+    - _CrackScale: 9
+    - _Cull: 0
+    - _Dirt: 0.12
+    - _DirtEdgeBias: 0.5
+    - _DirtEdgeMode: 0
+    - _DirtEdgeSoft: 0.3
+    - _DirtEdgeWidth: 0.4
+    - _DirtMapStrength: 0
+    - _DirtOpacity: 0.7
+    - _DirtScale: 4
+    - _DirtStreakLength: 5
+    - _DirtStreaks: 0.6
+    - _DropTexBlend: 1
+    - _DropTexNormal: 1
+    - _Dust: 0.15
+    - _DustEdgeMode: 0
+    - _DustEdgeSoft: 0.3
+    - _DustEdgeWidth: 0.4
+    - _DustOpacity: 0.8
+    - _DustScale: 70
+    - _EdgeMode: 3
+    - _EffectEmission: 0.3
+    - _EffectsIntensity: 1
+    - _FresnelOpacity: 0.1
+    - _FrostBlur: 3
+    - _FrostEdgeMode: 0
+    - _FrostEdgeReach: 0.6
+    - _FrostEdgeSoft: 0.3
+    - _FrostEdgeWidth: 0.4
+    - _FrostOpacity: 0.85
+    - _FrostScale: 16
+    - _FrostSparkle: 1.5
+    - _FxEnabled: 1
+    - _Heat: 0
+    - _HeatDistort: 0.35
+    - _HeatEdgeMode: 0
+    - _HeatEdgeSoft: 0.3
+    - _HeatEdgeWidth: 0.4
+    - _HeatOpacity: 0.3
+    - _Hud: 0
+    - _HudLines: 140
+    - _HudOpacity: 0.4
+    - _HudScan: 0.4
+    - _LightClamp: 3
+    - _MicroDropBlend: 0.7
+    - _MicroDropScale: 1.6
+    - _MicroDropStrength: 0.6
+    - _Moisture: 0
+    - _MoistureAnim: 0.25
+    - _MoistureBlur: 2.5
+    - _MoistureDrip: 0.35
+    - _MoistureDripSpeed: 0.15
+    - _MoistureDropOpacity: 0
+    - _MoistureDropScale: 14
+    - _MoistureDropSize: 0.6
+    - _MoistureDropVariation: 0.5
     - _MoistureEdgeWidth: 0.3
     - _MoistureFog: 0.55
-    - _MoistureDrip: 0.35
-    - _MoistureAnim: 0.25
-    - _Wetness: 0
-    - _Cold: 0
-    - _Dirt: 0.12
-    - _Dust: 0.15
-    - _Scratches: 0
-    - _Crack: 0
-    - _Hud: 0
-    - _Heat: 0
-    - _Moisture: 0
-    - _FrostEdgeReach: 0.6
-    - _FrostSparkle: 1.5
-    - _Cull: 0
-    - _UseSceneColor: 1
-    - _BackFaceReflection: 0
-    - _DirtScale: 4
-    - _DirtStreaks: 0.6
-    - _DirtEdgeBias: 0.5
     - _MoistureOpacity: 0
-    - _MoistureDropOpacity: 0
+    - _Opacity: 0.04
+    - _ProjectMode: 0
+    - _RainDropSize: 0.7
+    - _RainEdgeMode: 0
+    - _RainEdgeSoft: 0.3
+    - _RainEdgeWidth: 0.4
     - _RainOpacity: 0.7
-    - _FrostOpacity: 0.85
-    - _DirtOpacity: 0.7
-    - _DustOpacity: 0.8
+    - _RainRefraction: 0.6
+    - _RainScale: 16
+    - _RainSizeVariation: 0.5
+    - _RainSpeed: 1
+    - _RainStreakAirflow: 6
+    - _ReflectionMax: 2
+    - _ReflectionSource: 1
+    - _ReflectionStrength: 1
+    - _ScratchEdgeMode: 0
+    - _ScratchEdgeSoft: 0.3
+    - _ScratchEdgeWidth: 0.4
+    - _ScratchGlint: 2.5
     - _ScratchOpacity: 0.5
-    - _CrackOpacity: 0.9
-    - _HudOpacity: 0.4
-    - _HeatOpacity: 0.3
+    - _ScratchScale: 14
+    - _Scratches: 0
+    - _Smoothness: 0.96
+    - _StreakTexTiling: 2
+    - _Thickness: 0.012
+    - _TintBody: 1
+    - _TintStrength: 4
+    - _UseNormalMap: 0
+    - _UseSceneColor: 1
+    - _Wetness: 0
+    - _ZWrite: 0
     m_Colors:
+    - _AirflowWS: {r: 0, g: 0, b: -1, a: 0}
     - _BaseColor: {r: 0.8, g: 0.92, b: 1, a: 1}
-    - _SpecColor: {r: 0.04, g: 0.04, b: 0.04, a: 1}
-    - _ReflectTop: {r: 0.32, g: 0.45, b: 0.7, a: 1}
-    - _ReflectHorizon: {r: 0.62, g: 0.72, b: 0.85, a: 1}
+    - _BoundsCenter: {r: 0, g: 0, b: 0, a: 0}
+    - _BoundsExtents: {r: 0, g: 0, b: 0, a: 0}
+    - _CrackCenter: {r: 0.5, g: 0.5, b: 0, a: 0}
+    - _CrackColor: {r: 0.9, g: 0.95, b: 1, a: 1}
+    - _DirtColor: {r: 0.19999996, g: 0.16999996, b: 0.11999995, a: 1}
+    - _DirtStreakColor: {r: 0.2, g: 0.17, b: 0.12, a: 1}
+    - _DustColor: {r: 0.92, g: 0.9, b: 0.85, a: 1}
+    - _FrostColor: {r: 0.86, g: 0.94, b: 1, a: 1}
+    - _GravityDirWS: {r: 0, g: -1, b: 0, a: 0}
+    - _HeatColor: {r: 1, g: 0.45, b: 0.14999998, a: 1}
+    - _HudColor: {r: 0.19999996, g: 0.9, b: 1, a: 1}
+    - _HudRect: {r: 0.2, g: 0.15, b: 0.6, a: 0.45}
+    - _MoistureColor: {r: 0.86, g: 0.93, b: 1, a: 1}
+    - _MoistureDropColor: {r: 0.93, g: 0.965, b: 1, a: 1}
+    - _MoistureTrailColor: {r: 0.93, g: 0.965, b: 1, a: 1}
+    - _RainColor: {r: 0.85, g: 0.93, b: 1, a: 1}
+    - _RainTrailColor: {r: 0.85, g: 0.93, b: 1, a: 1}
     - _ReflectBottom: {r: 0.12, g: 0.12, b: 0.14, a: 1}
+    - _ReflectHorizon: {r: 0.62, g: 0.72, b: 0.85, a: 1}
+    - _ReflectTop: {r: 0.32, g: 0.45, b: 0.7, a: 1}
+    - _ScratchColor: {r: 0.9, g: 0.95, b: 1, a: 1}
+    - _SpecColor: {r: 0.04, g: 0.04, b: 0.04, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

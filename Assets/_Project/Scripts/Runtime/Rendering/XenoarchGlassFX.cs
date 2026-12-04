@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Player;
+using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Weather;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.Rendering
 {
@@ -42,6 +45,15 @@ namespace DMI.Xenoarch.Rendering
         static readonly int IdCrack = Shader.PropertyToID("_Crack");
         static readonly int IdHud = Shader.PropertyToID("_Hud");
         static readonly int IdHeat = Shader.PropertyToID("_Heat");
+        static readonly int IdReflSource = Shader.PropertyToID("_ReflectionSource");
+        static readonly int IdReflCube = Shader.PropertyToID("_ReflectionCube");
+        static readonly int IdReflCubeHdr = Shader.PropertyToID("_ReflectionCube_HDR");
+        static readonly int IdReflProbePos = Shader.PropertyToID("_ReflProbePos");
+        static readonly int IdReflBoxCenter = Shader.PropertyToID("_ReflBoxCenter");
+        static readonly int IdReflBoxHalf = Shader.PropertyToID("_ReflBoxHalf");
+        static readonly int IdReflBoxW2L = Shader.PropertyToID("_ReflBoxW2L");
+
+        public enum GravitySource { World, Cabin }
 
         [Header("Targets")]
         [Tooltip("Glass renderers to drive. Empty = every child renderer whose material uses Xenoarch/Glass.")]
@@ -74,6 +86,15 @@ namespace DMI.Xenoarch.Rendering
         [Header("Inner pane (Glass_Interior)")]
         [Tooltip("Rain and rolling water only ever run on the OUTER pane (they are seen through the cabin glass). Ice crystals may also creep onto the inner pane: 0 = outer only, 1 = same as outer.")]
         [Range(0f, 1f)] public float innerFrost = 0.5f;
+
+        [Header("Flow")]
+        [Tooltip("World = Physics.gravity (drops run along world down projected onto the glass, also when the ship is pitched). Cabin = the Gravity Local direction below.")]
+        public GravitySource gravitySource = GravitySource.World;
+
+        [Header("Live reflections (Play mode only; Edit mode keeps the material's gradient)")]
+        public GlassLiveReflectionSettings liveReflection = new GlassLiveReflectionSettings();
+        [Tooltip("In the ship scene the player counts as outside beyond this distance (m) from the glass; other scenes count as outside whenever the player is not seated.")]
+        [Min(5f)] public float outsideDistanceInShipScene = 40f;
 
         [Header("Directions (local to this object)")]
         [Tooltip("Cabin down: where drops, drips and dirt streaks run.")]
@@ -135,6 +156,15 @@ namespace DMI.Xenoarch.Rendering
         float _bodyWet, _bodyCold, _bodyAir, _bodyOutsideC = float.NaN;
         float _nextBodySample;
         MaterialPropertyBlock _mpb;
+        GlassLiveReflection _live;
+        Renderer[] _glassArr = new Renderer[0];
+        CockpitHelm _helm;
+        float _nextHelmFind, _nextOutsideCheck;
+        bool _outside, _outsideOverrideSet, _outsideOverride;
+
+        /// <summary>Override the automatic "player is outside the ship" test (null = automatic).</summary>
+        public void SetPlayerOutside(bool? outside) { _outsideOverrideSet = outside.HasValue; _outsideOverride = outside ?? false; }
+        public bool PlayerOutside => _outside;
 
         void OnEnable()
         {
@@ -146,6 +176,7 @@ namespace DMI.Xenoarch.Rendering
         {
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
             _mpb.Clear();
+            DisposeLive();
             for (int i = 0; i < renderers.Count; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(null);
         }
@@ -184,7 +215,48 @@ namespace DMI.Xenoarch.Rendering
             }
             _curMoisture = play && (moistureFromTemperature) ? Fade(_curMoisture, moistTarget, dt * 0.5f) : moistTarget;
 
+            if (play) UpdateLive(dt); else DisposeLive();
             Apply();
+        }
+
+        void DisposeLive() { if (_live != null) { _live.Dispose(); _live = null; } }
+
+        void UpdateLive(float dt)
+        {
+            var ls = liveReflection;
+            if (ls == null || (!ls.innerLive && !ls.outerLive) || renderers.Count == 0) { DisposeLive(); return; }
+            if (_live == null) _live = new GlassLiveReflection(ls);
+            if (_glassArr.Length != renderers.Count) _glassArr = renderers.ToArray();
+
+            if (Time.unscaledTime >= _nextOutsideCheck) { _nextOutsideCheck = Time.unscaledTime + 0.25f; _outside = EvaluateOutside(); }
+            if (_helm == null && Time.unscaledTime >= _nextHelmFind) { _nextHelmFind = Time.unscaledTime + 2f; _helm = FindAnyObjectByType<CockpitHelm>(); }
+
+            Bounds ib = default, ob = default; bool hi = false, ho = false;
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (IsInner(r)) { if (hi) ib.Encapsulate(r.bounds); else { ib = r.bounds; hi = true; } }
+                else { if (ho) ob.Encapsulate(r.bounds); else { ob = r.bounds; ho = true; } }
+            }
+            if (!hi) ib = ho ? ob : new Bounds(transform.position, Vector3.one);
+            if (!ho) ob = ib;
+            Vector3? helmPoint = _helm != null ? _helm.transform.position : (Vector3?)null;
+            _live.Tick(dt, transform, _glassArr, ib, ob, helmPoint, _outside);
+        }
+
+        bool EvaluateOutside()
+        {
+            if (_outsideOverrideSet) return _outsideOverride;
+            var ls = liveReflection;
+            if (ls.forcePlayerInside) return false;
+            if (ls.forcePlayerOutside) return true;
+            var rig = PlayerRigLocator.Find();
+            if (rig == null || rig.Root == null) return false;
+            if (rig is IPlayerSeat seat && seat.Seated) return false;
+            if (SceneManager.GetActiveScene().name != SceneNames.ShipStarter) return true;
+            Vector3 c = _glassArr.Length > 0 && _glassArr[0] != null ? _glassArr[0].bounds.center : transform.position;
+            return (rig.Root.position - c).sqrMagnitude > outsideDistanceInShipScene * outsideDistanceInShipScene;
         }
 
         float Fade(float cur, float target, float dt)
@@ -198,8 +270,8 @@ namespace DMI.Xenoarch.Rendering
             if (renderers.Count == 0) return;
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
-            Vector3 grav = transform.TransformDirection(gravityLocal).normalized;
-            Vector3 air = transform.TransformDirection(airflowLocal).normalized;
+            Vector3 grav = ComputeGravity();
+            Vector3 air = ComputeAirflow();
 
             for (int i = 0; i < renderers.Count; i++)
             {
@@ -231,8 +303,62 @@ namespace DMI.Xenoarch.Rendering
                     _mpb.SetFloat(IdHud, hud);
                     _mpb.SetFloat(IdHeat, heat);
                 }
+                ApplyReflection(_mpb, r, inner);
                 r.SetPropertyBlock(_mpb);
             }
+        }
+
+        Vector3 ComputeGravity()
+        {
+            if (gravitySource == GravitySource.World)
+            {
+                var g = Physics.gravity;
+                if (g.sqrMagnitude > 1e-4f) return g.normalized;
+            }
+            return transform.TransformDirection(gravityLocal).normalized;
+        }
+
+        /// <summary>Direction the outside air moves across the glass: opposite the ship's velocity relative to the cabin. At rest it is only a fallback (the shader's airflow amount is 0).</summary>
+        Vector3 ComputeAirflow()
+        {
+            if (Application.isPlaying)
+            {
+                var d = SpaceFlightDirector.Instance;
+                if (d != null && d.Pilot != null)
+                {
+                    var v = d.Pilot.Velocity;
+                    if (v.sqrMagnitude > 0.25f)
+                        return transform.TransformDirection(Quaternion.Inverse(d.ShipRotation) * (-v)).normalized;
+                }
+            }
+            return transform.TransformDirection(airflowLocal).normalized;
+        }
+
+        void ApplyReflection(MaterialPropertyBlock mpb, Renderer r, bool inner)
+        {
+            var m = r.sharedMaterial;
+            float baseSrc = m != null && m.HasProperty(IdReflSource) ? m.GetFloat(IdReflSource) : 1f;
+            Texture tex = _live != null ? (inner ? _live.InnerTexture : _live.OuterTexture) : null;
+            if (tex == null)
+            {
+                mpb.SetFloat(IdReflSource, baseSrc);
+                mpb.SetVector(IdReflProbePos, Vector4.zero);
+                return;
+            }
+            mpb.SetFloat(IdReflSource, 2f);
+            mpb.SetTexture(IdReflCube, tex);
+            mpb.SetVector(IdReflCubeHdr, new Vector4(1f, 1f, 0f, 0f));
+            if (inner)
+            {
+                var p = _live.InnerProbePos;
+                mpb.SetVector(IdReflProbePos, new Vector4(p.x, p.y, p.z, 1f));
+                var c = _live.InnerBoxCenter;
+                mpb.SetVector(IdReflBoxCenter, new Vector4(c.x, c.y, c.z, 0f));
+                var h = _live.InnerBoxHalf;
+                mpb.SetVector(IdReflBoxHalf, new Vector4(h.x, h.y, h.z, 0f));
+                mpb.SetMatrix(IdReflBoxW2L, _live.InnerBoxW2L);
+            }
+            else mpb.SetVector(IdReflProbePos, Vector4.zero);   // exterior: infinite environment, no box
         }
 
         /// <summary>The cabin-facing pane: its material culls front faces (M_Xenoarch_Glass_Inner) or the mesh is named Interior.</summary>

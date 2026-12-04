@@ -2,7 +2,10 @@ fileFormatVersion: 2
 guid: 445b71af37b144b6a53a49daa92e5a50
 ShaderImporter:
   externalObjects: {}
-  defaultTextures: []
+  defaultTextures:
+  - _DropAtlas: {fileID: 2800000, guid: 9612b7472c4095641ab1edf0bdf70b2f, type: 3}
+  - _StreakTex: {fileID: 2800000, guid: 78962d45683ed344a9d285282c7db6d6, type: 3}
+  - _MicroDropTex: {fileID: 2800000, guid: 2e65b168c6ae71d4c9419cb0235db84c, type: 3}
   nonModifiableTextures: []
   userData: 
   assetBundleName: 
