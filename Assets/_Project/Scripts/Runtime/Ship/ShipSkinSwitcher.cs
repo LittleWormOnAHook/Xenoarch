@@ -8,7 +8,9 @@ namespace DMI.Xenoarch.Ship
     /// Swaps a vehicle's materials to a ShipSkinSet palette at runtime. Exterior renderers (path contains an exterior
     /// keyword and no interior keyword) get <see cref="exteriorWear"/>; everything else gets <see cref="interiorWear"/>.
     /// Only touches Renderer.sharedMaterials on this instance; remembers the originals so Stock restores them.
-    /// Does nothing in edit mode unless Apply is called from the context menu (that change is not saved by this script).
+    /// Edit mode: the Apply button / context menu records Undo and marks the scene or prefab dirty so the change is saved, and the originals are found again
+    /// from the skin set after a script reload (a fresh component used to forget them, which made Apply and Restore Stock do nothing).
+    /// The per-renderer wear level (useShaderWear) is a property block and is not saved by Unity; set the material's own Wear Level in the Ship Material Profile for a saved value.
     /// </summary>
     public sealed class ShipSkinSwitcher : MonoBehaviour
     {
@@ -41,7 +43,7 @@ namespace DMI.Xenoarch.Ship
             if (skinSet == null) return;
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
-                if (!_originals.TryGetValue(r, out var orig)) { orig = r.sharedMaterials; _originals[r] = orig; }
+                if (!_originals.TryGetValue(r, out var orig)) { orig = OriginalsOf(r.sharedMaterials); _originals[r] = orig; }
                 bool ext = IsExterior(r.transform);
                 var wear = ext ? exteriorWear : interiorWear;
                 var current = r.sharedMaterials;
@@ -55,7 +57,16 @@ namespace DMI.Xenoarch.Ship
                     mats[i] = m;
                     if (!changed && current[i] != m) changed = true;
                 }
-                if (changed) r.sharedMaterials = mats;
+                if (changed)
+                {
+#if UNITY_EDITOR
+                    if (!Application.isPlaying) UnityEditor.Undo.RecordObject(r, "Apply Ship Skin");
+#endif
+                    r.sharedMaterials = mats;
+#if UNITY_EDITOR
+                    if (!Application.isPlaying) MarkDirty(r);
+#endif
+                }
                 if (useShaderWear)
                 {
                     // per-renderer wear level without duplicating materials (note: property blocks opt out of SRP batching)
@@ -68,9 +79,46 @@ namespace DMI.Xenoarch.Ship
             }
         }
 
+        /// <summary>Stock materials for a renderer's current slots: through the skin set when it knows them, else unchanged.</summary>
+        Material[] OriginalsOf(Material[] current)
+        {
+            if (skinSet == null) return current;
+            var o = new Material[current.Length];
+            for (int i = 0; i < current.Length; i++) o[i] = skinSet.OriginalOf(current[i]);
+            return o;
+        }
+
+#if UNITY_EDITOR
+        void MarkDirty(Renderer r)
+        {
+            UnityEditor.EditorUtility.SetDirty(r);
+            if (UnityEditor.PrefabUtility.IsPartOfPrefabInstance(r)) UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(r);
+            var sc = r.gameObject.scene;
+            if (sc.IsValid() && sc.isLoaded && !UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(sc)) UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc);
+        }
+#endif
+
         [ContextMenu("Restore Stock")]
         public void Restore()
         {
+#if UNITY_EDITOR
+            if (_originals.Count == 0 && !Application.isPlaying && skinSet != null)
+            {
+                // fresh component after a script reload: rebuild the originals from the skin set
+                foreach (var r in GetComponentsInChildren<Renderer>(true))
+                {
+                    var cur = r.sharedMaterials; var orig = OriginalsOf(cur);
+                    if (orig.Length == cur.Length && !System.Linq.Enumerable.SequenceEqual(cur, orig))
+                    {
+                        UnityEditor.Undo.RecordObject(r, "Restore Stock Ship Materials");
+                        r.sharedMaterials = orig;
+                        MarkDirty(r);
+                    }
+                    r.SetPropertyBlock(null);
+                }
+                return;
+            }
+#endif
             foreach (var kv in _originals) if (kv.Key != null) { kv.Key.sharedMaterials = kv.Value; kv.Key.SetPropertyBlock(null); }
             _originals.Clear();
         }

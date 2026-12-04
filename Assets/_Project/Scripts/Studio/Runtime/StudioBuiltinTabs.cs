@@ -54,6 +54,10 @@ namespace DMI.Xenoarch.Studio
             Assets(ship, "Ship Definition", "DMI.Xenoarch.Galaxy.ShipDefinition");
             Res(ship, "Ship SFX", "XenoarchShipSfx");
             Assets(ship, "Ship Skins", "DMI.Xenoarch.Ship.ShipSkinSet");
+            Add(ship, "Ship Material Profile", StudioTargets.Assets("DMI.Xenoarch.Ship.ShipMaterialProfile"), "",
+                new HashSet<string> { "colorSets", "activeSet" },
+                "Every shader setting of the ship material in use (Colors, Specular / Smoothness, Wear, Edge Wear, Other). Pick the colour set and material, Capture and Apply in the profile's Inspector (or the ship's Skin Switcher). Edits here only change the profile; they reach the material through Apply, or immediately when Live Apply is on.",
+                o => { if (o is DMI.Xenoarch.Ship.ShipMaterialProfile p) p.ApplyLive(); });
             Scene(ship, "Console Power", "DMI.Xenoarch.Ship.ConsolePower", null);
             Scene(ship, "Console Screens: NAV + SYSTEMS", "DMI.Xenoarch.Ship.CockpitFtlDisplays", "Refresh intervals for the two FTL console screens (idle 5 s by default; live interval during a jump).");
             Scene(ship, "Console Screens: SPEED + GALAXY", "DMI.Xenoarch.Ship.HelmAuxDisplays", "Refresh intervals for the speed and galaxy console screens.");

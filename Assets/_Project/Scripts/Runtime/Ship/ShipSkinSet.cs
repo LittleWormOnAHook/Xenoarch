@@ -60,8 +60,9 @@ namespace DMI.Xenoarch.Ship
 
         Dictionary<Material, Entry> _byOriginal;
         Dictionary<Material, ScreenEntry> _screenByOriginal;
+        Dictionary<Material, Material> _variantToOriginal;
 
-        void OnEnable() { _byOriginal = null; _screenByOriginal = null; }
+        void OnEnable() { _byOriginal = null; _screenByOriginal = null; _variantToOriginal = null; }
 
         static readonly Dictionary<string, ShipSkinBucket> s_buckets = new Dictionary<string, ShipSkinBucket>();
 
@@ -69,7 +70,7 @@ namespace DMI.Xenoarch.Ship
         static void ResetBuckets() => s_buckets.Clear();
 
         /// <summary>Editor tooling: forget cached buckets / indexes after the set or its buckets were rebuilt.</summary>
-        public void InvalidateCaches() { _byOriginal = null; _screenByOriginal = null; s_buckets.Clear(); }
+        public void InvalidateCaches() { _byOriginal = null; _screenByOriginal = null; _variantToOriginal = null; s_buckets.Clear(); }
 
         ShipSkinBucket Bucket(string suffix)
         {
@@ -83,6 +84,54 @@ namespace DMI.Xenoarch.Ship
             return b;
         }
 
+        /// <summary>
+        /// The stock (vendor) material a skin variant (baked tier, dynamic or screen detail) was made from. Returns the material itself when it is
+        /// already an original or is not part of this set. Lets the Skin Switcher find the originals again after a script reload in edit mode.
+        /// </summary>
+        public Material OriginalOf(Material m)
+        {
+            if (m == null) return null;
+            if (_byOriginal == null) Index();
+            if (_byOriginal.ContainsKey(m) || _screenByOriginal.ContainsKey(m)) return m;
+            if (_variantToOriginal == null) BuildVariantIndex();
+            return _variantToOriginal.TryGetValue(m, out var o) ? o : m;
+        }
+
+        void BuildVariantIndex()
+        {
+            var map = new Dictionary<Material, Material>();
+            foreach (var e in entries)
+            {
+                if (e == null || e.original == null) continue;
+                if (e.variants != null) foreach (var v in e.variants) if (v != null && v.material != null) map[v.material] = e.original;
+                if (e.dynamic != null) foreach (var d in e.dynamic) if (d != null && d.material != null) map[d.material] = e.original;
+            }
+            foreach (var s in screens)
+            {
+                if (s == null || s.original == null) continue;
+                if (s.detailA != null) map[s.detailA] = s.original;
+                if (s.detailB != null) map[s.detailB] = s.original;
+                if (s.detailC != null) map[s.detailC] = s.original;
+            }
+            if (!string.IsNullOrEmpty(bucketFolder))
+            {
+                foreach (Palette pal in Enum.GetValues(typeof(Palette)))
+                {
+                    if (pal == Palette.Stock) continue;
+                    foreach (Wear w in Enum.GetValues(typeof(Wear))) AddBucket(map, Bucket(pal + "_" + w));
+                    AddBucket(map, Bucket(pal + "_Dynamic"));
+                }
+                foreach (ScreenDetail d in Enum.GetValues(typeof(ScreenDetail)))
+                    if (d != ScreenDetail.None) AddBucket(map, Bucket("Screen_" + d));
+            }
+            _variantToOriginal = map;
+        }
+
+        static void AddBucket(Dictionary<Material, Material> map, ShipSkinBucket b)
+        {
+            if (b == null) return;
+            foreach (var i in b.items) if (i.material != null && i.original != null) map[i.material] = i.original;
+        }
         void Index()
         {
             _byOriginal = new Dictionary<Material, Entry>();
