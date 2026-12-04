@@ -80,8 +80,9 @@ namespace DMI.Xenoarch.Studio
 
             // ---- 4. Space ------------------------------------------------------------------------------------
             const string space = "Space";
-            Scene(space, "Sun & Flare", "DMI.Xenoarch.Galaxy.SunDirector", "Sun light, disc and lens flare (scene component).",
-                _ => DMI.Xenoarch.Galaxy.SunDirector.Refresh());
+            Add(space, "Sun & Flare", FindSunTargets, "", null,
+                "Live in Play: in-flight star materials (Xenoarch/StarPlasma, StarCorona) and the parked/surface Sun Disc (Xenoarch/SunDisc), plus SunDirector light and flare sliders. The sun is built at runtime, so this tab has no targets in edit mode.",
+                o => { if (o is DMI.Xenoarch.Galaxy.SunDirector) DMI.Xenoarch.Galaxy.SunDirector.Refresh(); });
             Assets(space, "Planet Rings", "DMI.Xenoarch.SpaceFlight.RingSystemDefinition");
             Res(space, "Asteroid Belt", "Galaxy/BeltFieldProfile");
             Sfs(space, "Asteroids", "asteroids");
@@ -172,7 +173,7 @@ namespace DMI.Xenoarch.Studio
             // ---- 16. Core ------------------------------------------------------------------------------------
             Res("Core", "Game Config", "XenoarchConfig");
             Add("Core", "Studio Settings", () => new List<Object> { StudioPresetLibrary.Active }, "",
-                new HashSet<string> { "entries" }, "Runtime panel hotkey and preset scales.");
+                new HashSet<string> { "entries" }, "Editor window shortcut (default F12) and preset scales.");
 
             // ---- 17. Planned ---------------------------------------------------------------------------------
             const string planned = "Planned";
@@ -222,6 +223,23 @@ namespace DMI.Xenoarch.Studio
                 return cfg.playerPrefab.GetComponentsInChildren(t, true).Cast<Object>().ToList();
             };
             Add(category, title, targets, "", null, ShortType(typeName) + " (player prefab in edit mode, live player in Play).");
+        }
+
+        /// <summary>Runtime sun: live materials first (what you see in flight), then SunDirector sliders.</summary>
+        static List<Object> FindSunTargets()
+        {
+            var list = new List<Object>();
+            // Preferred order: corona/glow (prominences), photosphere, then the parked/surface disc.
+            string[] order = { "Xenoarch/StarCorona", "Xenoarch/StarPlasma", "Xenoarch/SunDisc" };
+            var mats = StudioTargets.MaterialsByShader(order)();
+            foreach (var name in order)
+                foreach (var o in mats)
+                {
+                    var m = o as Material;
+                    if (m != null && m.shader != null && m.shader.name == name) list.Add(m);
+                }
+            list.AddRange(StudioTargets.Scene("DMI.Xenoarch.Galaxy.SunDirector")());
+            return list;
         }
 
         static void Stub(string category, string title, string note)

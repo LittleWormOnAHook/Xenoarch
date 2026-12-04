@@ -4,7 +4,8 @@
     "references": [
         "DMI.Xenoarch.Studio",
         "DMI.Xenoarch.Runtime",
-        "DMI.Xenoarch.Planetary"
+        "DMI.Xenoarch.Planetary",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"

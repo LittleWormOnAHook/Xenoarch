@@ -121,6 +121,28 @@ namespace DMI.Xenoarch.Studio
             foreach (var p in parts) list.AddRange(p());
             return list;
         };
+
+        /// <summary>Live material instances (including runtime HideAndDontSave ones) whose shader name is in the list.</summary>
+        public static Func<List<Object>> MaterialsByShader(params string[] shaderNames) => () =>
+        {
+            var want = new HashSet<string>(shaderNames);
+            var list = new List<Object>();
+            var renderers = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include);
+            foreach (var r in renderers)
+            {
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null) continue;
+                foreach (var m in mats)
+                {
+                    if (m == null || m.shader == null || !want.Contains(m.shader.name)) continue;
+                    bool seen = false;
+                    for (int i = 0; i < list.Count; i++) if (ReferenceEquals(list[i], m)) { seen = true; break; }
+                    if (!seen) list.Add(m);
+                }
+            }
+            return list;
+        };
     }
 
     /// <summary>Which targets Studio may write. Studio never writes protected or vendor assets.</summary>

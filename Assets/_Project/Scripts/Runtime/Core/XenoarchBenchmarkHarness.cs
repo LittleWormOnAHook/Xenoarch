@@ -85,7 +85,7 @@ namespace DMI.Xenoarch.Core
     /// (FrameTimingManager, needs PlayerSettings.enableFrameTimingStats), GC allocation and collections, RAM / texture memory
     /// and collider + excavation counters, then writes JSON and Markdown. Idle cost while not recording: one key poll.
     /// Hotkeys (chosen to avoid F5/F7/F9/F10 which the game already uses): F6 start/stop, F8 next phase (switches to manual
-    /// phases), F11 toggle auto phase detection, F12 show/hide the status indicator.
+    /// phases), F11 toggle auto phase detection, Shift+F12 show/hide the status indicator.
     /// </summary>
     [DefaultExecutionOrder(10001)]
     public sealed class XenoarchBenchmarkHarness : MonoBehaviour
@@ -173,7 +173,7 @@ namespace DMI.Xenoarch.Core
             if (!_recording) return;
             if (kb.f8Key.wasPressedThisFrame) { _autoDetect = false; EnterPhase((_cur + 1) % PhaseNames.Length, "manual F8"); _nextLabel = 0f; }
             if (kb.f11Key.wasPressedThisFrame) { _autoDetect = !_autoDetect; _pendingPhase = -1; _nextLabel = 0f; }
-            if (kb.f12Key.wasPressedThisFrame) _showIndicator = !_showIndicator;
+            if (kb.f12Key.wasPressedThisFrame && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed)) _showIndicator = !_showIndicator;
         }
 
         void LateUpdate()
@@ -331,7 +331,7 @@ namespace DMI.Xenoarch.Core
             _acc[0].visits = 1; _acc[0].enterTime = _startTime;
             _acc[0].enterGc0 = GC.CollectionCount(0); _acc[0].enterGc1 = GC.CollectionCount(1); _acc[0].enterGc2 = GC.CollectionCount(2);
             SampleMemory(_acc[0]); _acc[0].allocStart = LastAllocMB; _acc[0].texStart = LastTexMB;
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[Benchmark] RECORDING started ({0}). F6 stop, F8 next phase, F11 auto-detect, F12 indicator.", Application.isEditor ? "EDITOR - not a player baseline" : "player");
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[Benchmark] RECORDING started ({0}). F6 stop, F8 next phase, F11 auto-detect, Shift+F12 indicator.", Application.isEditor ? "EDITOR - not a player baseline" : "player");
         }
 
         void StopRecording(string by)
@@ -624,7 +624,7 @@ namespace DMI.Xenoarch.Core
             double t = now - _startTime;
             sb.Append("REC ").Append(PhaseNames[_cur]).Append(_autoDetect ? " [auto] " : " [manual] ")
               .Append(((int)t / 60).ToString("00")).Append(':').Append(((int)t % 60).ToString("00"))
-              .Append("  F6 stop | F8 next | F11 auto | F12 hide");
+              .Append("  F6 stop | F8 next | F11 auto | Shift+F12 hide");
             if (Application.isEditor) sb.Append("  (EDITOR)");
             _indicator = sb.ToString();
         }

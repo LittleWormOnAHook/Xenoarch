@@ -38,6 +38,8 @@ namespace DMI.Xenoarch.Studio.EditorTools
             StudioHooks.CreateOrSaveLibrary = SaveLibrary;
             EditorApplication.update -= Poll;
             EditorApplication.update += Poll;
+            EditorApplication.update -= PollHotkey;
+            EditorApplication.update += PollHotkey;
         }
 
         static List<Object> FindAssets(Type t)
@@ -84,6 +86,8 @@ namespace DMI.Xenoarch.Studio.EditorTools
             if (File.Exists(AuditTrigger)) { File.Delete(AuditTrigger); WriteAudit(); }
             if (File.Exists(GlassTrigger)) { File.Delete(GlassTrigger); Debug.Log("[Studio] " + CreateGlassProfile()); }
         }
+
+        static void PollHotkey() => XenoarchStudioWindow.PollHotkey();
 
         // ---- P0 audit -------------------------------------------------------------------------------------------
         [MenuItem("Tools/Xenoarch Studio Utilities/Write Field Audit", priority = 2001)]

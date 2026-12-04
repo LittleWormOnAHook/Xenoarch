@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.ShortcutManagement;
 using UnityEditor.SceneManagement;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -37,6 +38,49 @@ namespace DMI.Xenoarch.Studio.EditorTools
             w.titleContent = new GUIContent("Xenoarch Studio");
             w.minSize = new Vector2(760, 420);
             w.Show();
+            w.Focus();
+        }
+
+        /// <summary>
+        /// F12 (default, changeable in Studio Settings): open and focus the window, or close it if it already has focus.
+        /// The Shortcut covers edit mode and editor-focused Play; <see cref="PollHotkey"/> covers Play with the Game view focused.
+        /// </summary>
+        [Shortcut("Xenoarch/Toggle Studio", KeyCode.F12)]
+        public static void Toggle()
+        {
+            if (EditorApplication.timeSinceStartup - _lastToggle < 0.12) return;
+            _lastToggle = EditorApplication.timeSinceStartup;
+            if (HasOpenInstances<XenoarchStudioWindow>())
+            {
+                var w = GetWindow<XenoarchStudioWindow>(false, "Xenoarch Studio", false);
+                if (focusedWindow == w) w.Close();
+                else w.Focus();
+            }
+            else Open();
+        }
+
+        static double _lastToggle;
+        static bool _hotkeyHeld;
+
+        /// <summary>Called from editor update so F12 still fires when the Game view has focus in Play.</summary>
+        public static void PollHotkey()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            if (EditorGUIUtility.editingTextField) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return;
+            var key = UnityEngine.InputSystem.Key.F12;
+            var lib = StudioPresetLibrary.Active;
+            if (lib != null) key = lib.runtimeToggleKey;
+            if (key == UnityEngine.InputSystem.Key.None) return;
+            bool mods = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed
+                        || kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed
+                        || kb.leftAltKey.isPressed || kb.rightAltKey.isPressed
+                        || kb.leftMetaKey.isPressed || kb.rightMetaKey.isPressed;
+            bool down = kb[key].isPressed;
+            bool want = down && !mods;
+            if (want && !_hotkeyHeld) Toggle();
+            _hotkeyHeld = want;
         }
 
         void OnEnable()

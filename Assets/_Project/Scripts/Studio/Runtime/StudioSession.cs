@@ -9,10 +9,10 @@ using Object = UnityEngine.Object;
 namespace DMI.Xenoarch.Studio
 {
     /// <summary>
-    /// Edit / preset / snapshot / save logic shared by the Editor window and the (future) in-game panel.
-    /// Editor: edits go straight to the asset with Undo; Save writes the asset.
-    /// Players: edits are live; Save writes only the values that differ from Default to
-    /// persistentDataPath/XenoarchStudio/overrides.json, re-applied on every scene load.
+    /// Edit / preset / snapshot / save logic used by the Xenoarch Studio editor window.
+    /// There is no in-game / in-build panel. Editor: edits go straight to the asset with Undo; Save writes the asset.
+    /// Optional player JSON overrides (no UI): if a file is present at
+    /// persistentDataPath/XenoarchStudio/overrides.json, it is re-applied on every scene load in player builds only.
     /// </summary>
     public static class StudioSession
     {

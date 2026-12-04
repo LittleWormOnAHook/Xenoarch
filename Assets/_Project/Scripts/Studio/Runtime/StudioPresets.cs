@@ -27,11 +27,9 @@ namespace DMI.Xenoarch.Studio
         public const string ResourcePath = "Studio/XenoarchStudioPresets";
         public const string AssetPath = "Assets/_Project/Resources/Studio/XenoarchStudioPresets.asset";
 
-        [Header("Runtime panel")]
-        [Tooltip("Key that toggles the in-game Studio panel (players and Play mode). F12 is also the benchmark harness indicator toggle in Editor / Development builds.")]
+        [Header("Editor shortcut")]
+        [Tooltip("Key that toggles the Xenoarch Studio editor window in edit mode and in Play (when the Game view has focus). Default F12. Shift+F12 is the benchmark indicator.")]
         public Key runtimeToggleKey = Key.F12;
-        [Tooltip("Allow the in-game panel in release builds (not only the Editor and Development builds).")]
-        public bool runtimePanelInReleaseBuilds = true;
 
         [Header("Presets")]
         [Tooltip("Subtle preset multiplies 'amount' values (intensity, strength, opacity, ...) of the Default by this.")]
