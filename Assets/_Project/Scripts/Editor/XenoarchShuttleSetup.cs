@@ -13,14 +13,15 @@ using UnityEngine.SceneManagement;
 namespace DMI.Xenoarch.EditorTools
 {
     /// <summary>
-    /// Phase 1C batch 3B: shuttle landings. Points ShipDefinition.shuttlePrefab at the Creepy Cat Mark_2 Shuttle (read
+    /// Phase 1C batch 3B: shuttle landings. Points ShipDefinition.shuttlePrefab at the project Mark_2 Shuttle (read
     /// only, instantiated at runtime), measures its footprint, and places one <see cref="LandingZone"/> marker per dig
     /// site (+ a base zone) in the planet scenes by auto-pick. Existing markers are never moved; scenes with unsaved
     /// changes are skipped.
     /// </summary>
     public static class XenoarchShuttleSetup
     {
-        public const string ShuttlePrefabPath = "Assets/_Creepy_Cat/_3D Scifi Kit Vol 3/Prefabs/Props/_Update 1.05-Spaceship Akorn/_Spaceship/Mark_2 Shuttle.prefab";
+        public const string ShuttlePrefabPath = "Assets/_Project/Prefabs/Vehicles and Ships/Mark_2 Shuttle.prefab";
+        public const string LegacyVendorShuttlePrefabPath = "Assets/_Creepy_Cat/_3D Scifi Kit Vol 3/Prefabs/Props/_Update 1.05-Spaceship Akorn/_Spaceship/Mark_2 Shuttle.prefab";
         public const string MarkerRoot = "LandingZones";
         static readonly string[] Scenes = { SceneNames.MoonExcavation01, SceneNames.MarsExcavation01 };
 
@@ -41,7 +42,7 @@ namespace DMI.Xenoarch.EditorTools
             if (ship.shuttlePrefab == null)
             {
                 ship.shuttlePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShuttlePrefabPath);
-                log.AppendLine(ship.shuttlePrefab != null ? "Shuttle: ShipDefinition.shuttlePrefab -> Mark_2 Shuttle (vendor prefab referenced, not edited)" : $"Shuttle: {ShuttlePrefabPath} not found");
+                log.AppendLine(ship.shuttlePrefab != null ? "Shuttle: ShipDefinition.shuttlePrefab -> Mark_2 Shuttle (project prefab referenced, not edited)" : $"Shuttle: {ShuttlePrefabPath} not found");
                 dirty = true;
             }
             if (ship.landingRules.angles <= 0) { ship.landingRules = LandingZonePicker.Rules.Default; dirty = true; }
@@ -145,7 +146,7 @@ namespace DMI.Xenoarch.EditorTools
             var config = AssetDatabase.LoadAssetAtPath<XenoarchConfig>(XenoarchSetup.ConfigPath);
             var ship = config != null ? config.starterShip : null;
             bool prefabOk = ship != null && ship.shuttlePrefab != null && AssetDatabase.GetAssetPath(ship.shuttlePrefab) == ShuttlePrefabPath;
-            check(prefabOk && ship.shuttleFootprint > 1f, $"3B shuttle: Mark_2 Shuttle referenced by the ship definition (footprint {(ship != null ? ship.shuttleFootprint : 0f):0.0} m)");
+            check(prefabOk && ship.shuttleFootprint > 1f, $"3B shuttle: project Mark_2 Shuttle referenced by the ship definition (footprint {(ship != null ? ship.shuttleFootprint : 0f):0.0} m)");
 
             var st = new ShipState { shuttleSiteId = "site.test" };
             check(JsonUtility.FromJson<ShipState>(JsonUtility.ToJson(st)).shuttleSiteId == "site.test", "3B shuttle: chosen landing site is saved with the ship state");

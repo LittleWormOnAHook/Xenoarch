@@ -76,7 +76,19 @@ namespace DMI.Xenoarch.EditorTools
                 string srcPath = src != null ? AssetDatabase.GetAssetPath(src) : "(not a prefab instance)";
                 if (ship != null)
                 {
-                    if (src != null && ship.shuttlePrefab != src) { ship.shuttlePrefab = src; log.AppendLine($"Hookup: landed shuttle prefab set to the bay shuttle's prefab {srcPath}"); }
+                    if (src != null && ship.shuttlePrefab != src)
+                    {
+                        string cur = ship.shuttlePrefab != null ? AssetDatabase.GetAssetPath(ship.shuttlePrefab) : null;
+                        // Only fill a missing reference, or migrate off the vendor prefab. Do not overwrite a deliberate
+                        // project-prefab assignment with whatever shuttle is currently in the bay.
+                        if (ship.shuttlePrefab == null || cur == XenoarchShuttleSetup.LegacyVendorShuttlePrefabPath)
+                        {
+                            ship.shuttlePrefab = src;
+                            log.AppendLine($"Hookup: landed shuttle prefab set to the bay shuttle's prefab {srcPath}");
+                        }
+                        else
+                            log.AppendLine($"Hookup: left ShipDefinition.shuttlePrefab at {cur} (not overwritten by bay shuttle {srcPath})");
+                    }
                     ship.shuttleScale = g.transform.localScale.x;
                     EditorUtility.SetDirty(ship);
                 }

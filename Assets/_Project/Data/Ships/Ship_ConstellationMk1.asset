@@ -40,7 +40,7 @@ MonoBehaviour:
   ftlAudio: {fileID: 0}
   landingSeconds: 8
   takeoffSeconds: 5
-  shuttlePrefab: {fileID: 374756466884460148, guid: a82e2fcd0b717284cbf3e14ab9fae8de, type: 3}
+  shuttlePrefab: {fileID: 7619202809543351088, guid: c37842d524e3cb54589a450f943e575b, type: 3}
   shuttleFootprint: 12.5
   shuttleYawOffset: 0
   shuttleScale: 0.6957008
