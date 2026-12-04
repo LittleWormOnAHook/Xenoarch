@@ -21,8 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         public static SpacePostProcess Instance { get; private set; }
 
-        Volume _view, _cabinProtect, _landedExterior;
-        VolumeProfile _cockpit, _chase, _surface, _protect, _landedProf;
+        Volume _view, _cabinProtect, _landedExterior, _bloomGuard;
+        VolumeProfile _cockpit, _chase, _surface, _protect, _landedProf, _bloomGuardProf;
         bool _fogOurs;
         bool _savedFog;
         float _savedDensity;
@@ -98,6 +98,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // leaves 3P chase / surfaces on their existing profiles.
             bool cabinProtect = flying && !third && (p == null || !p.spaceCockpitClear);
             EnsureCabinProtect(cabinProtect, p);
+            EnsureBloomGuard(cabinProtect);
             // t794: on foot outside the landed ship the 1P helm grade (bloom 0.82, scatter 0.55, contrast 0) still applied,
             // because the space camera stays on. The big sunlit regolith area blooms into a grey veil over the whole frame and
             // lifts the shadow under the hull. Outside, use a tight bloom and the interior grade's contrast instead.
@@ -252,6 +253,37 @@ namespace DMI.Xenoarch.SpaceFlight
             }
         }
 
+
+        /// <summary>Caps 1P helm bloom so HDR sun/corona pixels cannot wash the glass and cabin.
+        /// Overrides VP_Ship_1PHelm intensity (0.82) without editing that asset or VP_CC_Profile_A_2018.</summary>
+        void EnsureBloomGuard(bool on)
+        {
+            if (on && _bloomGuard == null)
+            {
+                var go = new GameObject("[Cabin Bloom Guard]");
+                go.transform.SetParent(transform, false);
+                _bloomGuard = go.AddComponent<Volume>();
+                _bloomGuard.isGlobal = true;
+                _bloomGuard.weight = 1f;
+                _bloomGuardProf = ScriptableObject.CreateInstance<VolumeProfile>();
+                _bloomGuardProf.name = "VP_CabinBloomGuard (runtime)";
+                _bloomGuardProf.hideFlags = HideFlags.HideAndDontSave;
+                var bl = _bloomGuardProf.Add<Bloom>(true);
+                bl.threshold.Override(1.8f);
+                bl.intensity.Override(0.3f);
+                bl.scatter.Override(0.45f);
+                bl.clamp.Override(8f);
+                bl.tint.Override(Color.white);
+                bl.highQualityFiltering.Override(true);
+                _bloomGuard.sharedProfile = _bloomGuardProf;
+            }
+            if (_bloomGuard != null)
+            {
+                _bloomGuard.priority = 6f; // above helm 1P (5)
+                _bloomGuard.enabled = on;
+            }
+        }
+
         void EnsureLandedExterior(bool on, SpaceFlightSettings.PostProcessSettings p)
         {
             if (on && _landedExterior == null)
@@ -400,6 +432,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_surface != null) Destroy(_surface);
             if (_protect != null) Destroy(_protect);
             if (_landedProf != null) Destroy(_landedProf);
+            if (_bloomGuardProf != null) Destroy(_bloomGuardProf);
         }
     }
 }
