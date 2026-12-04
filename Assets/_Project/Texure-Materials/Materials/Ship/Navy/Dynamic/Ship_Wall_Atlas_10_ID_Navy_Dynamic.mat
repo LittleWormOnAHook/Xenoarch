@@ -20,7 +20,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Wall_Atlas_10_ID
+  m_Name: Ship_Wall_Atlas_10_ID_Navy_Dynamic
   m_Shader: {fileID: 4800000, guid: 9ec849e464da4f7fa81d559953ffb9a4, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
