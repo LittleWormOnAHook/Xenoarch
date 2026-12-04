@@ -7,6 +7,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.Rendering
@@ -128,12 +129,35 @@ namespace DMI.Xenoarch.Rendering
                 desc.height = Mathf.Max(1, desc.height / _down);
                 desc.clearBuffer = false;
                 desc.msaaSamples = MSAASamples.None;
+                desc.bindTextureMS = false;
                 var color = renderGraph.CreateTexture(desc);
                 renderGraph.AddBlitPass(resources.cameraColor, color, Vector2.one, Vector2.zero, passName: "Glass SSR Color Copy");
 
                 var ssr = frameData.GetOrCreate<SsrFrameData>();
                 ssr.color = color;
-                ssr.depth = resources.cameraDepth;
+                ssr.depth = TextureHandle.nullHandle;
+
+                // Sampleable depth must be a unique texture. Aliasing resources.cameraDepth made the
+                // draw pass both UseTexture and SetRenderAttachmentDepth on _CameraDepthAttachment,
+                // which throws and resets the URP render graph (loading UI freezes at 27%).
+                TextureHandle depthSrc = resources.cameraDepthTexture.IsValid()
+                    ? resources.cameraDepthTexture
+                    : resources.cameraDepth;
+                if (!depthSrc.IsValid()) return;
+
+                var depthDesc = renderGraph.GetTextureDesc(depthSrc);
+                if (GraphicsFormatUtility.IsDepthStencilFormat(depthDesc.format) || depthDesc.format == GraphicsFormat.None)
+                    depthDesc.format = GraphicsFormat.R32_SFloat;
+                depthDesc.name = "_XenoSSRDepth";
+                depthDesc.width = Mathf.Max(1, depthDesc.width / _down);
+                depthDesc.height = Mathf.Max(1, depthDesc.height / _down);
+                depthDesc.clearBuffer = false;
+                depthDesc.msaaSamples = MSAASamples.None;
+                depthDesc.bindTextureMS = false;
+                depthDesc.isShadowMap = false;
+                var depth = renderGraph.CreateTexture(depthDesc);
+                renderGraph.AddBlitPass(depthSrc, depth, Vector2.one, Vector2.zero, passName: "Glass SSR Depth Copy");
+                ssr.depth = depth;
             }
         }
 
@@ -211,9 +235,14 @@ namespace DMI.Xenoarch.Rendering
                     pass.edge = _edge;
                     pass.draws = draws;
                     builder.UseTexture(ssr.color, AccessFlags.Read);
-                    if (ssr.depth.IsValid()) builder.UseTexture(ssr.depth, AccessFlags.Read);
+                    bool sampleDepth = ssr.depth.IsValid();
+                    bool attachDepth = resources.cameraDepth.IsValid();
+                    if (sampleDepth && attachDepth && ssr.depth.Equals(resources.cameraDepth))
+                        sampleDepth = false;
+                    if (sampleDepth) builder.UseTexture(ssr.depth, AccessFlags.Read);
+                    else pass.depth = TextureHandle.nullHandle;
                     builder.SetRenderAttachment(resources.cameraColor, 0, AccessFlags.Write);
-                    if (resources.cameraDepth.IsValid())
+                    if (attachDepth)
                         builder.SetRenderAttachmentDepth(resources.cameraDepth, AccessFlags.Read);
                     builder.SetRenderFunc((PassData data, RasterGraphContext ctx) =>
                     {
