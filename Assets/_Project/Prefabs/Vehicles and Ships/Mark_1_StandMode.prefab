@@ -33708,6 +33708,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b1e8d3d58dff7149a796ceaf6bd128e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Rendering.XenoarchGlassFX
+  profile: {fileID: 11400000, guid: 76c72e18a3323154c8ca750a95ce8082, type: 2}
   renderers:
   - {fileID: 3493674612808341470}
   - {fileID: 1528362238424005357}

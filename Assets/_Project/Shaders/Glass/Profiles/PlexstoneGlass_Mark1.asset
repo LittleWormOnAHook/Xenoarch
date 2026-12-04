@@ -1,0 +1,108 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80358481fc2d3da4b8a99e3702e54f8b, type: 3}
+  m_Name: PlexstoneGlass_Mark1
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Rendering.XenoarchGlassProfile
+  effectsIntensity: 1
+  autoFromBody: 1
+  fadeInSeconds: 6
+  fadeOutSeconds: 10
+  coldRangeC: {x: 5, y: -70}
+  airlessColdReachMeters: 20000
+  airflowFullSpeed: 150
+  cracks:
+    enabled: 1
+    maxActive: 4
+    stormImpactsPerMinute: 5
+    beltImpactsPerMinute: 9
+    ringImpactsPerMinute: 6
+    atmosphereFlightImpactsPerMinute: 2
+    speedForFullRate: 300
+    sizeMeters: {x: 0.45, y: 1.5}
+    webMix: {x: 0.2, y: 1}
+    innerVisibility: 0.75
+    crackColor: {r: 0.9, g: 0.95, b: 1, a: 1}
+    shimmerColor: {r: 0.4, g: 0.9, b: 1, a: 1}
+    lineWidth: 0.01
+    shimmerStrength: 1.5
+    growSeconds: 0.18
+    healDelay: 4
+    healDuration: 6
+    impactClip: {fileID: 0}
+    healClip: {fileID: 0}
+    impactVolume: 0.8
+    healVolume: 0.35
+    spatialBlend: 0.45
+    pitchRange: {x: 0.9, y: 1.1}
+  flight:
+    enabled: 1
+    entryHeatFullSpeed: 900
+    entryHeatGain: 4
+    plasmaColor: {r: 1.6, g: 0.62, b: 0.2, a: 1}
+    plasmaBodyTint: 0.3
+    plasmaStreaks: 0.55
+    heatRiseFall: {x: 1.5, y: 0.35}
+    heatDriesRain: 0.85
+    heatMeltsFrost: 0.95
+    solarColor: {r: 1.5, g: 0.78, b: 0.35, a: 1}
+    solarHeatGain: 0.9
+    ionBoostColor: {r: 0.7, g: 0.9, b: 1.3, a: 1}
+    sublightColor: {r: 1.3, g: 1, b: 0.45, a: 1}
+    ftlColor: {r: 0.5, g: 0.75, b: 2, a: 1}
+    ionBoostStreaks: 0.22
+    sublightStreaks: 0.55
+    ftlWindupStreaks: 0.4
+    ftlSpoolStreaks: 0.6
+    ftlJumpStreaks: 1
+    ftlDropFadeSeconds: 2.5
+    warpRiseFall: {x: 2, y: 1.2}
+    fadeSpaceStreaksInAtmosphere: 1
+    cloudWetness: 0.6
+    descentCondensation: 0.55
+    windAirflow: 0.5
+    kickRangeMeters: 90
+    kickFullMeters: 8
+    kickStrength: 0.85
+    touchdownBurst: 1
+    burstSeconds: 5
+    settleSeconds: 14
+    mudWhenRaining: 0.8
+  innerFrost: 0.5
+  gravitySource: 0
+  liveReflection:
+    innerLive: 1
+    outerLive: 1
+    outerOnlyWhenOutside: 1
+    forcePlayerOutside: 0
+    forcePlayerInside: 0
+    innerResolution: 128
+    outerResolution: 128
+    facesPerSecond: 30
+    releaseDelaySeconds: 6
+    captureShadows: 0
+    innerMask:
+      serializedVersion: 2
+      m_Bits: 4294967263
+    innerPointOffset: {x: 0, y: 1.2, z: 0}
+    innerFarClip: 40
+    cabinBoxSize: {x: 10, y: 6, z: 16}
+    cabinBoxCenterOffset: {x: 0, y: 0, z: 0}
+    outerMask:
+      serializedVersion: 2
+      m_Bits: 4294967263
+    outerPointOffset: {x: 0, y: 2, z: 4}
+    outerFarClip: 3000
+  outsideDistanceInShipScene: 40
+  moistureFromTemperature: 0
+  cabinTemperatureC: 21
+  cabinHumidity: 0.6
+  fallbackOutsideC: -20

@@ -1,0 +1,20 @@
+{
+    "name": "DMI.Xenoarch.Studio.Editor",
+    "rootNamespace": "DMI.Xenoarch.Studio.EditorTools",
+    "references": [
+        "DMI.Xenoarch.Studio",
+        "DMI.Xenoarch.Runtime",
+        "DMI.Xenoarch.Planetary"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

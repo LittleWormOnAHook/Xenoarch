@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: XenoarchStudioPresets
+  m_EditorClassIdentifier: DMI.Xenoarch.Studio:DMI.Xenoarch.Studio:StudioPresetLibrary
+  runtimeToggleKey: 105
+  runtimePanelInReleaseBuilds: 1
+  subtleScale: 0.5
+  extremeScale: 2.5
+  entries: []

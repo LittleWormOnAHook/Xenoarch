@@ -61,6 +61,10 @@ namespace DMI.Xenoarch.Rendering
 
         public enum GravitySource { World, Cabin }
 
+        [Header("Profile (Xenoarch Studio)")]
+        [Tooltip("Optional settings asset edited in Xenoarch Studio. When set, it drives this component in Play mode (climate, cracks, flight wiring, live reflections, condensation). Edit mode keeps using the fields below.")]
+        public XenoarchGlassProfile profile;
+
         [Header("Targets")]
         [Tooltip("Glass renderers to drive. Empty = every child renderer whose material uses Xenoarch/Glass.")]
         public List<Renderer> renderers = new List<Renderer>();
@@ -238,6 +242,28 @@ namespace DMI.Xenoarch.Rendering
             _nextBodySample = 0f;
         }
 
+        /// <summary>Play mode: take the settings from <see cref="profile"/> (shares its nested settings objects, so Studio edits are live).</summary>
+        void ApplyProfile()
+        {
+            var p = profile;
+            if (!ReferenceEquals(cracks, p.cracks) || !ReferenceEquals(flight, p.flight) || !ReferenceEquals(liveReflection, p.liveReflection))
+            {
+                cracks = p.cracks ?? new GlassCrackSettings();
+                flight = p.flight ?? new GlassFlightSettings();
+                liveReflection = p.liveReflection ?? new GlassLiveReflectionSettings();
+                if (_cracks != null) { _cracks.Dispose(); _cracks = null; }
+                if (_flightSensor != null) { _flightSensor.Reset(); _flightSensor = null; }
+                _flightLive = false;
+                DisposeLive();
+            }
+            effectsIntensity = p.effectsIntensity; autoFromBody = p.autoFromBody;
+            fadeInSeconds = p.fadeInSeconds; fadeOutSeconds = p.fadeOutSeconds; coldRangeC = p.coldRangeC;
+            airlessColdReachMeters = p.airlessColdReachMeters; airflowFullSpeed = p.airflowFullSpeed;
+            innerFrost = p.innerFrost; gravitySource = p.gravitySource; outsideDistanceInShipScene = p.outsideDistanceInShipScene;
+            moistureFromTemperature = p.moistureFromTemperature; cabinTemperatureC = p.cabinTemperatureC;
+            cabinHumidity = p.cabinHumidity; fallbackOutsideC = p.fallbackOutsideC;
+        }
+
         void OnDisable()
         {
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
@@ -253,6 +279,7 @@ namespace DMI.Xenoarch.Rendering
         void LateUpdate()
         {
             bool play = Application.isPlaying;
+            if (play && profile != null) ApplyProfile();
             float dt = play ? Time.unscaledDeltaTime : 0f;
 
             float tgtWet = wetness, tgtCold = cold, tgtAir = airflow;

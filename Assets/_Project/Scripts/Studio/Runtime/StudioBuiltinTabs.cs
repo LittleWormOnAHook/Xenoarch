@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace DMI.Xenoarch.Studio
+{
+    /// <summary>
+    /// Every built-in Studio tab, main systems first. Types are looked up by name so a renamed or missing system
+    /// turns its tab empty instead of breaking the build. Planned systems are registered as stubs.
+    /// </summary>
+    public static class StudioBuiltinTabs
+    {
+        const string SFS = "DMI.Xenoarch.SpaceFlight.SpaceFlightSettings";
+        const string SfsResource = "Space/SpaceFlightSettings";
+
+        static int _order;
+
+        static readonly string[] SfsSections =
+        {
+            "general", "ion", "sublight", "ftl", "emergencyFuel", "alertLights", "scale", "cameras", "keys", "thrusters",
+            "thrusterAudio", "targeting", "docking", "stations", "asteroids", "shields", "hull", "solarHeat", "postProcess",
+            "reveal", "hud", "planetMesh", "approachScale", "starTracers", "arrivalHold", "planetaryCollision",
+        };
+
+        public static void RegisterAll()
+        {
+            _order = 0;
+
+            // ---- 1. Ship & Flight ----------------------------------------------------------------------------
+            const string flight = "Ship & Flight";
+            Sfs(flight, "Sublight", "sublight");
+            Sfs(flight, "Ion Boost", "ion");
+            Sfs(flight, "FTL / Warp", "ftl");
+            Scene(flight, "FTL Jump Sequence", "DMI.Xenoarch.Ship.ShipFtlSequence", "Cockpit FTL sequence (scene component; Play-mode edits are runtime only).");
+            Sfs(flight, "Flight General", "general");
+            Add(flight, "Flight Feel & G-LOC", StudioTargets.Resource(SfsResource), "", new HashSet<string>(SfsSections),
+                "SpaceFlightSettings fields outside the named sections (boost, F3 feel, mouse pitch, muffle, landing pad, low-altitude cap, reticle, G-LOC).");
+            Sfs(flight, "Cameras", "cameras");
+            Sfs(flight, "Thruster FX", "thrusters");
+            Sfs(flight, "Thruster Audio", "thrusterAudio");
+            Sfs(flight, "Scale", "scale");
+            Sfs(flight, "Keys", "keys");
+
+            const string ship = "Ship Systems";
+            Sfs(ship, "Hull", "hull");
+            Sfs(ship, "Shields", "shields");
+            Sfs(ship, "Sol Solar Heat", "solarHeat");
+            Sfs(ship, "Alert Lights", "alertLights");
+            Sfs(ship, "Emergency Fuel Freighter", "emergencyFuel");
+            Sfs(ship, "Docking", "docking");
+            Sfs(ship, "Stations", "stations");
+            Assets(ship, "Ship Definition", "DMI.Xenoarch.Galaxy.ShipDefinition");
+            Res(ship, "Ship SFX", "XenoarchShipSfx");
+            Assets(ship, "Ship Skins", "DMI.Xenoarch.Ship.ShipSkinSet");
+            Scene(ship, "Console Power", "DMI.Xenoarch.Ship.ConsolePower", null);
+            Scene(ship, "Shuttle Lift", "DMI.Xenoarch.Ship.ShuttleLift", null);
+
+            // ---- 2. Landing ----------------------------------------------------------------------------------
+            const string landing = "Landing & Approach";
+            Sfs(landing, "Approach Scale", "approachScale");
+            Sfs(landing, "Arrival Hold", "arrivalHold");
+            Sfs(landing, "Planetary Collision", "planetaryCollision");
+            Sfs(landing, "Planet Mesh", "planetMesh");
+            Sfs(landing, "Reveal", "reveal");
+            Scene(landing, "Landing Zones", "DMI.Xenoarch.Exploration.LandingZone", null);
+
+            // ---- 3. Planets & Terrain ------------------------------------------------------------------------
+            const string planets = "Planets & Terrain";
+            Assets(planets, "Planet Height Profiles", "DMI.Xenoarch.Galaxy.PlanetHeightProfile");
+            Res(planets, "Planet Surfaces", "World/PlanetSurfaceCatalog");
+            Res(planets, "Europa Ice", "World/EuropaIceProfile");
+            Res(planets, "Rock Scatter", "World/RockScatterProfile");
+            Assets(planets, "Strata", "DMI.Xenoarch.Materials.StrataProfile");
+            Assets(planets, "Celestial Bodies", "DMI.Xenoarch.Galaxy.CelestialBodyDefinition");
+            Assets(planets, "Environments", "DMI.Xenoarch.Galaxy.EnvironmentProfile");
+            Assets(planets, "Star Systems", "DMI.Xenoarch.Galaxy.StarSystemDefinition");
+            Assets(planets, "Galaxy", "DMI.Xenoarch.Galaxy.GalaxyDefinition");
+
+            // ---- 4. Space ------------------------------------------------------------------------------------
+            const string space = "Space";
+            Scene(space, "Sun & Flare", "DMI.Xenoarch.Galaxy.SunDirector", "Sun light, disc and lens flare (scene component).",
+                _ => DMI.Xenoarch.Galaxy.SunDirector.Refresh());
+            Assets(space, "Planet Rings", "DMI.Xenoarch.SpaceFlight.RingSystemDefinition");
+            Res(space, "Asteroid Belt", "Galaxy/BeltFieldProfile");
+            Sfs(space, "Asteroids", "asteroids");
+            Sfs(space, "Star Tracers", "starTracers");
+            Assets(space, "Orbit Views", "DMI.Xenoarch.Galaxy.OrbitViewDefinition");
+
+            // ---- 5. Weather ----------------------------------------------------------------------------------
+            const string weather = "Weather";
+            Assets(weather, "Weather Profiles", "DMI.Xenoarch.Weather.WeatherProfile");
+            Res(weather, "Weather Catalog", "Weather/WeatherCatalog");
+
+            // ---- 6. HUD --------------------------------------------------------------------------------------
+            const string hud = "HUD";
+            Sfs(hud, "Flight HUD & Star Map", "hud");
+            Sfs(hud, "Targeting", "targeting");
+
+            // ---- 7. Player -----------------------------------------------------------------------------------
+            const string player = "Player";
+            Player(player, "Lighting & Battery", "DMI.Xenoarch.Lighting.PlayerLighting");
+            Player(player, "Movement", "DMI.Xenoarch.Player.FirstPersonController");
+            Player(player, "Body", "DMI.Xenoarch.Player.PlayerBody");
+            Player(player, "Arms", "DMI.Xenoarch.Player.FirstPersonArms");
+            Player(player, "Footsteps", "DMI.Xenoarch.Footsteps.PlayerFootsteps");
+            Player(player, "Interaction", "DMI.Xenoarch.Interaction.Interactor");
+            Res(player, "Held Tools", "Tools/HeldToolCatalog");
+            Res(player, "Footstep Surfaces", "Footsteps/XA_FootstepSurfaceMap");
+
+            // ---- 8. Vehicles ---------------------------------------------------------------------------------
+            const string vehicles = "Vehicles";
+            Assets(vehicles, "Rover Physics", "DMI.Xenoarch.Vehicles.RoverPhysicsProfile");
+            Scene(vehicles, "Rover (live)", "DMI.Xenoarch.Vehicles.RoverVehicle", null);
+
+            // ---- 9. Excavation & Scanning --------------------------------------------------------------------
+            const string dig = "Excavation & Scanning";
+            Assets(dig, "Dig Tools", "DMI.Xenoarch.Excavation.DigToolDefinition");
+            Assets(dig, "Depth Probe", "DMI.Xenoarch.Excavation.DepthProbeDefinition");
+            Assets(dig, "Chambers", "DMI.Xenoarch.Excavation.ChamberDefinition");
+            Assets(dig, "Dig Site Styles", "DMI.Xenoarch.Excavation.DigSiteStyle");
+            Assets(dig, "Archaeological Sites", "DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition");
+            Assets(dig, "Surface Scanners", "DMI.Xenoarch.Galaxy.SurfaceScannerDefinition");
+            Assets(dig, "Loot Tables", "DMI.Xenoarch.Valuables.LootTableDefinition");
+            Res(dig, "Sonic Tool Audio", "Audio/SonicToolAudio");
+
+            // ---- 10. Artifacts & Research --------------------------------------------------------------------
+            const string artifacts = "Artifacts & Research";
+            Assets(artifacts, "Artifacts", "DMI.Xenoarch.Artifacts.ArtifactDefinition");
+            Assets(artifacts, "Civilizations", "DMI.Xenoarch.Artifacts.CivilizationDefinition");
+            Assets(artifacts, "Discovery Chains", "DMI.Xenoarch.Discovery.DiscoveryChainDefinition");
+
+            // ---- 11. Crafting --------------------------------------------------------------------------------
+            const string crafting = "Crafting";
+            Assets(crafting, "Recipes", "DMI.Xenoarch.Crafting.CraftRecipe");
+            Assets(crafting, "Refining", "DMI.Xenoarch.Materials.RefineRecipe");
+            Assets(crafting, "Materials", "DMI.Xenoarch.Materials.MaterialDefinition");
+
+            // ---- 12. Puzzles ---------------------------------------------------------------------------------
+            Stub("Puzzles", "Artifact Puzzles", "The artifact puzzle (ArtifactPuzzleWindow) has no tunable data yet; its rules are in code. Tab reserved; it fills in when puzzle settings move to a profile.");
+
+            // ---- 13. Economy, Items, Journals ----------------------------------------------------------------
+            const string economy = "Economy & Items";
+            Assets(economy, "Vendors", "DMI.Xenoarch.Economy.VendorDefinition");
+            Assets(economy, "Items", "DMI.Xenoarch.Items.ItemDefinition");
+            Stub(economy, "Economy Settings", "EconomySettings (prices, rank unlocks) is created in code by EconomyService, not an asset yet. Tab reserved.");
+
+            const string story = "Journals & Objectives";
+            Assets(story, "Journal Entries", "DMI.Xenoarch.Journals.JournalEntry");
+            Assets(story, "Objectives", "DMI.Xenoarch.Objectives.ObjectiveDefinition");
+            Assets(story, "Gates", "DMI.Xenoarch.Core.GateDefinition");
+
+            // ---- 14. Rendering -------------------------------------------------------------------------------
+            const string render = "Rendering";
+            Assets(render, "Plexstone Glass FX Profile", "DMI.Xenoarch.Rendering.XenoarchGlassProfile",
+                "Cracks, flight wiring, climate and live reflection settings used by Plexstone Glass FX in Play.");
+            Add(render, "Plexstone Glass Materials",
+                StudioTargets.AssetPaths("Assets/_Project/Shaders/Glass/Materials/M_Xenoarch_Glass_Outer.mat",
+                                         "Assets/_Project/Shaders/Glass/Materials/M_Xenoarch_Glass_Inner.mat"),
+                "", null, "Outer and inner glass materials (tint, opacity, reflections, effect peaks).");
+            Scene(render, "Plexstone Glass FX (live)", "DMI.Xenoarch.Rendering.XenoarchGlassFX",
+                "The live component. Edit mode is read-only (it lives in Ship_Starter); use the profile tab to keep changes.");
+            Sfs(render, "Post-Processing", "postProcess");
+
+            // ---- 15. Audio -----------------------------------------------------------------------------------
+            const string audio = "Audio";
+            Res(audio, "Music", "Audio/BackgroundMusicCatalog");
+            Assets(audio, "UI Sounds", "DMI.Xenoarch.Audio.UISoundCatalog");
+            Assets(audio, "Footstep Sounds", "DMI.Xenoarch.Audio.ProSoundFootstepCatalog");
+
+            // ---- 16. Core ------------------------------------------------------------------------------------
+            Res("Core", "Game Config", "XenoarchConfig");
+            Add("Core", "Studio Settings", () => new List<Object> { StudioPresetLibrary.Active }, "",
+                new HashSet<string> { "entries" }, "Runtime panel hotkey and preset scales.");
+
+            // ---- 17. Planned ---------------------------------------------------------------------------------
+            const string planned = "Planned";
+            Stub(planned, "Ancient Ruins", "Ruins placed near dig sites (density, clearance, civilization style). Tab fills in when the system is built.");
+            Stub(planned, "Descent & Landing Plan", "Collision-first predictive landing, Arrival Readiness, Surface Lock (roadmap Phase 3).");
+            Stub(planned, "Tony's Moon Excavation", "Non-voxel excavation slice, geological layers, buried chambers (roadmap Phase 2).");
+            Stub(planned, "Celestial Codex", "Cartography alignment solver and Sol expedition (roadmap G1-G2).");
+            Stub(planned, "Dynamic Universe", "Comet flybys, meteor showers, solar activity (roadmap G5).");
+        }
+
+        // ---- helpers ----------------------------------------------------------------------------------------
+        static string Id(string category, string title) => (category + "/" + title).Replace(" ", "");
+
+        static void Add(string category, string title, Func<List<Object>> targets, string memberPath, HashSet<string> exclude,
+                        string note, Action<Object> onChanged = null)
+        {
+            StudioRegistry.Register(new StudioTab
+            {
+                Id = Id(category, title), Category = category, Title = title, Order = (_order += 10), Targets = targets,
+                MemberPath = memberPath ?? "", ExcludeTopLevel = exclude, Note = note, OnChanged = onChanged,
+            });
+        }
+
+        static void Sfs(string category, string title, string section)
+            => Add(category, title, StudioTargets.Resource(SfsResource), section, null, "SpaceFlightSettings." + section);
+
+        static void Res(string category, string title, string resourcePath)
+            => Add(category, title, StudioTargets.Resource(resourcePath), "", null, "Resources/" + resourcePath);
+
+        static void Assets(string category, string title, string typeName, string note = null)
+            => Add(category, title, StudioTargets.Assets(typeName), "", null, note ?? ShortType(typeName) + " assets");
+
+        static void Scene(string category, string title, string typeName, string note, Action<Object> onChanged = null)
+            => Add(category, title, StudioTargets.Scene(typeName), "", null,
+                   note ?? ShortType(typeName) + " in the open scenes (Play-mode edits are runtime only).", onChanged);
+
+        /// <summary>Player components: the live player in Play, otherwise the player prefab from XenoarchConfig.</summary>
+        static void Player(string category, string title, string typeName)
+        {
+            Func<List<Object>> targets = () =>
+            {
+                var live = StudioTargets.Scene(typeName)();
+                if (live.Count > 0) return live;
+                var t = StudioTypes.Find(typeName);
+                var cfg = Resources.Load<DMI.Xenoarch.Core.XenoarchConfig>(DMI.Xenoarch.Core.XenoarchConfig.ResourcePath);
+                if (t == null || cfg == null || cfg.playerPrefab == null) return new List<Object>();
+                return cfg.playerPrefab.GetComponentsInChildren(t, true).Cast<Object>().ToList();
+            };
+            Add(category, title, targets, "", null, ShortType(typeName) + " (player prefab in edit mode, live player in Play).");
+        }
+
+        static void Stub(string category, string title, string note)
+        {
+            StudioRegistry.Register(new StudioTab
+            {
+                Id = Id(category, title), Category = category, Title = title, Order = (_order += 10), IsStub = true, Note = note,
+            });
+        }
+
+        static string ShortType(string full) { int i = full.LastIndexOf('.'); return i >= 0 ? full.Substring(i + 1) : full; }
+    }
+}
