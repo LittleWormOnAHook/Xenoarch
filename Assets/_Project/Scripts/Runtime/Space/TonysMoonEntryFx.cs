@@ -15,6 +15,11 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         public static TonysMoonEntryFx Instance { get; private set; }
 
+        /// <summary>Current strength (0..1) of the entry veil. Read by the glass FX (heat / haze on the Plexstone Glass).</summary>
+        public float Amount01 => _hazeA;
+        /// <summary>Look of the entry veil that is playing (or played last).</summary>
+        public AtmosphereEntryLook CurrentLook => _look;
+
         Canvas _canvas;
         Image _haze;
         Volume _vol;

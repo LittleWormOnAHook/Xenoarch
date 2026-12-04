@@ -156,9 +156,10 @@ Shader "Xenoarch/Glass"
         _ScratchEdgeSoft("Scratch Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Impact Crack)]
-        _Crack("Crack Amount", Range(0, 1)) = 0
-        _CrackCenter("Crack Center (pane UV)", Vector) = (0.5, 0.5, 0, 0)
-        _CrackScale("Crack Density", Range(2, 30)) = 9
+        _CrackStrength("Crack Visibility (driven per pane by XenoarchGlassFX)", Range(0, 1)) = 1
+        _CrackLineWidth("Crack Line Width (m)", Range(0.002, 0.05)) = 0.01
+        [HDR] _CrackShimmerColor("Heal Shimmer Color", Color) = (0.4, 0.9, 1, 1)
+        _CrackShimmer("Heal Shimmer Strength", Range(0, 4)) = 1.5
         _CrackOpacity("Crack Opacity", Range(0, 1)) = 0.9
         [HDR] _CrackColor("Crack Color", Color) = (0.9, 0.95, 1, 1)
 
@@ -169,6 +170,13 @@ Shader "Xenoarch/Glass"
         _HudScan("Scanline Shimmer", Range(0, 1)) = 0.4
         _HudLines("Scanline Count", Range(20, 400)) = 140
         _HudOpacity("HUD Opacity", Range(0, 1)) = 0.4
+
+        [Header(Warp And Speed Streaks)]
+        _Warp("Warp / Speed Streaks", Range(0, 1)) = 0
+        [HDR] _WarpColor("Streak Color", Color) = (0.45, 0.75, 1, 1)
+        _WarpOpacity("Streak Opacity", Range(0, 1)) = 0.35
+        _WarpGlow("Streak Glow", Range(0, 6)) = 1.5
+        _WarpStreakScale("Streaks Per Meter", Range(2, 60)) = 16
 
         [Header(Heat)]
         _Heat("Heat Haze", Range(0, 1)) = 0
@@ -240,9 +248,11 @@ Shader "Xenoarch/Glass"
                 float4 _FrostColor;
                 float  _FrostOpacity, _FrostSparkle, _FrostBlur;
                 float  _Scratches, _ScratchScale, _ScratchGlint;
-                float  _Crack;
-                float4 _CrackCenter;
-                float  _CrackScale;
+                float  _CrackStrength, _CrackLineWidth, _CrackShimmer;
+                float  _Warp, _WarpOpacity, _WarpGlow, _WarpStreakScale;
+                float4 _WarpColor;
+                float4 _CrackShimmerColor;
+                
                 float  _Hud;
                 float4 _HudColor, _HudRect;
                 float  _HudScan, _HudLines;
@@ -349,6 +359,9 @@ Shader "Xenoarch/Glass"
             TEXTURE2D(_DropAtlas);    SAMPLER(sampler_DropAtlas);
             TEXTURE2D(_StreakTex);    SAMPLER(sampler_StreakTex);
             TEXTURE2D(_MicroDropTex); SAMPLER(sampler_MicroDropTex);
+            float4 _CrackA[4];   // xyz impact point (object axes, metres), w radius
+            float4 _CrackB[4];   // xyz impact normal (object space), w seed
+            float4 _CrackC[4];   // x growth, y heal progress, z web mix, w arm multiplier
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -381,9 +394,11 @@ Shader "Xenoarch/Glass"
                 float4 _FrostColor;
                 float  _FrostOpacity, _FrostSparkle, _FrostBlur;
                 float  _Scratches, _ScratchScale, _ScratchGlint;
-                float  _Crack;
-                float4 _CrackCenter;
-                float  _CrackScale;
+                float  _CrackStrength, _CrackLineWidth, _CrackShimmer;
+                float  _Warp, _WarpOpacity, _WarpGlow, _WarpStreakScale;
+                float4 _WarpColor;
+                float4 _CrackShimmerColor;
+                
                 float  _Hud;
                 float4 _HudColor, _HudRect;
                 float  _HudScan, _HudLines;
@@ -648,21 +663,55 @@ Shader "Xenoarch/Glass"
                 return float2(ln, gl);
             }
 
-            // Returns (crack lines, chip).
-            float2 XG_Crack(float2 uvp, float2 center, float amount, float scale)
+            // One procedural impact crack (radial arms + spider-web rings), laid out on the glass surface around the impact point,
+            // independent of any UV. Returns (coverage, heal glow, 0).
+            float3 XG_ImpactCrack(float3 pM, float pix, float4 a, float4 b, float4 c)
             {
-                float2 c = uvp - center;
-                float r = length(c);
-                float a = atan2(c.y, c.x);
-                float R = amount * 0.45;
-                float mask = 1.0 - smoothstep(R * 0.75, R + 1e-4, r);
-                float ra = abs(frac(a / 6.2831853 * 9.0 + (XG_VNoise(float2(a * 3.0, r * 14.0)) - 0.5) * 0.9) - 0.5) * 2.0;
-                float radial = smoothstep(0.09, 0.0, ra * (1.0 + r * 8.0));
-                float rr = abs(frac(r * scale * 1.2 + (XG_VNoise(float2(a * 4.0, 3.0)) - 0.5) * 0.6) - 0.5) * 2.0;
-                float web = smoothstep(0.07, 0.0, rr) * step(0.5, XG_VNoise(float2(a * 6.0, floor(r * scale * 1.2))));
-                float crack = max(radial, web * 0.8) * mask * step(0.001, amount);
-                float chip = (1.0 - smoothstep(0.012, 0.012 + 0.03 * amount, r)) * smoothstep(0.05, 0.2, amount);
-                return float2(crack, chip);
+                float3 n = normalize(b.xyz);
+                float3 d = pM - a.xyz;
+                float3 tp = d - n * dot(d, n);
+                float r = length(tp);
+                float R = max(a.w, 1e-3);
+                float u = r / R;
+                float growth = saturate(c.x);
+                float h = saturate(c.y);
+                float seed = b.w;
+                float3 ref = abs(n.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+                float3 tA = normalize(cross(ref, n));
+                float3 tB = cross(n, tA);
+                float ang = atan2(dot(tp, tB), dot(tp, tA));
+                float arms = floor((6.0 + frac(seed * 7.7) * 7.0) * c.w + 0.5);
+
+                float jag = (XG_VNoise(float2(ang * 2.0 + seed * 40.0, u * 7.0)) - 0.5) * 1.2;
+                float aj = ang / 6.2831853 * arms + jag;
+                float armId = floor(aj);
+                float lat = abs(frac(aj) - 0.5) * (6.2831853 * r / arms);
+                lat += (XG_VNoise(float2(r * 9.0, armId + seed * 11.0)) - 0.5) * 0.02;
+                float w = max(_CrackLineWidth * (1.0 - 0.6 * u), pix * 0.9);
+                float armLen = lerp(0.35, 1.0, XG_H21(float2(armId, seed * 13.7)));
+                float reach = smoothstep(armLen * growth * 0.92, armLen * growth + 1e-3, u);
+                float radial = smoothstep(w, w * 0.25, lat) * (1.0 - reach);
+
+                float rings = 3.0 + floor(frac(seed * 3.3) * 3.0);
+                float ringU = u * rings + (XG_VNoise(float2(ang * arms * 0.5, seed * 5.0)) - 0.5) * 0.35;
+                float ringId = floor(ringU);
+                float ringLat = abs(frac(ringU) - 0.5) * (R / rings);
+                float wr = max(_CrackLineWidth * 0.7 * (1.0 - 0.5 * u), pix * 0.8);
+                float seg = step(0.4, XG_H21(float2(ringId + seed * 17.0, armId)));
+                float ringOn = step((ringId + 0.5) / rings, growth * 0.95) * step(0.0, ringId);
+                float web = smoothstep(wr, wr * 0.25, ringLat) * seg * ringOn * c.z;
+
+                float lines = max(radial, web) * step(u, 1.02);
+                float chip = (1.0 - smoothstep(0.0, R * 0.06 + pix, r)) * smoothstep(0.0, 0.3, growth);
+                float cov = saturate(lines + chip * 0.7);
+
+                // self-heal: the crack retreats from its tips toward the impact; a glowing band travels with the front
+                float front = 1.15 * (1.0 - h);
+                float remain = (1.0 - smoothstep(front - 0.1, front + 0.02, u)) * (1.0 - smoothstep(0.88, 1.0, h));
+                float t = (u - front) / 0.07;
+                float band = exp(-t * t) * step(0.001, h);
+                float glow = (band + 0.3 * sin(h * 3.14159265) * remain) * cov;
+                return float3(cov * remain, glow, 0.0);
             }
 
             // ------------------------------------------------------------------ pane helpers
@@ -833,6 +882,7 @@ Shader "Xenoarch/Glass"
                     float3 As = normalize(cross(ref1, pN));
                     float3 Bs = cross(pN, As);
                     float2 pcS = float2(dot(pM, As), dot(pM, Bs));
+                    float pix = length(fwidth(pM));
                     float microLod = max(0.0, log2(max(max(length(ddx(pcS)), length(ddy(pcS))), 1e-6) * _MicroDropScale * 1024.0));
                     float3 AsW = TransformObjectToWorldDir(As);
                     float3 BsW = TransformObjectToWorldDir(Bs);
@@ -974,14 +1024,18 @@ Shader "Xenoarch/Glass"
                         fx.emission += lightCol * sg.y * _ScratchGlint * SC;
                     }
 
-                    // ---------------- impact crack / chip
-                    float CR = _Crack * I;
-                    if (CR > 0.001)
+                    // ---------------- impact cracks: up to 4 at once, procedural, self-healing (driven by XenoarchGlassFX)
+                    [unroll] for (int ci = 0; ci < 4; ci++)
                     {
-                        float2 ck = XG_Crack(paneUV, _CrackCenter.xy, CR, _CrackScale);
-                        float cm = saturate(ck.x + ck.y);
-                        XG_Layer(fx, cm, _CrackOpacity, _CrackColor.rgb, 0.8);
-                        fx.emission += lightCol * ck.x * 0.12 + 0.01 * ck.x;
+                        float4 cc = _CrackC[ci];
+                        [branch] if (cc.x > 0.001)
+                        {
+                            float3 ck = XG_ImpactCrack(pM, pix, _CrackA[ci], _CrackB[ci], cc);
+                            float vis = _CrackStrength * I;
+                            XG_Layer(fx, ck.x * vis, _CrackOpacity, _CrackColor.rgb, 0.8);
+                            fx.emission += lightCol * ck.x * (0.1 * vis);
+                            fx.emission += _CrackShimmerColor.rgb * (ck.y * _CrackShimmer * vis);
+                        }
                     }
 
                     // ---------------- HUD projection tint
@@ -1008,6 +1062,27 @@ Shader "Xenoarch/Glass"
                         float2 hq = float2(XG_Fbm(pcS * 9.0 + t * 0.5), XG_Fbm(pcS * 9.0 - t * 0.43 + 7.0)) - 0.5;
                         sceneW = max(sceneW, saturate(hm * 1.2));
                         sceneRefr += hq * _HeatDistort * 0.03 * hm;
+                    #endif
+                    }
+
+                    // ---------------- warp / speed / plasma streaks
+                    float WA = _Warp * I;
+                    if (WA > 0.001)
+                    {
+                        float3 Aw, Bw;
+                        XG_Frame(XG_SurfDir(airWS, nOS), pN, Bs, Aw, Bw);
+                        float2 wq = float2(dot(pM, Aw), dot(pM, Bw));
+                        float wsp = 3.0 + 14.0 * WA;
+                        float n1 = XG_VNoise(float2(wq.x * _WarpStreakScale, wq.y * 0.6 - t * wsp));
+                        float n2 = XG_VNoise(float2(wq.x * _WarpStreakScale * 2.3 + 7.0, wq.y * 0.35 - t * wsp * 1.7));
+                        float streak = smoothstep(0.62, 0.95, n1 * 0.6 + n2 * 0.5);
+                        float ew = lerp(0.35, 1.0, e);
+                        float wl = streak * WA * ew;
+                        XG_Layer(fx, wl * 0.5, _WarpOpacity, _WarpColor.rgb, 1.0);
+                        fx.emission += _WarpColor.rgb * (wl * _WarpGlow + WA * ew * 0.04);
+                    #if defined(_SCENECOLOR)
+                        sceneW = max(sceneW, saturate(WA * ew * 0.6));
+                        sceneRefr += float2(sin(wq.y * 5.0 - t * wsp), cos(wq.y * 4.0 - t * wsp * 0.8)) * (0.012 * WA * ew);
                     #endif
                     }
 

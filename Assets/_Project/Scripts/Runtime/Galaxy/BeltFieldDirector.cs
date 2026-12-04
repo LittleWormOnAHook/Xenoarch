@@ -16,6 +16,9 @@ namespace DMI.Xenoarch.Galaxy
     [DefaultExecutionOrder(150)]
     public sealed class BeltFieldDirector : MonoBehaviour
     {
+        /// <summary>Belt density tier (0 = not in a belt field) while this director is streaming rocks. Read by the glass impact system.</summary>
+        public static int ActiveDensity { get; private set; }
+
         const int BatchCap = 1023;
         const int CoordBias = 1 << 20;
         const float NearSkip = 6f;
@@ -38,7 +41,7 @@ namespace DMI.Xenoarch.Galaxy
             if (_profile == null) _profile = Resources.Load<BeltFieldProfile>(BeltFieldProfile.ResourcePath);
         }
 
-        void OnDisable() => ClearCells();
+        void OnDisable() { ActiveDensity = 0; ClearCells(); }
 
         void LateUpdate()
         {
@@ -50,6 +53,7 @@ namespace DMI.Xenoarch.Galaxy
                 : 0;
             if (density > 0 && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneNames.ShipStarter)
                 density = 0;
+            ActiveDensity = density;
             if (density <= 0)
             {
                 if (_density != 0) ClearCells();

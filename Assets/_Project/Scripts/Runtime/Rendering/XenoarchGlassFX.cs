@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 namespace DMI.Xenoarch.Rendering
 {
     /// <summary>
-    /// Runtime controller for the "Xenoarch/Glass" shader. Put it on the cockpit glass object (or its parent); it finds the
+    /// Runtime controller for the "Xenoarch/Glass" shader (player-facing name: Plexstone Glass). Put it on the cockpit glass object (or its parent); it finds the
     /// child renderers that use the shader and drives them through MaterialPropertyBlocks, so the shared materials
     /// (M_Xenoarch_Glass_Inner / _Outer) are never modified.
     ///
@@ -20,11 +20,14 @@ namespace DMI.Xenoarch.Rendering
     /// and rain, or the body's EnvironmentProfile) near the nearest body, fade in on arrival and out on departure, and can
     /// also be set by anything else through <see cref="Wetness"/>, <see cref="Cold"/> or <see cref="SetClimate"/>.
     /// Optional: cabin-temperature condensation, and a preview group that overrides the per-material sliders.
+    /// Also owns the self-healing impact cracks (<see cref="GlassImpactCracks"/>, <see cref="Impact"/>) and the flight wiring
+    /// (<see cref="GlassFlightSensor"/>: atmosphere-entry heat and plasma, FTL / sublight / boost streaks, Sol heat, descent rain
+    /// and condensation, landing and take-off dust, belt / ring / storm hazards).
     /// Nothing here touches Glass.mat, Ship_Starter.unity or the Mark_1 prefab.
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    [AddComponentMenu("Xenoarch/Glass FX")]
+    [AddComponentMenu("Xenoarch/Plexstone Glass FX")]
     public sealed class XenoarchGlassFX : MonoBehaviour
     {
         const string ShaderName = "Xenoarch/Glass";
@@ -42,7 +45,9 @@ namespace DMI.Xenoarch.Rendering
         static readonly int IdDirt = Shader.PropertyToID("_Dirt");
         static readonly int IdDust = Shader.PropertyToID("_Dust");
         static readonly int IdScratches = Shader.PropertyToID("_Scratches");
-        static readonly int IdCrack = Shader.PropertyToID("_Crack");
+        static readonly int IdHeatColor = Shader.PropertyToID("_HeatColor");
+        static readonly int IdWarp = Shader.PropertyToID("_Warp");
+        static readonly int IdWarpColor = Shader.PropertyToID("_WarpColor");
         static readonly int IdHud = Shader.PropertyToID("_Hud");
         static readonly int IdHeat = Shader.PropertyToID("_Heat");
         static readonly int IdReflSource = Shader.PropertyToID("_ReflectionSource");
@@ -83,6 +88,12 @@ namespace DMI.Xenoarch.Rendering
         [Tooltip("Ship speed (m/s) at which the airflow across the canopy is at full strength, in an atmosphere.")]
         [Min(1f)] public float airflowFullSpeed = 150f;
 
+        [Header("Impact cracks (self-healing, outer pane, seen from the cockpit)")]
+        public GlassCrackSettings cracks = new GlassCrackSettings();
+
+        [Header("Flight wiring (ZEN-107)")]
+        public GlassFlightSettings flight = new GlassFlightSettings();
+
         [Header("Inner pane (Glass_Interior)")]
         [Tooltip("Rain and rolling water only ever run on the OUTER pane (they are seen through the cabin glass). Ice crystals may also creep onto the inner pane: 0 = outer only, 1 = same as outer.")]
         [Range(0f, 1f)] public float innerFrost = 0.5f;
@@ -116,7 +127,7 @@ namespace DMI.Xenoarch.Rendering
         [Range(0f, 1f)] public float dirt;
         [Range(0f, 1f)] public float dust;
         [Range(0f, 1f)] public float scratches;
-        [Range(0f, 1f)] public float crack;
+        [Range(0f, 1f)] public float warp;
         [Range(0f, 1f)] public float hud;
         [Range(0f, 1f)] public float heat;
 
@@ -130,6 +141,52 @@ namespace DMI.Xenoarch.Rendering
         public float CurrentCold => _curCold;
         public float CurrentAirflow => _curAir;
         public float CurrentMoisture => _curMoisture;
+
+        /// <summary>Number of cracks currently on the glass (0-4).</summary>
+        public int ActiveCracks => _cracks != null ? _cracks.ActiveCount : 0;
+        /// <summary>The flight sensor (null until Play mode): current heat, warp, dust, hazards.</summary>
+        public GlassFlightSensor Flight => _flightSensor;
+
+        /// <summary>Hit the outer pane at the glass point closest to <paramref name="worldPoint"/>. Strength 0.05-2 scales the crack size and sound.
+        /// The crack grows, holds for the heal delay, then heals with a shimmer. Play mode only.</summary>
+        public bool Impact(Vector3 worldPoint, float strength = 1f)
+        {
+            if (!Application.isPlaying || !cracks.enabled) return false;
+            var outer = OuterRenderer();
+            if (outer == null) return false;
+            if (_cracks == null) _cracks = new GlassImpactCracks(cracks);
+            return _cracks.ImpactWorld(outer, worldPoint, strength);
+        }
+
+        /// <summary>Random impact on the outer pane, biased toward the way the ship is travelling.</summary>
+        public bool ImpactRandom(float strength = 1f)
+        {
+            if (!Application.isPlaying || !cracks.enabled) return false;
+            var outer = OuterRenderer();
+            if (outer == null) return false;
+            if (_cracks == null) _cracks = new GlassImpactCracks(cracks);
+            return _cracks.ImpactRandom(outer, strength, TravelDirWorld());
+        }
+
+        Vector3 TravelDirWorld()
+        {
+            Vector3 l = _flightSensor != null ? _flightSensor.TravelLocal : Vector3.zero;
+            if (l.sqrMagnitude < 0.01f) l = -airflowLocal;
+            return transform.TransformDirection(l).normalized;
+        }
+
+        Renderer OuterRenderer()
+        {
+            Renderer first = null;
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (first == null) first = r;
+                if (!IsInner(r)) return r;
+            }
+            return first;
+        }
 
         public void SetClimate(float wetness01, float cold01, float airflow01 = 0f)
         {
@@ -157,6 +214,11 @@ namespace DMI.Xenoarch.Rendering
         float _nextBodySample;
         MaterialPropertyBlock _mpb;
         GlassLiveReflection _live;
+        GlassImpactCracks _cracks;
+        GlassFlightSensor _flightSensor;
+        GlassBodyInfo _body;
+        float _impactCooldown;
+        bool _flightLive;
         Renderer[] _glassArr = new Renderer[0];
         CockpitHelm _helm;
         float _nextHelmFind, _nextOutsideCheck;
@@ -177,6 +239,9 @@ namespace DMI.Xenoarch.Rendering
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
             _mpb.Clear();
             DisposeLive();
+            if (_cracks != null) { _cracks.Dispose(); _cracks = null; }
+            if (_flightSensor != null) { _flightSensor.Reset(); _flightSensor = null; }
+            _flightLive = false;
             for (int i = 0; i < renderers.Count; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(null);
         }
@@ -187,16 +252,34 @@ namespace DMI.Xenoarch.Rendering
             float dt = play ? Time.unscaledDeltaTime : 0f;
 
             float tgtWet = wetness, tgtCold = cold, tgtAir = airflow;
+            bool flightOn = play && flight.enabled;
+            bool needSensor = play && (flight.enabled || cracks.enabled);
+            if (play && (autoFromBody || needSensor) && Time.unscaledTime >= _nextBodySample)
+            {
+                _nextBodySample = Time.unscaledTime + 0.25f;
+                SampleBody();
+            }
+            if (needSensor)
+            {
+                if (_flightSensor == null) _flightSensor = new GlassFlightSensor(flight);
+                _flightSensor.Tick(dt, _body);
+            }
+            else if (_flightSensor != null) { _flightSensor.Reset(); _flightSensor = null; }
+            _flightLive = flightOn && _flightSensor != null;
+
+            if (play && cracks.enabled) TickCracks(dt);
+            else if (_cracks != null) { _cracks.Dispose(); _cracks = null; }
+
             if (play && autoFromBody)
             {
-                if (Time.unscaledTime >= _nextBodySample)
-                {
-                    _nextBodySample = Time.unscaledTime + 0.25f;
-                    SampleBody();
-                }
                 tgtWet = Mathf.Max(tgtWet, _bodyWet);
                 tgtCold = Mathf.Max(tgtCold, _bodyCold);
                 tgtAir = Mathf.Max(tgtAir, _bodyAir);
+            }
+            if (_flightLive)
+            {
+                tgtWet = Mathf.Max(tgtWet, _flightSensor.CloudWet);
+                tgtAir = Mathf.Max(tgtAir, _flightSensor.Wind);
             }
 
             if (play)
@@ -214,9 +297,27 @@ namespace DMI.Xenoarch.Rendering
                 moistTarget = Mathf.Clamp01(Mathf.InverseLerp(2f, 40f, cabinTemperatureC - outside)) * cabinHumidity;
             }
             _curMoisture = play && (moistureFromTemperature) ? Fade(_curMoisture, moistTarget, dt * 0.5f) : moistTarget;
+            _effMoisture = _flightLive ? Mathf.Max(_curMoisture, _flightSensor.Condense) : _curMoisture;
 
             if (play) UpdateLive(dt); else DisposeLive();
             Apply();
+        }
+
+        float _effMoisture;
+
+        void TickCracks(float dt)
+        {
+            if (_cracks == null) _cracks = new GlassImpactCracks(cracks);
+            _cracks.Tick(dt);
+            if (_flightSensor == null) return;
+            _impactCooldown -= dt;
+            if (_impactCooldown > 0f) return;
+            float rate = _flightSensor.ImpactRate(cracks);
+            if (rate > 0f && UnityEngine.Random.value < rate * dt)
+            {
+                ImpactRandom(_flightSensor.RollStrength(cracks));
+                _impactCooldown = 0.7f;
+            }
         }
 
         void DisposeLive() { if (_live != null) { _live.Dispose(); _live = null; } }
@@ -272,6 +373,11 @@ namespace DMI.Xenoarch.Rendering
 
             Vector3 grav = ComputeGravity();
             Vector3 air = ComputeAirflow();
+            var fs = _flightLive ? _flightSensor : null;
+            float heat01 = fs != null ? fs.Heat : 0f;
+            float dryMul = 1f - heat01 * (fs != null ? flight.heatDriesRain : 0f);
+            float thawMul = 1f - heat01 * (fs != null ? flight.heatMeltsFrost : 0f);
+            Renderer outerR = cracks.enabled && _cracks != null ? OuterRenderer() : null;
 
             for (int i = 0; i < renderers.Count; i++)
             {
@@ -280,8 +386,8 @@ namespace DMI.Xenoarch.Rendering
                 r.GetPropertyBlock(_mpb);
                 _mpb.SetFloat(IdIntensity, effectsIntensity);
                 bool inner = IsInner(r);
-                _mpb.SetFloat(IdWetness, inner ? 0f : _curWet);
-                _mpb.SetFloat(IdCold, inner ? _curCold * innerFrost : _curCold);
+                _mpb.SetFloat(IdWetness, inner ? 0f : _curWet * dryMul);
+                _mpb.SetFloat(IdCold, (inner ? _curCold * innerFrost : _curCold) * thawMul);
                 _mpb.SetFloat(IdAirflow, _curAir);
                 _mpb.SetVector(IdAirflowWS, air);
                 _mpb.SetVector(IdGravityWS, grav);
@@ -292,21 +398,40 @@ namespace DMI.Xenoarch.Rendering
                     _mpb.SetVector(IdBoundsCenter, b.center);
                     _mpb.SetVector(IdBoundsExtents, b.extents);
                 }
-                if (driveEffects || moistureFromTemperature)
-                    _mpb.SetFloat(IdMoisture, inner ? _curMoisture : 0f);   // condensation and edge fog: inner pane only
+                var mat = r.sharedMaterial;
                 if (driveEffects)
                 {
+                    _mpb.SetFloat(IdMoisture, inner ? _effMoisture : 0f);   // condensation and edge fog: inner pane only
                     _mpb.SetFloat(IdDirt, dirt);
                     _mpb.SetFloat(IdDust, dust);
                     _mpb.SetFloat(IdScratches, scratches);
-                    _mpb.SetFloat(IdCrack, crack);
                     _mpb.SetFloat(IdHud, hud);
                     _mpb.SetFloat(IdHeat, heat);
+                    _mpb.SetFloat(IdWarp, warp);
+                    if (fs != null) { _mpb.SetColor(IdHeatColor, fs.HeatColor); _mpb.SetColor(IdWarpColor, fs.WarpColor); }
                 }
+                else
+                {
+                    if (moistureFromTemperature || fs != null)
+                        _mpb.SetFloat(IdMoisture, inner ? Mathf.Max(MatFloat(mat, IdMoisture), _effMoisture) : 0f);
+                    if (fs != null)
+                    {
+                        // Sky-side effects live on the outer pane; the cabin pane only gets a faint heat glow.
+                        _mpb.SetFloat(IdDust, Mathf.Max(MatFloat(mat, IdDust), inner ? 0f : fs.Dust));
+                        _mpb.SetFloat(IdDirt, Mathf.Max(MatFloat(mat, IdDirt), inner ? 0f : fs.Dirt));
+                        _mpb.SetFloat(IdHeat, Mathf.Max(MatFloat(mat, IdHeat), heat01 * (inner ? 0.35f : 1f)));
+                        _mpb.SetColor(IdHeatColor, fs.HeatColor);
+                        _mpb.SetFloat(IdWarp, Mathf.Max(MatFloat(mat, IdWarp), inner ? 0f : fs.Warp));
+                        _mpb.SetColor(IdWarpColor, fs.WarpColor);
+                    }
+                }
+                if (_cracks != null && cracks.enabled) _cracks.Fill(r, inner, _mpb);
                 ApplyReflection(_mpb, r, inner);
                 r.SetPropertyBlock(_mpb);
             }
         }
+
+        static float MatFloat(Material m, int id) => m != null && m.HasProperty(id) ? m.GetFloat(id) : 0f;
 
         Vector3 ComputeGravity()
         {
@@ -329,6 +454,11 @@ namespace DMI.Xenoarch.Rendering
                     var v = d.Pilot.Velocity;
                     if (v.sqrMagnitude > 0.25f)
                         return transform.TransformDirection(Quaternion.Inverse(d.ShipRotation) * (-v)).normalized;
+                }
+                if (_flightSensor != null && _flightSensor.Wind > 0.02f && _flightSensor.WindDirection.sqrMagnitude > 1e-4f)
+                {
+                    var w = _flightSensor.WindDirection;   // hovering / landed: the surface wind carries the rain
+                    return new Vector3(w.x, 0f, w.y).normalized;
                 }
             }
             return transform.TransformDirection(airflowLocal).normalized;
@@ -374,6 +504,10 @@ namespace DMI.Xenoarch.Rendering
         {
             _bodyWet = _bodyCold = _bodyAir = 0f;
             _bodyOutsideC = float.NaN;
+            _body = default;
+            _body.altitude = float.PositiveInfinity;
+            _body.outsideC = float.NaN;
+            _body.lookColor = new Color(0.7f, 0.74f, 0.8f, 1f);
 
             var session = XenoarchRuntime.Session;
             var x = session != null ? session.Exploration : null;
@@ -418,6 +552,15 @@ namespace DMI.Xenoarch.Rendering
             bool airless = AtmosphereEntryCatalog.IsAirless(body);
             float ceiling = AtmosphereEntryCatalog.AtmosphereCeilingMeters(body);
             _bodyOutsideC = tempC;
+            var entryLook = AtmosphereEntryCatalog.ForBody(body);
+            _body.valid = true;
+            _body.airless = airless;
+            _body.altitude = altitude;
+            _body.ceiling = ceiling;
+            _body.outsideC = tempC;
+            _body.density01 = airless ? 0f : (profile != null ? Mathf.Clamp01(profile.Density01 * 2f) : 0.5f);
+            _body.lookColor = entryLook.vignetteColor;
+            _body.lookLabel = entryLook.label;
 
             // Ice: forms on any cold body near the ship, airless ones included (Europa).
             float coldReach = Mathf.Max(ceiling, airlessColdReachMeters);
@@ -445,7 +588,7 @@ namespace DMI.Xenoarch.Rendering
 
         // ---- inspector presets -----------------------------------------------------------------------------------
         [ContextMenu("Preset/Clear")]
-        void PresetClear() { wetness = cold = airflow = 0f; moisture = dirt = dust = scratches = crack = hud = heat = 0f; }
+        void PresetClear() { wetness = cold = airflow = 0f; moisture = dirt = dust = scratches = hud = heat = warp = 0f; }
         [ContextMenu("Preset/Rainy canopy")]
         void PresetRain() { PresetClear(); wetness = 0.8f; airflow = 0.3f; }
         [ContextMenu("Preset/Rain at speed")]
@@ -454,6 +597,14 @@ namespace DMI.Xenoarch.Rendering
         void PresetFrost() { PresetClear(); cold = 0.85f; }
         [ContextMenu("Preset/Humid cabin")]
         void PresetHumid() { PresetClear(); driveEffects = true; moisture = 0.8f; }
+        [ContextMenu("Preset/Hot entry")]
+        void PresetHot() { PresetClear(); driveEffects = true; heat = 0.85f; warp = 0.5f; }
+        [ContextMenu("Preset/FTL streaks")]
+        void PresetWarp() { PresetClear(); driveEffects = true; warp = 1f; }
+        [ContextMenu("Cracks/Test impact (Play mode)")]
+        void TestImpact() { if (!ImpactRandom(1f)) Debug.Log("Plexstone Glass: impacts only run in Play mode with cracks enabled."); }
+        [ContextMenu("Cracks/Test 4 impacts (Play mode)")]
+        void TestImpacts() { for (int i = 0; i < 4; i++) ImpactRandom(0.6f + 0.3f * i); }
         [ContextMenu("Preset/Dirty outer")]
         void PresetDirty() { PresetClear(); driveEffects = true; dirt = 0.6f; dust = 0.5f; scratches = 0.4f; }
 

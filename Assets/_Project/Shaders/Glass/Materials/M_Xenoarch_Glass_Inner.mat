@@ -59,9 +59,7 @@ Material:
     - _BackFaceReflection: 1
     - _BumpScale: 0
     - _Cold: 0.42
-    - _Crack: 0.53
     - _CrackOpacity: 0.9
-    - _CrackScale: 9
     - _Cull: 1
     - _Dirt: 0.09
     - _DirtEdgeBias: -0.5
@@ -156,7 +154,6 @@ Material:
     - _BaseColor: {r: 0.9245283, g: 0.43784258, b: 0.85925525, a: 1}
     - _BoundsCenter: {r: 0, g: 0, b: 0, a: 0}
     - _BoundsExtents: {r: 0, g: 0, b: 0, a: 0}
-    - _CrackCenter: {r: 0.5, g: 0.5, b: 0, a: 0}
     - _CrackColor: {r: 0.9, g: 0.95, b: 1, a: 1}
     - _DirtColor: {r: 0.19999996, g: 0.16999996, b: 0.11999995, a: 1}
     - _DirtStreakColor: {r: 0.2, g: 0.17, b: 0.12, a: 1}

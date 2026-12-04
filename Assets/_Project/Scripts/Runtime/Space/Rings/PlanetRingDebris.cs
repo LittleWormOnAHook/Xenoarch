@@ -24,6 +24,11 @@ namespace DMI.Xenoarch.SpaceFlight
         static readonly int ColorId = Shader.PropertyToID("_Color");
         static readonly int SoftId = Shader.PropertyToID("_ShadowSoft");
         static Mesh[] _rockMeshes;
+        static float s_prox;
+        static int s_proxFrame = -10;
+
+        /// <summary>0..1: how deep the ship is inside the debris range of any ring this frame (0 = clear of all rings). Read by the glass impact system.</summary>
+        public static float Proximity01 => Time.frameCount - s_proxFrame <= 2 ? s_prox : 0f;
 
         RingSystemDefinition _def;
         float _planetRadius, _inner, _outer, _kRef;
@@ -109,6 +114,11 @@ namespace DMI.Xenoarch.SpaceFlight
             float cell = _def.debrisCellM / _kRef, range = _def.debrisRangeM / _kRef, thick = _def.debrisThicknessM / _kRef;
             float rc = Mathf.Sqrt(cam.x * cam.x + cam.z * cam.z);
             if (Mathf.Abs(cam.y) > range + thick * 0.5f || rc < _inner - range || rc > _outer + range) return; // far from the rings: nothing runs
+
+            float outsideBand = Mathf.Max(0f, Mathf.Max(_inner - rc, rc - _outer));
+            float prox = 1f - Mathf.Clamp01(Mathf.Max(outsideBand, Mathf.Abs(cam.y) - thick * 0.5f) / Mathf.Max(range, 1e-3f));
+            if (s_proxFrame != Time.frameCount) { s_proxFrame = Time.frameCount; s_prox = 0f; }
+            if (prox > s_prox) s_prox = prox;
 
             var job = new PlanetRingDebrisJob
             {
