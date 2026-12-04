@@ -4,13 +4,19 @@
 //    (direct glints) + Reflection (environment, including edges) + smoothness. Own lighting; default reflections
 //    are Gradient Sky (no URP probe sampling). Optional (weak) normal map.
 //  - Effects (keyword _XGLASS_FX, everything inside is skipped when off; each layer also skips itself at amount 0):
-//      Moisture (inner)   : fog + droplets + slow drips near the pane edges, animated fade
+//      Moisture (inner)   : fog + droplets + slow drips near the pane edges, animated fade (single pane: seen from inside only)
 //      Dirt / dust        : procedural grime with streaks (or a texture), dust specks that catch the light
 //      Rain (outer)       : rolling + beaded drops driven by Wetness; streak back with Airflow
 //      Ice crystals       : dendritic frost growing in from the edges, driven by Cold; sparkles in the sun
 //      Scratches / crack  : micro scratches that glint (anisotropic), impact crack + chip
 //      HUD / heat         : subtle HUD projection tint + scanline, thermal tint and shimmer
 //  - Optional _SCENECOLOR keyword: blur / refraction of _CameraOpaqueTexture behind fogged, frosted or wet pixels.
+//
+// Pane Mode "Single Double Sided Pane" (Cull Off): ONE mesh is both the cabin glass and the outer glass. SV_IsFrontFace picks the
+//  face being looked at (Flip Outside Face if the mesh winding points inward): Inside / Outside Tint and Inside / Outside Reflection
+//  apply per face, reflections and specular show on both faces, frost / dirt / dust / rain / heat / warp / cracks are drawn from
+//  surface-space coordinates so they read the same, once, from either side (the far side sees them mirrored), and moisture only
+//  shows from the inside. Pane Mode "Separate Panes" keeps the old Glass_Interior + Glass_Outer behaviour.
 //
 // All parameters live in UnityPerMaterial and are MaterialPropertyBlock friendly (XenoarchGlassFX drives them).
 // No grab pass, no shadow caster, one forward pass.
@@ -42,7 +48,15 @@ Shader "Xenoarch/Glass"
         _ReflectHorizon("Gradient Horizon", Color) = (0.55, 0.65, 0.78, 1)
         _ReflectBottom("Gradient Ground", Color) = (0.10, 0.11, 0.13, 1)
         _ReflectionMax("Reflection Max Brightness", Range(0, 8)) = 2
-        _BackFaceReflection("Reflection Seen From Behind (outer pane)", Range(0, 1)) = 0
+        _BackFaceReflection("Reflection Seen From Behind (legacy outer pane)", Range(0, 1)) = 0
+
+        [Header(Single Double Sided Pane)]
+        [Enum(Separate Panes Legacy, 0, Single Double Sided Pane, 1)] _PaneMode("Pane Mode", Float) = 0
+        [Toggle] _FlipOutsideFace("Flip Outside Face (tick if the outside effects show from inside only)", Float) = 0
+        _OutsideTint("Outside Tint (rgb x tint, a x opacity)", Color) = (1, 1, 1, 1)
+        _InsideTint("Inside Tint (rgb x tint, a x opacity)", Color) = (1, 1, 1, 1)
+        _OutsideReflection("Outside Reflection", Range(0, 4)) = 1
+        _InsideReflection("Inside Reflection", Range(0, 4)) = 1
 
         [Header(Normal Map Optional And Weak)]
         [Toggle(_NORMALMAP)] _UseNormalMap("Use Normal Map", Float) = 0
@@ -272,6 +286,8 @@ Shader "Xenoarch/Glass"
                 float  _DropTexBlend, _DropTexNormal, _StreakTexTiling, _MicroDropBlend, _MicroDropScale, _MicroDropStrength;
                 float4 _ReflProbePos, _ReflBoxCenter, _ReflBoxHalf;
                 float4x4 _ReflBoxW2L;
+                float  _PaneMode, _FlipOutsideFace, _InsideReflection, _OutsideReflection;
+                float4 _InsideTint, _OutsideTint;
             CBUFFER_END
 
             struct AttributesT
@@ -300,14 +316,20 @@ Shader "Xenoarch/Glass"
                 return OUT;
             }
 
-            half4 FragT(VaryingsT i) : SV_Target
+            half4 FragT(VaryingsT i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 float3 V = SafeNormalize(GetWorldSpaceViewDir(i.positionWS));
                 float ndv = abs(dot(SafeNormalize(i.normalWS), V));
                 float path = _Thickness / max(ndv, 0.15);
-                float k = _TintStrength * saturate(_BaseColor.a) * (_Opacity * 3.0 + path * 10.0);
-                float3 T = exp(-(1.0 - saturate(_BaseColor.rgb)) * k);
+                // Single double-sided pane: tint multiplier for the face being looked through (outside / inside).
+                bool viewOutside = IS_FRONT_VFACE(facing, true, false);
+                if (_FlipOutsideFace > 0.5) viewOutside = !viewOutside;
+                float4 sideTint = _PaneMode > 0.5 ? (viewOutside ? _OutsideTint : _InsideTint) : float4(1, 1, 1, 1);
+                float3 bodyRgb = saturate(_BaseColor.rgb * sideTint.rgb);
+                float bodyA = saturate(_BaseColor.a * sideTint.a);
+                float k = _TintStrength * bodyA * (_Opacity * 3.0 + path * 10.0);
+                float3 T = exp(-(1.0 - bodyRgb) * k);
                 return half4(T, 1.0);
             }
             ENDHLSL
@@ -418,6 +440,8 @@ Shader "Xenoarch/Glass"
                 float  _DropTexBlend, _DropTexNormal, _StreakTexTiling, _MicroDropBlend, _MicroDropScale, _MicroDropStrength;
                 float4 _ReflProbePos, _ReflBoxCenter, _ReflBoxHalf;
                 float4x4 _ReflBoxW2L;
+                float  _PaneMode, _FlipOutsideFace, _InsideReflection, _OutsideReflection;
+                float4 _InsideTint, _OutsideTint;
             CBUFFER_END
 
             struct Attributes
@@ -831,7 +855,7 @@ Shader "Xenoarch/Glass"
                 return hitW + _ReflBoxCenter.xyz - _ReflProbePos.xyz;
             }
 
-            half4 Frag(Varyings i) : SV_Target
+            half4 Frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -840,6 +864,14 @@ Shader "Xenoarch/Glass"
                 float3 V = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float flip = dot(Nraw, V) < 0.0 ? -1.0 : 1.0;
                 float3 N = Nraw * flip;
+
+                // Single double-sided pane (Pane Mode 1, Cull Off): which face is the viewer looking at?
+                // SV_IsFrontFace is the winding side; Flip Outside Face swaps it when the mesh winding points inward.
+                const bool singlePane = _PaneMode > 0.5;
+                bool viewOutside = IS_FRONT_VFACE(facing, true, false);
+                if (_FlipOutsideFace > 0.5) viewOutside = !viewOutside;
+                const float4 sideTint = singlePane ? (viewOutside ? _OutsideTint : _InsideTint) : float4(1, 1, 1, 1);
+                const float sideRefl = singlePane ? (viewOutside ? _OutsideReflection : _InsideReflection) : 1.0;
 
             #if defined(_NORMALMAP)
                 {
@@ -856,13 +888,13 @@ Shader "Xenoarch/Glass"
 
                 float ndv = saturate(dot(N, V));
                 float absorb = 1.0 - exp(-_AbsorptionDensity * _Thickness / max(ndv, 0.15));
-                float baseA = saturate(_BaseColor.a);
+                float baseA = saturate(_BaseColor.a * sideTint.a);
                 float alpha = saturate(_Opacity * baseA + min(absorb, 0.3) * baseA + XG_P4(1.0 - ndv) * _FresnelOpacity * baseA);
                 alpha = min(alpha, 0.95);
                 float bodyA = alpha;
-                float3 albedo = _BaseColor.rgb;
+                float3 albedo = saturate(_BaseColor.rgb * sideTint.rgb);
                 float smoothness = _Smoothness;
-                float3 emission = _BaseColor.rgb * (saturate(bodyA * 3.0) * baseA * _TintBody);
+                float3 emission = albedo * (saturate(bodyA * 3.0) * baseA * _TintBody);
 
             #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
                 float sceneW = 0.0;
@@ -916,7 +948,8 @@ Shader "Xenoarch/Glass"
                     fx.smoothMul = 1.0;
 
                     // ---------------- moisture / condensation (inner glass)
-                    float M = _Moisture * I * step(0.001, _MoistureOpacity + _MoistureDropOpacity);
+                    // Condensation lives on the cabin side: seen from the inside only when the pane is a single double-sided one.
+                    float M = _Moisture * I * step(0.001, _MoistureOpacity + _MoistureDropOpacity) * ((singlePane && viewOutside) ? 0.0 : 1.0);
                     if (M > 0.001)
                     {
                         float edgeN = e + (XG_Fbm(pcS * 3.1) - 0.5) * 0.25;
@@ -1115,9 +1148,10 @@ Shader "Xenoarch/Glass"
 
                 float3 specColor = _SpecColor.rgb;
                 // Double sided outer pane (Cull Off) seen from the cabin: show its effects only, no reflection of the cabin.
-                float behindK = ((_Cull < 0.5) && (flip < 0.0)) ? _BackFaceReflection : 1.0;
+                // Single pane (Pane Mode 1) shows reflections on both faces, scaled by Inside / Outside Reflection instead.
+                float behindK = (!singlePane && (_Cull < 0.5) && (flip < 0.0)) ? _BackFaceReflection : 1.0;
                 float specK = _Specular * behindK;
-                float reflK = _ReflectionStrength * behindK;
+                float reflK = _ReflectionStrength * behindK * sideRefl;
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;

@@ -12,11 +12,11 @@ namespace DMI.Xenoarch.Rendering
     [Serializable]
     public sealed class GlassLiveReflectionSettings
     {
-        [Tooltip("Inner pane (Glass_Interior): live reflection of the cabin while the player is aboard. Edit mode always uses the gradient.")]
+        [Tooltip("Cabin reflection: live capture of the cabin while the player is aboard (the single double-sided pane, or the inner pane of a two-pane set). Edit mode always uses the gradient.")]
         public bool innerLive = true;
-        [Tooltip("Outer pane (Glass): live reflection of the surroundings, only while the player is on foot outside the ship.")]
+        [Tooltip("Exterior reflection: live capture of the surroundings while the player is on foot outside the ship (the single double-sided pane, or the outer pane of a two-pane set).")]
         public bool outerLive = true;
-        [Tooltip("Capture the outer pane only when the player is outside (otherwise the gradient is used and the capture camera is released).")]
+        [Tooltip("Capture the exterior only when the player is outside (otherwise the gradient is used and the capture camera is released).")]
         public bool outerOnlyWhenOutside = true;
         [Tooltip("Treat the player as outside the ship (testing).")]
         public bool forcePlayerOutside;
@@ -32,7 +32,7 @@ namespace DMI.Xenoarch.Rendering
         [Min(0f)] public float releaseDelaySeconds = 6f;
         public bool captureShadows;
 
-        [Header("Cabin capture (inner pane)")]
+        [Header("Cabin capture (pane seen from aboard)")]
         public LayerMask innerMask = ~(1 << 5);
         [Tooltip("Capture point = the cockpit helm + this offset (m, world up). No helm found: the inner glass bounds centre.")]
         public Vector3 innerPointOffset = new Vector3(0f, 1.2f, 0f);
@@ -41,7 +41,7 @@ namespace DMI.Xenoarch.Rendering
         public Vector3 cabinBoxSize = new Vector3(10f, 6f, 16f);
         public Vector3 cabinBoxCenterOffset = Vector3.zero;
 
-        [Header("Exterior capture (outer pane)")]
+        [Header("Exterior capture (pane seen from outside)")]
         public LayerMask outerMask = ~(1 << 5);
         [Tooltip("Capture point = outer glass bounds centre + this offset, in the ship's axes (m).")]
         public Vector3 outerPointOffset = new Vector3(0f, 2f, 4f);
@@ -72,7 +72,7 @@ namespace DMI.Xenoarch.Rendering
         readonly Channel _inner = new Channel { name = "Glass Cabin Capture" };
         readonly Channel _outer = new Channel { name = "Glass Exterior Capture" };
 
-        /// <summary>Live cube for the inner pane, or null while it is not ready / not wanted (use the gradient).</summary>
+        /// <summary>Live cabin cube (the pane seen from aboard), or null while it is not ready / not wanted (use the gradient).</summary>
         public Texture InnerTexture => _inner.Ready && _innerActive ? _inner.rt : null;
         public Texture OuterTexture => _outer.Ready && _outerActive ? _outer.rt : null;
         public Vector3 InnerProbePos { get; private set; }
@@ -83,7 +83,8 @@ namespace DMI.Xenoarch.Rendering
 
         public GlassLiveReflection(GlassLiveReflectionSettings s) { _s = s; }
 
-        /// <summary>One time-sliced update. Call every frame in Play mode.</summary>
+        /// <summary>One time-sliced update. Call every frame in Play mode. With one double-sided pane, pass the same bounds for both:
+        /// the cabin cube is live while the player is aboard (<paramref name="playerOutside"/> false), the exterior cube while outside.</summary>
         public void Tick(float dt, Transform anchor, Renderer[] glass, Bounds innerBounds, Bounds outerBounds, Vector3? helmPoint, bool playerOutside)
         {
             bool wantInner = _s.innerLive && !playerOutside;

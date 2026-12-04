@@ -203,6 +203,14 @@ namespace DMI.Xenoarch.Rendering
                 public List<(Renderer r, bool interior, int subMeshes)> draws;
             }
 
+            static readonly int PaneModeId = Shader.PropertyToID("_PaneMode");
+
+            static bool IsDoubleSidedPane(Renderer r)
+            {
+                var m = r != null ? r.sharedMaterial : null;
+                return m != null && m.HasProperty(PaneModeId) && m.GetFloat(PaneModeId) > 0.5f;
+            }
+
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
                 var resources = frameData.Get<UniversalResourceData>();
@@ -261,7 +269,10 @@ namespace DMI.Xenoarch.Rendering
                             if (d.r == null) continue;
                             // Interior mesh is typically the same winding as the outer glass, so cull front
                             // to show only the cabin-facing side. Outer glass uses standard back-face culling.
-                            m.SetFloat(CullId, d.interior ? (float)UnityEngine.Rendering.CullMode.Front : (float)UnityEngine.Rendering.CullMode.Back);
+                            // The single double-sided pane (Pane Mode 1) draws both faces (the SSR shader flips the normal per face).
+                            UnityEngine.Rendering.CullMode cull = d.interior ? UnityEngine.Rendering.CullMode.Front : UnityEngine.Rendering.CullMode.Back;
+                            if (IsDoubleSidedPane(d.r)) cull = UnityEngine.Rendering.CullMode.Off;
+                            m.SetFloat(CullId, (float)cull);
                             for (int s = 0; s < d.subMeshes; s++)
                                 ctx.cmd.DrawRenderer(d.r, m, s, 0);
                         }
@@ -272,7 +283,8 @@ namespace DMI.Xenoarch.Rendering
     }
 
     /// <summary>
-    /// Finds the ship Glass and Glass_Interior meshes and registers them with <see cref="XenoarchGlassSSRFeature"/>.
+    /// Finds the ship glass (the single double-sided Glass_Interior pane, or a Glass + Glass_Interior two-pane set as a fallback)
+    /// and registers it with <see cref="XenoarchGlassSSRFeature"/>.
     /// Assigns dedicated runtime reflection probes so high specular does not pick up the near-black
     /// cockpit / cabin probes used by hull metals. Does not modify Glass.mat, the Mark_1 prefab, or any scene asset.
     /// </summary>
@@ -370,7 +382,8 @@ namespace DMI.Xenoarch.Rendering
         }
 
         /// <returns>1 inner, -1 outer, 0 skip. Prefers the Xenoarch/Glass shader and Cull mode; names are a fallback
-        /// (Glass_Interior, Glass_Outer, or the older outer name Glass). Tube/Tunnel meshes are ignored.</returns>
+        /// (Glass_Interior is the single double-sided pane and the primary path; Glass_Outer / the older name Glass only as a
+        /// two-pane fallback). Tube/Tunnel meshes are ignored.</returns>
         static int ClassifyGlass(Renderer r, string n)
         {
             var mats = r.sharedMaterials;

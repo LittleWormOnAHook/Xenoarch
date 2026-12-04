@@ -13,7 +13,12 @@ namespace DMI.Xenoarch.Rendering
     /// <summary>
     /// Runtime controller for the "Xenoarch/Glass" shader (player-facing name: Plexstone Glass). Put it on the cockpit glass object (or its parent); it finds the
     /// child renderers that use the shader and drives them through MaterialPropertyBlocks, so the shared materials
-    /// (M_Xenoarch_Glass_Inner / _Outer) are never modified.
+    /// (M_Plexstone_Glass, or the legacy M_Xenoarch_Glass_Inner / _Outer) are never modified.
+    ///
+    /// ONE double-sided pane is the normal setup now: the Glass_Interior mesh with M_Plexstone_Glass (Pane Mode = Single Double Sided
+    /// Pane, Cull Off). Frost, rain, dirt, dust, heat, warp and cracks all go to that one pane (the shader shows them from both sides,
+    /// moisture from the inside only), and its live reflection is the cabin while the player is aboard and the exterior when they
+    /// are outside. A separate Glass_Outer next to a Glass_Interior (two panes) is still tolerated as a fallback.
     ///
     /// Edit mode leaves every effect slider on the shared materials alone (no property-block amounts), so you can set the
     /// look visually. In Play, every effect starts at 0; the material value is the peak when that effect is fully triggered
@@ -54,6 +59,7 @@ namespace DMI.Xenoarch.Rendering
         static readonly int IdReflSource = Shader.PropertyToID("_ReflectionSource");
         static readonly int IdReflCube = Shader.PropertyToID("_ReflectionCube");
         static readonly int IdReflCubeHdr = Shader.PropertyToID("_ReflectionCube_HDR");
+        static readonly int IdPaneMode = Shader.PropertyToID("_PaneMode");
         static readonly int IdReflProbePos = Shader.PropertyToID("_ReflProbePos");
         static readonly int IdReflBoxCenter = Shader.PropertyToID("_ReflBoxCenter");
         static readonly int IdReflBoxHalf = Shader.PropertyToID("_ReflBoxHalf");
@@ -99,8 +105,8 @@ namespace DMI.Xenoarch.Rendering
         [Header("Flight wiring (ZEN-107)")]
         public GlassFlightSettings flight = new GlassFlightSettings();
 
-        [Header("Inner pane (Glass_Interior)")]
-        [Tooltip("Rain and rolling water only ever run on the OUTER pane (they are seen through the cabin glass). Ice crystals may also creep onto the inner pane: 0 = outer only, 1 = same as outer.")]
+        [Header("Inner pane (two-pane fallback only; ignored for the single double-sided pane)")]
+        [Tooltip("Two separate panes only: rain and rolling water run on the OUTER pane, ice crystals may also creep onto the inner pane (0 = outer only, 1 = same as outer). A single double-sided pane (M_Plexstone_Glass) shows frost on both faces at full strength.")]
         [Range(0f, 1f)] public float innerFrost = 0.5f;
 
         [Header("Flow")]
@@ -181,6 +187,7 @@ namespace DMI.Xenoarch.Rendering
             return transform.TransformDirection(l).normalized;
         }
 
+        /// <summary>The pane that takes rain, cracks and the exterior reflection: the single double-sided pane, else the outer pane of a two-pane set.</summary>
         Renderer OuterRenderer()
         {
             Renderer first = null;
@@ -189,10 +196,25 @@ namespace DMI.Xenoarch.Rendering
                 var r = renderers[i];
                 if (r == null) continue;
                 if (first == null) first = r;
-                if (!IsInner(r)) return r;
+                if (!IsInnerPane(r)) return r;
             }
             return first;
         }
+
+        /// <summary>True when this renderer is the one double-sided pane: its material is in Pane Mode "Single Double Sided Pane",
+        /// or it is the only glass renderer under this component.</summary>
+        bool IsSinglePane(Renderer r)
+        {
+            if (r == null) return false;
+            var m = r.sharedMaterial;
+            if (m != null && m.HasProperty(IdPaneMode) && m.GetFloat(IdPaneMode) > 0.5f) return true;
+            int n = 0;
+            for (int i = 0; i < renderers.Count; i++) if (renderers[i] != null) n++;
+            return n == 1;
+        }
+
+        /// <summary>Cabin-facing pane of a TWO-pane set (never true for the single double-sided pane).</summary>
+        bool IsInnerPane(Renderer r) => !IsSinglePane(r) && IsInner(r);
 
         public void SetClimate(float wetness01, float cold01, float airflow01 = 0f)
         {
@@ -200,7 +222,7 @@ namespace DMI.Xenoarch.Rendering
         }
 
         /// <summary>Fills <see cref="renderers"/> from child meshes that use the Xenoarch/Glass shader.
-        /// Names (Glass_Outer, Glass, Glass_Interior) are not required; the shader and Cull mode decide inner vs outer.</summary>
+        /// Names (Glass_Interior, or the older Glass_Outer / Glass) are not required; the shader finds the panes, and one pane is the normal case.</summary>
         public void RefreshTargets()
         {
             if (!autoFindChildGlass) return;
@@ -369,7 +391,7 @@ namespace DMI.Xenoarch.Rendering
             {
                 var r = renderers[i];
                 if (r == null) continue;
-                if (IsInner(r)) { if (hi) ib.Encapsulate(r.bounds); else { ib = r.bounds; hi = true; } }
+                if (IsInnerPane(r)) { if (hi) ib.Encapsulate(r.bounds); else { ib = r.bounds; hi = true; } }
                 else { if (ho) ob.Encapsulate(r.bounds); else { ob = r.bounds; ho = true; } }
             }
             if (!hi) ib = ho ? ob : new Bounds(transform.position, Vector3.one);
@@ -418,7 +440,8 @@ namespace DMI.Xenoarch.Rendering
                 var r = renderers[i];
                 if (r == null) continue;
                 _mpb.Clear();
-                bool inner = IsInner(r);
+                bool inner = IsInnerPane(r);       // two-pane fallback only
+                bool single = IsSinglePane(r);     // the one double-sided pane: every effect lands here, the shader picks the face
                 var mat = r.sharedMaterial;
 
                 // Bounds and flow directions only: not effect amounts, so Edit-mode material sliders still show.
@@ -430,7 +453,7 @@ namespace DMI.Xenoarch.Rendering
                     _mpb.SetFloat(IdWetness, inner ? 0f : wetness);
                     _mpb.SetFloat(IdCold, inner ? cold * innerFrost : cold);
                     _mpb.SetFloat(IdAirflow, airflow);
-                    _mpb.SetFloat(IdMoisture, inner ? moisture : 0f);
+                    _mpb.SetFloat(IdMoisture, inner || single ? moisture : 0f);
                     _mpb.SetFloat(IdDirt, dirt);
                     _mpb.SetFloat(IdDust, dust);
                     _mpb.SetFloat(IdScratches, scratches);
@@ -452,7 +475,7 @@ namespace DMI.Xenoarch.Rendering
                     _mpb.SetFloat(IdWetness, inner ? 0f : Peak(mat, IdWetness, 0.8f) * trigWet * master);
                     _mpb.SetFloat(IdCold, Peak(mat, IdCold, 0.85f) * (inner ? innerFrost : 1f) * trigCold * master);
                     _mpb.SetFloat(IdAirflow, _curAir);
-                    _mpb.SetFloat(IdMoisture, inner ? Peak(mat, IdMoisture, 0.8f) * trigMoist * master : 0f);
+                    _mpb.SetFloat(IdMoisture, inner || single ? Peak(mat, IdMoisture, 0.8f) * trigMoist * master : 0f);
                     _mpb.SetFloat(IdDirt, inner ? 0f : Peak(mat, IdDirt, 0.6f) * trigDirt * master);
                     _mpb.SetFloat(IdDust, inner ? 0f : Peak(mat, IdDust, 0.5f) * trigDust * master);
                     // Scratches and HUD tint have no gameplay trigger yet, so they stay at 0 in Play.
@@ -468,7 +491,7 @@ namespace DMI.Xenoarch.Rendering
                     float peakCrack = Peak(mat, Shader.PropertyToID("_CrackStrength"), 1f);
                     _mpb.SetFloat(Shader.PropertyToID("_CrackStrength"), peakCrack * (inner ? cracks.innerVisibility : 1f));
                 }
-                if (play) ApplyReflection(_mpb, r, inner);
+                if (play) ApplyReflection(_mpb, r, inner, single);
                 r.SetPropertyBlock(_mpb);
             }
         }
@@ -525,11 +548,14 @@ namespace DMI.Xenoarch.Rendering
             return transform.TransformDirection(airflowLocal).normalized;
         }
 
-        void ApplyReflection(MaterialPropertyBlock mpb, Renderer r, bool inner)
+        void ApplyReflection(MaterialPropertyBlock mpb, Renderer r, bool inner, bool single)
         {
             var m = r.sharedMaterial;
             float baseSrc = m != null && m.HasProperty(IdReflSource) ? m.GetFloat(IdReflSource) : 1f;
-            Texture tex = _live != null ? (inner ? _live.InnerTexture : _live.OuterTexture) : null;
+            // Single pane: the cabin capture while the player is aboard, the exterior capture while they are outside.
+            // Two panes: the inner pane always gets the cabin capture, the outer pane the exterior one.
+            bool cabinCube = single ? !_outside : inner;
+            Texture tex = _live != null ? (cabinCube ? _live.InnerTexture : _live.OuterTexture) : null;
             if (tex == null)
             {
                 mpb.SetFloat(IdReflSource, baseSrc);
@@ -539,7 +565,7 @@ namespace DMI.Xenoarch.Rendering
             mpb.SetFloat(IdReflSource, 2f);
             mpb.SetTexture(IdReflCube, tex);
             mpb.SetVector(IdReflCubeHdr, new Vector4(1f, 1f, 0f, 0f));
-            if (inner)
+            if (cabinCube)
             {
                 var p = _live.InnerProbePos;
                 mpb.SetVector(IdReflProbePos, new Vector4(p.x, p.y, p.z, 1f));
