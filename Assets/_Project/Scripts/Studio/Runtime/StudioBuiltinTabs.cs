@@ -121,6 +121,7 @@ namespace DMI.Xenoarch.Studio
             const string vehicles = "Vehicles";
             Assets(vehicles, "Rover Physics", "DMI.Xenoarch.Vehicles.RoverPhysicsProfile");
             Scene(vehicles, "Rover (live)", "DMI.Xenoarch.Vehicles.RoverVehicle", null);
+            Scene(vehicles, "Rover Displays", "DMI.Xenoarch.Vehicles.RoverDisplays", "Console screens: scan / speed / maps. Refresh intervals, map ranges, relief brightness, marker size, LMB scan. Turn on Wide ranges for the extended limits.");
 
             // ---- 9. Excavation & Scanning --------------------------------------------------------------------
             const string dig = "Excavation & Scanning";

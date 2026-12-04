@@ -126,6 +126,9 @@ namespace DMI.Xenoarch.Exploration
             if (Equipped && OtherToolEquipped()) SetEquipped(false);
             if (_pulseT >= 0f) AnimatePulse();
             if (_clearAt > 0f && Time.time >= _clearAt) SetText(ReadyText, false);
+            // Driving the Grasshopper: its console scanner (RoverDisplays -> PulseFromVehicle) owns the pulse, so the handheld
+            // is holstered and ignores 1 / LMB / RT; one click can never fire both.
+            if (DMI.Xenoarch.Vehicles.RoverVehicle.AnyOccupied) { if (Equipped) SetEquipped(false); _keyDownAt = -1f; return; }
             if (UIState.BlocksGameplay) { _keyDownAt = -1f; return; }
             var kb = Keyboard.current; var gp = Gamepad.current; var mouse = Mouse.current;
             // Tap 1 = pulse (equips first if holstered). Hold 1 = toggle refined scan at a fenced dig site.
@@ -378,9 +381,32 @@ namespace DMI.Xenoarch.Exploration
         /// <summary>Raised after each normal (non-refined) pulse has resolved. ScannerEdgeArrows uses it to flash edge arrows toward known targets.</summary>
         public static event System.Action PulseFired;
 
+        /// <summary>Seconds until the next pulse is allowed (0 = ready).</summary>
+        public float CooldownRemaining => Mathf.Max(0f, _cooldownUntil - Time.time);
+        /// <summary>Absolute heading (deg from north) the last normal pulse was measured against; add <see cref="LastBearingRel"/> for the bearing to the fix.</summary>
+        public float LastPulseYaw { get; private set; }
+        float _yawOverride = float.NaN;
+
+        /// <summary>
+        /// The one shared pulse path for a vehicle console (Grasshopper). Works with the handheld holstered or not owned.
+        /// <paramref name="yawDeg"/> is the scan reference heading (rover forward in third person); NaN uses the look ray, as the handheld does.
+        /// Returns false while recharging, gated by UI, or with no session.
+        /// </summary>
+        public bool PulseFromVehicle(float yawDeg)
+        {
+            if (XenoarchRuntime.Session == null || Def == null || UIState.BlocksGameplay) return false;
+            if (Time.time < _cooldownUntil) { Beep(0.6f, 1); return false; }
+            Refined = false;
+            _yawOverride = yawDeg;
+            try { Pulse(); }
+            finally { _yawOverride = float.NaN; }
+            return true;
+        }
+
         public void Pulse()
         {
             bool refined = Refined;
+            if (!refined) LastPulseYaw = ViewYaw();
             PulseCore();
             if (!refined) PulseFired?.Invoke();
         }
@@ -537,6 +563,7 @@ namespace DMI.Xenoarch.Exploration
         /// vector when looking almost straight down (scanning the ground), where Euler yaw is unreliable.</summary>
         float ViewYaw()
         {
+            if (!float.IsNaN(_yawOverride)) return _yawOverride;
             if (_viewCam == null || !_viewCam.isActiveAndEnabled)
             {
                 var rig = DMI.Xenoarch.Player.PlayerRigLocator.Find();

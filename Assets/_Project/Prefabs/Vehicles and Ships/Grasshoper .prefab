@@ -280,6 +280,7 @@ GameObject:
   - component: {fileID: 6888289185029053096}
   - component: {fileID: 6932435333341661636}
   - component: {fileID: 6899799919428310322}
+  - component: {fileID: 5627411354875767645}
   m_Layer: 0
   m_Name: 'Grasshoper '
   m_TagString: Untagged
@@ -407,6 +408,28 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &5627411354875767645
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 208843848861736690}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ff4f27c06a5ecd479eeff2a20e792d8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Vehicles.RoverDisplays
+  scanFromSeat: 1
+  scannerLiveSeconds: 0.5
+  idleRefreshSeconds: 5
+  speedLiveSeconds: 0.25
+  localMapLiveSeconds: 0.5
+  regionMapLiveSeconds: 1
+  localRangeMeters: 200
+  regionFallbackSpanMeters: 2000
+  reliefBrightness: 1
+  markerScale: 1
 --- !u!1 &309977591233077729
 GameObject:
   m_ObjectHideFlags: 0
@@ -3716,7 +3739,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 17351895d4c24185a2c34c7d4804bdd8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -7361,7 +7384,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 17351895d4c24185a2c34c7d4804bdd8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -14775,7 +14798,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 8eb24e72d8fb4eb4a763631d3763d9e4, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -19013,7 +19036,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 2e19349182bbe4b8d95a6a7eeab4fcbc, type: 2}
+  - {fileID: 2100000, guid: 8eb24e72d8fb4eb4a763631d3763d9e4, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
