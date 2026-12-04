@@ -325,26 +325,49 @@ namespace DMI.Xenoarch.Rendering
         void Walk(Transform t)
         {
             if (t == null) return;
-            string n = t.name;
-            if (n == "Glass_Interior" || n.StartsWith("Glass_Interior"))
+            var r = t.GetComponent<Renderer>();
+            if (r != null)
             {
-                var r = t.GetComponent<Renderer>();
-                if (r != null)
+                int side = ClassifyGlass(r, t.name);
+                if (side != 0)
                 {
-                    _interiorGlass.Add(r);
-                    XenoarchGlassSSRFeature.Register(r, interior: true);
-                }
-            }
-            else if (n == "Glass" || (n.StartsWith("Glass") && !n.Contains("Tube") && !n.Contains("Tunnel")))
-            {
-                var r = t.GetComponent<Renderer>();
-                if (r != null)
-                {
-                    _exteriorGlass.Add(r);
-                    XenoarchGlassSSRFeature.Register(r, interior: false);
+                    bool inner = side > 0;
+                    if (inner) _interiorGlass.Add(r);
+                    else _exteriorGlass.Add(r);
+                    XenoarchGlassSSRFeature.Register(r, interior: inner);
                 }
             }
             for (int i = 0; i < t.childCount; i++) Walk(t.GetChild(i));
+        }
+
+        /// <returns>1 inner, -1 outer, 0 skip. Prefers the Xenoarch/Glass shader and Cull mode; names are a fallback
+        /// (Glass_Interior, Glass_Outer, or the older outer name Glass). Tube/Tunnel meshes are ignored.</returns>
+        static int ClassifyGlass(Renderer r, string n)
+        {
+            var mats = r.sharedMaterials;
+            bool glassShader = false, cullFront = false;
+            if (mats != null)
+            {
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || m.shader == null) continue;
+                    string sn = m.shader.name;
+                    if (sn != "Xenoarch/Glass" && sn != "Xenoarch/Glass 2") continue;
+                    glassShader = true;
+                    if (m.HasProperty("_Cull") && Mathf.Approximately(m.GetFloat("_Cull"), (float)UnityEngine.Rendering.CullMode.Front))
+                        cullFront = true;
+                }
+            }
+            if (glassShader) return cullFront ? 1 : -1;
+            if (string.IsNullOrEmpty(n)) return 0;
+            if (n.StartsWith("Glass_Interior", System.StringComparison.Ordinal) || (n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0))
+                return 1;
+            if (n.Equals("Glass_Outer", System.StringComparison.OrdinalIgnoreCase) || n == "Glass")
+                return -1;
+            if (n.StartsWith("Glass", System.StringComparison.Ordinal) && n.IndexOf("Tube", System.StringComparison.Ordinal) < 0 && n.IndexOf("Tunnel", System.StringComparison.Ordinal) < 0)
+                return -1;
+            return 0;
         }
 
         void BindRenderers()

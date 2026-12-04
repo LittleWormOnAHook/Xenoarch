@@ -193,6 +193,8 @@ namespace DMI.Xenoarch.Rendering
             Wetness = wetness01; Cold = cold01; airflow = Mathf.Clamp01(airflow01);
         }
 
+        /// <summary>Fills <see cref="renderers"/> from child meshes that use the Xenoarch/Glass shader.
+        /// Names (Glass_Outer, Glass, Glass_Interior) are not required; the shader and Cull mode decide inner vs outer.</summary>
         public void RefreshTargets()
         {
             if (!autoFindChildGlass) return;
@@ -491,12 +493,16 @@ namespace DMI.Xenoarch.Rendering
             else mpb.SetVector(IdReflProbePos, Vector4.zero);   // exterior: infinite environment, no box
         }
 
-        /// <summary>The cabin-facing pane: its material culls front faces (M_Xenoarch_Glass_Inner) or the mesh is named Interior.</summary>
+        /// <summary>The cabin-facing pane: its material culls front faces (M_Xenoarch_Glass_Inner). Name is only a fallback
+        /// (Glass_Interior = inner; Glass_Outer or the older name Glass = outer) when the material has no Cull property.</summary>
         static bool IsInner(Renderer r)
         {
+            if (r == null) return false;
             var m = r.sharedMaterial;
             if (m != null && m.HasProperty("_Cull")) return Mathf.Approximately(m.GetFloat("_Cull"), (float)UnityEngine.Rendering.CullMode.Front);
-            return r.name.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            string n = r.name;
+            if (n.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            return n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // ---- body climate hook ---------------------------------------------------------------------------------
