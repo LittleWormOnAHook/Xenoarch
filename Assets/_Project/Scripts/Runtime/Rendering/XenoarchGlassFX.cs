@@ -15,11 +15,12 @@ namespace DMI.Xenoarch.Rendering
     /// child renderers that use the shader and drives them through MaterialPropertyBlocks, so the shared materials
     /// (M_Xenoarch_Glass_Inner / _Outer) are never modified.
     ///
-    /// It always drives: gravity / airflow directions, Wetness (rain on the outer glass), Cold (ice crystals) and the
-    /// master effects intensity. Wetness and Cold come from the per-body climate (WeatherProfile temperature, pressure
-    /// and rain, or the body's EnvironmentProfile) near the nearest body, fade in on arrival and out on departure, and can
-    /// also be set by anything else through <see cref="Wetness"/>, <see cref="Cold"/> or <see cref="SetClimate"/>.
-    /// Optional: cabin-temperature condensation, and a preview group that overrides the per-material sliders.
+    /// Edit mode leaves every effect slider on the shared materials alone (no property-block amounts), so you can set the
+    /// look visually. In Play, every effect starts at 0; the material value is the peak when that effect is fully triggered
+    /// (weather, entry heat, warp, landing dust, impacts, etc.) and it fades back to 0. "Preview overrides" is an opt-in
+    /// that replaces the material sliders with the component values (default off).
+    /// Wetness and Cold triggers come from the per-body climate, fade in on arrival and out on departure, and can also be
+    /// set through <see cref="Wetness"/>, <see cref="Cold"/> or <see cref="SetClimate"/>.
     /// Also owns the self-healing impact cracks (<see cref="GlassImpactCracks"/>, <see cref="Impact"/>) and the flight wiring
     /// (<see cref="GlassFlightSensor"/>: atmosphere-entry heat and plasma, FTL / sublight / boost streaks, Sol heat, descent rain
     /// and condensation, landing and take-off dust, belt / ring / storm hazards).
@@ -121,7 +122,8 @@ namespace DMI.Xenoarch.Rendering
         [Tooltip("Outside temperature when no body is near (C).")]
         public float fallbackOutsideC = -20f;
 
-        [Header("Preview overrides (replace the material sliders while on)")]
+        [Header("Preview overrides (opt-in; default off)")]
+        [Tooltip("When on, the component sliders below replace the material effect amounts (edit or Play). When off, Edit mode leaves the materials alone, and Play starts every effect at 0 and ramps to the material peak only when triggered.")]
         public bool driveEffects;
         [Range(0f, 1f)] public float moisture;
         [Range(0f, 1f)] public float dirt;
@@ -292,13 +294,14 @@ namespace DMI.Xenoarch.Rendering
             }
             else { _curWet = tgtWet; _curCold = tgtCold; _curAir = tgtAir; }
 
-            float moistTarget = moisture;
-            if (moistureFromTemperature)
+            float moistTarget = 0f;
+            if (driveEffects) moistTarget = moisture;
+            else if (moistureFromTemperature)
             {
                 float outside = !float.IsNaN(_bodyOutsideC) && play && autoFromBody ? _bodyOutsideC : fallbackOutsideC;
                 moistTarget = Mathf.Clamp01(Mathf.InverseLerp(2f, 40f, cabinTemperatureC - outside)) * cabinHumidity;
             }
-            _curMoisture = play && (moistureFromTemperature) ? Fade(_curMoisture, moistTarget, dt * 0.5f) : moistTarget;
+            _curMoisture = play && moistureFromTemperature ? Fade(_curMoisture, moistTarget, dt * 0.5f) : moistTarget;
             _effMoisture = _flightLive ? Mathf.Max(_curMoisture, _flightSensor.Condense) : _curMoisture;
 
             if (play) UpdateLive(dt); else DisposeLive();
@@ -373,64 +376,93 @@ namespace DMI.Xenoarch.Rendering
             if (renderers.Count == 0) return;
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
+            bool play = Application.isPlaying;
+            bool preview = driveEffects;
             Vector3 grav = ComputeGravity();
             Vector3 air = ComputeAirflow();
             var fs = _flightLive ? _flightSensor : null;
             float heat01 = fs != null ? fs.Heat : 0f;
             float dryMul = 1f - heat01 * (fs != null ? flight.heatDriesRain : 0f);
             float thawMul = 1f - heat01 * (fs != null ? flight.heatMeltsFrost : 0f);
-            Renderer outerR = cracks.enabled && _cracks != null ? OuterRenderer() : null;
+            float master = Mathf.Clamp01(effectsIntensity);
 
             for (int i = 0; i < renderers.Count; i++)
             {
                 var r = renderers[i];
                 if (r == null) continue;
-                r.GetPropertyBlock(_mpb);
-                _mpb.SetFloat(IdIntensity, effectsIntensity);
+                _mpb.Clear();
                 bool inner = IsInner(r);
-                _mpb.SetFloat(IdWetness, inner ? 0f : _curWet * dryMul);
-                _mpb.SetFloat(IdCold, (inner ? _curCold * innerFrost : _curCold) * thawMul);
-                _mpb.SetFloat(IdAirflow, _curAir);
-                _mpb.SetVector(IdAirflowWS, air);
-                _mpb.SetVector(IdGravityWS, grav);
-                if (useObjectBoundsForEdges)
-                {
-                    var b = r.localBounds;
-                    _mpb.SetFloat(IdEdgeMode, 3f);
-                    _mpb.SetVector(IdBoundsCenter, b.center);
-                    _mpb.SetVector(IdBoundsExtents, b.extents);
-                }
                 var mat = r.sharedMaterial;
-                if (driveEffects)
+
+                // Bounds and flow directions only: not effect amounts, so Edit-mode material sliders still show.
+                ApplyInfrastructure(_mpb, r, grav, air);
+
+                if (preview)
                 {
-                    _mpb.SetFloat(IdMoisture, inner ? _effMoisture : 0f);   // condensation and edge fog: inner pane only
+                    _mpb.SetFloat(IdIntensity, effectsIntensity);
+                    _mpb.SetFloat(IdWetness, inner ? 0f : wetness);
+                    _mpb.SetFloat(IdCold, inner ? cold * innerFrost : cold);
+                    _mpb.SetFloat(IdAirflow, airflow);
+                    _mpb.SetFloat(IdMoisture, inner ? moisture : 0f);
                     _mpb.SetFloat(IdDirt, dirt);
                     _mpb.SetFloat(IdDust, dust);
                     _mpb.SetFloat(IdScratches, scratches);
                     _mpb.SetFloat(IdHud, hud);
                     _mpb.SetFloat(IdHeat, heat);
                     _mpb.SetFloat(IdWarp, warp);
-                    if (fs != null) { _mpb.SetColor(IdHeatColor, fs.HeatColor); _mpb.SetColor(IdWarpColor, fs.WarpColor); }
                 }
-                else
+                else if (play)
                 {
-                    if (moistureFromTemperature || fs != null)
-                        _mpb.SetFloat(IdMoisture, inner ? Mathf.Max(MatFloat(mat, IdMoisture), _effMoisture) : 0f);
-                    if (fs != null)
-                    {
-                        // Sky-side effects live on the outer pane; the cabin pane only gets a faint heat glow.
-                        _mpb.SetFloat(IdDust, Mathf.Max(MatFloat(mat, IdDust), inner ? 0f : fs.Dust));
-                        _mpb.SetFloat(IdDirt, Mathf.Max(MatFloat(mat, IdDirt), inner ? 0f : fs.Dirt));
-                        _mpb.SetFloat(IdHeat, Mathf.Max(MatFloat(mat, IdHeat), heat01 * (inner ? 0.35f : 1f)));
-                        _mpb.SetColor(IdHeatColor, fs.HeatColor);
-                        _mpb.SetFloat(IdWarp, Mathf.Max(MatFloat(mat, IdWarp), inner ? 0f : fs.Warp));
-                        _mpb.SetColor(IdWarpColor, fs.WarpColor);
-                    }
+                    // Material slider = peak look when the trigger is at 1. Zero on the material uses a fallback peak.
+                    float trigWet = _curWet * dryMul;
+                    float trigCold = _curCold * thawMul;
+                    float trigMoist = _effMoisture;
+                    float trigDirt = fs != null ? fs.Dirt : 0f;
+                    float trigDust = fs != null ? fs.Dust : 0f;
+                    float trigHeat = heat01;
+                    float trigWarp = fs != null ? fs.Warp : 0f;
+
+                    _mpb.SetFloat(IdWetness, inner ? 0f : Peak(mat, IdWetness, 0.8f) * trigWet * master);
+                    _mpb.SetFloat(IdCold, Peak(mat, IdCold, 0.85f) * (inner ? innerFrost : 1f) * trigCold * master);
+                    _mpb.SetFloat(IdAirflow, _curAir);
+                    _mpb.SetFloat(IdMoisture, inner ? Peak(mat, IdMoisture, 0.8f) * trigMoist * master : 0f);
+                    _mpb.SetFloat(IdDirt, inner ? 0f : Peak(mat, IdDirt, 0.6f) * trigDirt * master);
+                    _mpb.SetFloat(IdDust, inner ? 0f : Peak(mat, IdDust, 0.5f) * trigDust * master);
+                    // Scratches and HUD tint have no gameplay trigger yet, so they stay at 0 in Play.
+                    _mpb.SetFloat(IdScratches, 0f);
+                    _mpb.SetFloat(IdHud, 0f);
+                    _mpb.SetFloat(IdHeat, Peak(mat, IdHeat, 0.85f) * trigHeat * (inner ? 0.35f : 1f) * master);
+                    _mpb.SetFloat(IdWarp, inner ? 0f : Peak(mat, IdWarp, 1f) * trigWarp * master);
                 }
-                if (_cracks != null && cracks.enabled) _cracks.Fill(r, inner, _mpb);
-                ApplyReflection(_mpb, r, inner);
+
+                if (play && _cracks != null && cracks.enabled)
+                {
+                    _cracks.Fill(r, inner, _mpb);
+                    float peakCrack = Peak(mat, Shader.PropertyToID("_CrackStrength"), 1f);
+                    _mpb.SetFloat(Shader.PropertyToID("_CrackStrength"), peakCrack * (inner ? cracks.innerVisibility : 1f));
+                }
+                if (play) ApplyReflection(_mpb, r, inner);
                 r.SetPropertyBlock(_mpb);
             }
+        }
+
+        /// <summary>Object-space pane edges and world flow directions. Does not write effect amounts.</summary>
+        void ApplyInfrastructure(MaterialPropertyBlock mpb, Renderer r, Vector3 grav, Vector3 air)
+        {
+            mpb.SetVector(IdAirflowWS, air);
+            mpb.SetVector(IdGravityWS, grav);
+            if (!useObjectBoundsForEdges) return;
+            var b = r.localBounds;
+            mpb.SetFloat(IdEdgeMode, 3f);
+            mpb.SetVector(IdBoundsCenter, b.center);
+            mpb.SetVector(IdBoundsExtents, b.extents);
+        }
+
+        /// <summary>Material effect slider as the Play-mode peak. If the slider is 0, <paramref name="fallback"/> is used.</summary>
+        static float Peak(Material m, int id, float fallback)
+        {
+            float v = MatFloat(m, id);
+            return v > 0.0001f ? Mathf.Clamp01(v) : fallback;
         }
 
         static float MatFloat(Material m, int id) => m != null && m.HasProperty(id) ? m.GetFloat(id) : 0f;
@@ -493,16 +525,29 @@ namespace DMI.Xenoarch.Rendering
             else mpb.SetVector(IdReflProbePos, Vector4.zero);   // exterior: infinite environment, no box
         }
 
-        /// <summary>The cabin-facing pane: its material culls front faces (M_Xenoarch_Glass_Inner). Name is only a fallback
-        /// (Glass_Interior = inner; Glass_Outer or the older name Glass = outer) when the material has no Cull property.</summary>
+        /// <summary>Cabin-facing pane. Prefers the material or object name (Inner / Interior) so cull mode can be
+        /// Back or Front depending on the mesh normals. Glass_Outer / "Outer" is never inner. Cull Front remains a last fallback.</summary>
         static bool IsInner(Renderer r)
         {
             if (r == null) return false;
-            var m = r.sharedMaterial;
-            if (m != null && m.HasProperty("_Cull")) return Mathf.Approximately(m.GetFloat("_Cull"), (float)UnityEngine.Rendering.CullMode.Front);
             string n = r.name;
-            if (n.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            return n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!string.IsNullOrEmpty(n))
+            {
+                if (n.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                if (n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            var m = r.sharedMaterial;
+            if (m != null)
+            {
+                string mn = m.name;
+                if (!string.IsNullOrEmpty(mn))
+                {
+                    if (mn.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                    if (mn.IndexOf("Inner", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                }
+                if (m.HasProperty("_Cull")) return Mathf.Approximately(m.GetFloat("_Cull"), (float)UnityEngine.Rendering.CullMode.Front);
+            }
+            return false;
         }
 
         // ---- body climate hook ---------------------------------------------------------------------------------

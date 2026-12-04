@@ -359,7 +359,22 @@ namespace DMI.Xenoarch.Rendering
                         cullFront = true;
                 }
             }
-            if (glassShader) return cullFront ? 1 : -1;
+            if (glassShader)
+            {
+                // Name wins over Cull: inner materials may use Cull Back when the interior mesh normals point inward.
+                if (!string.IsNullOrEmpty(n))
+                {
+                    if (n.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return -1;
+                    if (n.StartsWith("Glass_Interior", System.StringComparison.Ordinal) || n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+                }
+                if (r.sharedMaterial != null)
+                {
+                    string mn = r.sharedMaterial.name;
+                    if (!string.IsNullOrEmpty(mn) && mn.IndexOf("Inner", System.StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+                    if (!string.IsNullOrEmpty(mn) && mn.IndexOf("Outer", System.StringComparison.OrdinalIgnoreCase) >= 0) return -1;
+                }
+                return cullFront ? 1 : -1;
+            }
             if (string.IsNullOrEmpty(n)) return 0;
             if (n.StartsWith("Glass_Interior", System.StringComparison.Ordinal) || (n.IndexOf("Interior", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0))
                 return 1;

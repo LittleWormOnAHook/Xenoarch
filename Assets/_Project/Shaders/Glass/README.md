@@ -4,9 +4,10 @@ URP transparent specular glass with optional effect layers. Two passes: a multip
 really colours what you see through the pane) and the lit pass (premultiplied alpha).
 
 ## Use
-- `M_Xenoarch_Glass_Inner` is on `Glass_Interior` (cull front), `M_Xenoarch_Glass_Outer` is on `Glass` (cull off) inside the Mark_1_StandMode prefab.
+- `M_Xenoarch_Glass_Inner` is on `Glass_Interior` (Cull Back, queue 3001), `M_Xenoarch_Glass_Outer` is on `Glass` / `Glass_Outer` (Cull Off, queue 3000). The two meshes in Mark_1_StandMode share the same transform, so a small gap (slightly smaller interior) avoids z-fighting; do not rely on queue alone.
 - `XenoarchGlassFX` sits on the canopy parent. It finds both renderers and drives them with MaterialPropertyBlocks, so the shared
-  materials are never changed. Rain and rolling water (Wetness) go to the outer pane only; ice (Cold) goes to both (inner scaled by "Inner Frost");
+  materials are never changed. In Edit mode it does not overwrite effect amounts (Preview overrides is opt-in). In Play, every effect
+  starts at 0 and ramps to the material slider as the peak when triggered. Rain (Wetness) is outer only; ice (Cold) goes to both (inner scaled by "Inner Frost");
   moisture and edge fog go to the inner pane only.
 - The outer pane is double sided: seen from the cockpit you see its effects (rain, ice, dirt, dust) but no cabin reflection
   ("Reflection Seen From Behind" = 0). Both panes keep the same property set.
@@ -19,7 +20,8 @@ really colours what you see through the pane) and the lit pass (premultiplied al
 - Specular Color tints both sun glints and environment reflections (including the edges). Black turns them off; the default 0.04 grey is clear-glass dielectric. The inner material is currently white, so facing reflections there are strong.
 - Specular (0-8, default 1) scales direct-light glints. Reflection (0-8, default 1) scales the environment / cube / gradient reflection, including grazing edges. These are not overwritten by the FX script.
 - From inside the ship, the outer pane still hides its reflections unless you raise "Reflection Seen From Behind". Tune Specular / Reflection / Specular Color on the inner pane for the cockpit view, or on the outer pane while looking at the ship from outside.
-- "Enable Effect Layers" is a material keyword. The Plexstone Glass FX script drives wetness, frost, airflow, cracks and flight amounts through a MaterialPropertyBlock, but it cannot turn that keyword back on and it never writes the shared materials.
+- Reflections and specular are not multiplied by Base Opacity (premultiplied lit pass: body * alpha, reflections added). Schlick Fresnel (Specular Color as F0, power / facing / grazing sliders) keeps facing panes clear and edges reflective. Default reflection source is still Gradient Sky (no URP probe sampling).
+- "Enable Effect Layers" is a material keyword. The FX script cannot turn it back on and never writes the shared materials. Leave it on so Play-mode rain, frost, cracks and flight effects can appear.
 - No shadows are received and no screen space occlusion is applied (own lighting, not the Lit shader).
 
 ## Layers (each has its own Opacity slider; all skipped at 0)

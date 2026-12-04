@@ -27,7 +27,10 @@ Shader "Xenoarch/Glass"
         _Specular("Specular", Range(0, 8)) = 1
         _Smoothness("Smoothness", Range(0, 1)) = 0.96
         _ReflectionStrength("Reflection", Range(0, 8)) = 1
-        _FresnelOpacity("Edge Opacity (Fresnel)", Range(0, 1)) = 0.1
+        _FresnelOpacity("Edge Opacity (body only)", Range(0, 1)) = 0.1
+        _FresnelPower("Fresnel Power", Range(1, 8)) = 5
+        _FresnelMin("Fresnel Facing", Range(0, 1)) = 0
+        _FresnelMax("Fresnel Grazing", Range(0, 1)) = 1
         _TintStrength("Tint Absorption Strength", Range(0, 16)) = 4
         _TintBody("Tint Body Color", Range(0, 3)) = 1
         _LightClamp("Direct Light Max Brightness", Range(0.5, 16)) = 3
@@ -47,7 +50,7 @@ Shader "Xenoarch/Glass"
         _BumpScale("Normal Strength", Range(0, 1)) = 0.05
 
         [Header(Rendering)]
-        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull (Inner = Front, Outer = Back)", Float) = 2
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull (Inner = Back if interior normals point in, else Front; Outer = Off)", Float) = 2
         [Enum(Off, 0, On, 1)] _ZWrite("ZWrite", Float) = 0
 
         [Header(Effects)]
@@ -224,7 +227,7 @@ Shader "Xenoarch/Glass"
                 float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
                 float  _Opacity, _AbsorptionDensity, _Thickness;
                 float4 _SpecColor;
-                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _LightClamp;
+                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _FresnelPower, _FresnelMin, _FresnelMax, _LightClamp;
                 float  _ReflectionSource, _ReflectionMax;
                 float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
                 float4 _ReflectionCube_HDR;
@@ -370,7 +373,7 @@ Shader "Xenoarch/Glass"
                 float  _TintStrength, _TintBody, _BackFaceReflection, _Cull;
                 float  _Opacity, _AbsorptionDensity, _Thickness;
                 float4 _SpecColor;
-                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _LightClamp;
+                float  _Smoothness, _ReflectionStrength, _Specular, _FresnelOpacity, _FresnelPower, _FresnelMin, _FresnelMax, _LightClamp;
                 float  _ReflectionSource, _ReflectionMax;
                 float4 _ReflectTop, _ReflectHorizon, _ReflectBottom;
                 float4 _ReflectionCube_HDR;
@@ -800,14 +803,14 @@ Shader "Xenoarch/Glass"
 
         #endif
 
-            // Direct lighting with a separate Specular scale so sun glints respond to that slider.
-            // Matches URP LightingPhysicallyBased when specK is 1 (no shadows on this shader).
-            float3 XG_Direct(BRDFData brdf, Light light, float3 N, float3 V, float specK)
+            // Direct lighting split so body (diffuse, already * alpha) and specular stay separate.
+            // Specular is never multiplied by body opacity.
+            void XG_Direct(BRDFData brdf, Light light, float3 N, float3 V, float specK, inout float3 diffL, inout float3 specL)
             {
                 float ndl = saturate(dot(N, light.direction));
                 float3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation * ndl);
-                float3 spec = DirectBRDFSpecular(brdf, N, light.direction, V) * brdf.specular * specK;
-                return radiance * (brdf.diffuse + spec);
+                diffL += radiance * brdf.diffuse;
+                specL += radiance * DirectBRDFSpecular(brdf, N, light.direction, V) * brdf.specular * specK;
             }
 
             // Box projection for the live cabin cubemap: the probe sits at _ReflProbePos, the cabin box is an oriented box
@@ -1127,12 +1130,13 @@ Shader "Xenoarch/Glass"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
-                // Own lighting (no shadows, no scene SSAO): direct lights + ambient + a controlled reflection term.
+                // Own lighting: diffuse is premultiplied by body alpha; specular / environment are not.
                 half alphaB = alpha;
                 BRDFData brdf;
                 InitializeBRDFData(albedo, 0.0, specColor, saturate(smoothness), alphaB, brdf);
 
-                float3 direct = XG_Direct(brdf, GetMainLight(), N, V, specK);
+                float3 directDiff = 0, directSpec = 0;
+                XG_Direct(brdf, GetMainLight(), N, V, specK, directDiff, directSpec);
             #if defined(_ADDITIONAL_LIGHTS)
                 uint pixelLightCount = GetAdditionalLightsCount();
                 #if USE_CLUSTER_LIGHT_LOOP
@@ -1140,15 +1144,21 @@ Shader "Xenoarch/Glass"
                 {
                     CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
                     Light dl = GetAdditionalLight(lightIndex, i.positionWS);
-                    direct += XG_Direct(brdf, dl, N, V, specK);
+                    XG_Direct(brdf, dl, N, V, specK, directDiff, directSpec);
                 }
                 #endif
                 LIGHT_LOOP_BEGIN(pixelLightCount)
                     Light al = GetAdditionalLight(lightIndex, i.positionWS);
-                    direct += XG_Direct(brdf, al, N, V, specK);
+                    XG_Direct(brdf, al, N, V, specK, directDiff, directSpec);
                 LIGHT_LOOP_END
             #endif
-                direct = min(direct, _LightClamp.xxx);
+                {
+                    float3 dirSum = directDiff + directSpec;
+                    float3 dirClamped = min(dirSum, _LightClamp.xxx);
+                    float3 dirScale = dirSum > 1e-5 ? dirClamped / max(dirSum, 1e-5) : 1;
+                    directDiff *= dirScale;
+                    directSpec *= dirScale;
+                }
 
                 float3 rv = reflect(-V, N);
                 float3 env;
@@ -1171,20 +1181,22 @@ Shader "Xenoarch/Glass"
                     env = DecodeHDREnvironment(ec, _ReflectionCube_HDR);
                 }
                 env = min(env, _ReflectionMax.xxx);
-                // EnvironmentBRDFSpecular lerps to a greyscale grazing term (smoothness + F0), so Specular Color
-                // and Reflection Strength used to nearly disappear at the angles you actually see on a canopy.
-                // F90 stays tinted by Specular Color and fades to 0 when that color is black. At the default
-                // dielectric 0.04 / smoothness 0.96 / Reflection 1 the result matches the previous look.
-                half fres = XG_P4(1.0 - saturate(dot(N, V)));
+                // Schlick Fresnel: F0 is Specular Color, grazing is tinted F90. Power / Facing / Grazing are controllable.
+                // Environment and specular are added unattenuated (not multiplied by Base Opacity). Blend is
+                // One OneMinusSrcAlpha, so nearly-zero body alpha still shows clear reflections, stronger at the edges.
                 float specLum = max(specColor.r, max(specColor.g, specColor.b));
                 float3 specHue = specLum > 1e-5 ? specColor / specLum : 0;
                 float presence = saturate(specLum / 0.04);
                 float3 F90 = specHue * presence * saturate(smoothness + specLum);
+                half fresSchlick = pow(1.0h - saturate(dot(N, V)), _FresnelPower);
+                half fresT = lerp(_FresnelMin, _FresnelMax, fresSchlick);
                 float surfaceReduction = 1.0 / (brdf.roughness2 + 1.0);
-                float3 envBRDF = surfaceReduction * lerp(specColor, F90, fres);
-                float3 indirect = inputData.bakedGI * brdf.diffuse + env * envBRDF * reflK;
+                float3 F = lerp(specColor, F90, fresT);
+                float3 envBRDF = surfaceReduction * F;
+                float3 indirectDiff = inputData.bakedGI * brdf.diffuse;
+                float3 indirectSpec = env * envBRDF * reflK;
 
-                half4 color = half4(direct + indirect + emission, alpha);
+                half4 color = half4(directDiff + indirectDiff + emission + directSpec + indirectSpec, alpha);
 
             #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
                 if (sceneW > 0.01)
