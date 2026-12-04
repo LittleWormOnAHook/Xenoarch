@@ -429,7 +429,11 @@ namespace DMI.Xenoarch.SpaceFlight
         public Transform EnsureShipModel(SpaceFlightSettings s)
         {
             if (ShipModel != null) return ShipModel;
+            // Flyable bay shuttle: the flown exterior is the shuttle while a mission is out (ShuttleFlight).
             var prefab = s.cameras.thirdPersonShipPrefab;
+            float modelScale = s.cameras.thirdPersonShipScale, modelYaw = s.cameras.thirdPersonShipYawOffset;
+            if (ShuttleFlight.FlownPrefab(s, out var shuttlePrefab, out var shuttleScale, out var shuttleYaw))
+            { prefab = shuttlePrefab; modelScale = shuttleScale; modelYaw = shuttleYaw; }
             if (prefab == null) return null;
             var root = new GameObject("[Ship Exterior]");
             root.layer = _layer;
@@ -438,10 +442,16 @@ namespace DMI.Xenoarch.SpaceFlight
             var visual = new GameObject("Visual");
             visual.layer = _layer;
             visual.transform.SetParent(root.transform, false);
-            var inst = SpawnPrefab(prefab, visual.transform, Vector3.zero, Quaternion.Euler(0f, s.cameras.thirdPersonShipYawOffset, 0f),
-                s.cameras.thirdPersonShipScale, StripScripts.All, stripColliders: true);
+            var inst = SpawnPrefab(prefab, visual.transform, Vector3.zero, Quaternion.Euler(0f, modelYaw, 0f),
+                modelScale, StripScripts.All, stripColliders: true);
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var b = MeasureBounds(inst);
+            if (prefab != s.cameras.thirdPersonShipPrefab && inst != null)
+            {
+                // Shuttle: the Mark_2 mesh sits off its root (about -0.1, -5, -32 m); centre it so the craft turns about its middle.
+                inst.transform.localPosition -= root.transform.InverseTransformPoint(b.center);
+                b = MeasureBounds(inst);
+            }
             ShipModelCenter = root.transform.InverseTransformPoint(b.center);
             ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
             // Root is at identity here, so world bounds are root-local: belly depth and half width for F3 landing / docking.
@@ -463,7 +473,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Direct children of the 3P copy that hold only cabin content (Mark_1: 970 of 987 renderers, 40 of 59 lights).</summary>
         public static readonly string[] ThirdPersonCabinRoots = { "_Interior", "_Props" };
 
-        static void StripCabin(GameObject inst, string keepNameContains, bool log)
+        public static void StripCabin(GameObject inst, string keepNameContains, bool log)
         {
             if (inst == null) return;
             var t = inst.transform;
@@ -489,6 +499,14 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             foreach (var x in root.GetComponentsInChildren<Transform>(true)) if (x.name.Contains(part)) return true;
             return false;
+        }
+
+        /// <summary>Drops the 3P model so the next <see cref="EnsureShipModel"/> rebuilds it (shuttle launch / dock swaps the flown craft).</summary>
+        public void DiscardShipModel()
+        {
+            if (ShipModel != null) Destroy(ShipModel.gameObject);
+            ShipModel = null; _shipVisual = null;
+            ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
         }
 
         public void ShowShipModel(bool show) { if (ShipModel != null && ShipModel.gameObject.activeSelf != show) ShipModel.gameObject.SetActive(show); }

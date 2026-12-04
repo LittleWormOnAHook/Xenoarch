@@ -255,6 +255,11 @@ namespace DMI.Xenoarch.Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (SuppressSaves) { Debug.Log("[Xenoarch] Save suppressed (dev launch session)."); return false; }
 #endif
+            if (DMI.Xenoarch.SpaceFlight.ShuttleFlight.Busy)
+            {
+                Debug.Log("[Xenoarch] Save ignored: shuttle launch / dock in progress.");
+                return false;
+            }
             var rig = PlayerRigLocator.Find();
             if (!_sessionActive || rig == null) { Debug.LogWarning("[Xenoarch] Save ignored: no active gameplay session/player"); return false; }
             var loc = _session.Location;
@@ -262,7 +267,10 @@ namespace DMI.Xenoarch.Core
             loc.hasPose = true;
             loc.position = rig is IPlayerSeat seat && seat.Seated ? seat.SeatExitPosition : rig.Root.position; // never save inside a chair
             loc.yaw = rig.Root.eulerAngles.y;
-            bool ok = _session.Saves.Save(slot, _session.PlaySeconds);
+            bool ok;
+            DMI.Xenoarch.SpaceFlight.ShuttleFlight.BeginSave();   // shuttle out: saved as docked (mothership pose, player where they stood aboard)
+            try { ok = _session.Saves.Save(slot, _session.PlaySeconds); }
+            finally { DMI.Xenoarch.SpaceFlight.ShuttleFlight.EndSave(); }
             if (ok) Debug.Log($"[Xenoarch] Saved slot '{slot}' in {loc.sceneName}");
             return ok;
         }

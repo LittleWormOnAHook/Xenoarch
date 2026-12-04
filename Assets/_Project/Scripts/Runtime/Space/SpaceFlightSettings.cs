@@ -470,6 +470,52 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         [Serializable]
+        public sealed class ShuttleFlightSettings
+        {
+            [Header("Launch: E on the bay shuttle while the ship holds orbit")]
+            [Tooltip("E on the bay shuttle pilots it (off = the old Take Shuttle site menu).")] public bool enabled = true;
+            [Tooltip("Orbit hold = the ship is Parked within this many park distances (centre to parked pose) of its current body.")]
+            [Range(1f, 20f)] public float orbitHoldParkMultiple = 2.5f;
+            [Tooltip("Gap (m) between the mothership hull and the shuttle at launch, toward the body below.")] [Range(5f, 5000f)] public float spawnGapMeters = 60f;
+            [Tooltip("Shortest time (s) the launch / dock load screen stays up.")] [Range(0f, 10f)] public float loadScreenMinSeconds = 1.5f;
+
+            [Header("Model (3P chase view only in v1)")]
+            [Tooltip("Flown exterior. Empty = ShipDefinition.shuttlePrefab (Mark_2 Shuttle). Copied and stripped; the prefab is never edited.")]
+            public GameObject shuttlePrefabOverride;
+            [Tooltip("Model scale. 0 = ShipDefinition.shuttleScale (same as the bay shuttle).")] [Range(0f, 10f)] public float modelScale = 0f;
+            [Range(-180f, 180f)] public float modelYawOffset = 0f;
+            [Tooltip("3P zoom steps (sized for the mothership) are multiplied by this while flying the shuttle.")] [Range(0.05f, 2f)] public float chaseZoomScale = 0.3f;
+
+            [Header("Shuttle ion drive (the ship's ion section is untouched)")]
+            [Tooltip("Shuttle ion profile (starts equal to the ship's code defaults; fuel per minute 0 = the shuttle never burns the mothership's fuel).")]
+            public IonSettings ion = new IonSettings { fuelPerMinute = 0f };
+            [Tooltip("Ion boost allowed in the shuttle.")] public bool allowBoost = true;
+
+            [Header("Dock (G near the mothership)")]
+            [Tooltip("G docks when the shuttle is within this distance (m) of the mothership.")] [Range(50f, 50000f)] public float dockRangeMeters = 1500f;
+
+            [Header("Tether wall, measured from the mothership (Phase 3 acts on it)")]
+            [Tooltip("Auto: radius = the mothership's altitude above the body surface at launch + margin, so the surface below is always inside.")]
+            public bool tetherAuto = true;
+            [Tooltip("Added to the mothership altitude in Auto (m).")] [Range(0f, 200000f)] public float tetherMarginMeters = 2000f;
+            [Tooltip("Radius (m) when Auto is off.")] [Range(500f, 5000000f)] public float tetherRadiusMeters = 20000f;
+            [Tooltip("Warning band starts at this share of the radius.")] [Range(0.3f, 0.99f)] public float tetherWarnFraction = 0.85f;
+            [Tooltip("Past the wall: auto-turn toward the mothership and burn full throttle.")] public bool autoReturnEnabled = true;
+            [Range(1f, 120f)] public float autoReturnSeconds = 10f;
+            [Tooltip("Throttle during the auto-return burn (1 = full).")] [Range(0.1f, 1f)] public float autoReturnThrottle = 1f;
+            [Tooltip("Past the wall: oxygen drains faster.")] public bool oxygenStressEnabled = false;
+            [Range(1f, 50f)] public float oxygenOutsideMultiplier = 4f;
+
+            [Header("Oxygen (Phase 3 drains it)")]
+            [Range(0.5f, 240f)] public float oxygenMinutes = 20f;
+            public bool refillOnDock = true;
+            public bool refillWhileLanded = false;
+            [Tooltip("Anthony, 4 Dec 2026: at zero oxygen the player dies and respawns on the ship.")] public ShuttleZeroOxygen zeroOxygen = ShuttleZeroOxygen.DieRespawnOnShip;
+        }
+
+        public enum ShuttleZeroOxygen { DieRespawnOnShip, WarnOnly }
+
+        [Serializable]
         public sealed class ApproachScaleSettings
         {
             [Tooltip("Matched visual radius (km) of Tony's Moon for both the far impostor and the Planet Forge close-up. Lore radius stays 280 km. Default 60 km for a No Man's Sky-style seamless swap.")]
@@ -629,6 +675,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public StarTracerSettings starTracers = new StarTracerSettings();
         [Tooltip("FTL / sublight arrival: hold the drop-out effect until the destination planet or moon has loaded.")]
         public ArrivalHoldSettings arrivalHold = new ArrivalHoldSettings();
+        [Tooltip("Flyable bay shuttle: launch, model, ion profile, dock, tether wall and oxygen (Studio: Ship & Flight / Shuttle Flight).")]
+        public ShuttleFlightSettings shuttle = new ShuttleFlightSettings();
 
         [Serializable]
         public sealed class ArrivalHoldSettings
@@ -692,6 +740,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_active.approachScale == null) _active.approachScale = new ApproachScaleSettings();
                 if (_active.starTracers == null) _active.starTracers = new StarTracerSettings();
                 if (_active.arrivalHold == null) _active.arrivalHold = new ArrivalHoldSettings();
+                if (_active.shuttle == null) _active.shuttle = new ShuttleFlightSettings();
+                if (_active.shuttle.ion == null) _active.shuttle.ion = new IonSettings();
                 if (_active.planetaryCollision == null) _active.planetaryCollision = new DMI.Xenoarch.Planetary.PlanetaryCollisionSettings();
                 return _active;
             }
@@ -711,6 +761,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 planetMesh.lodScreenHeights = new[] { 0.02f, 0.08f, 0.25f };
             if (approachScale == null) approachScale = new ApproachScaleSettings();
             if (arrivalHold == null) arrivalHold = new ArrivalHoldSettings();
+            if (shuttle == null) shuttle = new ShuttleFlightSettings();
+            if (shuttle.ion == null) shuttle.ion = new IonSettings();
             arrivalHold.ftlMinExtraHoldSeconds = Mathf.Clamp(arrivalHold.ftlMinExtraHoldSeconds, 0f, 10f);
             arrivalHold.ftlMaxWaitSeconds = Mathf.Clamp(arrivalHold.ftlMaxWaitSeconds, Mathf.Max(0.5f, arrivalHold.ftlMinExtraHoldSeconds), 20f);
             arrivalHold.readySettleSeconds = Mathf.Clamp(arrivalHold.readySettleSeconds, 0f, 3f);

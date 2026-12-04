@@ -105,6 +105,45 @@ namespace DMI.Xenoarch.Scenes
             IsLoading = false;
         }
 
+        /// <summary>Flyable shuttle launch / dock: the same loading screen over a scene that stays loaded. Fades in, runs
+        /// <paramref name="work"/> (the swap) behind it, holds at least <paramref name="minSeconds"/>, then fades out.
+        /// Returns false while another load or cover is running.</summary>
+        public bool CoverWhile(string title, string subtitle, Func<IEnumerator> work, float minSeconds)
+        {
+            if (IsLoading) return false;
+            StartCoroutine(CoverWhileRoutine(title, subtitle, work, minSeconds));
+            return true;
+        }
+
+        IEnumerator CoverWhileRoutine(string title, string subtitle, Func<IEnumerator> work, float minSeconds)
+        {
+            IsLoading = true;
+            if (_fade == null) BuildOverlay();
+            _shown = 0f;
+            _view?.SetTitle(title); _view?.SetSubtitle(subtitle); _view?.SetVisible(true);
+            ShowProgress("Preparing", 0f);
+            UIState.SetOpen(Panels.Loading, true);
+            yield return Fade(1f);
+            float t0 = Time.unscaledTime;
+            if (work != null)
+            {
+                var it = work();
+                if (it != null) yield return StartCoroutine(it);
+            }
+            float hold = Mathf.Max(0f, minSeconds);
+            while (Time.unscaledTime - t0 < hold)
+            {
+                ShowProgress("Preparing", hold > 0f ? (Time.unscaledTime - t0) / hold : 1f);
+                yield return null;
+            }
+            ShowProgress("Ready", 1f, final: true);
+            yield return null;
+            UIState.SetOpen(Panels.Loading, false);
+            yield return Fade(0f);
+            _view?.SetVisible(false);
+            IsLoading = false;
+        }
+
         /// <summary>Shows a monotonic, never-early percentage: it only reaches 100% when everything is truly ready.</summary>
         void ShowProgress(string status, float p01, bool final = false)
         {

@@ -21,7 +21,7 @@ namespace DMI.Xenoarch.Studio
         {
             "general", "ion", "sublight", "ftl", "emergencyFuel", "alertLights", "scale", "cameras", "keys", "thrusters",
             "thrusterAudio", "targeting", "docking", "stations", "asteroids", "shields", "hull", "solarHeat", "postProcess",
-            "reveal", "hud", "planetMesh", "approachScale", "starTracers", "arrivalHold", "planetaryCollision",
+            "reveal", "hud", "planetMesh", "approachScale", "starTracers", "arrivalHold", "planetaryCollision", "shuttle",
         };
 
         public static void RegisterAll()
@@ -42,6 +42,7 @@ namespace DMI.Xenoarch.Studio
             Sfs(flight, "Thruster Audio", "thrusterAudio");
             Sfs(flight, "Scale", "scale");
             Sfs(flight, "Keys", "keys");
+            Sfs(flight, "Shuttle Flight", "shuttle");
 
             const string ship = "Ship Systems";
             Sfs(ship, "Hull", "hull");

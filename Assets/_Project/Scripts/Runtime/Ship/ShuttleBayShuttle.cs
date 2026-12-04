@@ -5,8 +5,9 @@ using UnityEngine;
 
 namespace DMI.Xenoarch.Ship
 {
-    /// <summary>The shuttle parked in the ship's bay: E opens its flight menu (map of the current planet's landing zones
-    /// and scanned sites, then Take Shuttle).</summary>
+    /// <summary>The shuttle parked in the ship's bay. E pilots it (flyable shuttle, <see cref="DMI.Xenoarch.SpaceFlight.ShuttleFlight"/>)
+    /// while the ship holds orbit. With Shuttle Flight off in Studio, E opens the old flight menu (landing zones and
+    /// scanned sites, then Take Shuttle).</summary>
     public sealed class ShuttleBayShuttle : MonoBehaviour, IInteractable
     {
         public Transform InteractionTransform => transform;
@@ -70,8 +71,15 @@ namespace DMI.Xenoarch.Ship
         }
 
         public float GetPriority(in InteractionContext c) => X != null && (_window == null || !_window.IsOpen) ? 1f : -1f;
+        static bool PilotMode
+        {
+            get { var s = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active; return s != null && s.shuttle != null && s.shuttle.enabled && DMI.Xenoarch.SpaceFlight.ShuttleFlight.Instance != null; }
+        }
+
         public string GetPrompt(in InteractionContext c)
         {
+            if (PilotMode)
+                return DMI.Xenoarch.SpaceFlight.ShuttleFlight.Instance.CanLaunch(out var why) ? "Pilot shuttle" : $"Shuttle: {why}";
             var b = X?.CurrentBody;
             return ShipTravel.UsesShuttle(b) ? $"Shuttle: fly to {b.displayName}" : "Shuttle: no landing zone in range";
         }
@@ -79,6 +87,7 @@ namespace DMI.Xenoarch.Ship
 
         public bool TryInteract(in InteractionContext c)
         {
+            if (PilotMode) return DMI.Xenoarch.SpaceFlight.ShuttleFlight.Instance.Launch();
             if (X == null || !ShipTravel.UsesShuttle(X.CurrentBody)) { UI.Toast.Show("Shuttle: travel to a planet or moon first (Navigation Terminal)."); return false; }
             if (_window == null)
             {

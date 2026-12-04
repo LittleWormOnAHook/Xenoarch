@@ -50,6 +50,27 @@ namespace DMI.Xenoarch.Galaxy
         public float emergencyFuelUnits;
         public int emergencyFuelCost;
         public int emergencyFuelCallSerial;
+        [Tooltip("Flyable bay shuttle mission (ShuttleFlight). Missing in older saves = not deployed.")]
+        public ShuttleMissionState shuttleMission = new ShuttleMissionState();
+    }
+
+    /// <summary>Flyable bay shuttle (ShuttleFlight): mission phase, the held mothership pose, the player's return pose
+    /// aboard, tether and oxygen. v1 saves "as docked" (ShuttleFlight.BeginSave), so a save never holds deployed = true.</summary>
+    [Serializable]
+    public sealed class ShuttleMissionState
+    {
+        public bool deployed;
+        [Tooltip("ShuttleFlight.Phase (0 InShip, 1 Launching, 2 Piloting, 3 Landed, 4 Docking).")] public int phase;
+        [Tooltip("Shuttle oxygen, 0..1 of ShuttleFlightSettings.oxygenMinutes.")] public float oxygen01 = 1f;
+        [Tooltip("Body the mothership was holding orbit at.")] public string bodyId;
+        public bool motherHadSpacePose;
+        public double motherX, motherY, motherZ;
+        public Quaternion motherRotation = Quaternion.identity;
+        [Tooltip("Where the player stood aboard when they took the shuttle (restored exactly on dock).")] public bool hasReturnPose;
+        public Vector3 returnPosition;
+        public float returnYaw;
+        [Tooltip("Tether wall radius (m) around the mothership, fixed at launch.")] public float tetherRadiusMeters;
+        [Tooltip("Phase 3: seconds spent past the wall / left on the auto-return burn.")] public float outsideSeconds, autoReturnLeft;
     }
 
     [Serializable]

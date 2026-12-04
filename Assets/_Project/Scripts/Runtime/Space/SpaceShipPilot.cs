@@ -34,7 +34,8 @@ namespace DMI.Xenoarch.SpaceFlight
         static int s_thirdPerson = -1;   // cached PlayerPrefs value (-1 = not read yet)
         public static bool ThirdPerson
         {
-            get { if (s_thirdPerson < 0) s_thirdPerson = PlayerPrefs.GetInt(ThirdPersonPref, 0) == 1 ? 1 : 0; return s_thirdPerson == 1; }
+            get { if (ShuttleFlight.Active) return true;   // the flyable shuttle has no cockpit view in v1
+                if (s_thirdPerson < 0) s_thirdPerson = PlayerPrefs.GetInt(ThirdPersonPref, 0) == 1 ? 1 : 0; return s_thirdPerson == 1; }
             set { s_thirdPerson = value ? 1 : 0; PlayerPrefs.SetInt(ThirdPersonPref, s_thirdPerson); PlayerPrefs.Save(); }
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -200,7 +201,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             if (kb != null && !blocked && CanFly() && !AutopilotActive && Pressed(kb, s.keys.takeControls))
             {
-                if (Controlling) ReleaseControls(); else TakeControls();
+                if (Controlling) { if (!ShuttleFlight.BlocksHelmRelease()) ReleaseControls(); } else TakeControls();
             }
 
             var d = D;
@@ -224,7 +225,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
             LandingHeightZone.Tick(dt);
-            var ion = s.ion;
+            var ion = ShuttleFlight.Ion(s);   // the shuttle's own ion profile while it is out
             var cam = s.cameras;
             float landTurn = LandingHeightZone.TurnScale;
             float landAccel = LandingHeightZone.AccelScale;
@@ -303,7 +304,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
                 if (boostHeld) thrustIn.z = 1f;   // boost always drives forward
                 if (CruiseLocked && Pressed(kb, k.tagTarget)) CancelCruise("Cruise cancelled.", dropSublight: true);
-                if (Pressed(kb, k.toggleView)) ThirdPerson = !ThirdPerson;
+                if (Pressed(kb, k.toggleView) && !ShuttleFlight.Active) ThirdPerson = !ThirdPerson;
                 third = ThirdPerson;
 
                 var md = mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
@@ -344,7 +345,8 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Player.FirstPersonController.SeatLevelRate = cam.cockpitLevelRate;
 
             // ---- boost: smooth ramp up / fade, optional energy
-            if (x != null && x.Ship.fuel <= 0f)
+            if (ShuttleFlight.Active && !s.shuttle.allowBoost) boostHeld = false;
+            if (x != null && x.Ship.fuel <= 0f && !ShuttleFlight.Active)   // the shuttle does not burn the mothership's fuel tank
             {
                 thrustIn = Vector3.zero;
                 boostHeld = false;
@@ -588,7 +590,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (!p.Contains(hint)) InteractionPromptHud.IdlePrompt = p + "  ·  " + hint;
             }
             if (d == null || d.CameraRig == null || d.Origin == null || d.Builder == null) { _lastThirdPerson = false; return; }
-            bool third = Controlling && ThirdPerson;
+            bool third = (Controlling || ShuttleFlight.Active) && ThirdPerson;   // shuttle: chase view even while landed off the controls
             var rig = d.CameraRig;
             if (third != _lastThirdPerson || rig.ThirdPerson != third)
             {
@@ -606,14 +608,16 @@ namespace DMI.Xenoarch.SpaceFlight
             var shipPos = o.FocusWorld;
 
             // Ship model with cosmetic bank into turns and a slight nose dip / lift under thrust.
-            float yawK = s.ion.yawRate > 0.01f ? AngularVelocity.y / s.ion.yawRate : 0f;
+            var ionCam = ShuttleFlight.Ion(s);
+            float yawK = ionCam.yawRate > 0.01f ? AngularVelocity.y / ionCam.yawRate : 0f;
             var cosmetic = Quaternion.Euler(-Thrust.z * cam.visualPitchDeg, 0f, -yawK * cam.visualBankDeg - Thrust.x * cam.visualBankDeg * 0.5f);
             d.Builder.PoseShipModel(shipPos, shipRot, cosmetic);
 
             // Zoom: 4 steps, smoothed; never inside the hull.
             var steps = cam.thirdPersonZoomSteps;
             if (_zoomStep < 0) _zoomStep = Mathf.Clamp(PlayerPrefs.GetInt(ZoomPref, cam.thirdPersonStartStep), 0, Mathf.Max(0, steps.Length - 1));
-            float wanted = Mathf.Max(steps.Length > 0 ? steps[Mathf.Clamp(_zoomStep, 0, steps.Length - 1)] : 30f, d.Builder.ShipModelRadius * 1.3f);
+            float zoomMul = ShuttleFlight.Active ? Mathf.Max(0.01f, s.shuttle.chaseZoomScale) : 1f;
+            float wanted = Mathf.Max((steps.Length > 0 ? steps[Mathf.Clamp(_zoomStep, 0, steps.Length - 1)] : 30f) * zoomMul, d.Builder.ShipModelRadius * 1.3f);
             if (!_camInit) _zoomDistance = wanted;
             _zoomDistance = Mathf.SmoothDamp(_zoomDistance, wanted, ref _zoomVel, Mathf.Max(0.01f, cam.zoomSmoothing), Mathf.Infinity, dt);
 
@@ -636,7 +640,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.2f);
             var lookRot = Quaternion.LookRotation(lookAt - camPos, shipRot * Vector3.up);
 
-            float speedK = s.ion.maxSpeed > 0f ? Mathf.Clamp01(Speed / s.ion.maxSpeed) : 0f;
+            float speedK = ionCam.maxSpeed > 0f ? Mathf.Clamp01(Speed / ionCam.maxSpeed) : 0f;
             float fovWanted = cam.thirdPersonFov + cam.ionFovKick * speedK * speedK + cam.boostFovKick * Mathf.Max(0f, Boost - SublightLevel) + s.sublight.fovKick * SublightLevel;
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
@@ -746,6 +750,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void ToggleSublight()
         {
             if (SublightEngaged) { DropSublight("Sublight disengaged."); return; }
+            if (ShuttleFlight.DeniesDrive("Sublight")) return;   // flyable shuttle: ion only
             var d = D; var s = S; var x = XenoarchRuntime.Session?.Exploration;
             if (d == null || d.Origin == null || d.Builder == null || !Controlling || AutopilotActive) return;
             if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
@@ -987,7 +992,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         float IonApproachCap()
         {
-            float cap = S != null && S.ion != null ? S.ion.maxSpeed : 2000f;
+            float cap = S != null && S.ion != null ? ShuttleFlight.Ion(S).maxSpeed : 2000f;
             float approach = TonysMoonApproach.IonSpeedLimit;
             if (approach > 0f) cap = Mathf.Min(cap, approach);
             return Mathf.Max(1f, cap);

@@ -48,6 +48,11 @@ namespace DMI.Xenoarch.SpaceFlight
 
             if (!_started)
             {
+                if (ShuttleFlight.Active)
+                {
+                    if (kb[key].wasPressedThisFrame) ShuttleFlight.DeniesDrive("FTL");   // flyable shuttle: ion only
+                    return;
+                }
                 if (!TryGetDestination(out _))
                 {
                     // Don't start a windup we can't finish; tell the player once on press.

@@ -63,6 +63,7 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceEmergencyFuel>(); // H: emergency fuel freighter
             gameObject.AddComponent<SpaceSolarHeat>();     // star proximity heat, shields, buzzer
             gameObject.AddComponent<SpaceStarTracers>();   // 1P helm star streaks
+            gameObject.AddComponent<ShuttleFlight>();      // flyable bay shuttle (E in the bay while holding orbit, G docks)
         }
 
         /// <summary>F4: star points, aim soft-lock, tag (T).</summary>

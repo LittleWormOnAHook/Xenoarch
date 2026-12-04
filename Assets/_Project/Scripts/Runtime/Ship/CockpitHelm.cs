@@ -179,6 +179,7 @@ namespace DMI.Xenoarch.Ship
         /// <summary>Fly the plotted course now (console button; also a tooling hook).</summary>
         public bool Engage(bool fromPilotHold = false)
         {
+            if (DMI.Xenoarch.SpaceFlight.ShuttleFlight.DeniesDrive("FTL")) return false;   // flyable shuttle out: ion only
             var x = X; var to = x?.PlottedBody;
             var rig = PlayerRigLocator.Find();
             if (to == null || Busy || ShipLanding.Running || rig == null || !x.CanTravel(to, out _)) return false;

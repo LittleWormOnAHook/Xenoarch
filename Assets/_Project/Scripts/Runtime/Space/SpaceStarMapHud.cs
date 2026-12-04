@@ -1110,6 +1110,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var x = X; var to = JumpTarget();
             if (x == null || to == null) return;
+            if (ShuttleFlight.DeniesDrive("FTL jump")) return;   // flyable shuttle: map browsing / tagging only
             if (!x.PlotCourse(to, out var why)) { Toast.Show(why ?? "Can't plot jump.", 3.5f); RefreshPanels(); return; }
             Close();
             var helm = FindAnyObjectByType<CockpitHelm>();
