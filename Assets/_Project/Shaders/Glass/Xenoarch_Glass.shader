@@ -1,0 +1,799 @@
+// Xenoarch/Glass : single-pass URP transparent specular glass with optional, cheap, runtime-drivable effect layers.
+//
+//  - Surface: tint, base opacity + thickness absorption (grazing edges get denser), specular F0 + smoothness,
+//    reflection probe / Forward+ probe reflections through URP's own PBR path, optional (weak) normal map.
+//  - Effects (keyword _XGLASS_FX, everything inside is skipped when off; each layer also skips itself at amount 0):
+//      Moisture (inner)   : fog + droplets + slow drips near the pane edges, animated fade
+//      Dirt / dust        : procedural grime with streaks (or a texture), dust specks that catch the light
+//      Rain (outer)       : rolling + beaded drops driven by Wetness; streak back with Airflow
+//      Ice crystals       : dendritic frost growing in from the edges, driven by Cold; sparkles in the sun
+//      Scratches / crack  : micro scratches that glint (anisotropic), impact crack + chip
+//      HUD / heat         : subtle HUD projection tint + scanline, thermal tint and shimmer
+//  - Optional _SCENECOLOR keyword: blur / refraction of _CameraOpaqueTexture behind fogged, frosted or wet pixels.
+//
+// All parameters live in UnityPerMaterial and are MaterialPropertyBlock friendly (XenoarchGlassFX drives them).
+// No grab pass, no shadow caster, one forward pass.
+Shader "Xenoarch/Glass"
+{
+    Properties
+    {
+        [Header(Surface)]
+        _BaseColor("Tint", Color) = (0.82, 0.93, 1.0, 1)
+        _Opacity("Base Opacity", Range(0, 1)) = 0.04
+        _AbsorptionDensity("Absorption Density", Range(0, 30)) = 3
+        _Thickness("Thickness (m)", Range(0, 0.2)) = 0.012
+        _SpecColor("Specular (F0)", Color) = (0.04, 0.04, 0.04, 1)
+        _Smoothness("Smoothness", Range(0, 1)) = 0.96
+        _ReflectionStrength("Reflection Strength", Range(0, 2)) = 1
+
+        [Header(Normal Map Optional And Weak)]
+        [Toggle(_NORMALMAP)] _UseNormalMap("Use Normal Map", Float) = 0
+        [NoScaleOffset] _BumpMap("Normal Map", 2D) = "bump" {}
+        _BumpScale("Normal Strength", Range(0, 1)) = 0.05
+
+        [Header(Rendering)]
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull (Inner = Front, Outer = Back)", Float) = 2
+        [Enum(Off, 0, On, 1)] _ZWrite("ZWrite", Float) = 0
+
+        [Header(Effects)]
+        [Toggle(_XGLASS_FX)] _FxEnabled("Enable Effect Layers", Float) = 0
+        _EffectsIntensity("Effects Intensity", Range(0, 1)) = 1
+        [Toggle(_SCENECOLOR)] _UseSceneColor("Blur / Refraction (needs Opaque Texture)", Float) = 0
+        _EffectEmission("Effect Self-Light", Range(0, 0.5)) = 0.03
+
+        [Header(Pane Edge Mask)]
+        [Enum(UV Edge, 0, Vertex Color R, 1, Mask Texture, 2, Object Bounds, 3)] _EdgeMode("Edge Source", Float) = 0
+        [NoScaleOffset] _EdgeMaskTex("Edge Mask (R = edge)", 2D) = "black" {}
+        _BoundsCenter("Bounds Center (object space)", Vector) = (0, 0, 0, 0)
+        _BoundsExtents("Bounds Half Size (object space)", Vector) = (0, 0, 0, 0)
+
+        [Header(Flow Set By XenoarchGlassFX)]
+        _GravityDirWS("Gravity Dir (world)", Vector) = (0, -1, 0, 0)
+        _AirflowWS("Airflow Dir (world)", Vector) = (0, 0, -1, 0)
+        _Airflow("Airflow 0-1", Range(0, 1)) = 0
+
+        [Header(Moisture Inner Glass)]
+        _Moisture("Moisture", Range(0, 1)) = 0
+        _MoistureEdgeWidth("Edge Width", Range(0.05, 0.9)) = 0.3
+        _MoistureFog("Fog Density", Range(0, 1)) = 0.55
+        _MoistureColor("Fog Tint", Color) = (0.86, 0.93, 1, 1)
+        _MoistureDropScale("Droplets Per Meter", Range(2, 60)) = 14
+        _MoistureDropSize("Droplet Size", Range(0.2, 1.2)) = 0.6
+        _MoistureDrip("Drips", Range(0, 1)) = 0.35
+        _MoistureDripSpeed("Drip Speed", Range(0, 2)) = 0.15
+        _MoistureAnim("Animated Fade", Range(0, 1)) = 0.25
+        _MoistureBlur("Fog Blur (px)", Range(0, 8)) = 2.5
+
+        [Header(Dirt)]
+        _Dirt("Dirt", Range(0, 1)) = 0
+        _DirtColor("Dirt Color", Color) = (0.2, 0.17, 0.12, 1)
+        _DirtScale("Dirt Scale (per m)", Range(0.3, 30)) = 5
+        _DirtEdgeBias("Edge Bias", Range(-1, 1)) = 0.4
+        _DirtStreaks("Streaks", Range(0, 1)) = 0.5
+        _DirtStreakLength("Streak Length", Range(0.5, 20)) = 5
+        _DirtMap("Dirt Texture (R)", 2D) = "black" {}
+        _DirtMapStrength("Dirt Texture Strength", Range(0, 1)) = 0
+
+        [Header(Dust)]
+        _Dust("Dust Specks", Range(0, 1)) = 0
+        _DustScale("Dust Density (per m)", Range(20, 200)) = 70
+
+        [Header(Rain Outer Glass)]
+        _Wetness("Wetness", Range(0, 1)) = 0
+        _RainScale("Drops Per Meter", Range(3, 60)) = 16
+        _RainDropSize("Drop Size", Range(0.2, 1.2)) = 0.7
+        _RainSpeed("Roll Speed", Range(0, 3)) = 1
+        _RainStreakAirflow("Streak Length With Airflow", Range(0, 12)) = 6
+        _RainRefraction("Drop Refraction (needs Scene Color)", Range(0, 1)) = 0.6
+
+        [Header(Ice Crystals)]
+        _Cold("Cold", Range(0, 1)) = 0
+        _FrostScale("Crystals Per Meter", Range(3, 120)) = 16
+        _FrostEdgeReach("Edge Reach", Range(0, 1)) = 0.6
+        _FrostColor("Frost Color", Color) = (0.86, 0.94, 1, 1)
+        _FrostOpacity("Frost Opacity", Range(0, 1)) = 0.7
+        _FrostSparkle("Sparkle", Range(0, 6)) = 1.5
+        _FrostBlur("Frost Blur (px)", Range(0, 8)) = 3
+
+        [Header(Scratches)]
+        _Scratches("Scratches", Range(0, 1)) = 0
+        _ScratchScale("Scratch Density (per m)", Range(2, 80)) = 14
+        _ScratchGlint("Glint Strength", Range(0, 10)) = 2.5
+
+        [Header(Impact Crack)]
+        _Crack("Crack Amount", Range(0, 1)) = 0
+        _CrackCenter("Crack Center (pane UV)", Vector) = (0.5, 0.5, 0, 0)
+        _CrackScale("Crack Density", Range(2, 30)) = 9
+
+        [Header(HUD Projection)]
+        _Hud("HUD Tint", Range(0, 1)) = 0
+        _HudColor("HUD Color", Color) = (0.2, 0.9, 1, 1)
+        _HudRect("HUD Area (pane UV x y w h)", Vector) = (0.2, 0.15, 0.6, 0.45)
+        _HudScan("Scanline Shimmer", Range(0, 1)) = 0.4
+        _HudLines("Scanline Count", Range(20, 400)) = 140
+
+        [Header(Heat)]
+        _Heat("Heat Haze", Range(0, 1)) = 0
+        _HeatColor("Heat Tint", Color) = (1, 0.45, 0.15, 1)
+        _HeatDistort("Heat Distortion", Range(0, 1)) = 0.35
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Transparent"
+            "Queue" = "Transparent"
+            "RenderPipeline" = "UniversalPipeline"
+            "IgnoreProjector" = "True"
+        }
+        LOD 300
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            // Premultiplied alpha: lit color already carries the reflection; background is attenuated by (1 - alpha).
+            Blend One OneMinusSrcAlpha
+            ZWrite [_ZWrite]
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+
+            #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local_fragment _XGLASS_FX
+            #pragma shader_feature_local_fragment _SCENECOLOR
+
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #pragma multi_compile _ _LIGHT_LAYERS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile_instancing
+            #pragma instancing_options renderinglayer
+
+            // Specular workflow, premultiplied alpha (diffuse is multiplied by alpha, reflection stays full strength).
+            #define _SPECULAR_SETUP 1
+            #define _ALPHAPREMULTIPLY_ON 1
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #if defined(_SCENECOLOR)
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #endif
+
+            TEXTURE2D(_BumpMap);      SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_DirtMap);      SAMPLER(sampler_DirtMap);
+            TEXTURE2D(_EdgeMaskTex);  SAMPLER(sampler_EdgeMaskTex);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float  _Opacity, _AbsorptionDensity, _Thickness;
+                float4 _SpecColor;
+                float  _Smoothness, _ReflectionStrength;
+                float  _BumpScale;
+                float  _EffectsIntensity, _EffectEmission;
+                float  _EdgeMode;
+                float4 _BoundsCenter, _BoundsExtents;
+                float4 _GravityDirWS, _AirflowWS;
+                float  _Airflow;
+                float  _Moisture, _MoistureEdgeWidth, _MoistureFog;
+                float4 _MoistureColor;
+                float  _MoistureDropScale, _MoistureDropSize, _MoistureDrip, _MoistureDripSpeed, _MoistureAnim, _MoistureBlur;
+                float  _Dirt;
+                float4 _DirtColor;
+                float  _DirtScale, _DirtEdgeBias, _DirtStreaks, _DirtStreakLength;
+                float4 _DirtMap_ST;
+                float  _DirtMapStrength;
+                float  _Dust, _DustScale;
+                float  _Wetness, _RainScale, _RainDropSize, _RainSpeed, _RainStreakAirflow, _RainRefraction;
+                float  _Cold, _FrostScale, _FrostEdgeReach;
+                float4 _FrostColor;
+                float  _FrostOpacity, _FrostSparkle, _FrostBlur;
+                float  _Scratches, _ScratchScale, _ScratchGlint;
+                float  _Crack;
+                float4 _CrackCenter;
+                float  _CrackScale;
+                float  _Hud;
+                float4 _HudColor, _HudRect;
+                float  _HudScan, _HudLines;
+                float  _Heat;
+                float4 _HeatColor;
+                float  _HeatDistort;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                float4 tangentOS  : TANGENT;
+                float2 uv         : TEXCOORD0;
+                float4 color      : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv         : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
+                float3 normalWS   : TEXCOORD2;
+                float4 tangentWS  : TEXCOORD3;
+                float3 positionOS : TEXCOORD4;
+                float3 normalOS   : TEXCOORD5;
+                float4 color      : TEXCOORD6;
+                float  fogFactor  : TEXCOORD7;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings Vert(Attributes IN)
+            {
+                Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
+
+                VertexPositionInputs vp = GetVertexPositionInputs(IN.positionOS.xyz);
+                VertexNormalInputs vn = GetVertexNormalInputs(IN.normalOS, IN.tangentOS);
+                OUT.positionCS = vp.positionCS;
+                OUT.positionWS = vp.positionWS;
+                OUT.normalWS = vn.normalWS;
+                OUT.tangentWS = float4(vn.tangentWS, IN.tangentOS.w * GetOddNegativeScale());
+                OUT.positionOS = IN.positionOS.xyz;
+                OUT.normalOS = IN.normalOS;
+                OUT.uv = IN.uv;
+                OUT.color = IN.color;
+                OUT.fogFactor = ComputeFogFactor(vp.positionCS.z);
+                return OUT;
+            }
+
+        #if defined(_XGLASS_FX)
+            // ------------------------------------------------------------------ noise
+            float XG_H21(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
+            }
+            float2 XG_H22(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.xx + p3.yz) * p3.zy);
+            }
+            float XG_VNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                float a = XG_H21(i);
+                float b = XG_H21(i + float2(1, 0));
+                float c = XG_H21(i + float2(0, 1));
+                float d = XG_H21(i + float2(1, 1));
+                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            }
+            float XG_Fbm(float2 p)
+            {
+                float v = 0.0;
+                float a = 0.5;
+                [unroll] for (int k = 0; k < 4; k++)
+                {
+                    v += a * XG_VNoise(p);
+                    p = p * 2.03 + 17.1;
+                    a *= 0.5;
+                }
+                return v;
+            }
+            float2 XG_Rot(float2 p, float a)
+            {
+                float s = sin(a);
+                float c = cos(a);
+                return float2(c * p.x - s * p.y, s * p.x + c * p.y);
+            }
+
+            // ------------------------------------------------------------------ water
+            // Static beads. p in cell units, +y = flow direction. Returns (slope.xy, mask, 0).
+            float4 XG_Beads(float2 p, float time, float fill, float sizeMul)
+            {
+                float2 id = floor(p);
+                float2 f = frac(p);
+                float2 r = XG_H22(id * 1.37 + 7.1);
+                float rr = XG_H21(id + 3.7);
+                float life = frac(time * 0.025 * (0.5 + r.x) + rr);
+                float grow = smoothstep(0.0, 0.18, life) * smoothstep(1.0, 0.8, life);
+                float2 c = 0.3 + 0.4 * r;
+                float rad = (0.09 + 0.15 * XG_H21(id + 9.3)) * sizeMul * grow;
+                float present = step(XG_H21(id + 1.9), fill);
+                float2 d = f - c;
+                float dd = length(d);
+                float m = (1.0 - smoothstep(rad * 0.8, rad, dd)) * present * step(0.005, rad);
+                return float4(d / max(rad, 1e-3) * m, m, 0.0);
+            }
+
+            // Rolling drop with a thin wet trail. p in cell units, +y = flow direction.
+            // tall = cell height in cell widths (long cells = long rolls), stretch elongates the drop along the flow.
+            // Returns (slope.xy, drop mask, trail mask).
+            float4 XG_Rolling(float2 p, float time, float fill, float speedMul, float tall, float sizeMul, float stretch)
+            {
+                float2 q = float2(p.x, p.y / tall);
+                float2 id = floor(q);
+                float2 f = frac(q);
+                float colR = XG_H21(float2(id.x, 11.3));
+                float cellR = XG_H21(id + 4.2);
+                float present = step(cellR, fill);
+                float spd = (0.12 + 0.2 * colR) * speedMul;
+                float ph = frac(time * spd + cellR * 7.1);
+                float prog = saturate(ph + 0.05 * sin(ph * 18.0 + cellR * 30.0));
+                float x = 0.5 + (colR - 0.5) * 0.4 + 0.06 * sin(prog * 14.0 + cellR * 20.0);
+                float2 head = float2(x, prog);
+                float2 d = (f - head) * float2(1.0, tall);
+                d.y /= (1.0 + stretch);
+                float rad = (0.12 + 0.05 * cellR) * sizeMul;
+                float fade = smoothstep(0.0, 0.06, ph) * smoothstep(1.0, 0.9, ph);
+                float dist = length(d);
+                float m = (1.0 - smoothstep(rad * 0.8, rad, dist)) * present * fade;
+                float behind = head.y - f.y;
+                float tw = rad * 0.3 * (1.0 - 0.5 * saturate(behind));
+                float tr = (1.0 - smoothstep(tw * 0.6, tw, abs(f.x - x)))
+                         * smoothstep(0.0, 0.02, behind) * saturate(1.0 - behind * 1.4) * present * fade;
+                return float4(d / max(rad, 1e-3) * m, m, tr);
+            }
+
+            void XG_AddWater(float4 b, float3 Aw, float3 Bw, inout float3 nOff, inout float mass, inout float rim, inout float trail)
+            {
+                nOff += (Aw * b.x + Bw * b.y) * 0.9;
+                mass = max(mass, b.z);
+                rim = max(rim, b.z * smoothstep(0.55, 1.0, length(b.xy)));
+                trail = max(trail, b.w);
+            }
+
+            // ------------------------------------------------------------------ ice
+            // Dendritic crystals on a voronoi grid. Returns (crystal mask, glint).
+            float2 XG_Crystals(float2 p, float grow, float3 N, float3 H, float t)
+            {
+                float2 ip = floor(p);
+                float2 fp = frac(p);
+                float cry = 0.0;
+                float glint = 0.0;
+                [unroll] for (int y = -1; y <= 1; y++)
+                {
+                    [unroll] for (int x = -1; x <= 1; x++)
+                    {
+                        float2 g = float2(x, y);
+                        float2 id = ip + g;
+                        float2 o = XG_H22(id);
+                        float2 r = fp - (g + o);               // from crystal centre to pixel
+                        float rr = length(r);
+                        float size = (0.5 + 0.4 * XG_H21(id + 2.2)) * grow;
+                        float k = saturate(1.0 - rr / max(size, 1e-3));
+                        float a = atan2(r.y, r.x) + XG_H21(id + 5.1) * 6.2831853;
+                        float arms = pow(abs(cos(a * 3.0)), 14.0);
+                        float twigs = pow(abs(cos(a * 6.0 + rr * 18.0)), 22.0);
+                        float c = (arms * k + twigs * k * k * k * 1.2) * step(0.01, size);
+                        cry = max(cry, c);
+                        float fid = XG_H21(id + 8.8);
+                        float3 fn = normalize(N + float3(XG_H21(id + 1.1) - 0.5, XG_H21(id + 2.7) - 0.5, XG_H21(id + 4.4) - 0.5) * 1.4);
+                        float tw = 0.55 + 0.45 * sin(t * 1.7 + fid * 40.0);
+                        glint = max(glint, c * pow(saturate(dot(H, fn)), 48.0) * tw * step(0.55, fid));
+                    }
+                }
+                return float2(saturate(cry), glint);
+            }
+
+            // ------------------------------------------------------------------ scratches / crack
+            // Returns (line mask, anisotropic glint).
+            float2 XG_Scratch(float2 p, float3 AsW, float3 BsW, float3 H)
+            {
+                float ln = 0.0;
+                float gl = 0.0;
+                [unroll] for (int l = 0; l < 2; l++)
+                {
+                    float rot = 0.6 + l * 1.9;
+                    float2 pp = XG_Rot(p + l * 17.3, rot);
+                    float2 id = floor(pp);
+                    float2 f = frac(pp);
+                    float2 h = XG_H22(id + l * 3.1);
+                    float h3 = XG_H21(id + 9.7);
+                    float ang = h.x * 3.14159265;
+                    float2 dir = float2(cos(ang), sin(ang));
+                    float2 v = f - (0.25 + 0.5 * h.yx);
+                    float along = dot(v, dir);
+                    float across = dot(v, float2(-dir.y, dir.x));
+                    float m = smoothstep(0.012, 0.0, abs(across)) * smoothstep(0.32, 0.2, abs(along)) * step(h3, 0.45);
+                    float2 dp = XG_Rot(dir, -rot);
+                    float3 dW = normalize(AsW * dp.x + BsW * dp.y);
+                    float dh = dot(dW, H);
+                    gl = max(gl, m * pow(saturate(1.0 - dh * dh), 36.0));
+                    ln = max(ln, m);
+                }
+                return float2(ln, gl);
+            }
+
+            // Returns (crack lines, chip).
+            float2 XG_Crack(float2 uvp, float2 center, float amount, float scale)
+            {
+                float2 c = uvp - center;
+                float r = length(c);
+                float a = atan2(c.y, c.x);
+                float R = amount * 0.45;
+                float mask = 1.0 - smoothstep(R * 0.75, R + 1e-4, r);
+                float ra = abs(frac(a / 6.2831853 * 9.0 + (XG_VNoise(float2(a * 3.0, r * 14.0)) - 0.5) * 0.9) - 0.5) * 2.0;
+                float radial = smoothstep(0.09, 0.0, ra * (1.0 + r * 8.0));
+                float rr = abs(frac(r * scale * 1.2 + (XG_VNoise(float2(a * 4.0, 3.0)) - 0.5) * 0.6) - 0.5) * 2.0;
+                float web = smoothstep(0.07, 0.0, rr) * step(0.5, XG_VNoise(float2(a * 6.0, floor(r * scale * 1.2))));
+                float crack = max(radial, web * 0.8) * mask * step(0.001, amount);
+                float chip = (1.0 - smoothstep(0.012, 0.012 + 0.03 * amount, r)) * smoothstep(0.05, 0.2, amount);
+                return float2(crack, chip);
+            }
+
+            // ------------------------------------------------------------------ pane helpers
+            void XG_Frame(float3 dirOS, float3 nOS, float3 fallbackB, out float3 A, out float3 B)
+            {
+                float3 d = dirOS - nOS * dot(dirOS, nOS);
+                float l = length(d);
+                B = l > 0.05 ? d / l : fallbackB;
+                A = normalize(cross(B, nOS));
+            }
+
+            // 0 = pane centre, 1 = pane edge. paneUV = 0..1 across the pane.
+            float XG_Edge(Varyings i, out float2 paneUV)
+            {
+                paneUV = i.uv;
+                float e = 0.0;
+                if (_EdgeMode < 0.5)
+                {
+                    float d = min(min(i.uv.x, 1.0 - i.uv.x), min(i.uv.y, 1.0 - i.uv.y)) * 2.0;
+                    e = 1.0 - saturate(d);
+                }
+                else if (_EdgeMode < 1.5)
+                {
+                    e = saturate(i.color.r);
+                }
+                else if (_EdgeMode < 2.5)
+                {
+                    e = saturate(SAMPLE_TEXTURE2D_LOD(_EdgeMaskTex, sampler_EdgeMaskTex, i.uv, 0).r);
+                }
+                else
+                {
+                    float3 ext = max(_BoundsExtents.xyz, 1e-4);
+                    float3 n = (i.positionOS - _BoundsCenter.xyz) / ext;
+                    bool tx = ext.x <= ext.y && ext.x <= ext.z;
+                    bool ty = !tx && ext.y <= ext.z;
+                    float2 nn = tx ? n.yz : (ty ? n.xz : n.xy);
+                    paneUV = saturate(nn * 0.5 + 0.5);
+                    e = (max(_BoundsExtents.x, max(_BoundsExtents.y, _BoundsExtents.z)) > 1e-3)
+                        ? saturate(max(abs(nn.x), abs(nn.y))) : 0.0;
+                }
+                return e;
+            }
+
+            struct FxOut
+            {
+                float3 nOff;       // world-space normal perturbation
+                float  alphaAdd;
+                float3 tint;       // accumulated tint colour (weighted)
+                float  tintW;
+                float  smoothMul;
+                float  wetSmooth;  // weight pushing smoothness toward water
+                float3 emission;
+                float  sceneW;
+                float  blur;
+                float2 refr;
+            };
+        #endif
+
+            half4 Frag(Varyings i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+
+                float3 Nraw = normalize(i.normalWS);
+                float3 V = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                float flip = dot(Nraw, V) < 0.0 ? -1.0 : 1.0;
+                float3 N = Nraw * flip;
+
+            #if defined(_NORMALMAP)
+                {
+                    half3 nTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv), _BumpScale);
+                    float3 T = i.tangentWS.xyz;
+                    bool hasT = dot(T, T) > 1e-4;
+                    float3 ref0 = abs(Nraw.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+                    T = hasT ? normalize(T) : normalize(cross(ref0, Nraw));
+                    float sgn = (hasT && abs(i.tangentWS.w) > 0.5) ? i.tangentWS.w : 1.0;
+                    float3 B = sgn * cross(Nraw, T);
+                    N = normalize(nTS.x * T + nTS.y * B + nTS.z * Nraw) * flip;
+                }
+            #endif
+
+                float ndv = saturate(dot(N, V));
+                float absorb = 1.0 - exp(-_AbsorptionDensity * _Thickness / max(ndv, 0.15));
+                float alpha = saturate(_Opacity + absorb);
+                float3 albedo = _BaseColor.rgb;
+                float smoothness = _Smoothness;
+                float3 emission = 0;
+
+            #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
+                float sceneW = 0.0;
+                float sceneBlur = 0.0;
+                float2 sceneRefr = 0.0;
+            #endif
+
+            #if defined(_XGLASS_FX)
+                {
+                    const float I = _EffectsIntensity;
+                    const float t = _Time.y;
+                    Light mainLight = GetMainLight();
+                    float3 lightCol = mainLight.color * mainLight.distanceAttenuation;
+                    float3 H = SafeNormalize(mainLight.direction + V);
+
+                    float2 paneUV;
+                    float e = XG_Edge(i, paneUV);
+
+                    float3 objScale = float3(length(unity_ObjectToWorld._m00_m10_m20),
+                                             length(unity_ObjectToWorld._m01_m11_m21),
+                                             length(unity_ObjectToWorld._m02_m12_m22));
+                    float3 pM = i.positionOS * objScale;
+                    float3 nOS = normalize(i.normalOS);
+                    float3 ref1 = abs(nOS.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+                    float3 As = normalize(cross(ref1, nOS));
+                    float3 Bs = cross(nOS, As);
+                    float2 pcS = float2(dot(pM, As), dot(pM, Bs));
+                    float3 AsW = TransformObjectToWorldDir(As);
+                    float3 BsW = TransformObjectToWorldDir(Bs);
+
+                    // gravity frame (cabin down) and rain frame (gravity blended toward the airflow)
+                    float3 gravWS = SafeNormalize(_GravityDirWS.xyz);
+                    float3 airWS = SafeNormalize(_AirflowWS.xyz);
+                    float air = saturate(_Airflow);
+                    float3 Ag, Bg;
+                    XG_Frame(TransformWorldToObjectDir(gravWS), nOS, Bs, Ag, Bg);
+                    float2 qg = float2(dot(pM, Ag), dot(pM, Bg));
+                    float3 AgW = TransformObjectToWorldDir(Ag);
+                    float3 BgW = TransformObjectToWorldDir(Bg);
+
+                    FxOut fx = (FxOut)0;
+                    fx.smoothMul = 1.0;
+
+                    // ---------------- moisture / condensation (inner glass)
+                    float M = _Moisture * I;
+                    if (M > 0.001)
+                    {
+                        float edgeN = e + (XG_Fbm(pcS * 3.1) - 0.5) * 0.25;
+                        float edgeM = smoothstep(1.0 - _MoistureEdgeWidth, 1.0, edgeN) * M;
+                        float breath = 1.0 + _MoistureAnim * 0.3 * sin(t * 0.3 + XG_Fbm(pcS * 1.7) * 6.2832);
+                        float fine = XG_Fbm(pcS * 9.0 + float2(0.0, t * 0.004));
+                        float fog = saturate(edgeM * breath * (0.5 + fine)) * _MoistureFog;
+                        float3 nW = 0; float mass = 0; float rim = 0; float trail = 0;
+                        XG_AddWater(XG_Beads(qg * _MoistureDropScale, t, edgeM * 0.9, _MoistureDropSize), AgW, BgW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qg * _MoistureDropScale * 2.3 + 4.7, t * 1.3, edgeM * 1.2, _MoistureDropSize * 0.7), AgW, BgW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qg * _MoistureDropScale * 0.55, t, edgeM * _MoistureDrip, _MoistureDripSpeed, 2.5, _MoistureDropSize, 0.0), AgW, BgW, nW, mass, rim, trail);
+                        fog *= 1.0 - saturate(trail * 0.9 + mass * 0.7);
+                        fx.nOff += nW * 0.35;
+                        fx.alphaAdd += fog * 0.35 + rim * 0.18 + mass * 0.04 + trail * 0.03;
+                        fx.tint += _MoistureColor.rgb * fog;
+                        fx.tintW += fog;
+                        fx.smoothMul *= 1.0 - fog * 0.85;
+                        fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.5));
+                        fx.emission += _MoistureColor.rgb * fog * _EffectEmission;
+                        float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
+                    #if defined(_SCENECOLOR)
+                        sceneW = max(sceneW, saturate(max(fog * 0.9, mass)));
+                        sceneBlur = max(sceneBlur, fog * _MoistureBlur);
+                        sceneRefr += -vOff.xy * 0.04 * mass;
+                    #endif
+                    }
+
+                    // ---------------- dirt + dust
+                    float D = _Dirt * I;
+                    if (D > 0.001)
+                    {
+                        float blobs = XG_Fbm(pcS * _DirtScale + 3.1);
+                        float streakN = XG_Fbm(float2(qg.x * _DirtScale * 3.0, qg.y * _DirtScale / max(_DirtStreakLength, 0.1)) + 9.2);
+                        float dirt = lerp(blobs, blobs * (0.4 + 1.2 * streakN), _DirtStreaks);
+                        dirt = smoothstep(0.32, 0.85, dirt + _DirtEdgeBias * e * e);
+                        if (_DirtMapStrength > 0.001)
+                        {
+                            float2 duv = i.uv * _DirtMap_ST.xy + _DirtMap_ST.zw;
+                            dirt = saturate(dirt + SAMPLE_TEXTURE2D_LOD(_DirtMap, sampler_DirtMap, duv, 0).r * _DirtMapStrength);
+                        }
+                        dirt *= D;
+                        fx.alphaAdd += dirt * 0.55 * _DirtColor.a;
+                        fx.tint += _DirtColor.rgb * dirt;
+                        fx.tintW += dirt;
+                        fx.smoothMul *= 1.0 - dirt * 0.8;
+                    }
+                    float DU = _Dust * I;
+                    if (DU > 0.001)
+                    {
+                        float2 dp = pcS * _DustScale;
+                        float2 did = floor(dp);
+                        float2 dr = XG_H22(did + 31.7);
+                        float present = step(XG_H21(did + 2.2), DU * 0.5);
+                        float spot = (1.0 - smoothstep(0.05, 0.14 + 0.1 * dr.x, length(frac(dp) - (0.25 + 0.5 * dr)))) * present;
+                        float scat = 0.15 + pow(saturate(dot(mainLight.direction, -V)), 4.0) * 2.0;
+                        fx.alphaAdd += spot * 0.35;
+                        fx.emission += lightCol * spot * scat * 0.6;
+                        fx.smoothMul *= 1.0 - spot * 0.5;
+                    }
+
+                    // ---------------- rain (outer glass)
+                    float W = _Wetness * I;
+                    if (W > 0.001)
+                    {
+                        float3 flowWS = SafeNormalize(lerp(gravWS, airWS, air));
+                        float3 Aq, Bq;
+                        XG_Frame(TransformWorldToObjectDir(flowWS), nOS, Bs, Aq, Bq);
+                        float2 qf = float2(dot(pM, Aq), dot(pM, Bq));
+                        float3 AqW = TransformObjectToWorldDir(Aq);
+                        float3 BqW = TransformObjectToWorldDir(Bq);
+                        float tall = 1.5 + air * _RainStreakAirflow;
+                        float spd = _RainSpeed * (1.0 + air * 6.0);
+                        float beadFill = W * (1.0 - air * 0.75);
+                        float3 nW = 0; float mass = 0; float rim = 0; float trail = 0;
+                        XG_AddWater(XG_Beads(qf * _RainScale, t, beadFill * 0.85, _RainDropSize), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qf * _RainScale * 3.1 + 11.3, t * 0.7, beadFill * 1.1, _RainDropSize * 0.5), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qf * _RainScale * 0.8, t, W * (0.45 + air * 0.5), spd, tall, _RainDropSize, air * 2.5), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qf * _RainScale * 1.35 + 5.7, t, W * (0.35 + air * 0.5), spd * 1.3, tall * 0.8, _RainDropSize * 0.8, air * 2.5), AqW, BqW, nW, mass, rim, trail);
+                        fx.nOff += nW * 0.45;
+                        fx.alphaAdd += rim * 0.2 + mass * 0.03 + trail * 0.025 + W * 0.01;
+                        fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.6 + W * 0.3));
+                    #if defined(_SCENECOLOR)
+                        float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
+                        sceneW = max(sceneW, saturate(mass));
+                        sceneRefr += -vOff.xy * 0.05 * _RainRefraction * mass;
+                    #endif
+                    }
+
+                    // ---------------- ice crystals / frost
+                    float C = _Cold * I;
+                    if (C > 0.001)
+                    {
+                        float gn = XG_Fbm(pcS * 4.0 + 2.0);
+                        float s = e + (gn - 0.5) * 0.5;
+                        float front0 = 1.15 - C * (0.4 + _FrostEdgeReach * 1.2);
+                        float cover = smoothstep(front0, front0 + 0.15, s) * smoothstep(0.0, 0.08, C);
+                        float haze = cover * (0.35 + 0.65 * XG_Fbm(pcS * 40.0));
+                        float2 cg = XG_Crystals(pcS * _FrostScale, saturate(C * 1.4), N, H, t);
+                        float cry = cg.x * smoothstep(0.0, 0.5, cover);
+                        float frost = saturate(haze * 0.6 + cry);
+                        fx.alphaAdd += frost * _FrostOpacity;
+                        fx.tint += _FrostColor.rgb * frost;
+                        fx.tintW += frost;
+                        fx.smoothMul *= 1.0 - haze * 0.7;
+                        fx.emission += lightCol * cg.y * cover * _FrostSparkle + _FrostColor.rgb * frost * _EffectEmission;
+                        float3 fN = (AsW * (XG_Fbm(pcS * 55.0) - 0.5) + BsW * (XG_Fbm(pcS * 55.0 + 9.0) - 0.5)) * haze * 0.6;
+                        fx.nOff += fN;
+                    #if defined(_SCENECOLOR)
+                        sceneW = max(sceneW, saturate(haze * 0.85));
+                        sceneBlur = max(sceneBlur, haze * _FrostBlur);
+                    #endif
+                    }
+
+                    // ---------------- scratches (anisotropic glint)
+                    float SC = _Scratches * I;
+                    if (SC > 0.001)
+                    {
+                        float2 sg = XG_Scratch(pcS * _ScratchScale, AsW, BsW, H);
+                        fx.alphaAdd += sg.x * 0.1 * SC;
+                        fx.emission += lightCol * sg.y * _ScratchGlint * SC;
+                    }
+
+                    // ---------------- impact crack / chip
+                    float CR = _Crack * I;
+                    if (CR > 0.001)
+                    {
+                        float2 ck = XG_Crack(paneUV, _CrackCenter.xy, CR, _CrackScale);
+                        float cm = saturate(ck.x + ck.y);
+                        fx.alphaAdd += cm * 0.6;
+                        fx.tint += float3(0.9, 0.95, 1.0) * cm;
+                        fx.tintW += cm;
+                        fx.emission += lightCol * ck.x * 0.12 + 0.01 * ck.x;
+                    }
+
+                    // ---------------- HUD projection tint
+                    float HU = _Hud * I;
+                    if (HU > 0.001)
+                    {
+                        float2 hr = (paneUV - _HudRect.xy) / max(_HudRect.zw, 1e-3);
+                        float box = smoothstep(0.0, 0.08, hr.x) * smoothstep(1.0, 0.92, hr.x) * smoothstep(0.0, 0.08, hr.y) * smoothstep(1.0, 0.92, hr.y);
+                        float scan = 0.5 + 0.5 * sin(paneUV.y * _HudLines - t * 2.0);
+                        float shimmer = 0.6 + 0.4 * XG_VNoise(float2(paneUV.y * 18.0, t * 2.5));
+                        float level = box * HU * (0.35 + _HudScan * scan * shimmer);
+                        fx.emission += _HudColor.rgb * level * 0.12;
+                        fx.alphaAdd += box * HU * 0.02;
+                    }
+
+                    // ---------------- heat haze / thermal tint
+                    float HE = _Heat * I;
+                    if (HE > 0.001)
+                    {
+                        float hm = HE * (0.3 + 0.7 * e) * (0.6 + 0.4 * XG_Fbm(pcS * 5.0 + float2(0.0, -t * 0.6)));
+                        fx.emission += _HeatColor.rgb * hm * 0.15;
+                        fx.alphaAdd += hm * 0.03;
+                    #if defined(_SCENECOLOR)
+                        float2 hq = float2(XG_Fbm(pcS * 9.0 + t * 0.5), XG_Fbm(pcS * 9.0 - t * 0.43 + 7.0)) - 0.5;
+                        sceneW = max(sceneW, saturate(hm * 1.2));
+                        sceneRefr += hq * _HeatDistort * 0.03 * hm;
+                    #endif
+                    }
+
+                    // ---------------- combine
+                    alpha = saturate(alpha + fx.alphaAdd);
+                    float tw = saturate(fx.tintW);
+                    float3 tintCol = fx.tint / max(fx.tintW, 1e-3);
+                    albedo = lerp(albedo, tintCol, tw);
+                    smoothness = lerp(smoothness * fx.smoothMul, 0.99, saturate(fx.wetSmooth));
+                    emission += fx.emission;
+                    N = normalize(N + fx.nOff);
+                }
+            #endif
+
+                float3 specColor = _SpecColor.rgb * _ReflectionStrength;
+
+                SurfaceData sd = (SurfaceData)0;
+                sd.albedo = albedo;
+                sd.specular = specColor;
+                sd.metallic = 0.0;
+                sd.smoothness = saturate(smoothness);
+                sd.occlusion = 1.0;
+                sd.emission = emission;
+                sd.alpha = alpha;
+                sd.normalTS = half3(0, 0, 1);
+                sd.clearCoatMask = 0.0;
+                sd.clearCoatSmoothness = 1.0;
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = i.positionWS;
+                inputData.normalWS = N;
+                inputData.viewDirectionWS = V;
+                inputData.shadowCoord = float4(0, 0, 0, 0);
+                inputData.fogCoord = i.fogFactor;
+                inputData.vertexLighting = half3(0, 0, 0);
+                inputData.bakedGI = SampleSHPixel(half3(0, 0, 0), N);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                inputData.shadowMask = half4(1, 1, 1, 1);
+
+                half4 color = UniversalFragmentPBR(inputData, sd);
+
+            #if defined(_SCENECOLOR) && defined(_XGLASS_FX)
+                if (sceneW > 0.01)
+                {
+                    float2 suv = inputData.normalizedScreenSpaceUV + sceneRefr;
+                    float2 texel = _CameraOpaqueTexture_TexelSize.xy;
+                    float ign = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
+                    float3 sc = 0;
+                    float spread = sceneBlur * 3.0;
+                    [unroll] for (int k = 0; k < 8; k++)
+                    {
+                        float ang = (k + ign) * 2.3999632;
+                        float rad = sqrt((k + 0.5) / 8.0) * spread;
+                        float2 uvk = suv + float2(cos(ang), sin(ang)) * rad * texel;
+                        uvk = ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uvk), _CameraOpaqueTexture_TexelSize.xy);
+                        sc += SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uvk, 0).rgb;
+                    }
+                    sc *= 0.125;
+                    float w = saturate(sceneW);
+                    color.rgb += (1.0 - color.a) * w * sc;
+                    color.a = color.a + w * (1.0 - color.a);
+                }
+            #endif
+
+                color.rgb = MixFog(color.rgb, i.fogFactor);
+                return color;
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}
