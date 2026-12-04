@@ -49,6 +49,7 @@ Shader "Xenoarch/Glass"
         [Enum(Off, 0, On, 1)] _ZWrite("ZWrite", Float) = 0
 
         [Header(Effects)]
+        [Enum(Surface Axis No UV Stretch, 0, Legacy Normal Frame, 1)] _ProjectMode("Effect Projection", Float) = 0
         [Toggle(_XGLASS_FX)] _FxEnabled("Enable Effect Layers", Float) = 0
         _EffectsIntensity("Effects Intensity", Range(0, 1)) = 1
         [Toggle(_SCENECOLOR)] _UseSceneColor("Blur / Refraction (needs Opaque Texture)", Float) = 0
@@ -71,7 +72,10 @@ Shader "Xenoarch/Glass"
         _MoistureFog("Fog Density", Range(0, 1)) = 0.55
         _MoistureOpacity("Fog Opacity", Range(0, 1)) = 0.6
         _MoistureDropOpacity("Droplet Opacity", Range(0, 1)) = 0.6
-        _MoistureColor("Fog Tint", Color) = (0.86, 0.93, 1, 1)
+        [HDR] _MoistureColor("Fog Tint", Color) = (0.86, 0.93, 1, 1)
+        [HDR] _MoistureDropColor("Droplet Color", Color) = (0.93, 0.965, 1, 1)
+        [HDR] _MoistureTrailColor("Drip Trail Color", Color) = (0.93, 0.965, 1, 1)
+        _MoistureDropVariation("Droplet Size Variation", Range(0, 1)) = 0.5
         _MoistureDropScale("Droplets Per Meter", Range(2, 60)) = 14
         _MoistureDropSize("Droplet Size", Range(0.2, 1.2)) = 0.6
         _MoistureDrip("Drips", Range(0, 1)) = 0.35
@@ -81,7 +85,8 @@ Shader "Xenoarch/Glass"
 
         [Header(Dirt)]
         _Dirt("Dirt", Range(0, 1)) = 0
-        _DirtColor("Dirt Color", Color) = (0.2, 0.17, 0.12, 1)
+        [HDR] _DirtColor("Dirt Color", Color) = (0.2, 0.17, 0.12, 1)
+        [HDR] _DirtStreakColor("Dirt Streak Color", Color) = (0.2, 0.17, 0.12, 1)
         _DirtScale("Dirt Scale (per m)", Range(0.3, 30)) = 5
         _DirtEdgeBias("Edge Bias", Range(-1, 1)) = 0.4
         _DirtStreaks("Streaks", Range(0, 1)) = 0.5
@@ -89,11 +94,18 @@ Shader "Xenoarch/Glass"
         _DirtMap("Dirt Texture (R)", 2D) = "black" {}
         _DirtMapStrength("Dirt Texture Strength", Range(0, 1)) = 0
         _DirtOpacity("Dirt Opacity", Range(0, 1)) = 0.7
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _DirtEdgeMode("Dirt Edge Mode", Float) = 0
+        _DirtEdgeWidth("Dirt Edge Width", Range(0.02, 1)) = 0.4
+        _DirtEdgeSoft("Dirt Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Dust)]
         _Dust("Dust Specks", Range(0, 1)) = 0
         _DustScale("Dust Density (per m)", Range(20, 200)) = 70
         _DustOpacity("Dust Opacity", Range(0, 1)) = 0.8
+        [HDR] _DustColor("Dust Color", Color) = (0.92, 0.9, 0.85, 1)
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _DustEdgeMode("Dust Edge Mode", Float) = 0
+        _DustEdgeWidth("Dust Edge Width", Range(0.02, 1)) = 0.4
+        _DustEdgeSoft("Dust Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Rain Outer Glass)]
         _Wetness("Wetness", Range(0, 1)) = 0
@@ -103,31 +115,45 @@ Shader "Xenoarch/Glass"
         _RainStreakAirflow("Streak Length With Airflow", Range(0, 12)) = 6
         _RainRefraction("Drop Refraction (needs Scene Color)", Range(0, 1)) = 0.6
         _RainOpacity("Rain Opacity", Range(0, 1)) = 0.6
+        [HDR] _RainColor("Rain Drop Color", Color) = (0.85, 0.93, 1, 1)
+        [HDR] _RainTrailColor("Rain Streak Color", Color) = (0.85, 0.93, 1, 1)
+        _RainSizeVariation("Drop Size Variation", Range(0, 1)) = 0.5
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _RainEdgeMode("Rain Edge Mode", Float) = 0
+        _RainEdgeWidth("Rain Edge Width", Range(0.02, 1)) = 0.4
+        _RainEdgeSoft("Rain Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Ice Crystals)]
         _Cold("Cold", Range(0, 1)) = 0
         _FrostScale("Crystals Per Meter", Range(3, 120)) = 16
         _FrostEdgeReach("Edge Reach", Range(0, 1)) = 0.6
-        _FrostColor("Frost Color", Color) = (0.86, 0.94, 1, 1)
+        [HDR] _FrostColor("Frost Color", Color) = (0.86, 0.94, 1, 1)
         _FrostOpacity("Frost Opacity", Range(0, 1)) = 0.7
         _FrostSparkle("Sparkle", Range(0, 6)) = 1.5
         _FrostBlur("Frost Blur (px)", Range(0, 8)) = 3
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _FrostEdgeMode("Frost Edge Mode", Float) = 0
+        _FrostEdgeWidth("Frost Edge Width", Range(0.02, 1)) = 0.4
+        _FrostEdgeSoft("Frost Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Scratches)]
         _Scratches("Scratches", Range(0, 1)) = 0
         _ScratchScale("Scratch Density (per m)", Range(2, 80)) = 14
         _ScratchGlint("Glint Strength", Range(0, 10)) = 2.5
         _ScratchOpacity("Scratch Opacity", Range(0, 1)) = 0.5
+        [HDR] _ScratchColor("Scratch Color", Color) = (0.9, 0.95, 1, 1)
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _ScratchEdgeMode("Scratch Edge Mode", Float) = 0
+        _ScratchEdgeWidth("Scratch Edge Width", Range(0.02, 1)) = 0.4
+        _ScratchEdgeSoft("Scratch Edge Softness", Range(0.01, 1)) = 0.3
 
         [Header(Impact Crack)]
         _Crack("Crack Amount", Range(0, 1)) = 0
         _CrackCenter("Crack Center (pane UV)", Vector) = (0.5, 0.5, 0, 0)
         _CrackScale("Crack Density", Range(2, 30)) = 9
         _CrackOpacity("Crack Opacity", Range(0, 1)) = 0.9
+        [HDR] _CrackColor("Crack Color", Color) = (0.9, 0.95, 1, 1)
 
         [Header(HUD Projection)]
         _Hud("HUD Tint", Range(0, 1)) = 0
-        _HudColor("HUD Color", Color) = (0.2, 0.9, 1, 1)
+        [HDR] _HudColor("HUD Color", Color) = (0.2, 0.9, 1, 1)
         _HudRect("HUD Area (pane UV x y w h)", Vector) = (0.2, 0.15, 0.6, 0.45)
         _HudScan("Scanline Shimmer", Range(0, 1)) = 0.4
         _HudLines("Scanline Count", Range(20, 400)) = 140
@@ -135,9 +161,12 @@ Shader "Xenoarch/Glass"
 
         [Header(Heat)]
         _Heat("Heat Haze", Range(0, 1)) = 0
-        _HeatColor("Heat Tint", Color) = (1, 0.45, 0.15, 1)
+        [HDR] _HeatColor("Heat Tint", Color) = (1, 0.45, 0.15, 1)
         _HeatDistort("Heat Distortion", Range(0, 1)) = 0.35
         _HeatOpacity("Heat Opacity", Range(0, 1)) = 0.3
+        [Enum(Whole Pane, 0, Near Edges Only, 1, Away From Edges, 2)] _HeatEdgeMode("Heat Edge Mode", Float) = 0
+        _HeatEdgeWidth("Heat Edge Width", Range(0.02, 1)) = 0.4
+        _HeatEdgeSoft("Heat Edge Softness", Range(0.01, 1)) = 0.3
     }
 
     SubShader
@@ -209,6 +238,11 @@ Shader "Xenoarch/Glass"
                 float  _Heat;
                 float4 _HeatColor;
                 float  _HeatDistort;
+                float4 _MoistureDropColor, _MoistureTrailColor, _DirtStreakColor, _DustColor, _RainColor, _RainTrailColor, _ScratchColor, _CrackColor;
+                float  _MoistureDropVariation, _RainSizeVariation, _ProjectMode;
+                float  _DirtEdgeMode, _DirtEdgeWidth, _DirtEdgeSoft, _DustEdgeMode, _DustEdgeWidth, _DustEdgeSoft;
+                float  _RainEdgeMode, _RainEdgeWidth, _RainEdgeSoft, _FrostEdgeMode, _FrostEdgeWidth, _FrostEdgeSoft;
+                float  _ScratchEdgeMode, _ScratchEdgeWidth, _ScratchEdgeSoft, _HeatEdgeMode, _HeatEdgeWidth, _HeatEdgeSoft;
             CBUFFER_END
 
             struct AttributesT
@@ -339,6 +373,11 @@ Shader "Xenoarch/Glass"
                 float  _Heat;
                 float4 _HeatColor;
                 float  _HeatDistort;
+                float4 _MoistureDropColor, _MoistureTrailColor, _DirtStreakColor, _DustColor, _RainColor, _RainTrailColor, _ScratchColor, _CrackColor;
+                float  _MoistureDropVariation, _RainSizeVariation, _ProjectMode;
+                float  _DirtEdgeMode, _DirtEdgeWidth, _DirtEdgeSoft, _DustEdgeMode, _DustEdgeWidth, _DustEdgeSoft;
+                float  _RainEdgeMode, _RainEdgeWidth, _RainEdgeSoft, _FrostEdgeMode, _FrostEdgeWidth, _FrostEdgeSoft;
+                float  _ScratchEdgeMode, _ScratchEdgeWidth, _ScratchEdgeSoft, _HeatEdgeMode, _HeatEdgeWidth, _HeatEdgeSoft;
             CBUFFER_END
 
             struct Attributes
@@ -433,7 +472,7 @@ Shader "Xenoarch/Glass"
 
             // ------------------------------------------------------------------ water
             // Static beads. p in cell units, +y = flow direction. Returns (slope.xy, mask, 0).
-            float4 XG_Beads(float2 p, float time, float fill, float sizeMul)
+            float4 XG_Beads(float2 p, float time, float fill, float sizeMul, float vary)
             {
                 float2 id = floor(p);
                 float2 f = frac(p);
@@ -442,7 +481,9 @@ Shader "Xenoarch/Glass"
                 float life = frac(time * 0.025 * (0.5 + r.x) + rr);
                 float grow = smoothstep(0.0, 0.18, life) * smoothstep(1.0, 0.8, life);
                 float2 c = 0.3 + 0.4 * r;
-                float rad = (0.09 + 0.15 * XG_H21(id + 9.3)) * sizeMul * grow;
+                float vs = lerp(1.0, 0.4 + 1.5 * pow(XG_H21(id + 5.5), 2.0), vary);
+                float rad = (0.09 + 0.15 * XG_H21(id + 9.3)) * sizeMul * grow * vs;
+                rad = min(rad, min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y)));
                 float present = step(XG_H21(id + 1.9), fill);
                 float2 d = f - c;
                 float dd = length(d);
@@ -453,7 +494,7 @@ Shader "Xenoarch/Glass"
             // Rolling drop with a thin wet trail. p in cell units, +y = flow direction.
             // tall = cell height in cell widths (long cells = long rolls), stretch elongates the drop along the flow.
             // Returns (slope.xy, drop mask, trail mask).
-            float4 XG_Rolling(float2 p, float time, float fill, float speedMul, float tall, float sizeMul, float stretch)
+            float4 XG_Rolling(float2 p, float time, float fill, float speedMul, float tall, float sizeMul, float stretch, float vary)
             {
                 float2 q = float2(p.x, p.y / tall);
                 float2 id = floor(q);
@@ -468,7 +509,7 @@ Shader "Xenoarch/Glass"
                 float2 head = float2(x, prog);
                 float2 d = (f - head) * float2(1.0, tall);
                 d.y /= (1.0 + stretch);
-                float rad = (0.12 + 0.05 * cellR) * sizeMul;
+                float rad = (0.12 + 0.05 * cellR) * sizeMul * lerp(1.0, 0.45 + 1.1 * XG_H21(id + 6.6), vary);
                 float fade = smoothstep(0.0, 0.06, ph) * smoothstep(1.0, 0.9, ph);
                 float dist = length(d);
                 float m = (1.0 - smoothstep(rad * 0.8, rad, dist)) * present * fade;
@@ -624,6 +665,14 @@ Shader "Xenoarch/Glass"
 
             // One effect layer: coverage * its own opacity is added on top of the base glass alpha, tints the pane
             // and self-lights a little so the layer stays readable in a dark cabin.
+            // Per-layer edge confinement: mode 0 whole pane, 1 near the edges only, 2 away from the edges.
+            float XG_EdgeMask(float e, float mode, float width, float soft)
+            {
+                float lo = 1.0 - width;
+                float band = smoothstep(lo - soft * 0.5, lo + soft * 0.5 + 1e-4, e);
+                return mode < 0.5 ? 1.0 : (mode < 1.5 ? band : 1.0 - band);
+            }
+
             void XG_Layer(inout FxOut fx, float cov, float opacity, float3 col, float lit)
             {
                 float a = saturate(cov) * opacity;
@@ -690,9 +739,16 @@ Shader "Xenoarch/Glass"
                                              length(unity_ObjectToWorld._m02_m12_m22));
                     float3 pM = i.positionOS * objScale;
                     float3 nOS = normalize(i.normalOS);
-                    float3 ref1 = abs(nOS.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
-                    float3 As = normalize(cross(ref1, nOS));
-                    float3 Bs = cross(nOS, As);
+                    float3 pN = nOS;
+                    if (_ProjectMode < 0.5)
+                    {
+                        float3 aN = abs(nOS);
+                        pN = (aN.x >= aN.y && aN.x >= aN.z) ? float3(nOS.x < 0.0 ? -1.0 : 1.0, 0, 0)
+                           : ((aN.y >= aN.z) ? float3(0, nOS.y < 0.0 ? -1.0 : 1.0, 0) : float3(0, 0, nOS.z < 0.0 ? -1.0 : 1.0));
+                    }
+                    float3 ref1 = abs(pN.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+                    float3 As = normalize(cross(ref1, pN));
+                    float3 Bs = cross(pN, As);
                     float2 pcS = float2(dot(pM, As), dot(pM, Bs));
                     float3 AsW = TransformObjectToWorldDir(As);
                     float3 BsW = TransformObjectToWorldDir(Bs);
@@ -702,7 +758,7 @@ Shader "Xenoarch/Glass"
                     float3 airWS = SafeNormalize(_AirflowWS.xyz);
                     float air = saturate(_Airflow);
                     float3 Ag, Bg;
-                    XG_Frame(TransformWorldToObjectDir(gravWS), nOS, Bs, Ag, Bg);
+                    XG_Frame(TransformWorldToObjectDir(gravWS), pN, Bs, Ag, Bg);
                     float2 qg = float2(dot(pM, Ag), dot(pM, Bg));
                     float3 AgW = TransformObjectToWorldDir(Ag);
                     float3 BgW = TransformObjectToWorldDir(Bg);
@@ -720,13 +776,14 @@ Shader "Xenoarch/Glass"
                         float fine = XG_Fbm(pcS * 9.0 + float2(0.0, t * 0.004));
                         float fog = saturate(edgeM * breath * (0.5 + fine)) * _MoistureFog;
                         float3 nW = 0; float mass = 0; float rim = 0; float trail = 0;
-                        XG_AddWater(XG_Beads(qg * _MoistureDropScale, t, edgeM * 0.9, _MoistureDropSize), AgW, BgW, nW, mass, rim, trail);
-                        XG_AddWater(XG_Beads(qg * _MoistureDropScale * 2.3 + 4.7, t * 1.3, edgeM * 1.2, _MoistureDropSize * 0.7), AgW, BgW, nW, mass, rim, trail);
-                        XG_AddWater(XG_Rolling(qg * _MoistureDropScale * 0.55, t, edgeM * _MoistureDrip, _MoistureDripSpeed, 2.5, _MoistureDropSize, 0.0), AgW, BgW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qg * _MoistureDropScale, t, edgeM * 0.9, _MoistureDropSize, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qg * _MoistureDropScale * 2.3 + 4.7, t * 1.3, edgeM * 1.2, _MoistureDropSize * 0.7, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qg * _MoistureDropScale * 0.55, t, edgeM * _MoistureDrip, _MoistureDripSpeed, 2.5, _MoistureDropSize, 0.0, _MoistureDropVariation), AgW, BgW, nW, mass, rim, trail);
                         fog *= 1.0 - saturate(trail * 0.9 + mass * 0.7);
                         fx.nOff += nW * 0.35;
                         XG_Layer(fx, fog, _MoistureOpacity, _MoistureColor.rgb, 1.0);
-                        XG_Layer(fx, rim * 0.9 + mass * 0.7 + trail * 0.4, _MoistureDropOpacity, lerp(_MoistureColor.rgb, float3(1, 1, 1), 0.5), 1.0);
+                        XG_Layer(fx, rim * 0.9 + mass * 0.7, _MoistureDropOpacity, _MoistureDropColor.rgb, 1.0);
+                        XG_Layer(fx, trail * 0.4, _MoistureDropOpacity, _MoistureTrailColor.rgb, 1.0);
                         fx.smoothMul *= 1.0 - fog * 0.85;
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.5));
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
@@ -738,7 +795,7 @@ Shader "Xenoarch/Glass"
                     }
 
                     // ---------------- dirt + dust
-                    float D = _Dirt * I;
+                    float D = _Dirt * I * XG_EdgeMask(e, _DirtEdgeMode, _DirtEdgeWidth, _DirtEdgeSoft);
                     if (D > 0.001)
                     {
                         float blobs = XG_Fbm(pcS * _DirtScale + 3.1);
@@ -751,10 +808,10 @@ Shader "Xenoarch/Glass"
                             dirt = saturate(dirt + SAMPLE_TEXTURE2D_LOD(_DirtMap, sampler_DirtMap, duv, 0).r * _DirtMapStrength);
                         }
                         dirt *= D;
-                        XG_Layer(fx, dirt, _DirtOpacity * _DirtColor.a, _DirtColor.rgb, 0.3);
+                        XG_Layer(fx, dirt, _DirtOpacity * _DirtColor.a, lerp(_DirtColor.rgb, _DirtStreakColor.rgb, saturate(_DirtStreaks * streakN)), 0.3);
                         fx.smoothMul *= 1.0 - dirt * 0.8;
                     }
-                    float DU = _Dust * I;
+                    float DU = _Dust * I * XG_EdgeMask(e, _DustEdgeMode, _DustEdgeWidth, _DustEdgeSoft);
                     if (DU > 0.001)
                     {
                         float2 dp = pcS * _DustScale;
@@ -763,18 +820,18 @@ Shader "Xenoarch/Glass"
                         float present = step(XG_H21(did + 2.2), DU * 0.5);
                         float spot = (1.0 - smoothstep(0.05, 0.14 + 0.1 * dr.x, length(frac(dp) - (0.25 + 0.5 * dr)))) * present;
                         float scat = 0.15 + pow(saturate(dot(mainLight.direction, -V)), 4.0) * 2.0;
-                        XG_Layer(fx, spot, _DustOpacity, float3(0.92, 0.9, 0.85), 0.5);
+                        XG_Layer(fx, spot, _DustOpacity, _DustColor.rgb, 0.5);
                         fx.emission += lightCol * spot * scat * 0.6;
                         fx.smoothMul *= 1.0 - spot * 0.5;
                     }
 
                     // ---------------- rain (outer glass)
-                    float W = _Wetness * I * step(0.001, _RainOpacity);
+                    float W = _Wetness * I * step(0.001, _RainOpacity) * XG_EdgeMask(e, _RainEdgeMode, _RainEdgeWidth, _RainEdgeSoft);
                     if (W > 0.001)
                     {
                         float3 flowWS = SafeNormalize(lerp(gravWS, airWS, air));
                         float3 Aq, Bq;
-                        XG_Frame(TransformWorldToObjectDir(flowWS), nOS, Bs, Aq, Bq);
+                        XG_Frame(TransformWorldToObjectDir(flowWS), pN, Bs, Aq, Bq);
                         float2 qf = float2(dot(pM, Aq), dot(pM, Bq));
                         float3 AqW = TransformObjectToWorldDir(Aq);
                         float3 BqW = TransformObjectToWorldDir(Bq);
@@ -782,12 +839,13 @@ Shader "Xenoarch/Glass"
                         float spd = _RainSpeed * (1.0 + air * 6.0);
                         float beadFill = W * (1.0 - air * 0.75);
                         float3 nW = 0; float mass = 0; float rim = 0; float trail = 0;
-                        XG_AddWater(XG_Beads(qf * _RainScale, t, beadFill * 0.85, _RainDropSize), AqW, BqW, nW, mass, rim, trail);
-                        XG_AddWater(XG_Beads(qf * _RainScale * 3.1 + 11.3, t * 0.7, beadFill * 1.1, _RainDropSize * 0.5), AqW, BqW, nW, mass, rim, trail);
-                        XG_AddWater(XG_Rolling(qf * _RainScale * 0.8, t, W * (0.45 + air * 0.5), spd, tall, _RainDropSize, air * 2.5), AqW, BqW, nW, mass, rim, trail);
-                        XG_AddWater(XG_Rolling(qf * _RainScale * 1.35 + 5.7, t, W * (0.35 + air * 0.5), spd * 1.3, tall * 0.8, _RainDropSize * 0.8, air * 2.5), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qf * _RainScale, t, beadFill * 0.85, _RainDropSize, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Beads(qf * _RainScale * 3.1 + 11.3, t * 0.7, beadFill * 1.1, _RainDropSize * 0.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qf * _RainScale * 0.8, t, W * (0.45 + air * 0.5), spd, tall, _RainDropSize, air * 2.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
+                        XG_AddWater(XG_Rolling(qf * _RainScale * 1.35 + 5.7, t, W * (0.35 + air * 0.5), spd * 1.3, tall * 0.8, _RainDropSize * 0.8, air * 2.5, _RainSizeVariation), AqW, BqW, nW, mass, rim, trail);
                         fx.nOff += nW * 0.45;
-                        XG_Layer(fx, rim * 0.9 + mass * 0.7 + trail * 0.4 + W * 0.05, _RainOpacity, float3(0.85, 0.93, 1.0), 0.8);
+                        XG_Layer(fx, rim * 0.9 + mass * 0.7 + W * 0.05, _RainOpacity, _RainColor.rgb, 0.8);
+                        XG_Layer(fx, trail * 0.4, _RainOpacity, _RainTrailColor.rgb, 0.8);
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.6 + W * 0.3));
                     #if defined(_SCENECOLOR)
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
@@ -803,7 +861,7 @@ Shader "Xenoarch/Glass"
                         float gn = XG_Fbm(pcS * 4.0 + 2.0);
                         float s = e + (gn - 0.5) * 0.5;
                         float front0 = 1.15 - C * (0.4 + _FrostEdgeReach * 1.2);
-                        float cover = smoothstep(front0, front0 + 0.15, s) * smoothstep(0.0, 0.08, C);
+                        float cover = smoothstep(front0, front0 + 0.15, s) * smoothstep(0.0, 0.08, C) * XG_EdgeMask(e, _FrostEdgeMode, _FrostEdgeWidth, _FrostEdgeSoft);
                         float haze = cover * (0.35 + 0.65 * XG_Fbm(pcS * 40.0));
                         float2 cg = XG_Crystals(pcS * _FrostScale, saturate(C * 1.4), N, H, t);
                         float cry = cg.x * smoothstep(0.0, 0.5, cover);
@@ -820,11 +878,11 @@ Shader "Xenoarch/Glass"
                     }
 
                     // ---------------- scratches (anisotropic glint)
-                    float SC = _Scratches * I;
+                    float SC = _Scratches * I * XG_EdgeMask(e, _ScratchEdgeMode, _ScratchEdgeWidth, _ScratchEdgeSoft);
                     if (SC > 0.001)
                     {
                         float2 sg = XG_Scratch(pcS * _ScratchScale, AsW, BsW, H);
-                        XG_Layer(fx, sg.x * SC, _ScratchOpacity, float3(0.9, 0.95, 1.0), 0.6);
+                        XG_Layer(fx, sg.x * SC, _ScratchOpacity, _ScratchColor.rgb, 0.6);
                         fx.emission += lightCol * sg.y * _ScratchGlint * SC;
                     }
 
@@ -834,7 +892,7 @@ Shader "Xenoarch/Glass"
                     {
                         float2 ck = XG_Crack(paneUV, _CrackCenter.xy, CR, _CrackScale);
                         float cm = saturate(ck.x + ck.y);
-                        XG_Layer(fx, cm, _CrackOpacity, float3(0.9, 0.95, 1.0), 0.8);
+                        XG_Layer(fx, cm, _CrackOpacity, _CrackColor.rgb, 0.8);
                         fx.emission += lightCol * ck.x * 0.12 + 0.01 * ck.x;
                     }
 
@@ -852,7 +910,7 @@ Shader "Xenoarch/Glass"
                     }
 
                     // ---------------- heat haze / thermal tint
-                    float HE = _Heat * I;
+                    float HE = _Heat * I * XG_EdgeMask(e, _HeatEdgeMode, _HeatEdgeWidth, _HeatEdgeSoft);
                     if (HE > 0.001)
                     {
                         float hm = HE * (0.3 + 0.7 * e) * (0.6 + 0.4 * XG_Fbm(pcS * 5.0 + float2(0.0, -t * 0.6)));
@@ -872,7 +930,8 @@ Shader "Xenoarch/Glass"
                     albedo = lerp(albedo, tintCol, tw);
                     smoothness = lerp(smoothness * fx.smoothMul, 0.99, saturate(fx.wetSmooth));
                     emission += fx.emission;
-                    N = normalize(N + fx.nOff);
+                    float3 nOffT = fx.nOff - N * dot(fx.nOff, N);
+                    N = normalize(N + nOffT);
                 }
             #endif
 

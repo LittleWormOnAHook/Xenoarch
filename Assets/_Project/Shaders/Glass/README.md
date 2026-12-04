@@ -31,3 +31,8 @@ temperature / pressure / rain, else EnvironmentProfile) and fades in on arrival 
 
 ## Xenoarch/Glass 2
 `Xenoarch_Glass2.shader` is the original version exactly as committed in 9272fd5 (shader name "Xenoarch/Glass 2"), kept for comparison. No materials use it.
+## Per-effect colours, edges, projection (Dec 2026)
+- Every layer has its own HDR colour: Fog Tint, Droplet Color + Drip Trail Color (moisture), Dirt Color + Dirt Streak Color, Dust Color, Rain Drop Color + Rain Streak Color, Frost Color, Scratch Color, Crack Color, HUD Color, Heat Tint. Defaults equal the previous look. Values above 1 glow slightly (Effect Self-Light).
+- Dirt, Dust, Rain, Frost, Scratch and Heat each have Edge Mode (Whole Pane / Near Edges Only / Away From Edges), Edge Width and Edge Softness. Moisture keeps its own Edge Width; Frost also keeps Edge Reach.
+- Drop Size Variation (Rain and Moisture) mixes many small drops with a few large ones.
+- Effect Projection: "Surface Axis" (default) maps every pattern from object-space position along the dominant axis of the surface, with no per-pixel frame, so nothing stretches on the curved front. "Legacy Normal Frame" is the old behaviour.
