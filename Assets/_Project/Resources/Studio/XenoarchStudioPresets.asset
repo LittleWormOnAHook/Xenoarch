@@ -13,7 +13,574 @@ MonoBehaviour:
   m_Name: XenoarchStudioPresets
   m_EditorClassIdentifier: DMI.Xenoarch.Studio:DMI.Xenoarch.Studio:StudioPresetLibrary
   runtimeToggleKey: 105
-  runtimePanelInReleaseBuilds: 1
   subtleScale: 0.5
   extremeScale: 2.5
-  entries: []
+  entries:
+  - key: Ship&Flight/Sublight|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 01:03
+    values:
+    - path: sublight.timeMultiplierBase
+      value: 10
+    - path: sublight.timeMultiplierBest
+      value: 4
+    - path: sublight.upgradeTiers
+      value: 3
+    - path: sublight.spoolSeconds
+      value: 1.5
+    - path: sublight.cruiseAUPerMinute
+      value: 0.5
+    - path: sublight.turnScale
+      value: 0.3
+    - path: sublight.decelSeconds
+      value: 2
+    - path: sublight.dropRadiusBodyRadii
+      value: 6
+    - path: sublight.fuelScale
+      value: 1
+    - path: sublight.maxInterstellarLy
+      value: 2
+    - path: sublight.accelSeconds
+      value: 2.5
+    - path: sublight.autoAlignDegPerSec
+      value: 25
+    - path: sublight.cruiseLockHoldSeconds
+      value: 1.5
+    - path: sublight.cruiseRealignDelay
+      value: 0.35
+    - path: sublight.cruiseRealignDegPerSec
+      value: 40
+    - path: sublight.cruiseBreakAngleDeg
+      value: 30
+    - path: sublight.cruiseWarnAngleDeg
+      value: 5
+    - path: sublight.cruiseWarnSeconds
+      value: 3
+    - path: sublight.reverseDisengages
+      value: 1
+    - path: sublight.stationDropDistance
+      value: 6000
+    - path: sublight.fovKick
+      value: 14
+  - key: Excavation&Scanning/ArchaeologicalSites|ArchaeologicalSiteDefinition/Site_mars_buried_spire
+    preset: Default
+    savedAt: 2026-12-04 01:04
+    values:
+    - path: id
+      value: site.mars.buried_spire
+    - path: displayName
+      value: Buried Spire
+    - path: bodyId
+      value: body.sol.mars
+    - path: sceneName
+      value: Mars_Excavation_01
+    - path: position
+      value: -394,0,438
+    - path: radius
+      value: 6
+    - path: depth
+      value: 3.8
+    - path: difficulty
+      value: 3
+    - path: orbitalPassesNeeded
+      value: 3
+    - path: signalStrength
+      value: 0.5
+    - path: seed
+      value: 203
+    - path: artifactTableId
+      value: loot.mars.buried_spire
+    - path: description
+      value: Tall, narrow structure, mostly buried. Needs a better scanner.
+    - path: cellSize
+      value: 0.25
+    - path: artifacts[0].artifactId
+      value: artifact.mars_spire_cap
+    - path: artifacts[0].cell
+      value: 24,12,24
+    - path: artifacts[0].footprint
+      value: 2
+    - path: artifacts[1].artifactId
+      value: artifact.mars_star_disc
+    - path: artifacts[1].cell
+      value: 18,9,30
+    - path: artifacts[1].footprint
+      value: 1
+    - path: artifacts[2].artifactId
+      value: artifact.mars_cell_core
+    - path: artifacts[2].cell
+      value: 30,14,18
+    - path: artifacts[2].footprint
+      value: 1
+    - path: gateFact
+      value: 
+    - path: isSurveyCache
+      value: 0
+    - path: landingHint
+      value: -370.072144,-13.48,456.9454
+    - path: hasLandingHint
+      value: 1
+    - path: hasSurfaceCoord
+      value: 0
+    - path: surfaceLatitude
+      value: 0
+    - path: surfaceLongitude
+      value: 0
+  - key: Excavation&Scanning/SurfaceScanners|SurfaceScannerDefinition/Scanner_HandheldMk1
+    preset: Default
+    savedAt: 2026-12-04 01:04
+    values:
+    - path: id
+      value: scanner.handheld_mk1
+    - path: itemId
+      value: item.tool.handheld_scanner
+    - path: range
+      value: 30
+    - path: 'rangeByLevel[0]'
+      value: 30
+    - path: 'rangeByLevel[1]'
+      value: 45
+    - path: 'rangeByLevel[2]'
+      value: 60
+    - path: 'rangeByLevel[3]'
+      value: 80
+    - path: maxDepth
+      value: 3
+    - path: accuracy
+      value: 0.7
+    - path: pinpointRadius
+      value: 3
+    - path: cooldown
+      value: 2
+  - key: ShipSystems/ShuttleLift|ShuttleLift/Shuttle Platform
+    preset: Default
+    savedAt: 2026-12-04 01:04
+    values:
+    - path: travel
+      value: 0
+    - path: speed
+      value: 1.6
+    - path: clunkVolume
+      value: 0.8
+    - path: humVolume
+      value: 0.45
+    - path: humPitch
+      value: 1.174
+    - path: minDistance
+      value: 3
+    - path: maxDistance
+      value: 30
+  - key: ShipSystems/Docking|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 01:04
+    values:
+    - path: docking.landingPadPrefix
+      value: LandingX
+    - path: docking.dockPortPrefix
+      value: Port
+    - path: docking.playerSpawnName
+      value: PlayerSpawn
+    - path: docking.airlockNameContains
+      value: Airlock
+    - path: docking.popupRange
+      value: 1500
+    - path: docking.autoApproachSeconds
+      value: 8
+    - path: docking.approachSpeed
+      value: 150
+    - path: docking.approachHeight
+      value: 0
+    - path: docking.padClearance
+      value: 1.5
+    - path: docking.portClearance
+      value: 6
+    - path: docking.dockRightSide
+      value: 1
+    - path: docking.orbitPromptRadii
+      value: 3
+    - path: docking.orbitApproachSeconds
+      value: 10
+    - path: docking.undockSeconds
+      value: 4
+    - path: docking.visitOffset
+      value: 5000,0,0
+    - path: docking.visitLayer
+      value: 29
+    - path: docking.visitSunIntensity
+      value: 1.2
+    - path: docking.visitPruneColliders
+      value: 1
+    - path: docking.visitKeepRadius
+      value: 80
+    - path: docking.visitPathRadius
+      value: 30
+    - path: docking.visitVendors
+      value: 1
+    - path: docking.visitVendorDistance
+      value: 3.5
+    - path: docking.visitVendorArcDeg
+      value: 40
+  - key: Ship&Flight/Scale|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 01:04
+    values:
+    - path: scale.metersPerAU
+      value: 2000000
+    - path: scale.planetScale
+      value: 0.02
+    - path: scale.starScale
+      value: 0.0005
+    - path: scale.minBodyRadius
+      value: 200
+    - path: scale.moonOrbitScale
+      value: 30
+    - path: scale.moonMinOrbitParentRadii
+      value: 3
+    - path: scale.parkOrbitRadii
+      value: 1.6
+    - path: scale.impostorDistance
+      value: 50000
+    - path: scale.originShiftDistance
+      value: 2000
+    - path: scale.cameraNear
+      value: 0.3
+    - path: scale.orbitTimeScale
+      value: 0
+  - key: Ship&Flight/FTL/Warp|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:08
+    values:
+    - path: ftl.fuelName
+      value: Deuterium
+    - path: ftl.deuteriumItemId
+      value: 
+    - path: ftl.fuelPerCrystal
+      value: 10
+    - path: ftl.disengageDropsAlongRoute
+      value: 1
+    - path: ftl.dropNearPointOfInterestChance
+      value: 0.25
+    - path: ftl.holdSeconds
+      value: 3
+    - path: ftl.boomSeconds
+      value: 1.25
+    - path: ftl.fullTankRangeAU
+      value: 25
+  - key: ShipSystems/Hull|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:09
+    values:
+    - path: hull.capacity
+      value: 100
+  - key: ShipSystems/Shields|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:09
+    values:
+    - path: shields.capacity
+      value: 100
+    - path: shields.regenPerSecond
+      value: 5
+    - path: shields.regenDelaySeconds
+      value: 3
+  - key: ShipSystems/SolSolarHeat|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:09
+    values:
+    - path: solarHeat.warningRadiusAU
+      value: 0.4
+    - path: solarHeat.dangerRadiusAU
+      value: 0.12
+    - path: solarHeat.maxTempC
+      value: 1800
+    - path: solarHeat.nominalTempC
+      value: 22
+    - path: solarHeat.shieldDrainPerSecond
+      value: 12
+    - path: solarHeat.vignetteMax
+      value: 0.42
+    - path: solarHeat.vignetteColor
+      value: 1,0.32,0.08,1
+    - path: solarHeat.noseGlowColor
+      value: 1,0.18,0.04,1
+    - path: solarHeat.buzzerEnabled
+      value: 1
+  - key: ShipSystems/ShipSkins|ShipSkinSet/ShipSkinSet_Ship
+    preset: Default
+    savedAt: 2026-12-04 09:09
+    values:
+    - path: vehicle
+      value: Ship
+    - path: bucketFolder
+      value: ShipSkins
+  - key: Ship&Flight/Cameras|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:10
+    values:
+    - path: cameras.firstPersonMouseSteer
+      value: 0
+    - path: cameras.firstPersonFov
+      value: 70
+    - path: 'cameras.thirdPersonZoomSteps[0]'
+      value: 95
+    - path: 'cameras.thirdPersonZoomSteps[1]'
+      value: 150
+    - path: 'cameras.thirdPersonZoomSteps[2]'
+      value: 230
+    - path: 'cameras.thirdPersonZoomSteps[3]'
+      value: 360
+    - path: cameras.thirdPersonStartStep
+      value: 1
+    - path: cameras.thirdPersonHeight
+      value: 0.14
+    - path: cameras.thirdPersonLag
+      value: 0.15
+    - path: cameras.thirdPersonFov
+      value: 65
+    - path: cameras.sublightFovKick
+      value: 12
+    - path: cameras.rmbSteerSensitivity
+      value: 1
+    - path: cameras.rmbSteerDeadzone
+      value: 0.05
+    - path: cameras.zoomSmoothing
+      value: 0.25
+    - path: cameras.thirdPersonPitch
+      value: 8
+    - path: cameras.orbitSensitivity
+      value: 0.12
+    - path: cameras.orbitRecenterDelay
+      value: 1.5
+    - path: cameras.orbitRecenterSpeed
+      value: 1.5
+    - path: cameras.ionFovKick
+      value: 6
+    - path: cameras.boostFovKick
+      value: 8
+    - path: cameras.visualBankDeg
+      value: 18
+    - path: cameras.visualPitchDeg
+      value: 2.5
+    - path: cameras.thirdPersonShipYawOffset
+      value: 180
+    - path: cameras.rmbStickPerCount
+      value: 0.004
+    - path: cameras.mousePitchShip
+      value: 1
+    - path: cameras.mousePitchInCockpit
+      value: 1
+    - path: cameras.mousePitchSensitivity
+      value: 0.03
+    - path: cameras.mousePitchInvert
+      value: 0
+    - path: cameras.mousePitchReturn
+      value: 3
+    - path: cameras.cockpitRestPitch
+      value: 0
+    - path: cameras.cockpitLevelRate
+      value: 4
+    - path: cameras.invertY
+      value: 0
+    - path: cameras.thirdPersonShipScale
+      value: 1
+  - key: Ship&Flight/Keys|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:10
+    values:
+    - path: keys.thrustForward
+      value: 37
+    - path: keys.thrustReverse
+      value: 33
+    - path: keys.turnLeft
+      value: 15
+    - path: keys.turnRight
+      value: 18
+    - path: keys.strafeLeft
+      value: 40
+    - path: keys.strafeRight
+      value: 38
+    - path: keys.moveUp
+      value: 1
+    - path: keys.moveDown
+      value: 55
+    - path: keys.pitchUp
+      value: 0
+    - path: keys.pitchDown
+      value: 0
+    - path: keys.rollLeft
+      value: 31
+    - path: keys.rollRight
+      value: 19
+    - path: keys.boost
+      value: 51
+    - path: keys.sublight
+      value: 51
+    - path: keys.sublightTapSeconds
+      value: 0.2
+    - path: keys.toggleView
+      value: 36
+    - path: keys.tagTarget
+      value: 34
+    - path: keys.landOrDock
+      value: 21
+    - path: keys.disengage
+      value: 65
+    - path: keys.takeControls
+      value: 32
+    - path: keys.cockpitFreeLook
+      value: 17
+    - path: keys.starMap
+      value: 27
+    - path: keys.ftlJump
+      value: 20
+    - path: keys.emergencyFuel
+      value: 22
+    - path: keys.emergencyFuelSell
+      value: 28
+  - key: Ship&Flight/FlightFeel&G-LOC|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:10
+    values: []
+  - key: Weather/WeatherProfiles|WeatherProfile/Weather_alpha_centauri_p0
+    preset: Default
+    savedAt: 2026-12-04 09:11
+    values:
+    - path: bodyId
+      value: body.alpha_centauri.p0
+    - path: displayName
+      value: Alpha Centauri b
+    - path: archetype
+      value: 0
+    - path: notes
+      value: Barren cratered basin, airless.
+    - path: pressureKPa
+      value: 0
+    - path: temperatureC
+      value: 0
+    - path: windSpeedMax
+      value: 0
+    - path: gustiness
+      value: 0
+    - path: gustFrequency
+      value: 0.2447359
+    - path: windVolume
+      value: 1
+    - path: windPitch
+      value: 0.7744006
+    - path: windLowPassHz
+      value: 750
+    - path: rainVolume
+      value: 1
+    - path: staticVolume
+      value: 0.407483876
+    - path: baselineMotes
+      value: 0.04
+    - path: transitionSeconds
+      value: 40
+    - path: calmBetweenMajorMinutes
+      value: 8,20
+    - path: majorChance
+      value: 0.25
+    - path: presets[0].name
+      value: Vacuum
+    - path: presets[0].weight
+      value: 4
+    - path: presets[0].major
+      value: 0
+    - path: presets[0].minutes
+      value: 6,14
+    - path: presets[0].rain
+      value: 0
+    - path: presets[0].snow
+      value: 0
+    - path: presets[0].ashfall
+      value: 0
+    - path: presets[0].dust
+      value: 0
+    - path: presets[0].devils
+      value: 0
+    - path: presets[0].motes
+      value: 0.05
+    - path: presets[0].wind
+      value: 0
+    - path: presets[0].fog
+      value: 0
+    - path: presets[0].darkness
+      value: 0
+    - path: presets[0].thunderPerMinute
+      value: 0
+    - path: presets[0].particleSize
+      value: 1
+    - path: presets[1].name
+      value: Micrometeorite Shower
+    - path: presets[1].weight
+      value: 1
+    - path: presets[1].major
+      value: 1
+    - path: presets[1].minutes
+      value: 1,2.5
+    - path: presets[1].rain
+      value: 0
+    - path: presets[1].snow
+      value: 0
+    - path: presets[1].ashfall
+      value: 0
+    - path: presets[1].dust
+      value: 0
+    - path: presets[1].devils
+      value: 0
+    - path: presets[1].motes
+      value: 0.8
+    - path: presets[1].wind
+      value: 0
+    - path: presets[1].fog
+      value: 0
+    - path: presets[1].darkness
+      value: 0
+    - path: presets[1].thunderPerMinute
+      value: 0
+    - path: presets[1].particleSize
+      value: 1
+    - path: dustColor
+      value: 0.78,0.55,0.36,0.5
+    - path: ashColor
+      value: 0.34,0.32,0.31,0.85
+    - path: snowColor
+      value: 0.95,0.97,1,0.9
+    - path: rainColor
+      value: 0.72,0.78,0.86,0.5
+    - path: fogTint
+      value: 0.62,0.56,0.5,1
+    - path: emberShare
+      value: 0
+  - key: HUD/Targeting|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-04 09:11
+    values:
+    - path: targeting.lockConeDeg
+      value: 3
+    - path: targeting.lockBreakConeDeg
+      value: 8
+    - path: targeting.lockDwellSeconds
+      value: 0.6
+    - path: targeting.maxLockDistanceAU
+      value: 100
+    - path: targeting.taggedBiasDeg
+      value: 1
+    - path: targeting.inSystemBiasDeg
+      value: 0.5
+    - path: targeting.showStarPoints
+      value: 1
+    - path: targeting.starPointSizeDeg
+      value: 0.35
+    - path: targeting.starPointBrightness
+      value: 1.5
+    - path: targeting.lockedStarDim
+      value: 0.45
+    - path: targeting.showTargetHud
+      value: 1
+    - path: targeting.landingMarkerRadii
+      value: 8
+    - path: targeting.maxLandingMarkers
+      value: 12
+    - path: targeting.maxLockedBrackets
+      value: 6
