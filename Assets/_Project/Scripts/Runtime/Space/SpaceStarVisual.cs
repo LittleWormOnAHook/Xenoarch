@@ -1,22 +1,27 @@
 using DMI.Xenoarch.Galaxy;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
-    /// Runtime photosphere, corona / prominence shells, and a URP lens flare on the in-system 3D star.
-    /// The star mesh itself is not replaced; only its material and child shells / flare are added.
-    /// Distance LOD keeps a far star cheap. Radius is recomputed each frame so impostor scaling stays correct.
+    /// Runtime look of the in-system 3D star: the HDR photosphere (Xenoarch/StarPlasma), one camera-facing glow
+    /// billboard (Xenoarch/StarCorona: white-hot core fading to a warm orange corona, looping prominence arches,
+    /// analytic falloff to zero at the quad edge) and a URP lens flare. The star mesh itself is not replaced; only
+    /// its material and a glow quad are added. Generic: tinted by the star colour, sized from the star's own radius.
     /// </summary>
     [DefaultExecutionOrder(250)]
     public sealed class SpaceStarVisual : MonoBehaviour
     {
-        const float InnerCoronaScale = 1.55f;
-        const float OuterCoronaScale = 2.8f;
+        /// <summary>Glow quad half-width in star radii (matches the shader's _QuadScale).</summary>
+        const float GlowQuadScale = 7f;
+        /// <summary>Smallest glow radius (rad, half-angle) so a far star stays a soft round point.</summary>
+        const float MinGlowHalfAngle = 0.003f;
 
-        Material _photo, _corona, _outer;
-        Transform _photoTf, _shell, _outerShell, _flareTf;
+        Material _photo, _glowMat;
+        Transform _photoTf, _glowTf, _flareTf;
+        MeshRenderer _glowMr;
         LensFlareComponentSRP _flare;
         float _radius = 1f;
 
@@ -25,9 +30,8 @@ namespace DMI.Xenoarch.SpaceFlight
         static readonly int GranId = Shader.PropertyToID("_Granulation");
         static readonly int GlowId = Shader.PropertyToID("_Glow");
         static readonly int LodId = Shader.PropertyToID("_Lod");
-        static readonly int InnerId = Shader.PropertyToID("_InnerRatio");
+        static readonly int QuadId = Shader.PropertyToID("_QuadScale");
         static readonly int ProminenceId = Shader.PropertyToID("_Prominence");
-        static readonly int StreamersId = Shader.PropertyToID("_Streamers");
 
         /// <summary>Hook the star sphere after it is built. Safe to call more than once.</summary>
         public static void Attach(SpaceAnchor star, Color photosphere)
@@ -61,32 +65,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
 
-            var coronaSh = Shader.Find("Xenoarch/StarCorona");
-            if (coronaSh != null)
-            {
-                EnsureShell(ref _shell, ref _corona, coronaSh, mr, "Corona", InnerCoronaScale);
-                if (_corona != null)
-                {
-                    _corona.SetColor(ColorId, photosphere * new Color(1.15f, 0.72f, 0.32f, 1f));
-                    _corona.SetFloat(GlowId, 2.2f);
-                    _corona.SetFloat(LodId, 0f);
-                    if (_corona.HasProperty(InnerId)) _corona.SetFloat(InnerId, 1f / InnerCoronaScale);
-                    if (_corona.HasProperty(ProminenceId)) _corona.SetFloat(ProminenceId, 1.35f);
-                    if (_corona.HasProperty(StreamersId)) _corona.SetFloat(StreamersId, 0.85f);
-                }
-
-                EnsureShell(ref _outerShell, ref _outer, coronaSh, mr, "Outer Corona", OuterCoronaScale);
-                if (_outer != null)
-                {
-                    _outer.SetColor(ColorId, photosphere * new Color(1.0f, 0.78f, 0.55f, 1f));
-                    _outer.SetFloat(GlowId, 1.1f);
-                    _outer.SetFloat(LodId, 0f);
-                    if (_outer.HasProperty(InnerId)) _outer.SetFloat(InnerId, 1f / OuterCoronaScale);
-                    if (_outer.HasProperty(ProminenceId)) _outer.SetFloat(ProminenceId, 0.25f);
-                    if (_outer.HasProperty(StreamersId)) _outer.SetFloat(StreamersId, 1.4f);
-                }
-            }
-
+            EnsureGlow(photosphere);
             EnsureFlare();
         }
 
@@ -96,41 +75,36 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (r == null) continue;
                 string n = r.gameObject.name;
-                if (n == "Corona" || n == "Outer Corona" || n == "Star Flare") continue;
+                if (n == "Star Glow" || n == "Star Flare") continue;
                 return r;
             }
             return null;
         }
 
-        void EnsureShell(ref Transform shell, ref Material mat, Shader sh, MeshRenderer photo, string name, float scale)
+        void EnsureGlow(Color tint)
         {
-            if (shell == null)
+            var sh = Shader.Find("Xenoarch/StarCorona");
+            if (sh == null) return;
+            if (_glowTf == null)
             {
-                var existing = photo.transform.Find(name);
-                var go = existing != null ? existing.gameObject : new GameObject(name);
-                go.layer = photo.gameObject.layer;
-                go.transform.SetParent(photo.transform, false);
-                go.transform.localPosition = Vector3.zero;
-                go.transform.localRotation = Quaternion.identity;
-                go.transform.localScale = Vector3.one * scale;
-                var filter = go.GetComponent<MeshFilter>();
-                if (filter == null) filter = go.AddComponent<MeshFilter>();
-                var src = photo.GetComponent<MeshFilter>();
-                filter.sharedMesh = src != null ? src.sharedMesh : null;
-                var smr = go.GetComponent<MeshRenderer>();
-                if (smr == null) smr = go.AddComponent<MeshRenderer>();
-                smr.shadowCastingMode = ShadowCastingMode.Off;
-                smr.receiveShadows = false;
-                smr.lightProbeUsage = LightProbeUsage.Off;
-                smr.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                shell = go.transform;
-                mat = new Material(sh) { name = "Star " + name + " (runtime)", hideFlags = HideFlags.HideAndDontSave };
-                smr.sharedMaterial = mat;
+                // Not parented: the anchor rescales every frame (impostors) and the quad is sized here in world units.
+                var go = new GameObject("Star Glow");
+                go.layer = gameObject.layer;
+                SceneManager.MoveGameObjectToScene(go, gameObject.scene);
+                go.AddComponent<MeshFilter>().sharedMesh = SunDirector.SharedQuad();
+                _glowMr = go.AddComponent<MeshRenderer>();
+                _glowMr.shadowCastingMode = ShadowCastingMode.Off;
+                _glowMr.receiveShadows = false;
+                _glowMr.lightProbeUsage = LightProbeUsage.Off;
+                _glowMr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                _glowTf = go.transform;
+                _glowMat = new Material(sh) { name = "Star Glow (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                _glowMr.sharedMaterial = _glowMat;
             }
-            else
-            {
-                shell.localScale = Vector3.one * scale;
-            }
+            _glowMat.SetColor(ColorId, tint);
+            _glowMat.SetFloat(GlowId, 3.2f);
+            _glowMat.SetFloat(QuadId, GlowQuadScale);
+            _glowMat.SetFloat(ProminenceId, 1f);
         }
 
         void EnsureFlare()
@@ -170,26 +144,24 @@ namespace DMI.Xenoarch.SpaceFlight
             if (cam == null || _photoTf == null) return;
 
             _radius = Mathf.Max(1f, _photoTf.lossyScale.x * 0.5f);
-            float dist = Vector3.Distance(cam.transform.position, _photoTf.position);
+            Vector3 center = _photoTf.position;
+            float dist = Vector3.Distance(cam.transform.position, center);
             float ang = Mathf.Atan2(_radius, Mathf.Max(1f, dist)); // radians, half-angle ~ radius/dist
-            // Full detail inside ~2.5 deg apparent radius; fade out by ~0.15 deg.
-            float lod = 1f - Mathf.InverseLerp(0.0026f, 0.044f, ang);
-            lod = Mathf.Clamp01(lod);
+            // Photosphere detail: full inside ~2.5 deg apparent radius; fades out by ~0.15 deg.
+            float lod = Mathf.Clamp01(1f - Mathf.InverseLerp(0.0026f, 0.044f, ang));
             if (_photo != null) _photo.SetFloat(LodId, lod);
 
-            bool coronaOn = lod < 0.97f;
-            if (_corona != null)
+            // Glow billboard: faces the camera, sized in star radii (never smaller than a soft point).
+            if (_glowTf != null)
             {
-                _corona.SetFloat(LodId, lod);
-                if (_shell != null && _shell.gameObject.activeSelf != coronaOn)
-                    _shell.gameObject.SetActive(coronaOn);
-            }
-            if (_outer != null)
-            {
-                _outer.SetFloat(LodId, Mathf.Clamp01(lod * 1.15f));
-                bool outerOn = lod < 0.92f;
-                if (_outerShell != null && _outerShell.gameObject.activeSelf != outerOn)
-                    _outerShell.gameObject.SetActive(outerOn);
+                bool glowOn = !SunDirector.Hidden;
+                if (_glowMr.enabled != glowOn) _glowMr.enabled = glowOn;
+                if (glowOn)
+                {
+                    float effR = Mathf.Max(_radius, dist * Mathf.Tan(MinGlowHalfAngle));
+                    _glowTf.SetPositionAndRotation(center, cam.transform.rotation);
+                    _glowTf.localScale = Vector3.one * (2f * GlowQuadScale * effR);
+                }
             }
 
             bool showFlare = _flare != null
@@ -200,7 +172,6 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!showFlare || _flareTf == null) return;
 
             // Sit just in front of the photosphere so the star's own depth does not occlude the flare.
-            Vector3 center = _photoTf.position;
             Vector3 toCam = cam.transform.position - center;
             float toCamDist = toCam.magnitude;
             if (toCamDist < 0.001f) return;
@@ -218,8 +189,8 @@ namespace DMI.Xenoarch.SpaceFlight
         void OnDestroy()
         {
             if (_photo != null) Destroy(_photo);
-            if (_corona != null) Destroy(_corona);
-            if (_outer != null) Destroy(_outer);
+            if (_glowMat != null) Destroy(_glowMat);
+            if (_glowTf != null) Destroy(_glowTf.gameObject);
         }
     }
 }

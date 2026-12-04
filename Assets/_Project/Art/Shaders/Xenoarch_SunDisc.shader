@@ -1,7 +1,7 @@
-// Sun disc + animated plasma / corona for SunDirector: an additive camera-facing quad 10 disc
-// diameters wide, placed far along the sun direction (depth-tested, so the hull / terrain hides it).
-// Limb-darkened HDR disc with scrolling granulation and a few prominence lobes so bloom picks it up.
-// Cheap when the disc is small on screen (fwidth LOD).
+// Sun for SunDirector (parked / surface view, where the 3D star is not drawn): an additive camera-facing quad
+// (_QuadScale disc radii half-width) with a limb-darkened white-hot HDR disc, mottled granulation, then the same
+// smooth analytic corona and looping prominence arches as Xenoarch/StarCorona. Depth-tested, so hull / terrain
+// hides it. The corona carries its own brightness (the cockpit grade clamps bloom). _Color is the HDR disc colour.
 Shader "Xenoarch/SunDisc"
 {
     Properties
@@ -9,6 +9,7 @@ Shader "Xenoarch/SunDisc"
         [HDR] _Color ("Colour (HDR)", Color) = (24, 23, 21, 1)
         _Glow ("Corona strength", Range(0, 4)) = 1
         _Granulation ("Granulation", Range(0, 2)) = 1
+        _QuadScale ("Quad half-width in disc radii", Range(2, 20)) = 7
     }
     SubShader
     {
@@ -23,7 +24,7 @@ Shader "Xenoarch/SunDisc"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _Color; float _Glow; float _Granulation;
+                float4 _Color; float _Glow; float _Granulation; float _QuadScale;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -43,41 +44,103 @@ Shader "Xenoarch/SunDisc"
                 [unroll] for (int n = 0; n < 4; n++) { s += VNoise(p) * a; p = p * 2.03 + 17.1; a *= 0.5; }
                 return s;
             }
+            // Cool stars stay yellow / red, hot stars stay blue: only the red-heavy ones shift toward orange.
+            float3 WarmShift(float3 tint)
+            {
+                return lerp(float3(1, 1, 1), float3(1.0, 0.56, 0.2), saturate((tint.r - tint.b) * 2.0 + 0.15));
+            }
+            // Smooth, always-positive radial glow (r in star radii). Chromosphere + inner glow + wide corona.
+            float GlowProfile(float u)
+            {
+                u = max(u, 0.0);
+                return exp(-u * 9.0) + exp(-u * 2.4) * 0.5 + exp(-u * 0.6) * 0.12;
+            }
+            // One ring of looping prominence arches rising off the limb and falling back.
+            // ang: angle around the star, u: height above the limb (star radii), thMin: min line width (pixel footprint).
+            float Arcs(float ang, float u, float t, float S, float hMin, float hMax, float seed, float rot, float thMin)
+            {
+                float cellW = 6.2831853 / S;
+                float a = ang + t * rot;
+                float baseCell = floor(a / cellW);
+                float acc = 0.0;
+                [unroll] for (int j = -1; j <= 1; j++)
+                {
+                    float k = baseCell + j;
+                    float kk = fmod(k + S * 8.0, S);
+                    float h1 = Hash(float2(kk, seed));
+                    float h2 = Hash(float2(kk * 1.7 + 3.1, seed + 5.3));
+                    float ph = t / lerp(16.0, 34.0, h2) + h1;
+                    float epoch = floor(ph);
+                    float phase = frac(ph);
+                    float2 sd = float2(kk + epoch * 13.37, seed + 17.0);
+                    float present = step(0.3, Hash(sd));
+                    float hh = lerp(hMin, hMax, Hash(sd + 7.7));
+                    float hw = lerp(0.55, 0.95, Hash(sd + 3.3)) * hh + 0.05;
+                    float center = (k + 0.5) * cellW + (Hash(sd + 9.1) - 0.5) * 0.6 * cellW;
+                    float xn = (a - center) / hw;
+                    float life = pow(saturate(sin(3.14159265 * phase)), 1.3);
+                    float hcur = hh * lerp(0.3, 1.0, smoothstep(0.0, 0.55, phase));
+                    float ridge = pow(saturate(1.0 - xn * xn), 0.7) * hcur * (1.0 + 0.07 * sin(xn * 8.0 + t * 0.6 + h1 * 6.0));
+                    float th = max(0.010 + 0.022 * hcur, thMin);
+                    float d = u - ridge;
+                    float core = exp(-(d * d) / (th * th));
+                    float d2 = d - 0.035 * hcur * (0.5 + 0.5 * sin(xn * 5.0 + h1 * 9.0));
+                    float strand = exp(-(d2 * d2) / (th * th * 0.6)) * 0.6;
+                    float sheet = exp(-(d * d) / (th * th * 40.0)) * 0.18;
+                    float env = 0.55 + 0.45 * (1.0 - xn * xn);
+                    float edge = 1.0 - smoothstep(0.85, 1.0, abs(xn));
+                    acc += present * life * env * edge * (core + strand + sheet);
+                }
+                return acc;
+            }
 
             half4 frag(Varyings i) : SV_Target
             {
-                float r = length(i.uv - 0.5) * 10.0;            // in disc radii (quad = 10 diameters -> edge at r = 5)
-                float edge = fwidth(r) + 0.02;
-                float lod = saturate(fwidth(r) * 6.0);          // 1 = tiny on screen
-                float disc = 1 - smoothstep(1 - edge, 1 + edge, r);
-                float mu = sqrt(saturate(1 - r * r));
-                float limb = 1 - 0.55 * (1 - mu);
+                float2 q = i.uv - 0.5;
+                float r = length(q) * 2.0 * _QuadScale;           // in disc radii; the quad edge is r = _QuadScale
+                float u = r - 1.0;
+                float pxr = fwidth(r);
+                float edge = pxr + 0.02;
+                float lod = saturate(pxr * 6.0);                  // 1 = tiny on screen
+                float disc = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
+                float mu = sqrt(saturate(1.0 - r * r));
+                float limb = 1.0 - 0.55 * (1.0 - mu);
+
+                float intensity = max(max(_Color.r, _Color.g), max(_Color.b, 1e-3));
+                float3 tint = _Color.rgb / intensity;
+                float3 warm = tint * WarmShift(tint);
+                float3 hot = lerp(tint, float3(1, 1, 1), 0.65);
 
                 float t = _Time.y;
-                float gran = 1;
+                float gran = 1.0;
                 if (disc > 0.001 && lod < 0.95)
                 {
-                    float2 p = (i.uv - 0.5) * lerp(22.0, 8.0, lod);
+                    float2 p = q * 2.0 * _QuadScale * lerp(11.0, 4.0, lod);
                     float n1 = Fbm(p + float2(t * 0.06, t * 0.028));
                     float n2 = lod < 0.65 ? Fbm(p * 2.3 - float2(t * 0.09, -t * 0.04)) : 0.5;
                     gran = lerp(0.72, 1.22, n1) * lerp(0.92, 1.12, n2);
-                    gran = lerp(1, gran, _Granulation * (1 - lod));
+                    gran = lerp(1.0, gran, _Granulation * (1.0 - lod));
                 }
+                // White-hot centre, yellow-orange limb.
+                float3 discCol = lerp(warm, hot, pow(mu, 1.4)) * intensity * limb * gran;
 
-                // Prominence lobes just outside the limb (skip when the disc is a pinpoint).
-                float pr = 0;
-                if (lod < 0.75 && r > 0.9 && r < 2.4)
+                float glow = _Glow * 3.2;
+                float fade = 1.0 - smoothstep(_QuadScale * 0.45, _QuadScale, r);
+                float3 col = lerp(hot, warm, saturate(max(u, 0.0) * 1.6));
+                float3 halo = col * GlowProfile(u) * fade * glow;
+
+                float arcAmt = 1.0 - smoothstep(0.08, 0.25, pxr);
+                if (arcAmt > 0.001 && u > -0.05 && u < 2.2)
                 {
-                    float ang = atan2(i.uv.y - 0.5, i.uv.x - 0.5);
-                    float lobe = pow(saturate(Fbm(float2(ang * 1.15 + t * 0.12, t * 0.18)) * 1.25), 3.2);
-                    lobe *= lerp(0.35, 1.0, VNoise(float2(ang * 2.7 - t * 0.35, floor(t * 0.4))));
-                    float reach = lerp(0.05, 0.55, lobe);
-                    float along = saturate(1 - abs(r - (1.0 + reach * 0.55)) / (reach * 1.1 + 0.04));
-                    pr = along * lobe * _Glow * (1 - lod);
+                    float ang = atan2(q.y, q.x);
+                    float thMin = pxr * 0.8;
+                    float ap = Arcs(ang, u, t, 6.0, 0.35, 1.6, 1.0, 0.004, thMin) * 0.5
+                             + Arcs(ang, u, t, 11.0, 0.08, 0.45, 2.0, -0.006, thMin);
+                    float arcFade = 1.0 - smoothstep(1.3, 2.2, u);
+                    halo += warm * ap * glow * 0.9 * arcAmt * arcFade * fade;
                 }
-
-                float corona = (exp(-max(r - 1, 0) * 2.6) * 0.05 + exp(-r * 0.8) * 0.012) * _Glow * saturate((5 - r) / 1.5);
-                float3 c = _Color.rgb * (disc * limb * gran + corona * (1 - disc) + pr * float3(1.1, 0.7, 0.25) * (1 - disc));
+                float3 c = discCol * disc + halo * (1.0 - disc);
+                c *= 1.0 + (Hash(i.positionCS.xy) - 0.5) * 0.04;
                 return half4(c, 1);
             }
             ENDHLSL

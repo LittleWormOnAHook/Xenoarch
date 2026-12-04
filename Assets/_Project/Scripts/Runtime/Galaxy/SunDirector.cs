@@ -30,6 +30,10 @@ namespace DMI.Xenoarch.Galaxy
         [Tooltip("Sun disc HDR brightness (bloom picks it up). Surface brightness of a star does not change with distance.")] public float discBrightness = 24f;
         [Tooltip("Smallest drawn angular diameter (deg) so a distant sun stays a visible point; brightness is reduced to keep the same total light.")]
         public float minDiscDeg = 0.08f;
+        [Tooltip("Art-directed size multiplier for the parked / surface sun disc (real Sol is 0.53 deg); lets the corona and prominence arches read from the cockpit.")]
+        public float discApparentScale = 6f;
+        /// <summary>Disc quad half-width in disc radii (matches Xenoarch/SunDisc _QuadScale).</summary>
+        public const float QuadScale = 7f;
         [Tooltip("Ship: sun direction relative to the helm window direction (yaw, pitch in degrees).")] public Vector2 shipSunOffsetDeg = new Vector2(38f, 14f);
 
         public StarPhysics.SunView View { get; private set; }
@@ -122,6 +126,7 @@ namespace DMI.Xenoarch.Galaxy
                 float areaK = (v.angularDiameterDeg * v.angularDiameterDeg) / (drawDeg * drawDeg); // keep total light for a clamped point
                 _discMat.SetColor("_Color", v.color * discBrightness * areaK);
                 _discMat.SetFloat("_Glow", Mathf.Lerp(0.6f, 1.4f, Mathf.Clamp01(k)));
+                if (_discMat.HasProperty("_QuadScale")) _discMat.SetFloat("_QuadScale", QuadScale);
                 if (_discMat.HasProperty("_Granulation")) _discMat.SetFloat("_Granulation", 1f);
                 mr.sharedMaterial = _discMat;
                 _disc = dgo.transform;
@@ -215,9 +220,9 @@ namespace DMI.Xenoarch.Galaxy
             _sun.transform.position = eye + toSun * dist;
             _disc.position = eye + toSun * dist;
             _disc.rotation = Quaternion.LookRotation(-toSun, Mathf.Abs(toSun.y) > 0.99f ? Vector3.forward : Vector3.up);
-            float drawDeg = Mathf.Max(minDiscDeg, View.angularDiameterDeg);
-            float diameter = 2f * dist * Mathf.Tan(drawDeg * 0.5f * Mathf.Deg2Rad);
-            _disc.localScale = Vector3.one * diameter * 10f; // quad holds the disc (1/10) plus corona glow
+            float drawDeg = Mathf.Max(minDiscDeg, View.angularDiameterDeg) * Mathf.Max(0.01f, discApparentScale);
+            float diameter = 2f * dist * Mathf.Tan(Mathf.Min(drawDeg, 60f) * 0.5f * Mathf.Deg2Rad);
+            _disc.localScale = Vector3.one * diameter * QuadScale; // quad = QuadScale diameters wide: the disc plus its corona glow
         }
 
         static Mesh Quad()
@@ -231,6 +236,9 @@ namespace DMI.Xenoarch.Galaxy
             _quad.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
             return _quad;
         }
+
+        /// <summary>Shared unit quad (used by the sun disc and the 3D star's glow billboard).</summary>
+        public static Mesh SharedQuad() => Quad();
 
         /// <summary>Shared procedural flare data used by the cabin sun and the in-system 3D star.</summary>
         public static LensFlareDataSRP SharedFlareData() => FlareData();

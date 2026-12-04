@@ -1,17 +1,16 @@
-// Additive corona / prominence shell around the 3D star. Soft radial halo, streaming coronal
-// rays, and animated limb flames. Cheap at distance via _Lod (the mesh is hidden by script when tiny).
-// _InnerRatio is photosphere radius / this shell's radius so one shader can drive the inner flame
-// shell and the outer streamer shell.
+// Camera-facing glow billboard for the in-system 3D star (SpaceStarVisual). Analytic radial falloff that
+// reaches exactly zero at the quad edge (no shell edge, no banding), a white-hot HDR core fading to a warm
+// orange corona, and procedural looping prominence arches. Carries its own HDR brightness so it reads without
+// bloom (the cockpit grade clamps bloom). Radius is measured by view-ray impact parameter, so the glow lines
+// up with the photosphere sphere's silhouette even from close up. Tinted by the star colour (_Color).
 Shader "Xenoarch/StarCorona"
 {
     Properties
     {
-        [HDR] _Color ("Colour (HDR)", Color) = (8, 6, 3, 1)
-        _Glow ("Glow", Range(0, 8)) = 1.4
-        _Lod ("Distance LOD (0=near)", Range(0, 1)) = 0
-        _InnerRatio ("Photosphere / shell radius", Range(0.2, 0.95)) = 0.645
-        _Prominence ("Prominences / flames", Range(0, 3)) = 1
-        _Streamers ("Coronal streamers", Range(0, 3)) = 1
+        _Color ("Star tint", Color) = (1, 0.93, 0.8, 1)
+        _Glow ("Glow strength (HDR)", Range(0, 12)) = 3.2
+        _Prominence ("Prominence arches", Range(0, 3)) = 1
+        _QuadScale ("Quad half-width in star radii", Range(2, 20)) = 7
     }
     SubShader
     {
@@ -22,93 +21,126 @@ Shader "Xenoarch/StarCorona"
         Cull Off
         Pass
         {
+            Name "Forward"
+            Tags { "LightMode"="UniversalForward" }
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _Color; float _Glow; float _Lod; float _InnerRatio; float _Prominence; float _Streamers;
+                float4 _Color; float _Glow; float _Prominence; float _QuadScale;
             CBUFFER_END
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 nWS : TEXCOORD0; float3 posWS : TEXCOORD1; float3 posOS : TEXCOORD2; };
+            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 posWS : TEXCOORD1; };
             Varyings vert(Attributes i)
             {
                 Varyings o;
-                o.posOS = i.positionOS.xyz;
                 VertexPositionInputs vp = GetVertexPositionInputs(i.positionOS.xyz);
                 o.positionCS = vp.positionCS;
                 o.posWS = vp.positionWS;
-                o.nWS = TransformObjectToWorldNormal(i.normalOS);
+                o.uv = i.uv;
                 return o;
             }
+
             float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float VNoise(float2 p)
             {
                 float2 i = floor(p), f = frac(p);
                 f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
+                float a = Hash(i), b = Hash(i + float2(1, 0)), c = Hash(i + float2(0, 1)), d = Hash(i + float2(1, 1));
+                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
             float Fbm(float2 p)
             {
                 float s = 0, a = 0.5;
-                [unroll] for (int n = 0; n < 4; n++) { s += VNoise(p) * a; p = p * 2.07 + 13.1; a *= 0.5; }
+                [unroll] for (int n = 0; n < 4; n++) { s += VNoise(p) * a; p = p * 2.03 + 17.1; a *= 0.5; }
                 return s;
             }
+            // Cool stars stay yellow / red, hot stars stay blue: only the red-heavy ones shift toward orange.
+            float3 WarmShift(float3 tint)
+            {
+                return lerp(float3(1, 1, 1), float3(1.0, 0.56, 0.2), saturate((tint.r - tint.b) * 2.0 + 0.15));
+            }
+            // Smooth, always-positive radial glow (r in star radii). Chromosphere + inner glow + wide corona.
+            float GlowProfile(float u)
+            {
+                u = max(u, 0.0);
+                return exp(-u * 9.0) + exp(-u * 2.4) * 0.5 + exp(-u * 0.6) * 0.12;
+            }
+            // One ring of looping prominence arches rising off the limb and falling back.
+            // ang: angle around the star, u: height above the limb (star radii), thMin: min line width (pixel footprint).
+            float Arcs(float ang, float u, float t, float S, float hMin, float hMax, float seed, float rot, float thMin)
+            {
+                float cellW = 6.2831853 / S;
+                float a = ang + t * rot;
+                float baseCell = floor(a / cellW);
+                float acc = 0.0;
+                [unroll] for (int j = -1; j <= 1; j++)
+                {
+                    float k = baseCell + j;
+                    float kk = fmod(k + S * 8.0, S);
+                    float h1 = Hash(float2(kk, seed));
+                    float h2 = Hash(float2(kk * 1.7 + 3.1, seed + 5.3));
+                    float ph = t / lerp(16.0, 34.0, h2) + h1;
+                    float epoch = floor(ph);
+                    float phase = frac(ph);
+                    float2 sd = float2(kk + epoch * 13.37, seed + 17.0);
+                    float present = step(0.3, Hash(sd));
+                    float hh = lerp(hMin, hMax, Hash(sd + 7.7));
+                    float hw = lerp(0.55, 0.95, Hash(sd + 3.3)) * hh + 0.05;
+                    float center = (k + 0.5) * cellW + (Hash(sd + 9.1) - 0.5) * 0.6 * cellW;
+                    float xn = (a - center) / hw;
+                    float life = pow(saturate(sin(3.14159265 * phase)), 1.3);
+                    float hcur = hh * lerp(0.3, 1.0, smoothstep(0.0, 0.55, phase));
+                    float ridge = pow(saturate(1.0 - xn * xn), 0.7) * hcur * (1.0 + 0.07 * sin(xn * 8.0 + t * 0.6 + h1 * 6.0));
+                    float th = max(0.010 + 0.022 * hcur, thMin);
+                    float d = u - ridge;
+                    float core = exp(-(d * d) / (th * th));
+                    float d2 = d - 0.035 * hcur * (0.5 + 0.5 * sin(xn * 5.0 + h1 * 9.0));
+                    float strand = exp(-(d2 * d2) / (th * th * 0.6)) * 0.6;
+                    float sheet = exp(-(d * d) / (th * th * 40.0)) * 0.18;
+                    float env = 0.55 + 0.45 * (1.0 - xn * xn);
+                    float edge = 1.0 - smoothstep(0.85, 1.0, abs(xn));
+                    acc += present * life * env * edge * (core + strand + sheet);
+                }
+                return acc;
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
-                float lod = saturate(_Lod);
-                float3 center = mul(GetObjectToWorldMatrix(), float4(0, 0, 0, 1)).xyz;
-                float shellR = length(mul(GetObjectToWorldMatrix(), float4(0.5, 0, 0, 0)).xyz);
-                float photoR = max(shellR * _InnerRatio, 1e-5);
-
+                float2 q = i.uv - 0.5;
+                float rPlane = length(q) * 2.0 * _QuadScale;
+                float4x4 m = GetObjectToWorldMatrix();
+                float3 center = float3(m._m03, m._m13, m._m23);
+                float effR = max(length(float3(m._m00, m._m10, m._m20)) / (2.0 * _QuadScale), 1e-5);
                 float3 cam = GetCameraPositionWS();
-                float3 toCam = cam - center;
-                float dist = length(toCam);
-                float3 viewZ = toCam / max(dist, 1e-5);
-                float3 offset = i.posWS - center;
-                float3 perp = offset - viewZ * dot(offset, viewZ);
-                float rad = length(perp) / photoR;
+                float3 toC = center - cam;
+                float d = max(length(toC), 1e-5);
+                float3 vdir = normalize(i.posWS - cam);
+                float cosT = dot(vdir, toC / d);
+                float r = d * sqrt(saturate(1.0 - cosT * cosT)) / effR;   // impact parameter in star radii
+                float u = r - 1.0;
 
-                // Keep the photosphere face clear; fade in at the limb.
-                float face = saturate((rad - 0.96) / 0.04);
-                if (face <= 0.0) return half4(0, 0, 0, 1);
+                float3 tint = _Color.rgb;
+                float3 warm = tint * WarmShift(tint);
+                float3 hot = lerp(tint, float3(1, 1, 1), 0.65);
+                float fade = 1.0 - smoothstep(_QuadScale * 0.45, _QuadScale, rPlane);
+                float3 col = lerp(hot, warm, saturate(max(u, 0.0) * 1.6));
+                float3 c = col * GlowProfile(u) * fade * _Glow;
 
-                float t = _Time.y;
-                float3 p = normalize(i.posOS);
-                float ang = atan2(p.z, p.x);
-                float u = max(rad - 1.0, 0.0);
-
-                // Soft volumetric halo outside the limb.
-                float halo = exp(-u * 3.2) * 0.85 + exp(-u * 1.15) * 0.28 + exp(-u * 0.45) * 0.08;
-
-                // Radial streamers: structured in angle, stretched in radius.
-                float stream = 0;
-                if (lod < 0.9 && _Streamers > 0.01)
+                float pxr = fwidth(r);
+                float arcAmt = 1.0 - smoothstep(0.08, 0.25, pxr);
+                if (arcAmt > 0.001 && u > -0.05 && u < 2.2)
                 {
-                    float n1 = Fbm(float2(ang * 1.8 + t * 0.04, u * 0.65 - t * 0.06));
-                    float n2 = Fbm(float2(ang * 4.0 - t * 0.03, u * 1.1 + t * 0.05));
-                    stream = pow(saturate(n1 * 1.15), 2.2) * lerp(0.35, 1.0, n2);
-                    stream *= exp(-u * 0.85) * _Streamers * (1.0 - lod);
+                    float ang = atan2(q.y, q.x);
+                    float t = _Time.y;
+                    float thMin = pxr * 0.8;
+                    float ap = Arcs(ang, u, t, 6.0, 0.35, 1.6, 1.0, 0.004, thMin) * 0.5
+                             + Arcs(ang, u, t, 11.0, 0.08, 0.45, 2.0, -0.006, thMin);
+                    float arcFade = 1.0 - smoothstep(1.3, 2.2, u);
+                    c += warm * ap * _Prominence * _Glow * 0.9 * arcAmt * arcFade * fade;
                 }
-
-                // Animated prominence / flame tongues just outside the limb.
-                float pr = 0;
-                if (lod < 0.8 && _Prominence > 0.01 && rad > 0.98 && rad < 1.7)
-                {
-                    float lobe = pow(saturate(Fbm(float2(ang * 2.0 + t * 0.13, t * 0.22)) * 1.25), 2.8);
-                    float erupt = pow(saturate(VNoise(float2(ang * 1.15 - t * 0.08, floor(t * 0.45))) * 1.1), 5.0);
-                    float reach = lerp(0.06, 0.42, lobe) + erupt * 0.38;
-                    float along = saturate(1.0 - abs(rad - (1.0 + reach * 0.55)) / (reach * 0.85 + 0.04));
-                    pr = along * along * (lobe * 1.1 + erupt * 1.6) * _Prominence * (1.0 - lod);
-                }
-
-                float chroma = saturate(1.0 - abs(rad - 1.0) / 0.06) * 0.55 * (1.0 - lod * 0.5);
-                float3 flameCol = float3(1.25, 0.55, 0.18);
-                float3 streamCol = lerp(_Color.rgb, float3(1.05, 0.82, 0.6), 0.35);
-                float3 c = _Color.rgb * _Glow * (halo * (0.55 + stream * 1.3) + chroma)
-                         + streamCol * stream * _Glow * 1.1
-                         + _Color.rgb * flameCol * pr * _Glow * 1.8;
-                c *= (1.0 - lod * 0.55) * face;
+                c *= 1.0 + (Hash(i.positionCS.xy) - 0.5) * 0.04;
                 return half4(c, 1);
             }
             ENDHLSL

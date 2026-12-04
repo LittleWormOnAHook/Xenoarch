@@ -80,12 +80,16 @@ Shader "Xenoarch/StarPlasma"
                     gran = lerp(1, gran, _Granulation * (1 - lod));
                 }
 
-                float3 c = _Color.rgb * _Brightness * limb * gran;
+                // White-hot centre, warm yellow-orange limb (hot stars stay blue; only red-heavy tints shift orange).
+                float3 tint = _Color.rgb;
+                float3 warm = tint * lerp(float3(1, 1, 1), float3(1.0, 0.6, 0.25), saturate((tint.r - tint.b) * 2.0 + 0.15));
+                float3 hot = lerp(tint, float3(1, 1, 1), 0.55);
+                float3 c = lerp(warm, hot, pow(mu, 1.4)) * _Brightness * limb * gran;
                 // Faculae (near only) and a thin hot chromosphere at the limb.
                 float fade = 1.0 - lod;
-                c += _Color.rgb * fac * 2.4 * fade * mu;
+                c += hot * fac * 2.4 * fade * mu;
                 float rim = pow(1.0 - mu, 3.0);
-                c += _Color.rgb * float3(1.35, 0.55, 0.18) * _Brightness * rim * 0.35 * fade;
+                c += warm * _Brightness * rim * 0.35 * fade;
                 return half4(c, 1);
             }
             ENDHLSL
