@@ -137,6 +137,7 @@ namespace DMI.Xenoarch.SpaceFlight
                             ov != null ? ov.atmosphereMaterial : null, ov != null ? ov.atmosphereScale : 1f);
                         if (ov != null) a.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, ov.tiltDeg);
                         if (TonysMoonIds.IsBody(b)) ApplyTonysMoonFarAlbedo(a);
+                        PlanetRingBuilder.TryAttach(a, b, ov, s, _layer); // rings + debris for ringed planets (RingSystemDefinition)
                         Bodies[b.Id] = a;
                         break;
                     }
