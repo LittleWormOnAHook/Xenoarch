@@ -149,7 +149,7 @@ Transform:
   m_GameObject: {fileID: 137387474940780286}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 0.47912613, z: -0, w: 0.8777461}
-  m_LocalPosition: {x: -0.013, y: -0.6866207, z: 4.476}
+  m_LocalPosition: {x: -0.023497809, y: -0.40548706, z: 4.2071743}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -321,22 +321,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Vehicles.RoverVehicle
   mass: 900
-  acceleration: 3.2
-  brakeDecel: 8
-  maxSpeed: 11
-  boostSpeed: 25
+  acceleration: 8.25
+  brakeDecel: 12
+  maxSpeed: 13.333334
+  boostSpeed: 26.666668
   boostSeconds: 3.5
   boostRechargeSeconds: 15
   fuelPerSecond: 0.12
   fuelPerMetre: 0.008
   boostFuelMul: 2
-  maxSteer: 33
-  highSpeedSteer: 13
+  maxSteer: 39
+  highSpeedSteer: 9.4
   suspension: 0.2
   doorOpenDegrees: 90
   doorSeconds: 0.9
   glideSeconds: 0.75
-  seatedEyeHeight: 1
+  seatedEyeHeight: 0.78
   exitSpeed: 1.5
   cameraKey: 36
   chaseDistance: 7.5

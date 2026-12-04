@@ -25,12 +25,12 @@ MonoBehaviour:
   forceAppPointDistance: 0
   sidewaysStiffness: 2
   forwardStiffness: 1.8
-  maxSpeedKph: 40
-  boostSpeedKph: 80
-  acceleration: 5.5
+  maxSpeedKph: 48
+  boostSpeedKph: 96
+  acceleration: 8.25
   brakeDecel: 12
-  maxSteer: 33
-  highSpeedSteer: 8
+  maxSteer: 39
+  highSpeedSteer: 9.4
   boostSeconds: 3.5
   boostRechargeSeconds: 7
   throttleRise: 0.45
@@ -41,7 +41,7 @@ MonoBehaviour:
   antiDive: 0
   pitchInertia: 1.6
   angularDamping: 2.2
-  antiFlip: 16
+  antiFlip: 19
   airborneDamping: 1.6
   maxAirUpSpeed: 5.5
   maxAirDownSpeed: 14
@@ -51,5 +51,26 @@ MonoBehaviour:
   chaseHeightNear: 3.2
   chaseHeightMid: 4.8
   chaseHeightFar: 6.8
+  tankCapacity: 50
+  fuelPerSecond: 0.12
+  fuelPerMetre: 0.008
+  boostFuelMul: 2.5
+  idleFuelPerSecond: 0
+  tankCapacityMulByLevel:
+  - 1
+  - 1.25
+  - 1.5
+  - 2
+  fuelBurnMulByLevel:
+  - 1
+  - 0.85
+  - 0.7
+  - 0.55
+  softSuspension: 1
+  softSpring: 90000
+  softDampingRatio: 0.9
+  softTravel: 0.5
+  softRestPosition: 0.5
   wheelScale: 1
-  bodyScale: 0.75
+  bodyScale: 1
+  wheelGroundOffset: 0

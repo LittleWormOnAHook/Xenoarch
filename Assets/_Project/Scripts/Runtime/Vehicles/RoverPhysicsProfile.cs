@@ -41,12 +41,18 @@ namespace DMI.Xenoarch.Vehicles
         public float forwardStiffness = 1.8f;
 
         [Header("Speed (km/h and m/s^2)")]
-        public float maxSpeedKph = 40f;
-        public float boostSpeedKph = 80f;
-        public float acceleration = 5.5f;
-        public float brakeDecel = 12f;
-        public float maxSteer = 30f;
-        public float highSpeedSteer = 8f;
+        [Tooltip("Top speed (km/h). Studio: wide range so you can push it.")]
+        [Range(5f, 150f)] public float maxSpeedKph = 40f;
+        [Tooltip("Boost top speed (km/h).")]
+        [Range(5f, 250f)] public float boostSpeedKph = 80f;
+        [Tooltip("Drive acceleration on flat ground (m/s^2). Wheel torque is mass * acceleration * wheel radius.")]
+        [Range(0.5f, 30f)] public float acceleration = 5.5f;
+        [Tooltip("Braking deceleration (m/s^2).")]
+        [Range(1f, 40f)] public float brakeDecel = 12f;
+        [Tooltip("Max steer angle at low speed (degrees). Higher = tighter turns.")]
+        [Range(5f, 80f)] public float maxSteer = 30f;
+        [Tooltip("Max steer angle at top speed (degrees).")]
+        [Range(1f, 40f)] public float highSpeedSteer = 8f;
         public float boostSeconds = 3.5f;
         public float boostRechargeSeconds = 7f;
         [Tooltip("Seconds to ease the throttle up to the stick/key value (0.05-2). Smooths squat on takeoff.")]
