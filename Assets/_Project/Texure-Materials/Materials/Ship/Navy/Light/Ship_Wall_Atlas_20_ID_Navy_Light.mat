@@ -12,11 +12,11 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _XWEAR
   - _ALPHATEST_ON
   - _METALLICSPECGLOSSMAP
   - _NORMALMAP
   - _OCCLUSIONMAP
+  - _XWEAR
   m_InvalidKeywords:
   - _DETAIL_MAP
   - _DISABLE_SSR_TRANSPARENT
@@ -38,14 +38,6 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _XWearNormalMap:
-        m_Texture: {fileID: 2800000, guid: 54c10eb1275346d5a5dd472629ca1508, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _XWearMask:
-        m_Texture: {fileID: 2800000, guid: fcbbfb27521746db84b00d94d37a5a26, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
     - _AnisotropyMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -55,7 +47,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 923b4599746a448b966585f82f340499, type: 3}
+        m_Texture: {fileID: 2800000, guid: 449a36f8c12441e295791f6134068c66, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BentNormalMap:
@@ -170,6 +162,22 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _XDetailMaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XHeightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearMask:
+        m_Texture: {fileID: 2800000, guid: fcbbfb27521746db84b00d94d37a5a26, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearNormalMap:
+        m_Texture: {fileID: 2800000, guid: 54c10eb1275346d5a5dd472629ca1508, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -184,25 +192,6 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _XDetailAOStrength: 1
-    - _XDetailSmoothStrength: 0.5
-    - _XDetailMetalStrength: 0.35
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
-    - _XStainStrength: 1
-    - _XGrimeStrength: 1
-    - _XEdgeWear: 1
-    - _XWearProcedural: 0
-    - _XWearAmount: 1
-    - _XWearBaked: 1
-    - _XWearLevel: 1
-    - _XWearEnable: 1
-    - _XEmissionIntensity: 1
-    - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
-    - _XDetailTiling: 1
     - _AORemapMax: 1
     - _AORemapMin: 0
     - _ATDistance: 1
@@ -220,7 +209,7 @@ Material:
     - _AlphaSrcBlend: 1
     - _AlphaToMask: 1
     - _Anisotropy: 0
-    - _Blend: 0
+    - _Blend: 0.83
     - _BlendMode: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
@@ -234,7 +223,7 @@ Material:
     - _DepthOffsetEnable: 0
     - _DetailAlbedoMapScale: 1
     - _DetailAlbedoScale: 1
-    - _DetailNormalMapScale: 1
+    - _DetailNormalMapScale: 1.03
     - _DetailNormalScale: 1
     - _DetailSmoothnessScale: 1
     - _DiffusionProfile: 0
@@ -290,7 +279,7 @@ Material:
     - _PPDMinSamples: 5
     - _PPDPrimitiveLength: 1
     - _PPDPrimitiveWidth: 1
-    - _Parallax: 0.02
+    - _Parallax: 0.0171
     - _PerPixelSorting: 0
     - _QueueOffset: 0
     - _RayTracing: 0
@@ -298,7 +287,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 1
+    - _Smoothness: 0
     - _SmoothnessRemapMax: 0.85
     - _SmoothnessRemapMin: 0
     - _SmoothnessTextureChannel: 0
@@ -318,7 +307,7 @@ Material:
     - _StencilWriteMaskMV: 41
     - _SubsurfaceMask: 1
     - _SupportDecals: 1
-    - _Surface: 0
+    - _Surface: 0.57
     - _SurfaceType: 0
     - _TexWorldScale: 1
     - _TexWorldScaleEmissive: 1
@@ -339,16 +328,39 @@ Material:
     - _UseEmissiveIntensity: 0
     - _UseShadowThreshold: 0
     - _WorkflowMode: 1
+    - _XDetailAOStrength: 1
+    - _XDetailMetalStrength: 0.295
+    - _XDetailSmoothStrength: 0.443
+    - _XDetailTiling: 3.1
+    - _XDisplacement: 0.01
+    - _XDisplacementOffset: -0.5
+    - _XEdgeWear: 2
+    - _XEmissionIntensity: 1
+    - _XGrimeStrength: 1.5
+    - _XHeightSource: 0
+    - _XMetalRemapMax: 1
+    - _XMetalRemapMin: 0.226
     - _XRMotionVectorsPass: 1
+    - _XScratchDepth: 1.67
+    - _XScratchStrength: 0.58
+    - _XSmoothRemapMax: 1
+    - _XSmoothRemapMin: 0.031
+    - _XStainStrength: 1.22
+    - _XTessMaxDist: 25
+    - _XTessMaxFactor: 8
+    - _XTessMinDist: 2
+    - _XTessPhong: 0.5
+    - _XWearAmount: 1.25
+    - _XWearBaked: 1.14
+    - _XWearEnable: 1
+    - _XWearLevel: 0.43
+    - _XWearProcedural: 1
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 3
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
-    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XTint: {r: 1, g: 1, b: 1, a: 1}
-    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _BaseColor: {r: 0.7735849, g: 0.7735849, b: 0.7735849, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}
@@ -357,13 +369,16 @@ Material:
     - _EmissiveColorLDR: {r: 0, g: 0, b: 0, a: 1}
     - _InvPrimScale: {r: 1, g: 1, b: 0, a: 0}
     - _IridescenceThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
-    - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _SpecColor: {r: 0.19999999, g: 0.19999999, b: 0.19999999, a: 1}
     - _SpecularColor: {r: 1, g: 1, b: 1, a: 1}
     - _ThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
     - _TransmittanceColor: {r: 1, g: 1, b: 1, a: 1}
     - _UVDetailsMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
+    - _XEdgeColor: {r: 1, g: 0.488651, b: 0, a: 1}
+    - _XGrimeColor: {r: 0.3509434, g: 0.17984241, b: 0.036418613, a: 1}
+    - _XTint: {r: 0.509434, g: 0.28355286, b: 0.48329508, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &5651380794833677636

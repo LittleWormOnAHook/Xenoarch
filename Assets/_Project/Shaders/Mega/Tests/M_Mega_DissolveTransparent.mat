@@ -12,11 +12,11 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _EMISSION
+  - _NORMALMAP
   - _SURFACE_TYPE_TRANSPARENT
   - _XM_DISSOLVE
   m_InvalidKeywords: []
-  m_LightmapFlags: 0
+  m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 3000
@@ -31,11 +31,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 0a96be18713dbba488e8306555489e87, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: aeb417d5c9f02c64496af1df600f0281, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _CoverageMap:
@@ -55,7 +55,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DissolveNoise:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 2fe31a8312ab8524ebd8601be367f0c8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _EmissionMap:
@@ -122,10 +122,10 @@ Material:
     - _DetailSmoothStrength: 0.5
     - _DisplacementMid: 0.5
     - _DisplacementStrength: 0.05
-    - _Dissolve: 0.3
-    - _DissolveEdgeWidth: 0.05
+    - _Dissolve: 0.342
+    - _DissolveEdgeWidth: 0.028
     - _DissolveEnabled: 1
-    - _DissolveWorldScale: 0
+    - _DissolveWorldScale: 8.31
     - _DoubleSidedNormalMode: 0
     - _DstBlend: 10
     - _DstBlendAlpha: 10
@@ -157,7 +157,8 @@ Material:
     - _SSSShadowSoftness: 0.5
     - _SSSStrength: 1
     - _ScratchStrength: 0.5
-    - _Smoothness: 0.5
+    - _Smoothness: 0.206
+    - _SoftFadeDistance: 0.5
     - _SpecularHighlights: 1
     - _SrcBlend: 5
     - _SrcBlendAlpha: 1
@@ -189,8 +190,8 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _CoverageColor: {r: 0.72, g: 0.41999996, b: 0.27999997, a: 1}
     - _CoverageDirection: {r: 0, g: 1, b: 0, a: 0}
-    - _DissolveEdgeColor: {r: 4, g: 1.6, b: 0.4, a: 1}
-    - _EmissionColor: {r: 0.2, g: 0.6, b: 1, a: 1}
+    - _DissolveEdgeColor: {r: 29.857056, g: 0, b: 18.137562, a: 1}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _GrimeColor: {r: 0.45, g: 0.39999998, b: 0.34999996, a: 1}
     - _RimColor: {r: 0.3, g: 0.7, b: 1, a: 1}
     - _SSSColor: {r: 0.54999995, g: 0.85, b: 0.29999998, a: 1}

@@ -222,7 +222,7 @@ namespace DMI.Xenoarch.Tools
             var t = TextTransform;
             Vector2 off = PivotOffset(pivot, size);
             Gizmos.matrix = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
-            Gizmos.color = new Color(0.41f, 0.87f, 0.84f, 0.02f);
+            Gizmos.color = new Color(0.41f, 0.87f, 0.84f, 0f);   // invisible but still clickable in the Scene view
             Gizmos.DrawCube(new Vector3(off.x, off.y, 0f), new Vector3(size.x, size.y, 0.001f));
             Gizmos.matrix = Matrix4x4.identity;
         }

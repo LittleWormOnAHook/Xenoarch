@@ -12,16 +12,467 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dcc08f688efefaf49b9f60111439ddfa, type: 3}
   m_Name: XA_FootstepSurfaceMap
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Footsteps.FootstepSurfaceMap
-  surfaces: []
+  surfaces:
+  - id: MoonRegolith
+    clips:
+    - {fileID: 8300000, guid: 57113afa1c3ecfa43a9915f02db19e8b, type: 3}
+    - {fileID: 8300000, guid: 23cc941157ffcbe48bbf2693474a592d, type: 3}
+    - {fileID: 8300000, guid: b048ba4c533081d4d87b359751853f1f, type: 3}
+    - {fileID: 8300000, guid: 0b477c1cb63fa7b41a62bf7410e8e736, type: 3}
+    volume: 0.48
+    pitch: {x: 0.82, y: 1.02}
+    leavePrints: 1
+    printSize: 0.56
+    printOpacity: 0.88
+    printNormalStrength: 2.4
+    printLifetime: 60
+    softVolumeBoost: 0.45
+    softPitchDrop: 0.12
+  - id: Dust
+    clips:
+    - {fileID: 8300000, guid: 57113afa1c3ecfa43a9915f02db19e8b, type: 3}
+    - {fileID: 8300000, guid: 23cc941157ffcbe48bbf2693474a592d, type: 3}
+    - {fileID: 8300000, guid: b048ba4c533081d4d87b359751853f1f, type: 3}
+    - {fileID: 8300000, guid: 0b477c1cb63fa7b41a62bf7410e8e736, type: 3}
+    volume: 0.52
+    pitch: {x: 0.88, y: 1.08}
+    leavePrints: 1
+    printSize: 0.44
+    printOpacity: 0.72
+    printNormalStrength: 1.7
+    printLifetime: 40
+    softVolumeBoost: 0.25
+    softPitchDrop: 0.06
+  - id: Sand
+    clips:
+    - {fileID: 8300000, guid: 57113afa1c3ecfa43a9915f02db19e8b, type: 3}
+    - {fileID: 8300000, guid: 23cc941157ffcbe48bbf2693474a592d, type: 3}
+    - {fileID: 8300000, guid: b048ba4c533081d4d87b359751853f1f, type: 3}
+    - {fileID: 8300000, guid: 0b477c1cb63fa7b41a62bf7410e8e736, type: 3}
+    volume: 0.55
+    pitch: {x: 0.9, y: 1.1}
+    leavePrints: 1
+    printSize: 0.42
+    printOpacity: 0.68
+    printNormalStrength: 1.5
+    printLifetime: 35
+    softVolumeBoost: 0.2
+    softPitchDrop: 0.05
+  - id: Snow
+    clips:
+    - {fileID: 8300000, guid: d5b7f8df6462f574489d61ca1b99bf9a, type: 3}
+    - {fileID: 8300000, guid: 3b0c1456f2dc4744b8b5d0274ced4bae, type: 3}
+    - {fileID: 8300000, guid: 1a06db373782f7344b306680eb5f776f, type: 3}
+    - {fileID: 8300000, guid: 38df3c7b164f5ed4b94e7142dfa56258, type: 3}
+    volume: 0.5
+    pitch: {x: 0.9, y: 1.12}
+    leavePrints: 1
+    printSize: 0.38
+    printOpacity: 0.55
+    printNormalStrength: 1.15
+    printLifetime: 30
+    softVolumeBoost: 0.3
+    softPitchDrop: 0.08
+  - id: Mud
+    clips:
+    - {fileID: 8300000, guid: 523cd4059f315d14db6a60ba02ae513b, type: 3}
+    - {fileID: 8300000, guid: d092877259e681a43babda793678b06d, type: 3}
+    - {fileID: 8300000, guid: 3f6deefadac0cab4f8c9980e310eaab9, type: 3}
+    - {fileID: 8300000, guid: a473e296a5512a245be90c850c663e30, type: 3}
+    - {fileID: 8300000, guid: ee9c4af9fb41a344cb0f0a0957005dc4, type: 3}
+    volume: 0.62
+    pitch: {x: 0.8, y: 1}
+    leavePrints: 1
+    printSize: 0.4
+    printOpacity: 0.8
+    printNormalStrength: 1.35
+    printLifetime: 45
+    softVolumeBoost: 0.2
+    softPitchDrop: 0.1
+  - id: Dirt
+    clips:
+    - {fileID: 8300000, guid: 523cd4059f315d14db6a60ba02ae513b, type: 3}
+    - {fileID: 8300000, guid: d092877259e681a43babda793678b06d, type: 3}
+    - {fileID: 8300000, guid: 3f6deefadac0cab4f8c9980e310eaab9, type: 3}
+    - {fileID: 8300000, guid: a473e296a5512a245be90c850c663e30, type: 3}
+    - {fileID: 8300000, guid: ee9c4af9fb41a344cb0f0a0957005dc4, type: 3}
+    volume: 0.55
+    pitch: {x: 0.9, y: 1.1}
+    leavePrints: 1
+    printSize: 0.3
+    printOpacity: 0.4
+    printNormalStrength: 0.7
+    printLifetime: 18
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Rock
+    clips:
+    - {fileID: 8300000, guid: 5ce6523336502c044afa1075e43ea226, type: 3}
+    - {fileID: 8300000, guid: 4d51beabb24abf64ba9ddacd04e43fdd, type: 3}
+    - {fileID: 8300000, guid: 85cc3595f167a68458853a3934958fa2, type: 3}
+    - {fileID: 8300000, guid: 4ff142ddd695d7c429a1b3aeeb1bf5ed, type: 3}
+    - {fileID: 8300000, guid: af49d2060a6fd1349bcb0092aed0e545, type: 3}
+    volume: 0.68
+    pitch: {x: 0.94, y: 1.14}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Ice
+    clips:
+    - {fileID: 8300000, guid: d5b7f8df6462f574489d61ca1b99bf9a, type: 3}
+    - {fileID: 8300000, guid: 3b0c1456f2dc4744b8b5d0274ced4bae, type: 3}
+    - {fileID: 8300000, guid: 1a06db373782f7344b306680eb5f776f, type: 3}
+    - {fileID: 8300000, guid: 38df3c7b164f5ed4b94e7142dfa56258, type: 3}
+    volume: 0.52
+    pitch: {x: 1.04, y: 1.22}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Basalt
+    clips:
+    - {fileID: 8300000, guid: 5ce6523336502c044afa1075e43ea226, type: 3}
+    - {fileID: 8300000, guid: 4d51beabb24abf64ba9ddacd04e43fdd, type: 3}
+    - {fileID: 8300000, guid: 85cc3595f167a68458853a3934958fa2, type: 3}
+    - {fileID: 8300000, guid: 4ff142ddd695d7c429a1b3aeeb1bf5ed, type: 3}
+    - {fileID: 8300000, guid: af49d2060a6fd1349bcb0092aed0e545, type: 3}
+    volume: 0.7
+    pitch: {x: 0.88, y: 1.06}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Metal
+    clips:
+    - {fileID: 8300000, guid: 28e5aa7f0eb47114890bccf52fb3e829, type: 3}
+    - {fileID: 8300000, guid: 5c74fcfd4cb1c2540a85c950e6802d4e, type: 3}
+    - {fileID: 8300000, guid: a7a3665d63e9b4d40b1ec3fa11b8306e, type: 3}
+    - {fileID: 8300000, guid: bbc8756683aca904da68f7e24565bf6e, type: 3}
+    - {fileID: 8300000, guid: c90ee2da938ef5f4bab3749d606fc529, type: 3}
+    volume: 0.58
+    pitch: {x: 0.96, y: 1.18}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Wood
+    clips:
+    - {fileID: 8300000, guid: 0b96455fbcdcdd64d9261e2c3857d441, type: 3}
+    - {fileID: 8300000, guid: 3af22160b364ef8439fc456e74b35393, type: 3}
+    - {fileID: 8300000, guid: 1888e75844be6e848a474a3aacd2d3b3, type: 3}
+    - {fileID: 8300000, guid: 3528e756e8abb994ba9f57e36028109d, type: 3}
+    volume: 0.65
+    pitch: {x: 0.92, y: 1.1}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Water
+    clips:
+    - {fileID: 8300000, guid: ad4b8d4e411690a4592ccb72c9a24fdc, type: 3}
+    volume: 0.7
+    pitch: {x: 0.9, y: 1.1}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Gravel
+    clips:
+    - {fileID: 8300000, guid: 5ce6523336502c044afa1075e43ea226, type: 3}
+    - {fileID: 8300000, guid: 4d51beabb24abf64ba9ddacd04e43fdd, type: 3}
+    - {fileID: 8300000, guid: 85cc3595f167a68458853a3934958fa2, type: 3}
+    - {fileID: 8300000, guid: 4ff142ddd695d7c429a1b3aeeb1bf5ed, type: 3}
+    - {fileID: 8300000, guid: af49d2060a6fd1349bcb0092aed0e545, type: 3}
+    volume: 0.62
+    pitch: {x: 0.92, y: 1.12}
+    leavePrints: 1
+    printSize: 0.32
+    printOpacity: 0.45
+    printNormalStrength: 0.85
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
+  - id: Grating
+    clips:
+    - {fileID: 8300000, guid: 28e5aa7f0eb47114890bccf52fb3e829, type: 3}
+    - {fileID: 8300000, guid: 5c74fcfd4cb1c2540a85c950e6802d4e, type: 3}
+    - {fileID: 8300000, guid: a7a3665d63e9b4d40b1ec3fa11b8306e, type: 3}
+    - {fileID: 8300000, guid: bbc8756683aca904da68f7e24565bf6e, type: 3}
+    - {fileID: 8300000, guid: c90ee2da938ef5f4bab3749d606fc529, type: 3}
+    volume: 0.6
+    pitch: {x: 0.98, y: 1.2}
+    leavePrints: 0
+    printSize: 0.35
+    printOpacity: 0.6
+    printNormalStrength: 1
+    printLifetime: 20
+    softVolumeBoost: 0
+    softPitchDrop: 0
   terrainDefault: Dust
-  terrainLayerRules: []
-  physicMaterialRules: []
+  terrainLayerRules:
+  - surface: Gravel
+    keywords:
+    - gravel
+    - pebble
+    - scree
+    - shingle
+  - surface: MoonRegolith
+    keywords:
+    - moon_regolith
+    - moon_soil
+    - tl_moon_regolith
+    - moon soil
+  - surface: Dust
+    keywords:
+    - mars_regolith
+    - mars_soil
+    - tl_mars_regolith
+    - regolith
+    - dust
+    - ash
+    - fines
+  - surface: Sand
+    keywords:
+    - sand
+    - dune
+    - desert
+  - surface: Snow
+    keywords:
+    - snow
+    - powder
+  - surface: Ice
+    keywords:
+    - ice
+    - tl_ice
+    - ice_sheet
+    - glacier
+    - frozen
+    - permafrost
+  - surface: Mud
+    keywords:
+    - mud
+    - wet
+    - silt
+    - clay
+  - surface: Basalt
+    keywords:
+    - lava
+    - basalt
+    - volcanic
+    - igneous
+    - crackedcrust
+    - cracked_crust
+    - obsidian
+  - surface: Rock
+    keywords:
+    - rock
+    - cliff
+    - stone
+    - bedrock
+    - slab
+    - boulder
+    - crust
+  - surface: Dirt
+    keywords:
+    - dirt
+    - soil
+    - loam
+    - path
+    - trail
+    - strata
+  - surface: Water
+    keywords:
+    - water
+    - puddle
+    - shore
+  physicMaterialRules:
+  - surface: Grating
+    keywords:
+    - grating
+    - grate
+  - surface: Gravel
+    keywords:
+    - gravel
+  - surface: Metal
+    keywords:
+    - metal
+    - steel
+    - aluminium
+    - aluminum
+  - surface: Wood
+    keywords:
+    - wood
+  - surface: Ice
+    keywords:
+    - ice
+  - surface: Rock
+    keywords:
+    - stone
+    - rock
+    - concrete
+  - surface: Sand
+    keywords:
+    - sand
+  - surface: Mud
+    keywords:
+    - mud
+  - surface: Dirt
+    keywords:
+    - dirt
+    - soil
+  - surface: Snow
+    keywords:
+    - snow
+  - surface: Water
+    keywords:
+    - water
   tagRules: []
   layerRules: []
-  objectNameRules: []
+  objectNameRules:
+  - surface: Grating
+    keywords:
+    - grating
+    - grate
+    - catwalk
+  - surface: Metal
+    keywords:
+    - ship
+    - shuttle
+    - cockpit
+    - hangar
+    - airlock
+    - deck
+    - hull
+    - bulkhead
+    - rover
+    - vehicle
+    - chassis
+    - mark_1
+    - mark1
+    - grasshop
+    - metal
+    - floor
+    - walkway
+    - ramp
+    - pad
+    - landing
+  - surface: Wood
+    keywords:
+    - wood
+    - plank
+    - crate
+    - pallet
+  - surface: Rock
+    keywords:
+    - rock
+    - stone
+    - cliff
+    - boulder
+    - concrete
+  - surface: Sand
+    keywords:
+    - sand
+    - dune
+  - surface: Mud
+    keywords:
+    - mud
+  - surface: Ice
+    keywords:
+    - ice
+  - surface: Water
+    keywords:
+    - water
   meshDefault: Dirt
   maxPrints: 64
   printAlbedoLeft: {fileID: 2800000, guid: 7f3a1c9e4b2d6805c1e0a9f8d7b6c5a4, type: 3}
   printAlbedoRight: {fileID: 2800000, guid: 8e4b2d0f5c3e7916d2f1b0a9e8c7d6b5, type: 3}
   printNormalLeft: {fileID: 2800000, guid: 9f5c3e1a6d4f8027e3a2c1b0f9d8e7c6, type: 3}
   printNormalRight: {fileID: 2800000, guid: a06d4f2b7e509138f4b3d2c1a0e9f8d7, type: 3}
+  printSurfaceOffset: 0.02
+  printProjectDepth: 0.5
+  printTintDarken: 0.18
+  printTintFallback: {r: 0.45, g: 0.4, b: 0.35, a: 1}
+  printNormalMul: 1.6
+  printNormalBlendScale: 2.2
+  softNormalBoost: 0.45
+  softSizeBoost: 0.12
+  softLifeBoost: 0.2
+  defaultSoftness: 0.35
+  softnessRules:
+  - keywords:
+    - MoonRegolith
+    - moon_regolith
+    - moon_soil
+    - moon soil
+    softness: 2.2
+  - keywords:
+    - Dust
+    - dust
+    - ash
+    - fines
+    - mars_regolith
+    - mars_soil
+    softness: 1.8
+  - keywords:
+    - Sand
+    - sand
+    - dune
+    - desert
+    softness: 1.6
+  - keywords:
+    - Snow
+    - snow
+    - powder
+    softness: 1.4
+  - keywords:
+    - Mud
+    - mud
+    - silt
+    - clay
+    softness: 1.2
+  - keywords:
+    - Dirt
+    - dirt
+    - loam
+    - soil
+    - gravel
+    - path
+    - trail
+    - strata
+    softness: 0.5
+  - keywords:
+    - Rock
+    - Ice
+    - Basalt
+    - Metal
+    - Wood
+    - Water
+    - rock
+    - ice
+    - basalt
+    - metal
+    - wood
+    - water
+    - stone
+    - bedrock
+    softness: 0
+  printTuneVersion: 1

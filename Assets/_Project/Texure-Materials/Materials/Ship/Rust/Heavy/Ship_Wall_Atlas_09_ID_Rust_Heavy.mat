@@ -25,10 +25,10 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _XWEAR
   - _METALLICSPECGLOSSMAP
   - _NORMALMAP
   - _OCCLUSIONMAP
+  - _XWEAR
   m_InvalidKeywords:
   - _DETAIL_MAP
   - _DISABLE_SSR_TRANSPARENT
@@ -50,14 +50,6 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _XWearNormalMap:
-        m_Texture: {fileID: 2800000, guid: 279f47ba4fdd4d848654edb46f3ab76b, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _XWearMask:
-        m_Texture: {fileID: 2800000, guid: 5b21f0955daf4db3b64c74e6624fe15f, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
     - _AnisotropyMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -182,6 +174,22 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _XDetailMaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XHeightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearMask:
+        m_Texture: {fileID: 2800000, guid: 5b21f0955daf4db3b64c74e6624fe15f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearNormalMap:
+        m_Texture: {fileID: 2800000, guid: 279f47ba4fdd4d848654edb46f3ab76b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -196,25 +204,6 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _XDetailAOStrength: 1
-    - _XDetailSmoothStrength: 0.5
-    - _XDetailMetalStrength: 0.35
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
-    - _XStainStrength: 1
-    - _XGrimeStrength: 1
-    - _XEdgeWear: 1
-    - _XWearProcedural: 0
-    - _XWearAmount: 1
-    - _XWearBaked: 3
-    - _XWearLevel: 3
-    - _XWearEnable: 1
-    - _XEmissionIntensity: 1
-    - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
-    - _XDetailTiling: 1
     - _AORemapMax: 1
     - _AORemapMin: 0
     - _ATDistance: 1
@@ -310,7 +299,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 1
+    - _Smoothness: 0.098
     - _SmoothnessRemapMax: 0.5200275
     - _SmoothnessRemapMin: 0
     - _SmoothnessTextureChannel: 0
@@ -351,15 +340,38 @@ Material:
     - _UseEmissiveIntensity: 0
     - _UseShadowThreshold: 0
     - _WorkflowMode: 1
+    - _XDetailAOStrength: 1
+    - _XDetailMetalStrength: 0.35
+    - _XDetailSmoothStrength: 0.5
+    - _XDetailTiling: 1
+    - _XDisplacement: 0.01
+    - _XDisplacementOffset: -0.5
+    - _XEdgeWear: 1
+    - _XEmissionIntensity: 1
+    - _XGrimeStrength: 1
+    - _XHeightSource: 0
+    - _XMetalRemapMax: 1
+    - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
+    - _XScratchDepth: 1
+    - _XScratchStrength: 1
+    - _XSmoothRemapMax: 1
+    - _XSmoothRemapMin: 0
+    - _XStainStrength: 1
+    - _XTessMaxDist: 25
+    - _XTessMaxFactor: 8
+    - _XTessMinDist: 2
+    - _XTessPhong: 0.5
+    - _XWearAmount: 1
+    - _XWearBaked: 3
+    - _XWearEnable: 1
+    - _XWearLevel: 3
+    - _XWearProcedural: 0
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 4
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
-    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XTint: {r: 1, g: 1, b: 1, a: 1}
     - _BaseColor: {r: 1, g: 0.44989705, b: 0, a: 1}
     - _Color: {r: 1, g: 0.44989705, b: 0, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
@@ -376,5 +388,8 @@ Material:
     - _UVDetailsMappingMask: {r: 0, g: 1, b: 0, a: 0}
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
+    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
+    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
+    - _XTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
