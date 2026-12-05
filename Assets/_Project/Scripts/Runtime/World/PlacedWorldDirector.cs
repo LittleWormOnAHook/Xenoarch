@@ -177,13 +177,15 @@ namespace DMI.Xenoarch.World
     {
         public static readonly HashSet<PlacedWorldObject> Live = new HashSet<PlacedWorldObject>();
         public string EntryId;
+        // Tracked while the object exists (not only while enabled): a deactivated left-behind object must not be respawned as a duplicate.
         void OnEnable() => Live.Add(this);
-        void OnDisable() => Live.Remove(this);
+        void OnDestroy() => Live.Remove(this);
 
         public static PlacedWorldObject Tag(GameObject go, string entryId)
         {
-            var p = go.GetComponent<PlacedWorldObject>() ?? go.AddComponent<PlacedWorldObject>();
+            if (!go.TryGetComponent<PlacedWorldObject>(out var p)) p = go.AddComponent<PlacedWorldObject>();   // not ??: fake null in the Editor
             p.EntryId = entryId;
+            Live.Add(p);   // AddComponent on an inactive object does not run OnEnable
             return p;
         }
     }

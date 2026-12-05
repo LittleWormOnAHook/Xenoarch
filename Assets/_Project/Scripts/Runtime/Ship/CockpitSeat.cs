@@ -221,6 +221,7 @@ namespace DMI.Xenoarch.Ship
             {
                 // Default: locked cursor and seated mouse look. Hold Alt to click screens; stay free while a panel is open (ZoomBusy is unused, kept for callers).
                 bool alt = Application.isFocused && Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed); // not focused (Alt+Tab): never stay stuck on a free cursor
+                if (alt && FlyingThirdPerson()) alt = false;   // 3P flight: Left Alt is the chase-camera free-orbit key; a free cursor would block the pilot
                 UIState.ConsoleCursor = alt || CockpitFtlDisplays.ZoomBusy;
                 InteractionPromptHud.IdlePrompt = LookingAside ? PromptAside : PromptForward;
             }
@@ -231,6 +232,13 @@ namespace DMI.Xenoarch.Ship
             bool e = _input != null && _input.InteractPressed;
             if (space || (e && LookingAside)) Stand();
             else if (e) OpenConsole();
+        }
+
+        static bool FlyingThirdPerson()
+        {
+            var d = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            var p = d != null ? d.Pilot : null;
+            return p != null && p.Controlling && DMI.Xenoarch.SpaceFlight.SpaceShipPilot.ThirdPerson;
         }
 
         const string PromptForward = "E: Ship Console  ·  Hold Alt + click: screens";

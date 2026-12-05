@@ -447,7 +447,7 @@ namespace DMI.Xenoarch.Ship
         static void AttachFxRootToView(GameObject root, Vector3 builtEye, Vector3 builtDir)
         {
             if (root == null) return;
-            var follow = root.GetComponent<FtlFxFollowView>() ?? root.AddComponent<FtlFxFollowView>();
+            if (!root.TryGetComponent<FtlFxFollowView>(out var follow)) follow = root.AddComponent<FtlFxFollowView>();   // not ??: a missing component is a fake null in the Editor
             follow.builtEye = builtEye;
             follow.builtDir = builtDir.sqrMagnitude > 0.01f ? builtDir.normalized : Vector3.forward;
             follow.thirdPerson = FtlFxThirdPerson();

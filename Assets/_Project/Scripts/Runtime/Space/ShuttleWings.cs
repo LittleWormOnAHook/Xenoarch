@@ -21,6 +21,9 @@ namespace DMI.Xenoarch.SpaceFlight
         float _leftAngle, _rightAngle, _leftVel, _rightVel;
         bool _bound, _loggedMissing;
         bool _forceVertical;
+        float _nextRebind;
+        static Transform s_flownModel;      // per-frame lookup cache for TickFlown
+        static ShuttleWings s_flownWings;
 
         public static ShuttleWings Bind(Transform root, bool forceVertical = false)
         {
@@ -37,7 +40,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public static void ForceVertical(Transform root)
         {
             if (root == null) return;
-            var w = root.GetComponent<ShuttleWings>() ?? root.GetComponentInChildren<ShuttleWings>(true);
+            if (!root.TryGetComponent<ShuttleWings>(out var w)) w = root.GetComponentInChildren<ShuttleWings>(true);   // not ??: fake null in the Editor
             if (w != null) { w._forceVertical = true; w.SnapVertical(); }
         }
 
@@ -46,8 +49,13 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             var model = d != null && d.Builder != null ? d.Builder.ShipModel : null;
             if (model == null) return;
-            var w = model.GetComponent<ShuttleWings>() ?? model.GetComponentInChildren<ShuttleWings>(true);
-            if (w == null) w = Bind(model, false);
+            ShuttleWings w = s_flownModel == model ? s_flownWings : null;
+            if (w == null)
+            {
+                if (!model.TryGetComponent(out w)) w = model.GetComponentInChildren<ShuttleWings>(true);   // not ??: fake null in the Editor
+                if (w == null) w = Bind(model, false);
+                s_flownModel = model; s_flownWings = w;
+            }
             if (w == null) return;
             bool landed = ShuttleFlight.Instance != null &&
                           (ShuttleFlight.Instance.CurrentPhase == ShuttleFlight.Phase.Landed
@@ -84,6 +92,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _rightRest = _right.localRotation;
             _leftAngle = _rightAngle = 0f;
             _leftVel = _rightVel = 0f;
+            _lastPos = transform.position;   // no first-frame velocity spike on recall / refuel copies
             _bound = true;
         }
 
@@ -92,6 +101,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!_bound)
             {
                 if (_root == null) _root = transform;
+                if (Time.unscaledTime < _nextRebind) return;   // wings missing: retry once a second, not a hierarchy walk every frame
+                _nextRebind = Time.unscaledTime + 1f;
                 Capture(_root);
                 if (!_bound) return;
             }

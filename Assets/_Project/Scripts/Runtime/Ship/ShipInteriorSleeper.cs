@@ -84,7 +84,7 @@ namespace DMI.Xenoarch.Ship
             if (!flown && !onFootFromShuttle) return false;
             // The posed moon sits ~800 m above Mark_1. If the player is already at the ship (bay / deck / cabin), stay awake.
             var player = PlayerRigLocator.Find();
-            var ship = TonysMoonLandedFrame.FindShip();
+            var ship = CachedShip();
             if (player != null && player.Root != null && ship != null
                 && Vector3.Distance(player.Root.position, ship.position) < 200f)
                 return false;
@@ -94,18 +94,35 @@ namespace DMI.Xenoarch.Ship
             return true;
         }
 
-        Transform FindShip()
+        static Transform s_ship;
+        static float s_nextShipLookup;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { _inst = null; _forceAwake = false; s_ship = null; s_nextShipLookup = 0f; }
+
+        /// <summary>Mark_1 lookup, cached until destroyed. Ticked every frame while the shuttle is out, so a miss
+        /// (e.g. a scene without Mark_1) is retried at most once a second; the fallback walks every Transform.</summary>
+        static Transform CachedShip()
         {
+            if (s_ship != null) return s_ship;
+            float now = Time.unscaledTime;
+            if (now < s_nextShipLookup) return null;
+            s_nextShipLookup = now + 1f;
             var t = TonysMoonLandedFrame.FindShip();
-            if (t != null) return t;
-            var gos = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include);
-            for (int i = 0; i < gos.Length; i++)
+            if (t == null)
             {
-                var g = gos[i];
-                if (g != null && g.name == "Mark_1_StandMode") return g;
+                var gos = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include);
+                for (int i = 0; i < gos.Length; i++)
+                {
+                    var g = gos[i];
+                    if (g != null && g.name == "Mark_1_StandMode") { t = g; break; }
+                }
             }
-            return null;
+            s_ship = t;
+            return t;
         }
+
+        Transform FindShip() => CachedShip();
 
         void Sleep(bool deep)
         {
