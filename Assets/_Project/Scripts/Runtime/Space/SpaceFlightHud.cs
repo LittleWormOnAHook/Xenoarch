@@ -671,6 +671,9 @@ namespace DMI.Xenoarch.SpaceFlight
             f.cruiseLocked = live.cruiseLocked;
             f.cruiseTarget = live.cruiseTarget;
             f.offTargetWarn = p != null && p.OffTargetWarningVisible;
+            // Active tank: shuttle main while the shuttle is out, otherwise the mothership (SpaceFlightReadout).
+            f.fuelEmpty = p != null && p.Controlling && ShuttleTanks.IsEmpty(live.fuel);
+            f.fuelLow = p != null && p.Controlling && ShuttleTanks.IsLow01(live.fuel01);
 
             // Target plate: locked, else tagged destination. Same sources as SpaceTargetHud.
             var target = tg != null ? (tg.Locked ?? tg.TaggedTarget()) : null;
@@ -928,6 +931,18 @@ namespace DMI.Xenoarch.SpaceFlight
                 _warnLab.style.color = XenoarchPalette.WarnText;
                 _warnLab.style.display = DisplayStyle.Flex;
             }
+            else if (f.fuelEmpty)
+            {
+                _warnLab.text = SpaceShipPilot.ReserveTransferHint != null ? "OUT OF FUEL · " + SpaceShipPilot.ReserveTransferHint : "OUT OF FUEL";
+                _warnLab.style.color = XenoarchPalette.WarnText;
+                _warnLab.style.display = DisplayStyle.Flex;
+            }
+            else if (f.fuelLow)
+            {
+                _warnLab.text = SpaceShipPilot.ReserveTransferHint != null ? "LOW FUEL · " + SpaceShipPilot.ReserveTransferHint : "LOW FUEL";
+                _warnLab.style.color = XenoarchPalette.WarnText;
+                _warnLab.style.display = DisplayStyle.Flex;
+            }
             else
             {
                 _warnLab.text = "";
@@ -999,7 +1014,7 @@ namespace DMI.Xenoarch.SpaceFlight
         sealed class Frame
         {
             public float heading, speedMps, speed01, throttle01, boost;
-            public bool sublight, hasTarget, showShields, showHull, cruiseLocked, offTargetWarn;
+            public bool sublight, hasTarget, showShields, showHull, cruiseLocked, offTargetWarn, fuelLow, fuelEmpty;
             public string cruiseTarget;
             public float powerIon, powerSub, powerScan, powerShd;
             public float shield01, hull01, fuel01, fuel, fuelCap, spool01, signal;

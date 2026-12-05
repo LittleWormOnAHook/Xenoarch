@@ -1,3 +1,4 @@
+﻿using DMI.Xenoarch.SpaceFlight;
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Exploration;
@@ -5,6 +6,9 @@ using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
@@ -16,7 +20,7 @@ namespace DMI.Xenoarch.Vehicles
     /// each screen's (ship) material, and the authored material is restored on destroy.
     ///   A = SCAN / SURFACE   scope + readings (feeds from the shared <see cref="SurfaceScannerTool"/> pulse path; LMB pulses from the seat)
     ///   B = SPEED / DRIVE    speed, heading, attitude, throttle, fuel and boost
-    ///   C = MAP / LOCAL      near field, heading up (3D wire view: the map slot is a stub until the mockup is approved)
+    ///   C = MAP / LOCAL      near field, heading up: a tilted 3D wire terrain (dedicated camera + procedural line mesh -> RT) with floating POI markers
     ///   D = MAP / REGION     north-up chart of the landing region with POIs
     /// Cost model: every text is dirty-checked, each face has its own refresh interval (idle vs driving), and a face is
     /// skipped while its renderer is not visible to any camera or the console is unpowered.
@@ -50,6 +54,22 @@ namespace DMI.Xenoarch.Vehicles
         [Range(0.05f, 60f)] public float localMapLiveSeconds = 0.5f;
         [Tooltip("Region map (D) while driving.")]
         [Range(0.05f, 60f)] public float regionMapLiveSeconds = 1f;
+
+        [Header("Pause")]
+        [Tooltip("Third person: the screens cannot be seen, so every screen texture update, the map camera and the map rebuilds pause (the seated scanner keeps working). Resumes with a fresh frame on switching back to first person.")]
+        public bool pauseInThirdPerson = true;
+
+        [Header("Screen C cost")]
+        [Tooltip("Widest render texture (px) of the 3D wire map. The UI stretches it to the screen, so smaller = cheaper.")]
+        [Range(256, 1600)] public int wireMaxWidth = 768;
+        [Tooltip("READ-ONLY (written by the screen): CPU ms of the last / average / worst wire-mesh rebuild (terrain sampling + mesh upload), and how many have run.")]
+        public float wireRebuildMsLast, wireRebuildMsAvg, wireRebuildMsMax;
+        public int wireRebuilds;
+        [Tooltip("READ-ONLY: CPU ms to submit the map camera render (not GPU time), last / average / worst, and the render count.")]
+        public float wireRenderMsLast, wireRenderMsAvg, wireRenderMsMax;
+        public int wireRenders;
+        [Tooltip("READ-ONLY: average CPU ms to project the markers / rings and update the map overlay.")]
+        public float wireOverlayMsAvg;
 
         [Header("Maps")]
         [Tooltip("Radius (m) of the outer ring on the local map (C). The status line shows twice this.")]
@@ -113,6 +133,12 @@ namespace DMI.Xenoarch.Vehicles
         string _bodyScene;
         CelestialBodyDefinition _body;
         readonly List<Poi> _pois = new List<Poi>(32);
+        float _poiNext;
+        WireTerrain _wire;
+        IRoverTerrainHeightSource _heightSource;
+        string _heightSourceScene;
+        bool _tp, _paused;
+        float _tpNext;
 
         enum PoiKind { Site, Shuttle, Base, Waypoint, Cache }
         struct Poi { public Vector2 xz; public PoiKind kind; public string label; public bool dim; }
@@ -127,6 +153,7 @@ namespace DMI.Xenoarch.Vehicles
         {
             if (_subscribed) SurfaceScannerTool.PulseFired -= OnPulse;
             Restore(_a); Restore(_b); Restore(_c); Restore(_d);
+            if (_wire != null) { _wire.Dispose(); _wire = null; }
         }
 
         void Update()
@@ -144,7 +171,21 @@ namespace DMI.Xenoarch.Vehicles
             TickScanInput();
 
             bool on = _rover.ConsolePowered;
-            if (!on) { MarkUnseen(); return; }
+            bool pause = !on || (pauseInThirdPerson && ThirdPersonNow());
+            if (pause)
+            {
+                // Nothing is drawn: no screen texture updates, no map camera, no rebuilds. (TickScanInput above still runs.)
+                if (!_paused) { _paused = true; if (_wire != null) _wire.SetActive(false); }
+                MarkUnseen();
+                return;
+            }
+            if (_paused)
+            {
+                // Back in first person (or powered): resume with a fresh frame on every screen.
+                _paused = false;
+                _forceA = true;
+                if (_wire != null) { _wire.SetActive(true); _wire.Invalidate(); }
+            }
             bool live = _rover.IsDriving;
             float t = Time.unscaledTime;
             float idle = Mathf.Max(0.05f, idleRefreshSeconds);
@@ -179,6 +220,21 @@ namespace DMI.Xenoarch.Vehicles
                 _d.seen = true;
             }
             else if (_d != null) _d.seen = false;
+        }
+
+        bool ThirdPersonNow()
+        {
+            // RoverVehicle.ThirdPerson reads PlayerPrefs: sample it a few times a second, not every frame.
+            if (Time.unscaledTime >= _tpNext) { _tpNext = Time.unscaledTime + 0.1f; _tp = RoverVehicle.ThirdPerson; }
+            return _tp;
+        }
+
+        [ContextMenu("Reset wire cost timers")]
+        void ResetWireTimers()
+        {
+            wireRebuildMsLast = wireRebuildMsAvg = wireRebuildMsMax = wireRenderMsLast = wireRenderMsAvg = wireRenderMsMax = wireOverlayMsAvg = 0f;
+            wireRebuilds = wireRenders = 0;
+            if (_wire != null) _wire.ResetStats();
         }
 
         void MarkUnseen()
@@ -824,10 +880,17 @@ namespace DMI.Xenoarch.Vehicles
             _prevBoost = _rover.Boost01;
             var dir = RoverDirector.Instance;
             float fuel01 = dir != null ? Mathf.Clamp01(dir.Fuel01) : 0f;
-            bool empty = dir != null && fuel01 <= 0.001f;
+            bool empty = dir != null && ShuttleTanks.IsEmpty(dir.Fuel);
+            bool low = ShuttleTanks.IsLow01(fuel01);
 
-            string status = !driving ? "PARKED  \u00b7  CONSOLE ONLINE" : empty ? "FUEL EMPTY" : boosting ? "SURFACE DRIVE  \u00b7  BOOST" : "SURFACE DRIVE  \u00b7  NOMINAL";
-            Txt(_bStatus, status); TxtColor(_bStatus, empty ? K.Orange : K.Green);
+            bool refueling = RoverShuttleRefuel.Locks(_rover);   // Grasshopper Refuel (4 Dec 2026)
+            string status = refueling ? "REFUELING  \u00b7  SHUTTLE HOSE"
+                : empty ? "FUEL EMPTY"
+                : low ? (driving ? "SURFACE DRIVE  \u00b7  LOW FUEL" : "PARKED  \u00b7  LOW FUEL")
+                : !driving ? "PARKED  \u00b7  CONSOLE ONLINE"
+                : boosting ? "SURFACE DRIVE  \u00b7  BOOST"
+                : "SURFACE DRIVE  \u00b7  NOMINAL";
+            Txt(_bStatus, status); TxtColor(_bStatus, empty || refueling || low ? K.Orange : K.Green);
 
             Txt(_bSpeed, kphInt.ToString());
             Txt(_bSub, kphInt < 1 ? "STOPPED" : boosting ? "BOOST" : "CRUISE");
@@ -855,8 +918,9 @@ namespace DMI.Xenoarch.Vehicles
             return (tenth >= 0 ? "+" : "\u2212") + (Mathf.Abs(tenth) / 10f).ToString("0.0") + "\u00b0";
         }
 
-        // ================================================================== SCREEN C: MAP / LOCAL (frame now, 3D wire view drops into the slot)
+        // ================================================================== SCREEN C: MAP / LOCAL (3D wire terrain, heading up)
         Label _cStatus, _cRight;
+        WireMap3D _cMap;
         string _cBodyLabel = "";
 
         void BuildC(VisualElement root)
@@ -865,23 +929,43 @@ namespace DMI.Xenoarch.Vehicles
             Header(root, "GH-01  GRASSHOPPER", "MAP  /  LOCAL");
             _cStatus = StatusBar(root, K.StatusBlue, "HEADING UP", out _);
             _cRight = Section(root, "NEAR FIELD", "HDG --");
-            // The map slot: a 3D wire-terrain view (heading up, tilted) is planned and waits for sign-off on its mockup.
-            // It will fill this element (a small camera -> RT, or a mesh painter) without changing the frame around it.
-            var slot = Div(root);
-            slot.style.flexGrow = 1; slot.style.backgroundColor = K.BgDeep; Border(slot, K.Grid, 1);
-            slot.style.alignItems = Align.Center; slot.style.justifyContent = Justify.Center;
-            slot.style.marginBottom = P(8);
-            Lbl(slot, "LOCAL MAP LINK STANDBY", P(15), K.Label, false);
+            _cMap = new WireMap3D();
+            _cMap.style.flexGrow = 1; _cMap.style.marginBottom = P(8);
+            root.Add(_cMap);
             var lg = Row(root, P(60));
             LegendInto(lg);
         }
 
         void UpdateC()
         {
-            if (_cStatus == null) return;
+            if (_cStatus == null || _cMap == null) return;
             ResolveBody();
-            Txt(_cStatus, "HEADING UP  \u00b7  " + Mathf.RoundToInt(localRangeMeters * 2f) + " m  \u00b7  " + _cBodyLabel);
+            GatherPois();
+            float range = Mathf.Max(25f, localRangeMeters);
+            Txt(_cStatus, "HEADING UP  \u00b7  3D WIRE  \u00b7  " + Mathf.RoundToInt(range * 2f) + " m  \u00b7  " + _cBodyLabel);
             Txt(_cRight, "HDG " + _rover.HeadingDeg.ToString("000.0") + "\u00b0");
+
+            var size = _cMap.PixelSize;
+            if (size.x < 64 || size.y < 64) return;                  // layout not resolved yet
+            if (_wire == null) _wire = new WireTerrain(_rover.transform);
+            if (_heightSource == null || _heightSourceScene != _bodyScene)
+            {
+                _heightSource = RoverTerrainSources.Resolve(_body, _bodyScene);
+                _heightSourceScene = _bodyScene;
+                _wire.Invalidate();
+            }
+            // Small render texture: capped width, same aspect as the screen slot.
+            float k = size.x > wireMaxWidth ? wireMaxWidth / (float)size.x : 1f;
+            if (!_wire.EnsureTarget(Mathf.RoundToInt(size.x * k), Mathf.RoundToInt(size.y * k), out bool newTarget)) return;
+            if (newTarget) _cMap.SetTexture(_wire.Texture);
+            var pos = _rover.transform.position;
+            _wire.Tick(pos, _rover.HeadingDeg, range, _heightSource);
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _cMap.SetOverlay(_wire, pos, _rover.HeadingDeg, range, _pois, markerScale);
+            float ov = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000f / System.Diagnostics.Stopwatch.Frequency;
+            wireOverlayMsAvg = wireOverlayMsAvg <= 0f ? ov : wireOverlayMsAvg * 0.9f + ov * 0.1f;
+            wireRebuildMsLast = _wire.RebuildMsLast; wireRebuildMsAvg = _wire.RebuildMsAvg; wireRebuildMsMax = _wire.RebuildMsMax; wireRebuilds = _wire.Rebuilds;
+            wireRenderMsLast = _wire.RenderMsLast; wireRenderMsAvg = _wire.RenderMsAvg; wireRenderMsMax = _wire.RenderMsMax; wireRenders = _wire.Renders;
         }
 
         // ================================================================== SCREEN D: MAP / REGION
@@ -929,6 +1013,8 @@ namespace DMI.Xenoarch.Vehicles
 
         void GatherPois()
         {
+            if (Time.unscaledTime < _poiNext) return;
+            _poiNext = Time.unscaledTime + 0.75f;
             _pois.Clear();
             var session = XenoarchRuntime.Session;
             if (session == null || _body == null) return;
@@ -948,6 +1034,8 @@ namespace DMI.Xenoarch.Vehicles
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null)
                 _pois.Add(new Poi { xz = new Vector2(shuttle.transform.position.x, shuttle.transform.position.z), kind = PoiKind.Shuttle, label = "Shuttle" });
+            else if (ShuttleFlight.TryGetParkedWorldPose(out var parkedShuttle, out _, out _))
+                _pois.Add(new Poi { xz = new Vector2(parkedShuttle.x, parkedShuttle.z), kind = PoiKind.Shuttle, label = "Shuttle" });
         }
 
         static void LegendInto(VisualElement row)
@@ -1029,7 +1117,7 @@ namespace DMI.Xenoarch.Vehicles
                 Relayout();
             }
 
-            static float NiceLength(float m)
+            internal static float NiceLength(float m)
             {
                 if (m <= 0f) return 1f;
                 float pow = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(m)));
@@ -1155,7 +1243,7 @@ namespace DMI.Xenoarch.Vehicles
                 p.lineWidth = 1f; p.strokeColor = K.White; p.Stroke();
             }
 
-            static Color MarkerColor(PoiKind k)
+            internal static Color MarkerColor(PoiKind k)
             {
                 switch (k)
                 {
@@ -1167,7 +1255,7 @@ namespace DMI.Xenoarch.Vehicles
                 }
             }
 
-            static void DrawMarker(Painter2D p, Vector2 q, PoiKind kind, bool dim, float m)
+            internal static void DrawMarker(Painter2D p, Vector2 q, PoiKind kind, bool dim, float m)
             {
                 var c = MarkerColor(kind);
                 if (dim) c = A(c, 0.5f);
@@ -1209,6 +1297,506 @@ namespace DMI.Xenoarch.Vehicles
                         p.fillColor = c; p.Fill(); p.lineWidth = 1f; p.strokeColor = K.White; p.Stroke();
                         break;
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------ Screen C: 3D wire terrain
+        /// <summary>
+        /// A tiny dedicated camera that renders a procedural wire terrain (41 x 41 grid, disc-masked) into a RenderTexture.
+        /// The mesh is drawn with Graphics.DrawMesh restricted to that camera (nothing else in the world sees it) and is rebuilt
+        /// only when the rover has moved one cell (about 10 m at the default 200 m radius). Heading-up is just the camera
+        /// orbiting behind the rover. Ground heights come from Unity Terrain (Digger terrain included), then a downward raycast
+        /// (meshes / planet colliders such as Tony's Moon), then flat.
+        /// </summary>
+        sealed class WireTerrain
+        {
+            const int Cells = 40;
+            const int VN = Cells + 1;
+            const float TiltDeg = 30f;
+            static readonly int ZWriteId = Shader.PropertyToID("_ZW");
+            static readonly int OffFId = Shader.PropertyToID("_OffF");
+            static readonly int OffUId = Shader.PropertyToID("_OffU");
+
+            readonly Transform _rover;
+            readonly GameObject _go;
+            readonly Camera _cam;
+            readonly Mesh _mesh;
+            readonly Material _fillMat, _lineMat;
+            readonly int _layer;
+            readonly float[] _h = new float[VN * VN];
+            readonly bool[] _in = new bool[VN * VN];
+            readonly Vector3[] _v = new Vector3[2 * VN * VN];
+            readonly Color[] _c = new Color[2 * VN * VN];
+            readonly List<int> _tri = new List<int>(Cells * Cells * 6);
+            readonly List<int> _lines = new List<int>(Cells * Cells * 4);
+            RenderTexture _rt;
+            Vector3 _center;
+            float _cell, _radius, _meanH;
+            bool _built;
+
+            public RenderTexture Texture => _rt;
+            public float RebuildMsLast, RebuildMsAvg, RebuildMsMax, RenderMsLast, RenderMsAvg, RenderMsMax;
+            public int Rebuilds, Renders;
+            public float MeanHeight => _meanH;
+
+            public WireTerrain(Transform rover)
+            {
+                _rover = rover;
+                _layer = ResolveLayer();
+                _go = new GameObject("Rover Map Camera (wire)");
+                _cam = _go.AddComponent<Camera>();
+                _cam.enabled = false;                          // rendered by hand at the screen's refresh rate
+                _cam.clearFlags = CameraClearFlags.SolidColor;
+                _cam.backgroundColor = K.BgDeep;
+                _cam.cullingMask = 1 << _layer;
+                _cam.fieldOfView = 36.87f;                     // vertical; matches the mockup framing (f = 1.5 x height)
+                _cam.nearClipPlane = 1f;
+                _cam.farClipPlane = 1000f;
+                _cam.allowHDR = false;
+                _cam.allowMSAA = true;
+                _cam.useOcclusionCulling = false;
+                _cam.depth = -50f;
+                var ad = _cam.GetUniversalAdditionalCameraData();
+                if (ad != null)
+                {
+                    ad.renderShadows = false;
+                    ad.renderPostProcessing = false;
+                    ad.requiresDepthOption = CameraOverrideOption.Off;
+                    ad.requiresColorOption = CameraOverrideOption.Off;
+                    ad.antialiasing = AntialiasingMode.None;
+                }
+
+                var sh = Resources.Load<Shader>("Shaders/Xenoarch_RoverMapWire");
+                if (sh == null) sh = Shader.Find("Sprites/Default");
+                _fillMat = new Material(sh) { name = "RoverMapWire Fill", hideFlags = HideFlags.HideAndDontSave };
+                _fillMat.SetFloat(ZWriteId, 1f); _fillMat.SetFloat(OffFId, 1f); _fillMat.SetFloat(OffUId, 1f);
+                _fillMat.renderQueue = 2000;
+                _lineMat = new Material(sh) { name = "RoverMapWire Lines", hideFlags = HideFlags.HideAndDontSave };
+                _lineMat.SetFloat(ZWriteId, 0f); _lineMat.SetFloat(OffFId, -1f); _lineMat.SetFloat(OffUId, -1f);
+                _lineMat.renderQueue = 2100;
+
+                _mesh = new Mesh { name = "RoverMapWire", hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt16 };
+                _mesh.MarkDynamic();
+            }
+
+            /// <summary>The first layer named RoverMapWire, else the highest unnamed layer. (No TagManager edit needed: DrawMesh is camera-restricted.)</summary>
+            static int ResolveLayer()
+            {
+                int l = LayerMask.NameToLayer("RoverMapWire");
+                if (l >= 0) return l;
+                for (int i = 31; i >= 8; i--) if (string.IsNullOrEmpty(LayerMask.LayerToName(i))) return i;
+                return 31;
+            }
+
+            public bool EnsureTarget(int w, int h, out bool created)
+            {
+                created = false;
+                w = Mathf.Clamp(w, 64, 1600); h = Mathf.Clamp(h, 64, 1200);
+                if (_rt != null && Mathf.Abs(_rt.width - w) <= 8 && Mathf.Abs(_rt.height - h) <= 8) return true;
+                if (_rt != null) { _cam.targetTexture = null; _rt.Release(); Destroy(_rt); _rt = null; }
+                _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "Rover_LocalWireRT", antiAliasing = 4, filterMode = FilterMode.Bilinear, useMipMap = false, wrapMode = TextureWrapMode.Clamp };
+                if (!_rt.Create()) { Destroy(_rt); _rt = null; return false; }
+                _cam.targetTexture = _rt;
+                created = true;
+                return true;
+            }
+
+            static Color Lin(Color c) => QualitySettings.activeColorSpace == ColorSpace.Linear ? c.linear : c;
+
+            void Rebuild(Vector3 p, float radius, IRoverTerrainHeightSource src)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                _radius = radius; _cell = 2f * radius / Cells;
+                src.Begin(p, radius, _rover);
+                float g0 = src.Sample(p.x, p.z, p.y);
+                if (float.IsNaN(g0)) g0 = p.y - 0.4f;
+                _center = new Vector3(p.x, g0, p.z);
+                double sum = 0; int cnt = 0;
+                for (int j = 0; j < VN; j++)
+                    for (int i = 0; i < VN; i++)
+                    {
+                        float dx = -radius + i * _cell, dz = -radius + j * _cell;
+                        float h = src.Sample(p.x + dx, p.z + dz, p.y);
+                        if (float.IsNaN(h)) h = g0;
+                        int idx = j * VN + i;
+                        _h[idx] = h;
+                        _in[idx] = dx * dx + dz * dz <= radius * radius;
+                        if (_in[idx]) { sum += h; cnt++; }
+                    }
+                _meanH = cnt > 0 ? (float)(sum / cnt) : g0;
+
+                int off = VN * VN;
+                float hScale = 0.18f * radius;
+                for (int j = 0; j < VN; j++)
+                    for (int i = 0; i < VN; i++)
+                    {
+                        int idx = j * VN + i;
+                        float dx = -radius + i * _cell, dz = -radius + j * _cell;
+                        float dist01 = Mathf.Sqrt(dx * dx + dz * dz) / radius;
+                        float edge = Mathf.Max(0f, (dist01 - 0.55f) / 0.45f);
+                        float hh = Mathf.Clamp01(0.5f + (_h[idx] - g0) / hScale);
+                        var v = new Vector3(dx, _h[idx] - g0, dz);
+                        _v[idx] = v; _v[off + idx] = v;
+                        float glow = Mathf.Clamp01((0.85f + 0.35f * hh) * (1f - 0.88f * edge) * 0.62f);
+                        _c[off + idx] = Lin(Color.Lerp(K.BgDeep, K.Cyan, glow));
+                        _c[idx] = Lin(Color.Lerp(K.BgDeep, K.Section, 0.55f * (1f - edge) * (0.4f + 0.6f * hh)));
+                    }
+
+                _tri.Clear(); _lines.Clear();
+                float r2 = radius * radius;
+                for (int j = 0; j < Cells; j++)
+                    for (int i = 0; i < Cells; i++)
+                    {
+                        float cx = -radius + (i + 0.5f) * _cell, cz = -radius + (j + 0.5f) * _cell;
+                        if (cx * cx + cz * cz > r2) continue;
+                        int a = j * VN + i, b = a + 1, c = a + VN, d = c + 1;
+                        _tri.Add(a); _tri.Add(c); _tri.Add(b);
+                        _tri.Add(b); _tri.Add(c); _tri.Add(d);
+                    }
+                for (int j = 0; j < VN; j++)
+                    for (int i = 0; i < VN; i++)
+                    {
+                        int idx = j * VN + i;
+                        if (!_in[idx]) continue;
+                        if (i < Cells && _in[idx + 1]) { _lines.Add(off + idx); _lines.Add(off + idx + 1); }
+                        if (j < Cells && _in[idx + VN]) { _lines.Add(off + idx); _lines.Add(off + idx + VN); }
+                    }
+
+                _mesh.Clear();
+                _mesh.SetVertices(_v);
+                _mesh.SetColors(_c);
+                _mesh.subMeshCount = 2;
+                _mesh.SetTriangles(_tri, 0, false);
+                _mesh.SetIndices(_lines, MeshTopology.Lines, 1, false);
+                _mesh.bounds = new Bounds(Vector3.zero, new Vector3(2f * radius + 20f, 4f * radius, 2f * radius + 20f));
+                src.End();
+                _built = true;
+                Record(ref RebuildMsLast, ref RebuildMsAvg, ref RebuildMsMax, ref Rebuilds, Stopwatch.GetTimestamp() - t0);
+            }
+
+            static void Record(ref float last, ref float avg, ref float max, ref int count, long ticks)
+            {
+                float ms = ticks * 1000f / Stopwatch.Frequency;
+                last = ms; if (ms > max) max = ms;
+                avg = count == 0 ? ms : avg * 0.9f + ms * 0.1f;
+                count++;
+            }
+
+            public void Invalidate() { _built = false; }
+
+            public void SetActive(bool on) { if (_go != null && _go.activeSelf != on) _go.SetActive(on); }
+
+            public void ResetStats() { RebuildMsLast = RebuildMsAvg = RebuildMsMax = RenderMsLast = RenderMsAvg = RenderMsMax = 0f; Rebuilds = Renders = 0; }
+
+            /// <summary>Update the mesh if needed, place the camera behind the rover and render one frame into the RT.</summary>
+            public void Tick(Vector3 p, float headingDeg, float radius, IRoverTerrainHeightSource src)
+            {
+                if (_rt == null) return;
+                float dx = p.x - _center.x, dz = p.z - _center.z;
+                if (!_built || !Mathf.Approximately(radius, _radius) || dx * dx + dz * dz > _cell * _cell) Rebuild(p, radius, src);
+
+                long t0 = Stopwatch.GetTimestamp();
+                float gy = Height(p.x, p.z);
+                float h = headingDeg * Mathf.Deg2Rad;
+                var fwd = new Vector3(Mathf.Sin(h), 0f, Mathf.Cos(h));
+                var camPos = new Vector3(p.x, gy, p.z) - fwd * (1.2f * radius) + Vector3.up * (0.75f * radius);
+                _cam.transform.SetPositionAndRotation(camPos, Quaternion.Euler(TiltDeg, headingDeg, 0f));
+                _cam.nearClipPlane = Mathf.Max(1f, radius * 0.01f);
+                _cam.farClipPlane = 4f * radius;
+
+                var m = Matrix4x4.Translate(_center);
+                Graphics.DrawMesh(_mesh, m, _fillMat, _layer, _cam, 0, null, ShadowCastingMode.Off, false);
+                Graphics.DrawMesh(_mesh, m, _lineMat, _layer, _cam, 1, null, ShadowCastingMode.Off, false);
+                _cam.Render();
+                Record(ref RenderMsLast, ref RenderMsAvg, ref RenderMsMax, ref Renders, Stopwatch.GetTimestamp() - t0);
+            }
+
+            /// <summary>Ground height (world y) from the cached grid (bilinear, clamped to the grid).</summary>
+            public float Height(float x, float z)
+            {
+                if (!_built) return _center.y;
+                float fx = Mathf.Clamp((x - (_center.x - _radius)) / _cell, 0f, Cells - 0.001f);
+                float fz = Mathf.Clamp((z - (_center.z - _radius)) / _cell, 0f, Cells - 0.001f);
+                int i = (int)fx, j = (int)fz;
+                float tx = fx - i, tz = fz - j;
+                float h00 = _h[j * VN + i], h10 = _h[j * VN + i + 1], h01 = _h[(j + 1) * VN + i], h11 = _h[(j + 1) * VN + i + 1];
+                return Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), tz);
+            }
+
+            /// <summary>World point to RT pixels (y down). False when behind the camera.</summary>
+            public bool Project(Vector3 world, out Vector2 px)
+            {
+                px = default;
+                if (_rt == null) return false;
+                var sp = _cam.WorldToScreenPoint(world);
+                if (sp.z <= _cam.nearClipPlane) return false;
+                px = new Vector2(sp.x, _rt.height - sp.y);
+                return true;
+            }
+
+            public void Dispose()
+            {
+                if (_rt != null) { if (_cam != null) _cam.targetTexture = null; _rt.Release(); Destroy(_rt); _rt = null; }
+                if (_mesh != null) Destroy(_mesh);
+                if (_fillMat != null) Destroy(_fillMat);
+                if (_lineMat != null) Destroy(_lineMat);
+                if (_go != null) Destroy(_go);
+            }
+        }
+
+        // ------------------------------------------------------------------ Screen C element: RT image + projected overlay
+        sealed class WireMap3D : VisualElement
+        {
+            const int RingPts = 97;
+            struct Mk { public Vector2 ground, top; public PoiKind kind; public bool dim; public string text; }
+            static readonly System.Comparison<Mk> FarToNear = (a, b) => a.ground.y.CompareTo(b.ground.y);
+
+            readonly VisualElement _image, _overlay;
+            readonly List<Label> _marks = new List<Label>(24);
+            readonly Label _info1, _info2, _scaleLbl, _northLbl, _hdgLbl, _compassN;
+            readonly Vector2[][] _rings = { new Vector2[RingPts], new Vector2[RingPts], new Vector2[RingPts] };
+            readonly List<Mk> _mk = new List<Mk>(32);
+            readonly Vector2[] _arrow = new Vector2[4];
+            Vector2 _roverGround, _northPx;
+            bool _has, _hasArrow, _hasNorth;
+            float _barPx, _ms = 1f;
+
+            public Vector2Int PixelSize
+            {
+                get
+                {
+                    var r = _overlay.contentRect;
+                    if (float.IsNaN(r.width) || float.IsNaN(r.height)) return Vector2Int.zero;
+                    return new Vector2Int(Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height));
+                }
+            }
+
+            public WireMap3D()
+            {
+                pickingMode = PickingMode.Ignore;
+                style.backgroundColor = K.BgDeep; Border(this, K.Grid, 1);
+                style.overflow = Overflow.Hidden;
+                _image = new VisualElement { pickingMode = PickingMode.Ignore };
+                _image.style.position = Position.Absolute; _image.style.left = 0; _image.style.right = 0; _image.style.top = 0; _image.style.bottom = 0;
+                _image.style.backgroundSize = new BackgroundSize(Length.Percent(100f), Length.Percent(100f));
+                Add(_image);
+                _overlay = new VisualElement { pickingMode = PickingMode.Ignore };
+                _overlay.style.position = Position.Absolute; _overlay.style.left = 0; _overlay.style.right = 0; _overlay.style.top = 0; _overlay.style.bottom = 0;
+                _overlay.generateVisualContent += Paint;
+                Add(_overlay);
+                _info1 = AbsLabel("3D WIRE  \u00b7  TILT 30\u00b0", P(11), K.Label, false, 220f, TextAnchor.UpperLeft);
+                _info2 = AbsLabel("", P(11), K.Label, false, 220f, TextAnchor.UpperLeft);
+                _info1.style.left = 16f; _info1.style.top = 14f;
+                _info2.style.left = 16f; _info2.style.top = 14f + P(14);
+                _scaleLbl = AbsLabel("", P(11), K.White, false, 120f, TextAnchor.UpperCenter);
+                _northLbl = AbsLabel("N", P(14), K.Yellow, true, 24f, TextAnchor.UpperCenter);
+                _hdgLbl = AbsLabel("HDG", P(6), K.Label, false, 36f, TextAnchor.UpperCenter);
+                _compassN = AbsLabel("N", P(8), K.Yellow, true, 18f, TextAnchor.UpperCenter);
+                _northLbl.style.display = DisplayStyle.None;
+            }
+
+            Label AbsLabel(string text, float size, Color color, bool bold, float width, TextAnchor anchor)
+            {
+                var l = Lbl(_overlay, text, size, color, bold);
+                l.style.position = Position.Absolute; l.style.width = width; l.style.unityTextAlign = anchor;
+                return l;
+            }
+
+            public void SetTexture(RenderTexture rt)
+            {
+                _image.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(rt));
+            }
+
+            static void Place(Label l, float cx, float top) { l.style.left = cx - l.style.width.value.value * 0.5f; l.style.top = top; }
+
+            public void SetOverlay(WireTerrain wt, Vector3 rp, float heading, float radius, List<Poi> pois, float markerScale)
+            {
+                var rt = wt.Texture;
+                var el = _overlay.contentRect;
+                if (rt == null || el.width < 8f || el.height < 8f) return;
+                _has = true; _ms = markerScale;
+                float sx = el.width / rt.width, sy = el.height / rt.height;
+                float hr = heading * Mathf.Deg2Rad;
+                var fwd = new Vector3(Mathf.Sin(hr), 0f, Mathf.Cos(hr));
+                var right = new Vector3(Mathf.Cos(hr), 0f, -Mathf.Sin(hr));
+                float rg = wt.Height(rp.x, rp.z);
+
+                // range rings draped on the terrain (R/4, R/2, R)
+                for (int ri = 0; ri < 3; ri++)
+                {
+                    float rr = radius * (ri == 0 ? 0.25f : ri == 1 ? 0.5f : 1f);
+                    for (int k = 0; k < RingPts; k++)
+                    {
+                        float a = k / (float)(RingPts - 1) * Mathf.PI * 2f;
+                        float wx = rp.x + Mathf.Sin(a) * rr, wz = rp.z + Mathf.Cos(a) * rr;
+                        if (wt.Project(new Vector3(wx, wt.Height(wx, wz) + 0.4f, wz), out var px)) _rings[ri][k] = new Vector2(px.x * sx, px.y * sy);
+                        else _rings[ri][k] = new Vector2(float.NaN, float.NaN);
+                    }
+                }
+
+                // POIs: stem + glyph floating above the wire terrain
+                _mk.Clear();
+                var roverXz = new Vector2(rp.x, rp.z);
+                float lift = 30f * markerScale;
+                for (int i = 0; i < pois.Count; i++)
+                {
+                    var poi = pois[i];
+                    float dist = (poi.xz - roverXz).magnitude;
+                    if (dist > radius * 1.25f) continue;
+                    var g = new Vector3(poi.xz.x, wt.Height(poi.xz.x, poi.xz.y), poi.xz.y);
+                    if (!wt.Project(g, out var gp)) continue;
+                    gp = new Vector2(gp.x * sx, gp.y * sy);
+                    string text = poi.label;
+                    if (poi.kind == PoiKind.Site && !string.IsNullOrEmpty(text)) text += "  " + Mathf.RoundToInt(dist) + " m";
+                    _mk.Add(new Mk { ground = gp, top = new Vector2(gp.x, gp.y - lift), kind = poi.kind, dim = poi.dim, text = text });
+                }
+                _mk.Sort(FarToNear);
+
+                // rover arrow lying on the ground, pointing forward
+                var rgv = new Vector3(rp.x, rg + 0.6f, rp.z);
+                float k0 = radius / 200f;
+                _hasArrow = wt.Project(rgv, out var rpx);
+                _roverGround = new Vector2(rpx.x * sx, rpx.y * sy);
+                if (_hasArrow)
+                {
+                    float[] ax = { 0f, -12f, 0f, 12f }, az = { 22f, -12f, -4f, -12f };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var w = rgv + right * (ax[i] * k0) + fwd * (az[i] * k0);
+                        if (wt.Project(w, out var ap)) _arrow[i] = new Vector2(ap.x * sx, ap.y * sy);
+                        else { _hasArrow = false; break; }
+                    }
+                }
+
+                // north tick on the rim
+                float nz = rp.z + radius * 1.16f;
+                _hasNorth = wt.Project(new Vector3(rp.x, wt.Height(rp.x, nz) + 0.4f, nz), out var np);
+                _northPx = new Vector2(np.x * sx, np.y * sy);
+                if (_hasNorth && (_northPx.x < 12f || _northPx.x > el.width - 12f || _northPx.y < 12f || _northPx.y > el.height - 12f)) _hasNorth = false;
+
+                // scale bar: half the radius, measured across the rover's screen-right
+                float meters = RegionMap.NiceLength(radius * 0.5f);
+                bool a1 = wt.Project(rgv - right * (meters * 0.5f), out var pa), a2 = wt.Project(rgv + right * (meters * 0.5f), out var pb);
+                _barPx = a1 && a2 ? Mathf.Abs(pb.x - pa.x) * sx : 0f;
+                Txt(_scaleLbl, FormatSpan(meters));
+                Place(_scaleLbl, 16f + _barPx * 0.5f, el.height - 22f - P(11) - 10f);
+
+                // text
+                float alt = rp.y - wt.MeanHeight;
+                Txt(_info2, "ALT " + Signed(alt).Replace("\u00b0", " m"));
+                if (_hasNorth) { _northLbl.style.display = DisplayStyle.Flex; Place(_northLbl, _northPx.x, _northPx.y - P(14) - 8f); }
+                else _northLbl.style.display = DisplayStyle.None;
+                float ccx = el.width - 40f, ccy = 40f, na = -hr;
+                Place(_compassN, ccx + Mathf.Sin(na) * 19f, ccy - Mathf.Cos(na) * 19f - 8f);
+                Place(_hdgLbl, ccx, ccy - 5f);
+
+                // marker labels (pooled)
+                int used = 0;
+                for (int i = 0; i < _mk.Count && used < 24; i++)
+                {
+                    if (string.IsNullOrEmpty(_mk[i].text)) continue;
+                    Label l;
+                    if (used < _marks.Count) l = _marks[used];
+                    else
+                    {
+                        l = AbsLabel("", P(12), K.White, false, 200f, TextAnchor.UpperCenter);
+                        _marks.Add(l);
+                    }
+                    used++;
+                    l.style.display = DisplayStyle.Flex;
+                    Txt(l, _mk[i].text);
+                    l.style.color = _mk[i].kind == PoiKind.Site ? (_mk[i].dim ? K.Label : K.SiteRed) : K.White;
+                    l.style.left = _mk[i].top.x - 100f; l.style.top = _mk[i].top.y - 22f * markerScale - P(12) - 6f;
+                }
+                for (int i = used; i < _marks.Count; i++) _marks[i].style.display = DisplayStyle.None;
+                _overlay.MarkDirtyRepaint();
+            }
+
+            static void EllipsePath(Painter2D p, float cx, float cy, float rx, float ry, int seg)
+            {
+                p.BeginPath();
+                for (int i = 0; i < seg; i++)
+                {
+                    float a = i * (Mathf.PI * 2f / seg);
+                    var pt = new Vector2(cx + Mathf.Cos(a) * rx, cy + Mathf.Sin(a) * ry);
+                    if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                }
+                p.ClosePath();
+            }
+
+            void Paint(MeshGenerationContext ctx)
+            {
+                var r = _overlay.contentRect;
+                if (!_has || r.width < 8f || r.height < 8f) return;
+                var p = ctx.painter2D;
+                p.lineCap = LineCap.Round;
+
+                // rings (50 / 100 / 200 m style): grid, dim cyan, mid cyan
+                Color[] rc = { A(K.Grid, 0.9f), A(K.CyanDim, 0.8f), A(K.CyanMid, 0.65f) };
+                float[] rw = { 1.5f, 2f, 2f };
+                for (int ri = 0; ri < 3; ri++)
+                {
+                    p.lineWidth = rw[ri]; p.strokeColor = rc[ri];
+                    bool open = false;
+                    for (int k = 0; k < RingPts; k++)
+                    {
+                        var pt = _rings[ri][k];
+                        if (float.IsNaN(pt.x)) { if (open) { p.Stroke(); open = false; } continue; }
+                        if (!open) { p.BeginPath(); p.MoveTo(pt); open = true; } else p.LineTo(pt);
+                    }
+                    if (open) p.Stroke();
+                }
+
+                // glow pools and halos under the markers
+                for (int i = 0; i < _mk.Count; i++)
+                {
+                    var m = _mk[i];
+                    var g = RegionMap.MarkerColor(m.kind);
+                    p.fillColor = A(g, 0.14f); EllipsePath(p, m.ground.x, m.ground.y, 16f * _ms, 5f * _ms, 20); p.Fill();
+                    p.fillColor = A(g, 0.16f); CirclePath(p, m.top.x, m.top.y, 20f * _ms, 24); p.Fill();
+                    p.fillColor = A(g, 0.22f); CirclePath(p, m.top.x, m.top.y, 13f * _ms, 20); p.Fill();
+                }
+                for (int i = 0; i < _mk.Count; i++)
+                {
+                    var m = _mk[i];
+                    var g = RegionMap.MarkerColor(m.kind);
+                    p.lineWidth = 2f; p.strokeColor = A(g, 0.8f);
+                    Line(p, m.ground, m.top); p.Stroke();
+                    p.lineWidth = 1f; p.strokeColor = A(g, 0.95f);
+                    EllipsePath(p, m.ground.x, m.ground.y, 5f * _ms, 2f * _ms, 14); p.Stroke();
+                    RegionMap.DrawMarker(p, m.top, m.kind, m.dim, _ms);
+                }
+
+                // rover
+                if (_hasArrow)
+                {
+                    p.lineWidth = 1.5f; p.strokeColor = A(K.Cyan, 0.6f);
+                    Line(p, _roverGround, _roverGround + new Vector2(0f, -46f)); p.Stroke();
+                    p.fillColor = A(K.Cyan, 0.3f); CirclePath(p, _roverGround.x, _roverGround.y, 22f, 28); p.Fill();
+                    Poly(p, _arrow[0], _arrow[1], _arrow[2], _arrow[3]);
+                    p.fillColor = K.Cyan; p.Fill();
+                    p.lineWidth = 1f; p.strokeColor = K.White; p.Stroke();
+                }
+
+                // north tick on the rim
+                if (_hasNorth)
+                {
+                    Poly(p, _northPx, _northPx + new Vector2(-5f, 9f), _northPx + new Vector2(5f, 9f));
+                    p.fillColor = K.Yellow; p.Fill();
+                }
+
+                // scale bar
+                if (_barPx > 4f)
+                {
+                    float sx = 16f, sy = r.height - 22f;
+                    p.lineWidth = 2f; p.strokeColor = K.White;
+                    Line(p, new Vector2(sx, sy), new Vector2(sx + _barPx, sy)); p.Stroke();
+                    Line(p, new Vector2(sx, sy - 4f), new Vector2(sx, sy + 4f)); p.Stroke();
+                    Line(p, new Vector2(sx + _barPx, sy - 4f), new Vector2(sx + _barPx, sy + 4f)); p.Stroke();
+                }
+                // compass ring (heading up: N rotates with the heading)
+                p.lineWidth = 1f; p.strokeColor = K.CyanDim;
+                CirclePath(p, r.width - 40f, 40f, 28f, 36); p.Stroke();
             }
         }
     }

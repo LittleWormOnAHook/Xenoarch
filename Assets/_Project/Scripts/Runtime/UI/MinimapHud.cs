@@ -1,5 +1,6 @@
-using DMI.Xenoarch.Core;
+﻿using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Exploration;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
 using UnityEngine;
@@ -132,6 +133,8 @@ namespace DMI.Xenoarch.UI
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null)
                 _map.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(shuttle.transform.position.x, shuttle.transform.position.z), label = "Shuttle" });
+            else if (ShuttleFlight.TryGetParkedWorldPose(out var parkedShuttle, out _, out _))
+                _map.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(parkedShuttle.x, parkedShuttle.z), label = "Shuttle" });
             var rig = PlayerRigLocator.Find();
             if (rig != null)
             {

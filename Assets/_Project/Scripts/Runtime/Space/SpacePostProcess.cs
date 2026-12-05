@@ -102,7 +102,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // t794: on foot outside the landed ship the 1P helm grade (bloom 0.82, scatter 0.55, contrast 0) still applied,
             // because the space camera stays on. The big sunlit regolith area blooms into a grey veil over the whole frame and
             // lifts the shadow under the hull. Outside, use a tight bloom and the interior grade's contrast instead.
-            EnsureLandedExterior(flying && TonysMoonLanding.IsTouchedDown && TonysMoonLanding.IsOnSurface, p);
+            EnsureLandedExterior(flying && TonysMoonLanding.AnyTouchedDown && TonysMoonLanding.IsOnSurface, p);
 
             EnsureViewVolume();
             if (want == View.Off)

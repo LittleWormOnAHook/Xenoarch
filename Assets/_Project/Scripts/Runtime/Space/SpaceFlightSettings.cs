@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -91,6 +91,10 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Holding reverse thrust (S) drops out of sublight.")] public bool reverseDisengages = true;
             [Tooltip("Stations / landable asteroids drop you out at max(this, popup range) metres.")] [Range(100f, 1.0e7f)] public float stationDropDistance = 6000f;
             [Tooltip("3P: extra FOV at full sublight speed.")] [Range(0f, 60f)] public float fovKick = 14f;
+            [Header("Star map course change (t1041u)")]
+            [Tooltip("When the star map destination changes mid-sublight, the nose turns to the new target at up to this rate (deg/s), eased in and out. Low = wide arc, high = near-instant.")] [Range(1f, 720f)] public float retargetTurnDegPerSec = 30f;
+            [Tooltip("Seconds to ease cruise speed to the new route's speed after a star map course change (log blend, no speed pop). 0 = instant.")] [Range(0f, 30f)] public float retargetSpeedBlendSeconds = 3f;
+            [Tooltip("The course-change turn hands back to normal auto-align once the nose is within this many degrees of the new target.")] [Range(0.1f, 30f)] public float retargetDoneAngleDeg = 2f;
         }
 
         [Serializable]
@@ -124,6 +128,21 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.1f, 50f)] public float minSpawnAU = 0.4f;
             [Tooltip("Maximum real-AU heliocentric radius in Sol for a random freighter spawn.")]
             [Range(0.5f, 80f)] public float maxSpawnAU = 30f;
+            [Header("Fuel ship (space / orbit only)")]
+            [Tooltip("Model spawned as a runtime instance to dock beside the ship or shuttle. Scripts are disabled and it ignores the vehicle's colliders. Default: Isabella_FuelShip. Null = no visual, instant refill.")]
+            public GameObject freighterPrefab;
+            [Tooltip("Side gap (m) between the vehicle's bounds and the fuel ship's bounds while docked.")] [Range(0f, 200f)] public float dockOffsetMeters = 4f;
+            [Tooltip("Fuel ship starts this far (m) ahead/aside of the vehicle and flies in.")] [Range(10f, 20000f)] public float approachDistance = 600f;
+            [Range(0.5f, 120f)] public float approachSeconds = 8f;
+            [Tooltip("Seconds docked and pumping before the fuel is added.")] [Range(0f, 120f)] public float pumpSeconds = 5f;
+            [Range(0.5f, 120f)] public float departSeconds = 6f;
+            [Header("Surface crate drop")]
+            [Tooltip("Crate model for the surface drop (existing prop). Null = a plain cube.")] public GameObject cratePrefab;
+            [Tooltip("Fuel units in a surface crate (packed as 25 u Fuel Cells, rounded up).")] [Range(25f, 2000f)] public float crateUnits = 50f;
+            [Tooltip("Seconds from the call until the crate drops.")] [Range(0f, 600f)] public float crateEtaSeconds = 20f;
+            [Tooltip("Crate lands this far (m) from the player / vehicle, clear of its bounds.")] [Range(2f, 100f)] public float crateDistance = 7f;
+            [Range(5f, 500f)] public float crateDropHeight = 60f;
+            [Range(1f, 200f)] public float crateFallSpeed = 25f;
         }
 
         [Serializable]
@@ -221,12 +240,15 @@ namespace DMI.Xenoarch.SpaceFlight
             public Key disengage = Key.Backspace;
             [Tooltip("Take / leave the controls while seated at the helm.")] public Key takeControls = Key.R;
             [Tooltip("Cockpit: hold to look up / down freely instead of pitching the ship with the mouse.")] public Key cockpitFreeLook = Key.C;
+            [Tooltip("Third person: hold to mouse-orbit the chase camera without steering. Left Ctrl is move-down.")] public Key thirdPersonFreeOrbit = Key.LeftAlt;
             [Tooltip("Open the in-flight galaxy / system map while flying. Same key as the on-foot maps window (M).")]
             public Key starMap = Key.M;
             [Tooltip("HOLD while piloting to spool FTL to a plotted or T-tagged destination. On foot, F still toggles the helmet lamps.")]
             public Key ftlJump = Key.F;
             [Tooltip("Call an emergency fuel freighter (anytime, at double the station fuel price).")] public Key emergencyFuel = Key.H;
             [Tooltip("Open the freighter sell window (existing station prices) to raise credits.")] public Key emergencyFuelSell = Key.N;
+            [Tooltip("Hold while piloting the shuttle: pump the rover reserve into the main tank.")] public Key shuttleReserveTransfer = Key.K;
+            [Tooltip("Recall a shuttle parked on the surface back into the bay (None = Inventory only).")] public Key recallShuttle = Key.None;
         }
 
         [Serializable]
@@ -479,12 +501,33 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Gap (m) between the mothership hull and the shuttle at launch, toward the body below.")] [Range(5f, 5000f)] public float spawnGapMeters = 60f;
             [Tooltip("Shortest time (s) the launch / dock load screen stays up.")] [Range(0f, 10f)] public float loadScreenMinSeconds = 1.5f;
 
-            [Header("Model (3P chase view only in v1)")]
+            [Header("Model")]
             [Tooltip("Flown exterior. Empty = ShipDefinition.shuttlePrefab (Mark_2 Shuttle). Copied and stripped; the prefab is never edited.")]
             public GameObject shuttlePrefabOverride;
             [Tooltip("Model scale. 0 = ShipDefinition.shuttleScale (same as the bay shuttle).")] [Range(0f, 10f)] public float modelScale = 0f;
+            [Tooltip("Extra yaw (deg) on top of the built-in correction: the Mark_2 prefab's nose is -Z, so 180 deg is always applied and this stays 0.")]
             [Range(-180f, 180f)] public float modelYawOffset = 0f;
             [Tooltip("3P zoom steps (sized for the mothership) are multiplied by this while flying the shuttle.")] [Range(0.05f, 2f)] public float chaseZoomScale = 0.3f;
+
+            [Header("Cockpit view (V toggles chase / cockpit; the last view is remembered)")]
+            [Tooltip("Pilot eye in the shuttle prefab's own space (as authored, before the model scale). Mark_2: pilot chair (0, 0.75, -3.5), nose toward -Z, floor at y 0.75.")]
+            public Vector3 cockpitEyeInPrefab = new Vector3(0f, 2.35f, -3.6f);
+            [Tooltip("Cockpit field of view (deg). 0 = the helm camera's.")] [Range(0f, 120f)] public float cockpitFov = 0f;
+
+            [Header("Engine FX on the flown copy")]
+            [Tooltip("Run the prefab's Afterburner nozzles as thruster flames (throttle, boost and drive tint like the ship's).")] public bool thrusterFx = true;
+            [Tooltip("The Mark_2 nozzles point down (landing jets). Turn them so the exhaust leaves aft while flying.")] public bool aimNozzlesAft = true;
+            [Tooltip("Flame size scale for the shuttle nozzles (the ship's thruster size is tuned for the mothership).")] [Range(0.05f, 3f)] public float thrusterSizeScale = 0.6f;
+
+            [Header("Wings (Wing_Left / Wing_Right)")]
+            [Tooltip("Drive the wing pods from the shuttle's movement. Off leaves them at their captured rest (vertical).")] public bool wingsEnabled = true;
+            [Tooltip("Max extra local-X tilt (deg) when flying forward. 90 tips the exhaust aft of the real nose. Landed / hover is 0 (vertical).")] [Range(0f, 90f)] public float wingForwardMaxDeg = 90f;
+            [Tooltip("Max extra local-X tilt (deg) the other way when going backward (lower than forward, because reverse is slower).")] [Range(0f, 90f)] public float wingReverseMaxDeg = 45f;
+            [Tooltip("Max opposite-pod tilt (deg) added while rolling with Q/E, as if the pods are helping the roll.")] [Range(0f, 90f)] public float wingRollMaxDeg = 30f;
+            [Tooltip("How quickly the pods follow the target angle (higher is snappier).")] [Range(0.5f, 30f)] public float wingFollowRate = 8f;
+            [Tooltip("Forward/vertical speed (m/s) at which the pods reach their max tilt. Below this they ease toward vertical.")] [Range(0.5f, 80f)] public float wingSpeedRef = 12f;
+            [Tooltip("+1 = positive local X tips exhaust aft of the real nose when going forward. Flip if the 180 yaw makes them go the wrong way.")] [Range(-1f, 1f)] public float wingPitchSign = 1f;
+            [Tooltip("+1 = left pod +tilt / right pod -tilt for a positive roll. Flip if Q/E looks backwards.")] [Range(-1f, 1f)] public float wingRollSign = 1f;
 
             [Header("Shuttle ion drive (the ship's ion section is untouched)")]
             [Tooltip("Shuttle ion profile (starts equal to the ship's code defaults; fuel per minute 0 = the shuttle never burns the mothership's fuel).")]
@@ -493,6 +536,10 @@ namespace DMI.Xenoarch.SpaceFlight
 
             [Header("Dock (G near the mothership)")]
             [Tooltip("G docks when the shuttle is within this distance (m) of the mothership.")] [Range(50f, 50000f)] public float dockRangeMeters = 1500f;
+
+            [Header("Quick Transfer (Inventory > Return to Ship while in the shuttle)")]
+            [Tooltip("Fraction of the flight-to-ship fuel cost charged to the shuttle main tank (then topped up from the ship on dock). 0 = free. The transfer is always allowed, even if the tank is empty.")]
+            [Range(0f, 2f)] public float instantDockFuelFraction = 0f;
 
             [Header("Tether wall, measured from the mothership (Phase 3 acts on it)")]
             [Tooltip("Auto: radius = the mothership's altitude above the body surface at launch + margin, so the surface below is always inside.")]
@@ -511,6 +558,36 @@ namespace DMI.Xenoarch.SpaceFlight
             public bool refillOnDock = true;
             public bool refillWhileLanded = false;
             [Tooltip("Anthony, 4 Dec 2026: at zero oxygen the player dies and respawns on the ship.")] public ShuttleZeroOxygen zeroOxygen = ShuttleZeroOxygen.DieRespawnOnShip;
+
+            [Header("Tanks and condition (Anthony, 4 Dec 2026: main flight tank + rover reserve, shuttle-local hull)")]
+            [Tooltip("Main (flight) tank capacity, units. Burned by piloted thrust and by automated Grasshopper Refuel runs.")] [Range(1f, 10000f)] public float mainTankCapacity = 40f;
+            [Tooltip("Main tank burn while the shuttle flies (units per minute of thrust / automated flight). 0 = free.")] [Range(0f, 1000f)] public float mainBurnPerMinute = 2f;
+            [Tooltip("Rover reserve tank capacity, units. Used only to refuel the Grasshopper; empty = no Grasshopper Refuel.")] [Range(0f, 10000f)] public float reserveTankCapacity = 100f;
+            [Tooltip("New Game only: starting fill of the rover reserve (0 = empty, 1 = full). Default 0.5 = half. Older saves with no tank data still load both tanks full.")] [Range(0f, 1f)] public float reserveStartFraction = 0.5f;
+            [Tooltip("Hold-key reserve -> main transfer rate (units / s) while piloting the shuttle.")] [Range(0.1f, 1000f)] public float reserveTransferPerSecond = 5f;
+            [Tooltip("Most units moved per key hold (0 = until main is full or reserve is empty).")] [Range(0f, 1000f)] public float reserveTransferPerHold = 10f;
+            [Tooltip("Dock / return to the ship: top up main first, then the reserve, 1:1 from the ship's fuel tank.")] public bool refillTanksOnDock = true;
+            [Tooltip("Shuttle hull capacity (its own, separate from the mothership hull).")] [Range(1f, 10000f)] public float hullCapacity = 100f;
+            [Tooltip("Shuttle shield capacity (its own, separate from the mothership shields).")] [Range(0f, 10000f)] public float shieldCapacity = 100f;
+
+            [Header("Recall (parked shuttle flies itself back to the bay)")]
+            [Tooltip("Inventory > EMERGENCY CALLS 'Recall Shuttle'. Off disables the call.")] public bool recallEnabled = true;
+            [Tooltip("Climb speed after leaving the surface (m/s).")] [Range(1f, 2000f)] public float recallClimbSpeed = 40f;
+            [Tooltip("Cruise speed toward the mothership (m/s).")] [Range(1f, 4000f)] public float recallCruiseSpeed = 80f;
+            [Tooltip("Height (m) the shuttle climbs before turning toward the mothership.")] [Range(10f, 100000f)] public float recallClimbMeters = 400f;
+            [Tooltip("Distance (m) from the mothership at which the recall docks (and fades, if set).")] [Range(1f, 2000f)] public float recallDockRange = 25f;
+            [Tooltip("Short fade at the last approach (0 = cut, no load screen).")] [Range(0f, 8f)] public float recallFadeSeconds = 0.6f;
+
+            [Header("Land near a parked shuttle (G auto-land)")]
+            [Tooltip("Closest the mothership may land to the parked shuttle (m). Never lands on top of it or the rover.")] [Range(10f, 400f)] public float landNearMinMeters = 40f;
+            [Tooltip("Preferred landing distance from the parked shuttle (m).")] [Range(20f, 800f)] public float landNearMaxMeters = 80f;
+            [Tooltip("If the ship is within this distance of the parked shuttle, G auto-land prefers a clear pad near it. Farther away, the ship lands where it is.")] [Range(50f, 200000f)] public float landNearSearchMeters = 2500f;
+
+            [Header("Stepping out of a landed shuttle (t1052u)")]
+            [Tooltip("How long (s) the exit waits for the surface under the hatch to load (collision patches cooked, ground confirmed) before it gives up and keeps you in the seat. Never a free fall.")] [Range(1f, 60f)] public float exitGroundWaitSeconds = 20f;
+            [Tooltip("Fade out / in (s) around stepping out onto the surface and boarding the shuttle again (0 = cut).")] [Range(0f, 3f)] public float surfaceFadeSeconds = 0.5f;
+            [Tooltip("On foot beside the shuttle the moon is posed into the ship scene this far (m) above the mothership interior so the interior is buried under the ground and never clips the terrain.")] [Range(200f, 10000f)] public float surfaceFrameDropMeters = 800f;
+            [Tooltip("Safety net while on foot beside the shuttle: if no ground is found under the player for this long (s), they are put back in the shuttle seat with a toast.")] [Range(0.5f, 10f)] public float surfaceLostGroundSeconds = 2f;
         }
 
         public enum ShuttleZeroOxygen { DieRespawnOnShip, WarnOnly }
@@ -677,6 +754,46 @@ namespace DMI.Xenoarch.SpaceFlight
         public ArrivalHoldSettings arrivalHold = new ArrivalHoldSettings();
         [Tooltip("Flyable bay shuttle: launch, model, ion profile, dock, tether wall and oxygen (Studio: Ship & Flight / Shuttle Flight).")]
         public ShuttleFlightSettings shuttle = new ShuttleFlightSettings();
+        [Tooltip("Grasshopper fuel: ship apron fill and the automated shuttle hover refuel (Studio: Ship & Flight / Grasshopper Refuel).")]
+        public RoverRefuelSettings roverRefuel = new RoverRefuelSettings();
+
+        [Serializable]
+        public sealed class RoverRefuelSettings
+        {
+            [Header("Low fuel warning (Grasshopper, shuttle main tank, and mothership tank)")]
+            [Tooltip("Warn on the HUD (and a one-shot alert sound) when a tank falls to this share of capacity. 0.1 = 10%. At empty, the flown ship or shuttle also loses translational thrust and boost (weak attitude remains).")]
+            [Range(0.01f, 1f)] public float lowFuelFraction = 0.1f;
+
+            [Header("Ship apron: a parked Grasshopper near the landed ship fills from the ship tank (seamless landings)")]
+            public bool apronEnabled = true;
+            [Tooltip("Rover within this distance (m) of the landed ship's contact point fills.")] [Range(5f, 500f)] public float apronRangeMeters = 40f;
+            [Tooltip("Fill rate, units per second, 1:1 from the ship tank.")] [Range(0.1f, 1000f)] public float apronUnitsPerSecond = 10f;
+            [Tooltip("Rover must be slower than this (m/s) to fill.")] [Range(0f, 30f)] public float apronMaxSpeed = 1.5f;
+
+            [Header("Grasshopper Refuel run (automated shuttle hover + hose, from the shuttle reserve)")]
+            [Tooltip("Hover height above the rover (m).")] [Range(4f, 200f)] public float hoverHeight = 18f;
+            [Tooltip("Cruise height above the higher of start and rover (m).")] [Range(0f, 500f)] public float cruiseClearance = 40f;
+            [Tooltip("Cruise speed (m/s).")] [Range(2f, 400f)] public float cruiseSpeed = 60f;
+            [Tooltip("Climb / descent speed (m/s).")] [Range(1f, 200f)] public float verticalSpeed = 12f;
+            [Tooltip("Shuttle in the ship's bay: it appears this high above the landed ship (or above the rover when the ship is in orbit).")] [Range(20f, 3000f)] public float spawnHeight = 140f;
+            [Tooltip("Hose pump rate, units per second from the reserve.")] [Range(0.1f, 1000f)] public float pumpUnitsPerSecond = 10f;
+            [Tooltip("Hose drop / reel-in time (s).")] [Range(0.1f, 30f)] public float hoseSeconds = 2.5f;
+            [Tooltip("Hose sag at mid length (m).")] [Range(0f, 30f)] public float hoseSag = 2.5f;
+            [Range(0.02f, 2f)] public float hoseWidth = 0.18f;
+            public Color hoseColor = new Color(0.13f, 0.13f, 0.14f, 1f);
+            [Tooltip("Rider 3P chase distance / height (V while riding).")] [Range(4f, 200f)] public float riderChaseDistance = 26f;
+            [Range(0f, 100f)] public float riderChaseHeight = 8f;
+
+            [Header("Extreme preset (stress test: tiny tanks, rover burn x10, low hover, fast pumps)")]
+            public bool extremePreset = false;
+            [Range(0.5f, 1000f)] public float extremeMainTank = 8f;
+            [Range(0.5f, 1000f)] public float extremeReserveTank = 15f;
+            [Range(0f, 1000f)] public float extremeMainBurnPerMinute = 20f;
+            [Range(1f, 100f)] public float extremeRoverBurnMultiplier = 10f;
+            [Range(2f, 200f)] public float extremeHoverHeight = 5f;
+            [Range(0.1f, 5000f)] public float extremePumpUnitsPerSecond = 50f;
+            [Range(0.1f, 5000f)] public float extremeApronUnitsPerSecond = 50f;
+        }
 
         [Serializable]
         public sealed class ArrivalHoldSettings

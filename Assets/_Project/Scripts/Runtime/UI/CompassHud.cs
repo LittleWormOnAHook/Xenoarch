@@ -218,7 +218,7 @@ namespace DMI.Xenoarch.UI
             {
                 var m = marks[i];
                 float dist = CompassSource.Flat(pos, m.pos);
-                bool always = m.kind == CompassKind.Objective || m.kind == CompassKind.Shuttle || m.kind == CompassKind.Rover;
+                bool always = m.kind == CompassKind.Objective || m.kind == CompassKind.Shuttle || m.kind == CompassKind.Rover || m.id == "mothership";
                 if (!always && dist > CompassConfig.MaxMarkerDistance) continue;
                 if ((m.kind == CompassKind.Rover || m.kind == CompassKind.Shuttle) && dist < 3f) continue;   // standing at / in it
                 var bearing = Mathf.Atan2(m.pos.x - pos.x, m.pos.z - pos.z) * Mathf.Rad2Deg;

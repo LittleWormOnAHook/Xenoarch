@@ -27,6 +27,23 @@ namespace DMI.Xenoarch.Ship
             go.AddComponent<Player.PlayerSpawnPoint>().spawnId = ShipTravel.ShipSpawnShuttleBay;
         }
 
+        void OnEnable()
+        {
+            var s = XenoarchRuntime.Session?.Saves;
+            if (s != null) { s.Loaded -= OnSaveLoaded; s.Loaded += OnSaveLoaded; }
+        }
+        void OnDisable()
+        {
+            var s = XenoarchRuntime.Session?.Saves;
+            if (s != null) s.Loaded -= OnSaveLoaded;
+        }
+        void Start()
+        {
+            Vehicles.RoverShuttleRefuel.ReleaseInterruptedRun();
+            DMI.Xenoarch.SpaceFlight.ShuttleDashDisplays.EnsureBay();
+        }
+        void OnSaveLoaded(string _) => Vehicles.RoverShuttleRefuel.ReleaseInterruptedRun();
+
         void SceneManagerMove(GameObject go) => UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, gameObject.scene);
 
         bool Mine(Collider c) => c != null && c.transform.IsChildOf(transform);
@@ -70,7 +87,13 @@ namespace DMI.Xenoarch.Ship
             return true;
         }
 
-        public float GetPriority(in InteractionContext c) => X != null && (_window == null || !_window.IsOpen) ? 1f : -1f;
+        public float GetPriority(in InteractionContext c)
+        {
+            if (SpaceFlight.ShuttleFlight.BayShuttleHidden) return -1f;
+            var m = X?.Ship?.shuttleMission;
+            if (m != null && m.grasshopperRefuelAway) return -1f;
+            return X != null && (_window == null || !_window.IsOpen) ? 1f : -1f;
+        }
         static bool PilotMode
         {
             get { var s = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active; return s != null && s.shuttle != null && s.shuttle.enabled && DMI.Xenoarch.SpaceFlight.ShuttleFlight.Instance != null; }

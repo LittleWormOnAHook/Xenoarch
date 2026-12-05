@@ -1,4 +1,4 @@
-using DMI.Xenoarch.Core;
+﻿using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.UI;
@@ -75,8 +75,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 case TargetKind.DataStation: return $"{key}: Dock at {c.name} ({dist})";
                 default:
                     if (c.body != null && TonysMoonLanding.IsBody(c.body))
-                        return $"{key}: Auto-land on {c.name} ({dist})";
-                    if (ShuttleFlight.Active) return $"{key}: Shuttle descent to {c.name} ({dist})";
+                        return ShuttleFlight.ShouldLandNear(c.body.Id)
+                            ? $"{key}: Auto-land near the parked shuttle ({dist})"
+                            : $"{key}: Auto-land on {c.name} ({dist})";
+                    if (ShuttleFlight.IsFlownCraft) return $"{key}: Shuttle descent to {c.name} ({dist})";
                     return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
             }
         }
@@ -90,7 +92,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             dim = false;
             if (_active) return null;
-            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
+            if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
             {
                 if (D.Pilot != null && D.Pilot.Controlling)
                     return $"Press [{KeyName(S.keys.landOrDock)}] to take off from {TonysMoonIds.DisplayName}";
@@ -98,10 +100,23 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             if (MothershipDock)
                 return $"Press [{KeyName(S.keys.landOrDock)}] to dock — {ShuttleFlight.MothershipName}";
-            if (Candidate.kind != TargetKind.None && ShuttleFlight.Active && !(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body)))
+            if (Candidate.kind != TargetKind.None && ShuttleFlight.IsFlownCraft && !(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body)))
                 return $"Press [{KeyName(S.keys.landOrDock)}] to land the shuttle — {Candidate.name}";
             if (Candidate.kind != TargetKind.None)
-                return $"Press [{KeyName(S.keys.landOrDock)}] to {(Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body) ? "auto-land" : Verb(Candidate.kind))} — {Candidate.name}";
+            {
+                bool auto = Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body);
+                string verb = auto
+                    ? (ShuttleFlight.ShouldLandNear(Candidate.body.Id) ? "auto-land near the parked shuttle" : "auto-land")
+                    : Verb(Candidate.kind);
+                return $"Press [{KeyName(S.keys.landOrDock)}] to {verb} — {Candidate.name}";
+            }
+            if (ShuttleFlight.CanRecall(out _) && !ShuttleFlight.IsFlownCraft)
+            {
+                Key rk = S != null ? S.keys.recallShuttle : Key.None;
+                return rk != Key.None
+                    ? $"Press [{KeyName(rk)}] to recall the parked shuttle"
+                    : "Recall Shuttle from Inventory (EMERGENCY CALLS)";
+            }
             if (SublightBlocking && Nearby.kind != TargetKind.None)
             {
                 dim = true;
@@ -126,14 +141,14 @@ namespace DMI.Xenoarch.SpaceFlight
             Candidate = default; Nearby = default; SublightBlocking = false;
             var kbTakeoff = Keyboard.current;
             bool blockedTakeoff = UIState.BlocksGameplay || UIState.ConsoleCursor;
-            if (d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.IsTouchedDown
+            if (d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.AnyTouchedDown
                 && kbTakeoff != null && !blockedTakeoff && s.keys.landOrDock != Key.None && kbTakeoff[s.keys.landOrDock].wasPressedThisFrame)
             {
                 TonysMoonLanding.BeginTakeoff();
                 return;
             }
             if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending) return;
-            if (ShuttleFlight.Active)
+            if (ShuttleFlight.IsFlownCraft)
             {
                 // Flyable shuttle: G docks near the mothership; elsewhere it lands as before (Tony's Moon auto-land,
                 // or the shuttle descent scene on the mothership's planet). No pads / ports / orbit capture.
@@ -148,7 +163,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             var found = Find(d, o, b, s);
-            if (ShuttleFlight.Active && !ShuttleCanLand(found)) found = default;
+            if (ShuttleFlight.IsFlownCraft && !ShuttleCanLand(found)) found = default;
             if (found.kind == TargetKind.None)
             {
                 MaybeToastTonysMoonTooHigh(s);
@@ -163,7 +178,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (Candidate.kind == TargetKind.Orbit && TonysMoonLanding.IsBody(Candidate.body))
                     TonysMoonLanding.BeginDescent(Candidate.body, Candidate.anchor);
-                else if (ShuttleFlight.Active)
+                else if (ShuttleFlight.IsFlownCraft)
                     ShuttleFlight.Instance.LandAtPlanet(Candidate.body);
                 else
                     Begin(Candidate, d, p, o, b, s);

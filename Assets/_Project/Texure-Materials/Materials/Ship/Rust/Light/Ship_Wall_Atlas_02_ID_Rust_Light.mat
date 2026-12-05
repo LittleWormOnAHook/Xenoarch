@@ -346,27 +346,27 @@ Material:
     - _XDetailTiling: 1
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1
+    - _XEdgeWear: 0.75
     - _XEmissionIntensity: 1
-    - _XGrimeStrength: 1
+    - _XGrimeStrength: 0.35
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
     - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
     - _XScratchDepth: 1
-    - _XScratchStrength: 1
+    - _XScratchStrength: 0.32
     - _XSmoothRemapMax: 1
     - _XSmoothRemapMin: 0
-    - _XStainStrength: 1
+    - _XStainStrength: 0.18
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2
     - _XTessPhong: 0.5
-    - _XWearAmount: 1
+    - _XWearAmount: 0.28
     - _XWearBaked: 1
     - _XWearEnable: 1
-    - _XWearLevel: 1
-    - _XWearProcedural: 0
+    - _XWearLevel: 0.73
+    - _XWearProcedural: 1
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 4
     - _ZTestTransparent: 4

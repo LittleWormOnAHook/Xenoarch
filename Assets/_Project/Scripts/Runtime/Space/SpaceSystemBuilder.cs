@@ -423,7 +423,12 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Distance (m) from the ship root down to the model's belly, and its half width (F3).</summary>
         public float ShipModelBottom { get; private set; } = 5f;
         public float ShipModelHalfWidth { get; private set; } = 10f;
-        Transform _shipVisual;
+        Transform _shipVisual, _shipInst;
+
+        /// <summary>World position of a point given in the flown prefab's own (authored, unscaled) space, at the model's current pose.
+        /// The shuttle cockpit eye uses it.</summary>
+        public Vector3 ShipModelWorldPoint(Vector3 prefabLocal)
+            => _shipInst != null ? _shipInst.TransformPoint(prefabLocal) : (ShipModel != null ? ShipModel.position : Vector3.zero);
 
         /// <summary>Spawns the 3P ship model on first use (hidden until <see cref="ShowShipModel"/>).</summary>
         public Transform EnsureShipModel(SpaceFlightSettings s)
@@ -459,13 +464,35 @@ namespace DMI.Xenoarch.SpaceFlight
             ShipModelHalfWidth = Mathf.Max(1f, b.extents.x + Mathf.Abs(b.center.x - root.transform.position.x));
             ShipModel = root.transform;
             _shipVisual = visual.transform;
+            _shipInst = inst.transform;
             // Foundation Phase 1B: the 3P copy is an exterior view; drop its cabin subtrees (bounds above are measured first,
             // so landing / docking geometry is unchanged). Thruster FX subtrees are always kept.
-            if (StripThirdPersonInterior) StripCabin(inst, s.thrusters != null ? s.thrusters.nameContains : null, s.general.verboseLog);
-            root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters);   // on the wrapper, so the copy itself stays script-free
+            // Shuttle copy: its engines are the prefab's "Afterburner" nozzles (landing jets, pointing down), not the Mark_1 Particle_Afterburner set.
+            bool shuttleCopy = prefab != s.cameras.thirdPersonShipPrefab && s.shuttle != null;
+            string fxName = shuttleCopy ? ShuttleFlight.NozzleName : null;
+            // t1062u: AimNozzlesAft set Afterburner world rotations and left one pod tipped with FX firing straight up. Exhaust stays parented to each nozzle; ShuttleWings will drive the pods.
+            if (shuttleCopy && s.shuttle.thrusterFx && s.shuttle.aimNozzlesAft) { /* neutralized: do not rotate nozzles independently */ }
+            if (StripThirdPersonInterior) StripCabin(inst, fxName ?? (s.thrusters != null ? s.thrusters.nameContains : null), s.general.verboseLog);
+            if (!shuttleCopy || s.shuttle.thrusterFx)
+                root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters, fxName, shuttleCopy ? Mathf.Max(0.05f, s.shuttle.thrusterSizeScale) : 1f);   // on the wrapper, so the copy itself stays script-free
+            if (shuttleCopy)
+            {
+                ShuttleWings.Bind(root.transform, forceVertical: false);
+                ShuttleDashDisplays.Bind(root.transform);
+            }
             root.SetActive(false);
             if (s.general.verboseLog) Debug.Log($"[Space] 3P ship model {prefab.name}: radius {ShipModelRadius:0.#} m, centre {ShipModelCenter}");
             return ShipModel;
+        }
+
+        /// <summary>Turns the named nozzle objects so their exhaust (local +Z) leaves toward the model's tail. The model's own +Z is its tail
+        /// when its authored nose is -Z (Mark_2 shuttle), which is why <paramref name="inst"/>.forward is aft after the nose-yaw correction.</summary>
+        static void AimNozzlesAft(Transform inst, string nozzleName)
+        {
+            if (inst == null || string.IsNullOrEmpty(nozzleName)) return;
+            var aft = Quaternion.LookRotation(inst.forward, inst.up);
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+                if (t != inst && t.name == nozzleName) t.rotation = aft;
         }
 
         /// <summary>Foundation Phase 1B: strip the cabin (<see cref="ThirdPersonCabinRoots"/>) from the 3P exterior copy. Off = full copy, as before.</summary>
@@ -505,7 +532,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void DiscardShipModel()
         {
             if (ShipModel != null) Destroy(ShipModel.gameObject);
-            ShipModel = null; _shipVisual = null;
+            ShipModel = null; _shipVisual = null; _shipInst = null;
             ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
         }
 

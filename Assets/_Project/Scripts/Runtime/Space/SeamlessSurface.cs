@@ -113,7 +113,7 @@ namespace DMI.Xenoarch.SpaceFlight
             SeamlessSurface.Register(s_instance);
         }
 
-        public bool Landed => TonysMoonLanding.IsTouchedDown && (TonysMoonLandedFrame.IsActive || TonysMoonVisit.IsActive);
+        public bool Landed => TonysMoonLanding.AnyTouchedDown && (TonysMoonLandedFrame.IsActive || TonysMoonVisit.IsActive);
         public bool GroundReady => TonysMoonLandedFrame.IsAttached || TonysMoonVisit.IsActive;
         public bool PlayerOutside => TonysMoonLanding.IsOnSurface;
         public Vector3 UpWorld => TonysMoonLandedFrame.IsActive ? TonysMoonLandedFrame.UpWorld : Vector3.up;

@@ -123,7 +123,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!flying) { Hovered = null; LockProgress = 0f; _dwellTarget = null; StampState(); return; }
 
             // Aim: nose in the cockpit, view direction in the chase camera.
-            var aim = rig != null && rig.ThirdPerson && cam != null ? cam.transform.forward : d.ShipRotation * Vector3.forward;
+            var aim = rig != null && rig.ThirdPerson && !rig.ChaseFirstPerson && cam != null ? cam.transform.forward : d.ShipRotation * Vector3.forward;
             var t = s.targeting;
             double maxDist = t.maxLockDistanceAU * (double)s.scale.metersPerAU;
             var plotted = x != null ? x.PlottedBody : null;

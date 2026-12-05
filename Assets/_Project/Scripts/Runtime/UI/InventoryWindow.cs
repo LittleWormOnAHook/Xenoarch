@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using DMI.Xenoarch.Audio;
 using DMI.Xenoarch.Artifacts;
@@ -34,6 +34,11 @@ namespace DMI.Xenoarch.UI
         bool _confirmShuttle;
         bool _confirmRover;
         bool _confirmFuel;
+        bool _confirmGrass;     // Grasshopper Refuel (4 Dec 2026)
+        bool _confirmRecall;    // Recall Shuttle (4 Dec 2026)
+        bool _confirmReturn;    // Return to mothership, leave shuttle parked
+        bool _confirmDock;      // t1069u: Return to Ship (dock shuttle) while seated in it
+        bool _showCondition;    // Shuttle Condition journal page in DETAILS
 
         void Awake() { terminalName = "Inventory"; }
 
@@ -68,7 +73,8 @@ namespace DMI.Xenoarch.UI
             if (Session.Crafting.Busy && Time.unscaledTime >= _nextRefresh) { _nextRefresh = Time.unscaledTime + 0.2f; Refresh(); }
             else if (IsOpen && Time.unscaledTime >= _nextRefresh &&
                 ((ShuttleDirector.Instance != null && ShuttleDirector.Instance.EmergencyCooldownRemaining > 0f)
-                 || (RoverDirector.Instance != null && RoverDirector.Instance.EmergencyCooldownRemaining > 0f)))
+                 || (RoverDirector.Instance != null && RoverDirector.Instance.EmergencyCooldownRemaining > 0f)
+                 || _showCondition || RoverShuttleRefuel.Busy))
             { _nextRefresh = Time.unscaledTime + 0.5f; Refresh(); }
         }
 
@@ -134,6 +140,7 @@ namespace DMI.Xenoarch.UI
                     _confirmShuttle = false;
                     _confirmRover = false;
                     _confirmFuel = false;
+                    _confirmGrass = false; _confirmRecall = false; _confirmReturn = false;
                     var d = ShuttleDirector.Instance;
                     if (d == null) Toast.Show("Couldn't call the shuttle.", 3f);
                     else { d.CallEmergency(out var msg); Toast.Show(string.IsNullOrEmpty(msg) ? "Couldn't call the shuttle." : msg, 3f); }
@@ -149,6 +156,7 @@ namespace DMI.Xenoarch.UI
                     _confirmRover = false;
                     _confirmShuttle = false;
                     _confirmFuel = false;
+                    _confirmGrass = false; _confirmRecall = false; _confirmReturn = false;
                     var d = RoverDirector.Instance;
                     if (d == null) Toast.Show("Couldn't call the rover.", 3f);
                     else { d.CallEmergency(out var msg); Toast.Show(string.IsNullOrEmpty(msg) ? "Couldn't call the rover." : msg, 3f); }
@@ -161,18 +169,75 @@ namespace DMI.Xenoarch.UI
                 float u = SpaceEmergencyFuel.UnitsToDeliver();
                 int cost = SpaceEmergencyFuel.CostFor(u);
                 Text(left, u >= 1f
-                    ? $"Call emergency fuel delivery ({u:0} u, {cost} cr, double the station rate)?"
+                    ? (SpaceEmergencyFuel.OnSurface
+                        ? $"Drop a fuel crate nearby ({Mathf.CeilToInt(u / 25f - 0.001f)} Fuel Cells, {cost} cr, double the station rate)?"
+                        : $"Send the fuel ship to the {SpaceEmergencyFuel.TargetLabel} ({u:0} u, {cost} cr, double the station rate)?")
                     : "Call emergency fuel delivery?", "xa-term__dim");
                 Btn(left, "Confirm emergency fuel delivery", () =>
                 {
                     _confirmFuel = false;
                     _confirmShuttle = false;
                     _confirmRover = false;
+                    _confirmGrass = false; _confirmRecall = false; _confirmReturn = false;
                     if (!SpaceEmergencyFuel.TryCall(out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
                     else Toast.Show(msg, 4f);
                     Refresh();
                 });
                 Btn(left, "Cancel", () => { _confirmFuel = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
+            }
+            else if (_confirmGrass)
+            {
+                float gu = RoverShuttleRefuel.UnitsToPump();
+                Text(left, $"Send the shuttle to hover over the Grasshopper and refuel it from its reserve ({gu:0} u)? The rover is locked until the hose is in.", "xa-term__dim");
+                void CallGrass(bool ride)
+                {
+                    _confirmGrass = false; _confirmRecall = false; _confirmReturn = false;
+                    _confirmShuttle = false;
+                    _confirmRover = false;
+                    _confirmFuel = false;
+                    var g = RoverShuttleRefuel.Instance;
+                    string msg = null;
+                    if (g == null || !g.TryCall(ride, out msg)) Toast.Show(msg ?? "Couldn't call Grasshopper Refuel.", 3.5f);
+                    else { Toast.Show(msg, 4f); if (ride) { Refresh(); Close(); return; } }
+                    Refresh();
+                }
+                Btn(left, "Confirm Grasshopper Refuel", () => CallGrass(false));
+                if (RoverShuttleRefuel.CanRide()) Btn(left, "Confirm and ride along in the shuttle", () => CallGrass(true));
+                Btn(left, "Cancel", () => { _confirmGrass = false; _confirmRecall = false; _confirmReturn = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
+            }
+            else if (_confirmRecall)
+            {
+                Text(left, "Recall the parked shuttle to the bay? It will lift off, burn main-tank fuel, and dock itself.", "xa-term__dim");
+                Btn(left, "Confirm Recall Shuttle", () =>
+                {
+                    _confirmRecall = false; _confirmReturn = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false;
+                    if (!ShuttleFlight.TryRecall(out var msg)) Toast.Show(msg ?? "Couldn't recall the shuttle.", 3.5f);
+                    else Toast.Show(msg, 4f);
+                    Refresh();
+                });
+                Btn(left, "Cancel", () => { _confirmRecall = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
+            }
+            else if (_confirmDock)
+            {
+                Text(left, "Dock the shuttle into the bay and return to the ship now? You can also fly back and press G when you are close.", "xa-term__dim");
+                Btn(left, "Confirm Return to Ship (dock shuttle)", () =>
+                {
+                    _confirmDock = false; _confirmReturn = false; _confirmRecall = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false;
+                    if (!ShuttleFlight.TryInstantDock(out var msg)) Toast.Show(msg ?? "Couldn't return to the ship.", 3.5f);
+                }, true);
+                Btn(left, "Cancel", () => { _confirmDock = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
+            }
+            else if (_confirmReturn)
+            {
+                Text(left, "Leave the shuttle where it is and return to the mothership? The shuttle stays parked on the surface.", "xa-term__dim");
+                Btn(left, "Confirm Return to Ship (leave shuttle)", () =>
+                {
+                    _confirmReturn = false; _confirmRecall = false; _confirmDock = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false;
+                    if (!ShuttleFlight.TryReturnToMothership(out var msg)) Toast.Show(msg ?? "Couldn't return to the ship.", 3.5f);
+                    else { Toast.Show(msg, 4f); Refresh(); Close(); return; }
+                    Refresh();
+                });
+                Btn(left, "Cancel", () => { _confirmReturn = false; Refresh(); }).AddToClassList("xa-term__btn--ghost");
             }
             else
             {
@@ -183,7 +248,7 @@ namespace DMI.Xenoarch.UI
                 else if (s.AboardShip && !DMI.Xenoarch.SpaceFlight.SeamlessSurface.PlayerOutside) { shuttleLabel = "Emergency Shuttle Call (aboard ship)"; shuttleOn = false; }
                 else if (shuttle == null) { shuttleLabel = "Emergency Shuttle Call (unavailable)"; shuttleOn = false; }
                 else if (shuttle.EmergencyCooldownRemaining > 0.5f) { shuttleLabel = $"Emergency Shuttle Call ({shuttle.EmergencyCooldownRemaining:0}s)"; shuttleOn = false; }
-                Btn(left, shuttleLabel, () => { _confirmShuttle = true; _confirmRover = false; _confirmFuel = false; Refresh(); }, shuttleOn);
+                Btn(left, shuttleLabel, () => { _confirmShuttle = true; _confirmRover = false; _confirmFuel = false; _confirmGrass = false; _confirmRecall = false; _confirmReturn = false; Refresh(); }, shuttleOn);
 
                 string roverLabel = "Emergency Rover Call";
                 bool roverOn = true;
@@ -191,8 +256,9 @@ namespace DMI.Xenoarch.UI
                 if (!s.EmergencyRoverUnlocked) { roverLabel = "Emergency Rover Call (locked)"; roverOn = false; }
                 else if (!RoverDirector.OnPlanetSurface(out _)) { roverLabel = "Emergency Rover Call (surface only)"; roverOn = false; }
                 else if (rover == null) { roverLabel = "Emergency Rover Call (unavailable)"; roverOn = false; }
+                else if (RoverShuttleRefuel.LocksAny) { roverLabel = "Emergency Rover Call (refueling)"; roverOn = false; }
                 else if (rover.EmergencyCooldownRemaining > 0.5f) { roverLabel = $"Emergency Rover Call ({rover.EmergencyCooldownRemaining:0}s)"; roverOn = false; }
-                Btn(left, roverLabel, () => { _confirmRover = true; _confirmShuttle = false; _confirmFuel = false; Refresh(); }, roverOn);
+                Btn(left, roverLabel, () => { _confirmRover = true; _confirmShuttle = false; _confirmFuel = false; _confirmGrass = false; _confirmRecall = false; _confirmReturn = false; Refresh(); }, roverOn);
 
                 if (SpaceEmergencyFuel.IsPending)
                 {
@@ -212,17 +278,54 @@ namespace DMI.Xenoarch.UI
                     {
                         if (string.IsNullOrEmpty(fuelWhy)) fuelLabel = "Call Emergency Fuel Delivery (unavailable)";
                         else if (fuelWhy.StartsWith("Not enough credits")) fuelLabel = "Call Emergency Fuel Delivery (need credits)";
-                        else if (fuelWhy == "Tank is full.") fuelLabel = "Call Emergency Fuel Delivery (tank full)";
+                        else if (fuelWhy == "Tank is full.") fuelLabel = $"Call Emergency Fuel Delivery ({SpaceEmergencyFuel.TargetLabel} tank full)";
                         else if (fuelWhy == "No ship.") fuelLabel = "Call Emergency Fuel Delivery (no ship)";
                         else fuelLabel = "Call Emergency Fuel Delivery (unavailable)";
                     }
                     else
                     {
                         float u = SpaceEmergencyFuel.UnitsToDeliver();
-                        fuelLabel = $"Call Emergency Fuel Delivery ({u:0} u, {SpaceEmergencyFuel.CostFor(u)} cr)";
+                        fuelLabel = $"Call Emergency Fuel Delivery · {SpaceEmergencyFuel.TargetLabel} ({u:0} u, {SpaceEmergencyFuel.CostFor(u)} cr)";
                     }
-                    Btn(left, fuelLabel, () => { _confirmFuel = true; _confirmShuttle = false; _confirmRover = false; Refresh(); }, fuelOn);
+                    Btn(left, fuelLabel, () => { _confirmFuel = true; _confirmShuttle = false; _confirmRover = false; _confirmGrass = false; _confirmRecall = false; _confirmReturn = false; Refresh(); }, fuelOn);
                 }
+
+                // Grasshopper Refuel (Anthony, 4 Dec 2026): directly under Emergency Fuel, same style; shuttle reserve -> rover.
+                var grass = RoverShuttleRefuel.Instance;
+                if (RoverShuttleRefuel.Busy && grass != null)
+                {
+                    Text(left, $"Grasshopper refuel · {grass.StageLabel()}", "xa-term__dim");
+                    var st = grass.CurrentStage;
+                    if (st == RoverShuttleRefuel.Stage.Inbound || st == RoverShuttleRefuel.Stage.Attaching || st == RoverShuttleRefuel.Stage.Pumping)
+                        Btn(left, "Cancel Grasshopper Refuel", () => { grass.Cancel(); Refresh(); });
+                }
+                else
+                {
+                    string grassLabel = "Grasshopper Refuel (unavailable)";
+                    bool grassOn = false;
+                    if (grass != null)
+                    {
+                        grassOn = grass.CanCall(out var grassShort, out _);
+                        grassLabel = grassOn ? $"Grasshopper Refuel ({ShuttleTanks.Reserve:0} u reserve)" : $"Grasshopper Refuel ({grassShort})";
+                    }
+                    Btn(left, grassLabel, () => { _confirmGrass = true; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmRecall = false; _confirmReturn = false; Refresh(); }, grassOn);
+                }
+
+                if (ShuttleFlight.Recalling)
+                    Text(left, "Shuttle returning to the bay…", "xa-term__dim");
+                else
+                {
+                    string recallLabel = "Recall Shuttle (unavailable)";
+                    bool recallOn = ShuttleFlight.CanRecall(out var recallWhy);
+                    recallLabel = recallOn
+                        ? $"Recall Shuttle ({ShuttleTanks.Main:0} u main)"
+                        : $"Recall Shuttle ({recallWhy})";
+                    Btn(left, recallLabel, () => { _confirmRecall = true; _confirmReturn = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false; Refresh(); }, recallOn);
+                }
+                if (ShuttleFlight.CanInstantDock(out var dockWhy))
+                    Btn(left, "Return to Ship (dock shuttle)", () => { _confirmDock = true; _confirmReturn = false; _confirmRecall = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false; Refresh(); }, true);
+                if (ShuttleFlight.CanReturnToMothership(out var returnWhy))
+                    Btn(left, "Return to Ship (leave shuttle)", () => { _confirmReturn = true; _confirmDock = false; _confirmRecall = false; _confirmShuttle = false; _confirmRover = false; _confirmFuel = false; _confirmGrass = false; Refresh(); }, true);
             }
 
             // Journals: survey notes picked up along the way (click to read; prev / next inside).
@@ -230,6 +333,12 @@ namespace DMI.Xenoarch.UI
             int unread = s.Journals.UnreadCount;
             Text(left, $"JOURNALS ({journals.Count}{(unread > 0 ? $", {unread} unread" : "")})", "xa-term__h");
             if (journals.Count == 0) Text(left, "No journals yet. Survey crews left datapads near landing zones and dig sites.", "xa-term__dim");
+            {
+                // Shuttle Condition page (4 Dec 2026): always first; opens in DETAILS.
+                var cb = Btn(left, "Shuttle Condition", () => { _showCondition = true; _selItem = null; Refresh(); });
+                cb.style.unityTextAlign = TextAnchor.MiddleLeft;
+                if (_showCondition) { cb.style.borderLeftWidth = 4; cb.style.borderLeftColor = XenoarchPalette.Highlight; }
+            }
             var ids = journals.Select(j => j.Id).ToList();
             foreach (var j in journals)
             {
@@ -243,7 +352,9 @@ namespace DMI.Xenoarch.UI
             var mid = ScrollCol(body, 1);
             Text(mid, "DETAILS", "xa-term__h");
             var d = Def(_selItem);
-            if (d == null) Text(mid, "Select an item.", "xa-term__dim");
+            if (d != null) _showCondition = false;
+            if (d == null && _showCondition) ShuttleConditionPage(mid);
+            else if (d == null) Text(mid, "Select an item.", "xa-term__dim");
             else
             {
                 if (d.icon != null) { var big = new VisualElement(); big.style.width = 120; big.style.height = 120; XenoarchIcons.ApplyItem(big, d); big.style.marginBottom = 6; mid.Add(big); }
@@ -383,6 +494,109 @@ namespace DMI.Xenoarch.UI
         }
 
         VisualElement _menu; bool _menuHooked;
+
+        // ---------------------------------------------------------------- Shuttle Condition (journal page, 4 Dec 2026)
+
+        void ShuttleConditionPage(VisualElement mid)
+        {
+            var s = Session;
+            var sfs = SpaceFlightSettings.Active;
+            var flight = ShuttleFlight.Instance;
+            var def = s.Config != null ? s.Config.starterShip : null;
+            string shuttleName = def != null && def.shuttlePrefab != null ? def.shuttlePrefab.name.Replace("_", " ").Trim() : "Shuttle";
+            var parked = VehicleCargo.ShuttleTransform();
+            var grass = RoverShuttleRefuel.Instance;
+            bool refuelRun = RoverShuttleRefuel.Busy;
+            bool flying = ShuttleFlight.IsFlownCraft;
+            string bodyName = SeamlessSurface.Landed && SeamlessSurface.Body != null ? SeamlessSurface.Body.displayName
+                : s.Exploration?.CurrentBody != null ? s.Exploration.CurrentBody.displayName : "";
+
+            string state;
+            if (refuelRun) state = "REFUEL RUN";
+            else if (flying) state = flight != null && flight.CurrentPhase == ShuttleFlight.Phase.Docking ? "DOCKING" : flight != null && flight.CurrentPhase == ShuttleFlight.Phase.Launching ? "LAUNCHING" : "IN FLIGHT";
+            else if (parked != null) state = "PARKED ON SURFACE";
+            else state = "DOCKED IN BAY";
+
+            Text(mid, "SHUTTLE CONDITION", "xa-term__h");
+            Text(mid, string.IsNullOrEmpty(bodyName) ? shuttleName : $"{shuttleName}  |  {bodyName}", "xa-term__dim");
+
+            var chips = new VisualElement(); chips.style.flexDirection = FlexDirection.Row; chips.style.flexWrap = Wrap.Wrap; chips.style.marginTop = 4; chips.style.marginBottom = 8;
+            Chip(chips, state, true);
+            if (!string.IsNullOrEmpty(bodyName)) Chip(chips, bodyName.ToUpperInvariant(), false);
+            mid.Add(chips);
+
+            var m = flight != null ? flight.Mission : s.Exploration?.Ship?.shuttleMission;
+            float o2 = m != null ? Mathf.Clamp01(m.oxygen01) : 1f;
+            float o2Min = sfs != null && sfs.shuttle != null ? sfs.shuttle.oxygenMinutes : 20f;
+            float o2Sec = o2 * o2Min * 60f;
+            string o2Txt = $"{o2 * 100f:0}%  {Mathf.FloorToInt(o2Sec / 60f)}:{Mathf.FloorToInt(o2Sec % 60f):00} remaining";
+
+            CondBar(mid, "HULL", $"{ShuttleTanks.Hull:0} / {ShuttleTanks.HullCapacity:0}", ShuttleTanks.Hull / Mathf.Max(1f, ShuttleTanks.HullCapacity));
+            CondBar(mid, "SHIELDS", $"{ShuttleTanks.Shields:0} / {ShuttleTanks.ShieldCapacity:0}", ShuttleTanks.ShieldCapacity > 0f ? ShuttleTanks.Shields / ShuttleTanks.ShieldCapacity : 0f);
+            CondBar(mid, "OXYGEN", o2Txt, o2);
+            CondBar(mid, "MAIN FUEL (flight)", $"{ShuttleTanks.Main:0} / {ShuttleTanks.MainCapacity:0}", ShuttleTanks.Main / Mathf.Max(0.01f, ShuttleTanks.MainCapacity));
+            CondBar(mid, "ROVER RESERVE", $"{ShuttleTanks.Reserve:0} / {ShuttleTanks.ReserveCapacity:0}", ShuttleTanks.ReserveCapacity > 0f ? ShuttleTanks.Reserve / ShuttleTanks.ReserveCapacity : 0f);
+
+            var rule = new VisualElement(); rule.style.height = 1; rule.style.marginTop = 10; rule.style.marginBottom = 8;
+            rule.style.backgroundColor = XenoarchPalette.Frame; mid.Add(rule);
+
+            string tether = flying && flight != null && flight.TetherRadiusMeters > 0f
+                ? $"{flight.DistanceToMothership / 1000.0:0.0} / {flight.TetherRadiusMeters / 1000f:0.0} km{(flight.OutsideTether ? "  ·  OUTSIDE" : flight.InTetherWarning ? "  ·  WARNING" : "")}"
+                : "— (docked or on the surface)";
+            Text(mid, $"Tether   {tether}");
+
+            string loc;
+            if (refuelRun && grass != null) loc = $"Grasshopper Refuel  ·  {grass.StageLabel()}";
+            else if (flying) loc = $"Flying{(string.IsNullOrEmpty(bodyName) ? "" : $" near {bodyName}")}, {flight.DistanceToMothership:0} m from {ShuttleFlight.MothershipName}";
+            else if (parked != null)
+            {
+                string fromShip = SeamlessSurface.Landed && TonysMoonLandedFrame.IsActive
+                    ? $", {Vector3.Distance(parked.position, TonysMoonLandedFrame.ShipContactWorld):0} m from the ship" : "";
+                loc = $"Parked{(string.IsNullOrEmpty(bodyName) ? "" : $" on {bodyName}")}{fromShip}";
+            }
+            else loc = "In the ship's shuttle bay";
+            Text(mid, $"Location   {loc}");
+
+            var rd = RoverDirector.Instance;
+            string g = rd == null || rd.Current == null ? "not deployed"
+                : $"{rd.Fuel:0} / {rd.FuelCapacity:0} u  ·  deployed{(RoverShuttleRefuel.LocksAny ? "  ·  REFUELING" : rd.ApronFilling ? "  ·  filling from the ship" : "")}";
+            Text(mid, $"Grasshopper   {g}");
+            Text(mid, ShuttleTanks.Extreme
+                ? "EXTREME PRESET ON (Studio: Grasshopper Refuel). Reserve refills from the ship tank when the shuttle docks or returns to the bay."
+                : "Reserve will refill from the ship tank when the shuttle docks or returns to the bay.", "xa-term__dim");
+        }
+
+        static void Chip(VisualElement parent, string text, bool active)
+        {
+            var c = new Label(text);
+            c.style.fontSize = 12; c.style.letterSpacing = 1;
+            c.style.paddingLeft = c.style.paddingRight = 10; c.style.paddingTop = c.style.paddingBottom = 3;
+            c.style.marginRight = 6; c.style.marginBottom = 4;
+            c.style.borderTopWidth = c.style.borderBottomWidth = c.style.borderLeftWidth = c.style.borderRightWidth = 1;
+            var bc = active ? XenoarchPalette.Highlight : XenoarchPalette.Frame;
+            c.style.borderTopColor = c.style.borderBottomColor = c.style.borderLeftColor = c.style.borderRightColor = bc;
+            c.style.backgroundColor = active ? XenoarchPalette.Button : XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.6f);
+            c.style.color = active ? XenoarchPalette.OnButton : XenoarchPalette.Text;
+            parent.Add(c);
+        }
+
+        static void CondBar(VisualElement parent, string label, string value, float fill01)
+        {
+            var head = new VisualElement(); head.style.flexDirection = FlexDirection.Row; head.style.justifyContent = Justify.SpaceBetween; head.style.marginTop = 6;
+            var l = new Label(label); l.style.fontSize = 13; l.style.color = XenoarchPalette.SecondaryText; l.style.letterSpacing = 1;
+            var v = new Label(value); v.style.fontSize = 13; v.style.color = XenoarchPalette.Text;
+            head.Add(l); head.Add(v); parent.Add(head);
+            var track = new VisualElement(); track.style.height = 16; track.style.marginTop = 2;
+            track.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDeep, 0.9f);
+            track.style.borderTopWidth = track.style.borderBottomWidth = track.style.borderLeftWidth = track.style.borderRightWidth = 1;
+            var fc = XenoarchPalette.A(XenoarchPalette.Frame, 0.8f);
+            track.style.borderTopColor = track.style.borderBottomColor = track.style.borderLeftColor = track.style.borderRightColor = fc;
+            var fill = new VisualElement(); fill.style.position = Position.Absolute; fill.style.left = 0; fill.style.top = 0; fill.style.bottom = 0;
+            fill01 = Mathf.Clamp01(fill01);
+            fill.style.width = Length.Percent(fill01 * 100f);
+            fill.style.backgroundColor = fill01 <= 0.2f ? XenoarchPalette.WarnText : XenoarchPalette.Heading;
+            track.Add(fill); parent.Add(track);
+        }
 
         /// <summary>Right-click menu: Inspect, Move, Split, Drop, Destroy, and Combine when the item is a puzzle piece.
         /// Shared with storage so every screen stays uniform. Destroy still goes through story-critical eligibility.</summary>

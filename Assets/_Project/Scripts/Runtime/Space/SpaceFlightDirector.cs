@@ -140,7 +140,10 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!aboard) _showSpaceAfterArrival = false;
 
             bool flying = x != null && (x.Ship.hasSpacePose || (Pilot != null && Pilot.Controlling) || _showSpaceAfterArrival);
-            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence && !SpaceArrivalGate.FtlPreloadActive);
+            // 1P FTL still hides the space view so the tunnel only shows through the windows. 3P must keep the
+            // chase camera and the exterior ship model up for the whole spool / jump / drop-out.
+            bool thirdPerson = Pilot != null && Pilot.Controlling && SpaceShipPilot.ThirdPerson;
+            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence && !SpaceArrivalGate.FtlPreloadActive && !thirdPerson);
             // t770: from the FTL midpoint the destination system is built (space layer culled, tunnel in front) so its
             // planets / close-ups are loaded by the time the drop-out flash reveals them.
 
@@ -158,6 +161,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public void CaptureOrbit(CelestialBodyDefinition body)
         {
             var x = X; if (x == null || body == null) return;
+            // t1052u: the flown shuttle never puts the MOTHERSHIP into an orbit capture / landed state (it holds its own orbit).
+            if (ShuttleFlight.OwnsFocus) { Debug.Log($"[Shuttle] CaptureOrbit({body.displayName}) ignored: the shuttle owns the focus, the mothership keeps its orbit hold."); return; }
             StoreShipPose();
             x.ArriveInOrbit(body);
             _seenBodyId = x.Ship.currentBodyId; _seenSystemId = x.Ship.currentSystemId;
@@ -167,10 +172,13 @@ namespace DMI.Xenoarch.SpaceFlight
             if (Settings.general.verboseLog) Debug.Log($"[Space] Orbit capture: {body.displayName}");
         }
 
-        /// <summary>Saves the current flight pose on ShipState (double position + rotation) and marks it as free flight.</summary>
-        public void StoreShipPose()
+        /// <summary>Saves the current flight pose on ShipState (double position + rotation) and marks it as free flight.
+        /// t1052u: ShipState is the MOTHERSHIP. While the flyable shuttle owns the focus (flying, landed, restoring) the focus is the
+        /// shuttle, so this is a no-op unless <paramref name="force"/> (used by the paths that put the mothership pose back).</summary>
+        public void StoreShipPose(bool force = false)
         {
             var x = X; if (x == null || _origin == null) return;
+            if (!force && ShuttleFlight.OwnsFocus) return;
             var p = _origin.Focus;
             x.Ship.hasSpacePose = true;
             x.Ship.spacePosX = p.x; x.Ship.spacePosY = p.y; x.Ship.spacePosZ = p.z;

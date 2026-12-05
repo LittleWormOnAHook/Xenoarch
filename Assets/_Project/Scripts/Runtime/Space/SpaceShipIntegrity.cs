@@ -87,7 +87,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (WreckInProgress) return false;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Pilot == null) return false;
-            if (d.Pilot.AutopilotActive || TonysMoonLanding.IsTouchedDown || TonysMoonLanding.IsDescending)
+            if (d.Pilot.AutopilotActive || TonysMoonLanding.AnyTouchedDown || TonysMoonLanding.IsDescending)
                 return false;
             if (Time.unscaledTime < _impactGraceUntil) return false;
             if (d.Mode != SpaceFlightMode.Flying) return false;

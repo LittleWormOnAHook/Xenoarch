@@ -24,7 +24,7 @@ Material:
   - _MASKMAP
   - _NORMALMAP_TANGENT_SPACE
   m_LightmapFlags: 2
-  m_EnableInstancingVariants: 0
+  m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap:
@@ -295,7 +295,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 0.261
+    - _Smoothness: 0.453
     - _SmoothnessRemapMax: 1
     - _SmoothnessRemapMin: 0.59389645
     - _SmoothnessTextureChannel: 0
@@ -342,18 +342,18 @@ Material:
     - _XDetailTiling: 1
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1
+    - _XEdgeWear: 1.07
     - _XEmissionIntensity: 1
-    - _XGrimeStrength: 1
+    - _XGrimeStrength: 1.47
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
     - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
+    - _XScratchDepth: 2.41
+    - _XScratchStrength: 0.64
     - _XSmoothRemapMax: 1
     - _XSmoothRemapMin: 0.255
-    - _XStainStrength: 1
+    - _XStainStrength: 0.97
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2
@@ -368,7 +368,7 @@ Material:
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.1581132, g: 0.16444944, b: 0.19999999, a: 1}
+    - _BaseColor: {r: 0.41948733, g: 0.42760798, b: 0.4641509, a: 1}
     - _Color: {r: 0.15811315, g: 0.1644494, b: 0.19999996, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}

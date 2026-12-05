@@ -224,8 +224,8 @@ namespace DMI.Xenoarch.Ship
                 UIState.ConsoleCursor = alt || CockpitFtlDisplays.ZoomBusy;
                 InteractionPromptHud.IdlePrompt = LookingAside ? PromptAside : PromptForward;
             }
-            // Flyable shuttle out: the player is "in the shuttle" (this seat is hidden behind the 3P view); no standing, no console.
-            if (!Transitioning && DMI.Xenoarch.SpaceFlight.ShuttleFlight.HoldsSeat) { InteractionPromptHud.IdlePrompt = "Shuttle"; return; }
+            // Flyable shuttle out: the player is "in the shuttle" (this seat is hidden behind the shuttle view); no standing, no console. Landed: ShuttleFlight handles E / Space (exit).
+            if (!Transitioning && DMI.Xenoarch.SpaceFlight.ShuttleFlight.HoldsSeat) { InteractionPromptHud.IdlePrompt = DMI.Xenoarch.SpaceFlight.ShuttleFlight.SeatPrompt; return; }
             if (Transitioning || !_player.InputEnabled || UIState.BlocksGameplay || UIState.FlightInputCaptured || Time.unscaledTime - _seatedAt < 0.35f) return;
             bool space = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
             bool e = _input != null && _input.InteractPressed;

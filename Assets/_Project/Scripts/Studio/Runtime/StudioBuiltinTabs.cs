@@ -21,7 +21,7 @@ namespace DMI.Xenoarch.Studio
         {
             "general", "ion", "sublight", "ftl", "emergencyFuel", "alertLights", "scale", "cameras", "keys", "thrusters",
             "thrusterAudio", "targeting", "docking", "stations", "asteroids", "shields", "hull", "solarHeat", "postProcess",
-            "reveal", "hud", "planetMesh", "approachScale", "starTracers", "arrivalHold", "planetaryCollision", "shuttle",
+            "reveal", "hud", "planetMesh", "approachScale", "starTracers", "arrivalHold", "planetaryCollision", "shuttle", "roverRefuel",
         };
 
         public static void RegisterAll()
@@ -43,6 +43,7 @@ namespace DMI.Xenoarch.Studio
             Sfs(flight, "Scale", "scale");
             Sfs(flight, "Keys", "keys");
             Sfs(flight, "Shuttle Flight", "shuttle");
+            Sfs(flight, "Grasshopper Refuel", "roverRefuel");
 
             const string ship = "Ship Systems";
             Sfs(ship, "Hull", "hull");
@@ -63,6 +64,7 @@ namespace DMI.Xenoarch.Studio
             Scene(ship, "Console Screens: NAV + SYSTEMS", "DMI.Xenoarch.Ship.CockpitFtlDisplays", "Refresh intervals for the two FTL console screens (idle 5 s by default; live interval during a jump).");
             Scene(ship, "Console Screens: SPEED + GALAXY", "DMI.Xenoarch.Ship.HelmAuxDisplays", "Refresh intervals for the speed and galaxy console screens.");
             Scene(ship, "Shuttle Lift", "DMI.Xenoarch.Ship.ShuttleLift", null);
+            Scene(ship, "Seated Flight Mode", "DMI.Xenoarch.Ship.ShipSeatedFlightMode", "Cuts rendered polygons, lights and colliders while the pilot has the helm (3P chase and 1P cockpit), restores everything on release. Live tris / draw-call counters and an ON/OFF A/B test.");
 
             // ---- 2. Landing ----------------------------------------------------------------------------------
             const string landing = "Landing & Approach";

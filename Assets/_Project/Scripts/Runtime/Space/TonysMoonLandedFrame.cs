@@ -46,6 +46,104 @@ namespace DMI.Xenoarch.SpaceFlight
             return true;
         }
 
+        // ---------------------------------------------------------------- t1052u: the flown SHUTTLE on foot
+        // The mothership frame (Begin) poses the moon under Mark_1's landing feet, which made the mothership look landed whenever the
+        // shuttle touched down. The shuttle gets its own mode of the same machinery: the moon is posed into the Ship_Starter world under a
+        // VIRTUAL contact point above the mothership interior (the interior is buried, never clips the terrain), the shuttle is a visual
+        // stand-in at its parked body-local pose, and the walking player stands beside it. Local up = +Y (the touchdown levelled the shuttle).
+        bool _shuttle;
+        /// <summary>The frame is serving the flown shuttle on foot (not the mothership).</summary>
+        public static bool IsShuttleMode => Instance != null && Instance._shuttle;
+        const string ExitAnchor = "shuttle-exit";
+
+        /// <summary>Starts the shuttle's on-foot frame (moon into the ship scene under a virtual contact point). False with a reason if it can't.</summary>
+        public static bool BeginShuttle(float dropMetres, out string why)
+        {
+            why = null;
+            if (Instance != null)
+            {
+                if (Instance._shuttle) return true;
+                why = "the mothership's landed frame is active";
+                return false;
+            }
+            var d = SpaceFlightDirector.Instance;
+            if (d == null || d.Origin == null || d.Builder == null || d.CameraRig == null) { why = "the space view isn't ready"; return false; }
+            if (TonysMoonPlanetForgeHook.CloseUpRoot == null) { why = "the moon surface isn't loaded"; return false; }
+            var fpc = Object.FindAnyObjectByType<FirstPersonController>();
+            if (fpc == null) { why = "no player rig"; return false; }
+            var ship = FindShip();
+            var refPos = ship != null ? ship.position : fpc.transform.position;
+            var go = new GameObject("[Tony's Moon Shuttle Frame]");
+            go.hideFlags = HideFlags.DontSave;
+            var f = go.AddComponent<TonysMoonLandedFrame>();
+            f._shuttle = true;
+            f._ship = ship;
+            f._fpc = fpc;
+            var s = SpaceFlightSettings.Active;
+            if (s != null) f._spaceLayer = s.general.spaceLayer;
+            f._walkLayer = f.ChooseWalkLayer();
+            f._contact = refPos + Vector3.up * Mathf.Max(100f, dropMetres);
+            f._feet.Clear();
+            f._feet.Add(f._contact);
+            f._hull = new Bounds(new Vector3(1e6f, 1e6f, 1e6f), Vector3.zero);   // never "aboard Mark_1": gravity is the moon's the moment the player stands
+            f._deckY = f._contact.y;
+            Instance = f;
+            f.Attach();
+            if (!f._attached)
+            {
+                End();
+                why = "the moon couldn't be posed into the scene";
+                return false;
+            }
+            Debug.Log($"[Shuttle] Surface frame up: virtual contact {f._contact} ({dropMetres:0} m above the mothership interior), walk layer {f._walkLayer}.");
+            return true;
+        }
+
+        /// <summary>Collision under the shuttle's site is baked and the moon is seated on it (the frame's ground snap has run).</summary>
+        public static bool ShuttleSiteReady()
+        {
+            var f = Instance;
+            if (f == null || !f._shuttle || !f._attached || f._local == null || !f._local.Ready) return false;
+            if (!f._grounded) return false;
+            f._snaps = Mathf.Max(f._snaps, 6);   // freeze the moon: it must not be re-seated under a stand-in or the player
+            return true;
+        }
+
+        /// <summary>The shuttle surface frame is up but collision or the ground snap is still cooking — keep waiting rather than reseating.</summary>
+        public static bool ShuttleSiteStillLoading()
+        {
+            var f = Instance;
+            if (f == null || !f._shuttle || !f._attached) return false;
+            if (f._local == null || !f._local.Ready) return true;
+            return !f._grounded;
+        }
+
+        /// <summary>Ground under a Ship_Starter-world point (cooks a collision patch there first). <paramref name="slope"/> = normal·up.</summary>
+        public static bool TryGroundAt(Vector3 world, out Vector3 ground, out float slope)
+        {
+            ground = default; slope = 0f;
+            var f = Instance;
+            if (f == null || !f._attached || f._local == null) return false;
+            if (!f._local.EnsureGroundNow(world, ExitAnchor)) return false;
+            if (!f._local.Ready) return false;
+            var up = f._up;
+            if (!f._local.RaycastPatches(new Ray(world + up * 40f, -up), 120f, out var hit)) return false;
+            ground = hit.point;
+            slope = Vector3.Dot(hit.normal, up);
+            return true;
+        }
+
+        /// <summary>Metres from the feet down to the collision patch below (+ = above it). False when no patch is under the feet.</summary>
+        public static bool FeetGap(Vector3 feet, out float gap)
+        {
+            gap = 0f;
+            var f = Instance;
+            if (f == null || !f._attached || f._local == null || !f._local.Ready) return false;
+            if (!f._local.RaycastPatches(new Ray(feet + f._up * 3f, -f._up), 60f, out var hit)) return false;
+            gap = Vector3.Dot(feet - hit.point, f._up);
+            return true;
+        }
+
         const string SiteAnchor = "ship-site";
         const float ExtraFarClip = 12000f;
 
@@ -132,6 +230,13 @@ namespace DMI.Xenoarch.SpaceFlight
             var f = Instance;
             if (f == null) return;
             Instance = null;
+            if (f._shuttle)
+            {
+                ShuttleFlight.DestroySurfaceStandIn();
+                var dd = SpaceFlightDirector.Instance;
+                if (dd != null && dd.Builder != null) dd.Builder.ShowShipModel(true);   // the shuttle's 3P model returns with the space view
+                Debug.Log("[Shuttle] Surface frame ended.");
+            }
             f.Detach();
             f.RestoreGravity();
             if (f._local != null) f._local.RemoveAnchor(SiteAnchor);
@@ -201,7 +306,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _local.CollisionLayer = _walkLayer;
                 // t789: the patches must live in the PLAYER's physics scene (the space scene has its own), or the
                 // CharacterController / Physics.Raycast can never touch them.
-                var physScene = _fpc != null ? _fpc.gameObject.scene : _ship.gameObject.scene;
+                var physScene = _fpc != null ? _fpc.gameObject.scene : _ship != null ? _ship.gameObject.scene : UnityEngine.SceneManagement.SceneManager.GetActiveScene();
                 _local.HostPatchesInScene(physScene);
                 Debug.Log($"[Xenoarch] Landed frame: collision patches hosted in physics scene '{physScene.name}' (planet frame scene '{(_local.Frame != null ? _local.Frame.gameObject.scene.name : "?")}').");
                 if (_fpc != null)
@@ -237,6 +342,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _local.CollisionLayer = -1;
                 _local.RemoveAnchor(PlanetaryLocalCollider.PlayerAnchor);
                 _local.RemoveAnchor(SiteAnchor);
+                _local.RemoveAnchor(ExitAnchor);
             }
             RestoreSun();
             if (_viewCam != null) { _viewCam.farClipPlane = _farBefore; _viewCam = null; }
@@ -286,9 +392,14 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.CameraRig == null) return;
-            if (!TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsDescending) { End(); return; }
+            if (_shuttle)
+            {
+                if (!TonysMoonLanding.ShuttleTouchedDown) { End(); return; }
+            }
+            else if (!TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsDescending) { End(); return; }
             // F2 3P at the helm draws the space layer only: hand the moon back to the space view until 1P returns.
-            bool want = !d.CameraRig.ThirdPerson;
+            // The shuttle's frame only exists while the player is on foot beside it, so it stays attached.
+            bool want = _shuttle || !d.CameraRig.ThirdPerson;
             if (want != _attached) { if (want) Attach(); else Detach(); }
             if (!_attached) { UpdateGravity(); return; }
             if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }

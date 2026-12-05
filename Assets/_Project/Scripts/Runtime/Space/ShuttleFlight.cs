@@ -1,10 +1,15 @@
-using System.Collections;
+﻿using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Interaction;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.Player;
+using DMI.Xenoarch.Scenes;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.UI;
+using DMI.Xenoarch.World;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.SpaceFlight
@@ -15,25 +20,105 @@ namespace DMI.Xenoarch.SpaceFlight
     /// drop-out hold) covers the screen with the normal loading screen, stashes where the player stood, keeps the
     /// mothership at its held pose (a static exterior copy in the space scene), and spawns the shuttle below it toward
     /// the body. The player sits at the helm seat (hidden) and flies the shuttle through the same pilot, cameras and
-    /// targeting as the ship, 3P chase only, on the shuttle's own ion profile (SpaceFlightSettings.shuttle).
+    /// targeting as the ship, in the 3P chase view or the cockpit view (V, remembered), on the shuttle's own ion profile
+    /// (SpaceFlightSettings.shuttle).
     /// G within dock range of the mothership docks: reverse load screen, the mothership pose comes back and the player
     /// stands exactly where they were. G elsewhere lands as before (Tony's Moon auto-land; shuttle descent scene on
     /// planets with landing zones). Sublight / FTL answer ACCESS DENIED.
+    /// Landed (Tony's Moon auto-land): R takes / hands back the controls, E or Space leaves the seat onto clear ground
+    /// beside the shuttle (<see cref="TonysMoonVisit"/>, local up), E on the shuttle (or its beacon) boards again and takes the
+    /// controls so G lifts off. The bay shuttle stays hidden for the whole mission (no duplicate while it is parked out).
     /// Phase 3 hooks (not acting yet): <see cref="TetherRadiusMeters"/>, <see cref="DistanceToMothership"/>,
     /// <see cref="OutsideTether"/>, mission oxygen, <see cref="OxygenDepleted"/>.
     /// </summary>
     [DefaultExecutionOrder(150)]
-    public sealed class ShuttleFlight : MonoBehaviour
+    public sealed partial class ShuttleFlight : MonoBehaviour
     {
         public enum Phase { InShip = 0, Launching = 1, Piloting = 2, Landed = 3, Docking = 4 }
 
         public static ShuttleFlight Instance { get; private set; }
         /// <summary>The flyable shuttle is out (from the end of the launch swap to the start of the dock swap).</summary>
         public static bool Active => Instance != null && Instance._active;
+        /// <summary>t1052u: the shuttle owns the space focus (flying, landed, or being restored). While true the focus pose is the SHUTTLE's, so
+        /// <see cref="SpaceFlightDirector.StoreShipPose"/> / CaptureOrbit must not write it onto the mothership's ShipState.</summary>
+        public static bool OwnsFocus => Instance != null && (Instance._restoring || (Instance._active && Instance._useShuttleModel));
         /// <summary>Launch or dock swap is running behind the load screen.</summary>
         public static bool Busy => Instance != null && Instance._busy;
-        /// <summary>The player stays in the (hidden) helm seat while the shuttle is out or swapping.</summary>
-        public static bool HoldsSeat => Active || Busy;
+        /// <summary>The player is in the shuttle seat (flying or landed). False on foot and aboard the mothership with the shuttle parked out, so walking and Grasshopper Refuel stay legal.</summary>
+        public static bool HoldsSeat => Busy || InSeat;
+
+        /// <summary>Authored nose of the Mark_2 shuttle prefab is -Z (cockpit glass and dash at -Z, tail fins and rear gear at +Z).
+        /// The flown copy is turned this far about Y so its real nose is the flight forward (+Z); Studio modelYawOffset adds to it.</summary>
+        public const float PrefabNoseYaw = 180f;
+        /// <summary>Engine nozzle objects of the Mark_2 prefab (inactive there; the 3P copy runs and re-aims them).</summary>
+        public const string NozzleName = "Afterburner";
+
+        const string FirstPersonPref = "xa.shuttle.firstPerson";
+        static int s_firstPerson = -1;   // cached PlayerPrefs value (-1 = not read yet)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() => s_firstPerson = -1;
+
+        /// <summary>Cockpit (first person) view in the shuttle, toggled with V; the last view is remembered across flights and sessions.</summary>
+        public static bool FirstPerson
+        {
+            get { if (s_firstPerson < 0) s_firstPerson = PlayerPrefs.GetInt(FirstPersonPref, 0) == 1 ? 1 : 0; return s_firstPerson == 1; }
+            set { s_firstPerson = value ? 1 : 0; PlayerPrefs.SetInt(FirstPersonPref, s_firstPerson); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>The player is seated at the helm seat of an active shuttle mission (flying or landed, not out on foot).</summary>
+        public static bool InSeat => Active && CockpitSeat.Occupied != null && !TonysMoonVisit.IsActive;
+
+        /// <summary>The shuttle has touched down on a surface body (Tony's Moon). Its model is <see cref="SpaceSystemBuilder.ShipModel"/>, or a refuel stand-in while borrowed.</summary>
+        public static bool ParkedOnSurface
+        {
+            get
+            {
+                var me = Instance;
+                if (me != null && me._useShuttleModel && TonysMoonLanding.ShuttleTouchedDown) return true;
+                return me != null && me.Mission != null && me.Mission.parkedOut && PlayerOnFootNearParked(40f);
+            }
+        }
+
+        /// <summary>Hook for the Grasshopper Refuel surface-park path: the parked shuttle's model (a visual copy in the space scene) while it
+        /// sits on a surface body. False when no shuttle is parked out.</summary>
+        public static bool TryGetParkedSurfaceShuttle(out Transform model)
+        {
+            model = null;
+            var me = Instance;
+            var d = D;
+            if (me != null && me._recallFlyer != null) { model = me._recallFlyer.transform; return true; }
+            if (me != null && me._surfaceStandIn != null) { model = me._surfaceStandIn.transform; return true; }   // on foot beside it: the stand-in in the ship scene
+            if (me != null && me._refuelStandIn != null) { model = me._refuelStandIn.transform; return true; }
+            if (me != null && me._useShuttleModel && TonysMoonLanding.ShuttleTouchedDown)
+            {
+                model = d != null && d.Builder != null ? d.Builder.ShipModel : null;
+                return model != null;
+            }
+            return false;
+        }
+
+        /// <summary>The bay shuttle must not be shown while the flyable one is out (flying, parked on a surface, or swapping).</summary>
+        public static bool BayShuttleHidden
+        {
+            get
+            {
+                if (Active || Busy) return true;
+                var m = Instance != null ? Instance.Mission : XenoarchRuntime.Session?.Exploration?.Ship?.shuttleMission;
+                return m != null && m.parkedOut;
+            }
+        }
+
+        const string ParkedKind = "parkedShuttle";
+
+        /// <summary>Seat prompt while the shuttle holds the seat (the pilot appends "R: Take the controls").</summary>
+        public static string SeatPrompt
+        {
+            get
+            {
+                var d = D; var p = d != null ? d.Pilot : null;
+                if (ParkedOnSurface && !TonysMoonVisit.IsActive && !Busy && (p == null || !p.Controlling)) return "E: Exit shuttle";
+                return "Shuttle";
+            }
+        }
         public static string MothershipName
         {
             get { var def = X != null ? X.ShipDefinition : null; return def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : "mothership"; }
@@ -43,7 +128,8 @@ namespace DMI.Xenoarch.SpaceFlight
         static SpaceFlightDirector D => SpaceFlightDirector.Instance;
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
 
-        bool _active, _busy, _useShuttleModel, _motherStored;
+        bool _active, _busy, _useShuttleModel, _motherStored, _restoring, _restoreTried, _refuelBorrowed;
+        GameObject _refuelStandIn;
         GameObject _mother;
         SpaceAnchor _motherAnchor;
         float _motherRadius = 40f;
@@ -77,7 +163,11 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
+            if (!SceneLoader.ReadyGates.Contains(RestoreBusyStatus)) SceneLoader.ReadyGates.Add(RestoreBusyStatus);
+            PlacedWorldDirector.Register(ParkedKind, SpawnParkedVisual);
         }
+
+        static string RestoreBusyStatus() => Instance != null && Instance._restoring ? "Restoring parked shuttle" : null;
 
         void OnDestroy() { if (Instance == this) Instance = null; }
 
@@ -96,7 +186,7 @@ namespace DMI.Xenoarch.SpaceFlight
             prefab = s.shuttle.shuttlePrefabOverride != null ? s.shuttle.shuttlePrefabOverride : def != null ? def.shuttlePrefab : null;
             if (prefab == null) return false;
             scale = s.shuttle.modelScale > 0.001f ? s.shuttle.modelScale : def != null && def.shuttleScale > 0.01f ? def.shuttleScale : 1f;
-            yaw = s.shuttle.modelYawOffset;
+            yaw = PrefabNoseYaw + s.shuttle.modelYawOffset;
             return true;
         }
 
@@ -112,10 +202,12 @@ namespace DMI.Xenoarch.SpaceFlight
             return true;
         }
 
-        /// <summary>R while flying the shuttle: no walkable cabin in space, so the helm stays taken. True = blocked.</summary>
+        /// <summary>R while flying the shuttle: no walkable cabin in space, so the helm stays taken. True = blocked.
+        /// Touched down on a surface body, R is free: it hands the controls back and E leaves the seat.</summary>
         public static bool BlocksHelmRelease()
         {
             if (!Active) return false;
+            if (TonysMoonLanding.ShuttleTouchedDown && !Busy) return false;
             if (Time.unscaledTime >= Instance._helmToastAt)
             {
                 Instance._helmToastAt = Time.unscaledTime + 2f;
@@ -124,24 +216,90 @@ namespace DMI.Xenoarch.SpaceFlight
             return true;
         }
 
-        // v1 saves "as docked": the mothership pose and no mission; the player is saved at the seat exit (= where they stood).
-        bool _saveSwap;
+        // Mid-flight saves "as docked": mothership pose, shuttle back in the bay, player where they stood aboard.
+        // Parked-on-surface saves keep the shuttle on the body (body-local pose, tanks, bay empty) and the player where they were.
+        bool _saveSwap, _sLocSwap;
+        Vector3 _sLocPos; float _sLocYaw;
         bool _sHasPose, _sLanded, _sDocked, _sDeployed; double _sx, _sy, _sz; Quaternion _sRot; int _sMode, _sPhase; string _sBody;
 
         public static void BeginSave()
         {
             var me = Instance; var x = X;
-            if (me == null || x == null || !me._active) return;
+            if (me == null || x == null) return;
             var sh = x.Ship; var m = me.Mission;
+            if (m == null) return;
+            bool recalling = me._recalling;
+            bool parked = !recalling && (m.parkedOut || (me._active && me._useShuttleModel && TonysMoonLanding.ShuttleTouchedDown));
+            if (!me._active && !parked && !recalling) return;
             me._saveSwap = true;
+            var loc = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Location : null;
+            me._sParkedOut = m.parkedOut;
+            me._sParkedBodyId = m.parkedBodyId;
+            me._sParkedPlaceId = m.parkedPlaceId;
+            me._sParkedSeated = m.parkedSeated;
+            me._sHasParkedPlayerPose = m.hasParkedPlayerPose;
+            if (recalling)
+            {
+                // A save mid-recall resolves to docked in the bay.
+                if (loc != null && m.hasReturnPose)
+                {
+                    me._sLocSwap = true; me._sLocPos = loc.position; me._sLocYaw = loc.yaw;
+                    loc.position = m.returnPosition; loc.yaw = m.returnYaw;
+                }
+                m.parkedOut = false;
+                m.parkedSeated = false;
+                m.hasParkedPlayerPose = false;
+                m.parkedPlaceId = null;
+            }
+            else if (parked)
+            {
+                if (me._useShuttleModel && !TonysMoonLandedFrame.IsAttached) me.CaptureParkedPose();   // on foot the pose is frozen (space and ship worlds differ)
+                m.parkedOut = true;
+                m.deployed = true;
+                m.phase = (int)Phase.Landed;
+                m.parkedSeated = me._useShuttleModel && InSeat && !TonysMoonVisit.IsActive;
+                if (TonysMoonVisit.IsActive || TonysMoonLandedFrame.IsShuttleMode) me.CapturePlayerSurfacePose();
+                else if (!me._useShuttleModel) { /* already aboard the mothership: keep the player's ship-side pose */ }
+                else m.hasParkedPlayerPose = false;
+                if (m.parkedSeated && loc != null && D != null && D.Origin != null)
+                {
+                    me._sLocSwap = true; me._sLocPos = loc.position; me._sLocYaw = loc.yaw;
+                    loc.position = D.Origin.FocusWorld; loc.yaw = D.Origin.FocusRotation.eulerAngles.y;
+                }
+                else if (TonysMoonLandedFrame.IsShuttleMode && loc != null && me._haveSeatPos)
+                {
+                    // On foot beside the shuttle the player stands in the surface frame (far above the ship interior): save the seat as the
+                    // fallback location so a failed surface restore can never drop them into the void.
+                    me._sLocSwap = true; me._sLocPos = loc.position; me._sLocYaw = loc.yaw;
+                    loc.position = me._seatPos; loc.yaw = me._seatRot.eulerAngles.y;
+                }
+            }
+            else
+            {
+                if (loc != null && m.hasReturnPose)
+                {
+                    me._sLocSwap = true; me._sLocPos = loc.position; me._sLocYaw = loc.yaw;
+                    loc.position = m.returnPosition; loc.yaw = m.returnYaw;
+                }
+                m.parkedOut = false;
+                m.parkedSeated = false;
+                m.hasParkedPlayerPose = false;
+                m.parkedPlaceId = null;
+            }
             me._sHasPose = sh.hasSpacePose; me._sLanded = sh.landed; me._sDocked = sh.docked; me._sMode = sh.spaceMode; me._sBody = sh.currentBodyId;
             me._sx = sh.spacePosX; me._sy = sh.spacePosY; me._sz = sh.spacePosZ; me._sRot = sh.spaceRotation;
             me._sDeployed = m.deployed; me._sPhase = m.phase;
-            sh.hasSpacePose = m.motherHadSpacePose;
-            sh.spacePosX = m.motherX; sh.spacePosY = m.motherY; sh.spacePosZ = m.motherZ; sh.spaceRotation = m.motherRotation;
-            sh.landed = false; sh.docked = false; sh.spaceMode = (int)SpaceFlightMode.Parked;
-            if (!string.IsNullOrEmpty(m.bodyId)) sh.currentBodyId = m.bodyId;
-            m.deployed = false; m.phase = (int)Phase.InShip;
+            bool swapShipToMother = recalling || (!parked && me._active) || (parked && me._useShuttleModel);
+            if (recalling) swapShipToMother = false;   // already aboard the mothership
+            if (parked && !me._useShuttleModel) swapShipToMother = false;
+            if (swapShipToMother)
+            {
+                sh.hasSpacePose = m.motherHadSpacePose;
+                sh.spacePosX = m.motherX; sh.spacePosY = m.motherY; sh.spacePosZ = m.motherZ; sh.spaceRotation = m.motherRotation;
+                sh.landed = false; sh.docked = false; sh.spaceMode = (int)SpaceFlightMode.Parked;
+                if (!string.IsNullOrEmpty(m.bodyId)) sh.currentBodyId = m.bodyId;
+            }
+            if (recalling || !parked) { m.deployed = false; m.phase = (int)Phase.InShip; }
         }
 
         public static void EndSave()
@@ -149,10 +307,21 @@ namespace DMI.Xenoarch.SpaceFlight
             var me = Instance; var x = X;
             if (me == null || x == null || !me._saveSwap) return;
             me._saveSwap = false;
+            if (me._sLocSwap)
+            {
+                me._sLocSwap = false;
+                var loc = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Location : null;
+                if (loc != null) { loc.position = me._sLocPos; loc.yaw = me._sLocYaw; }
+            }
             var sh = x.Ship; var m = me.Mission;
             sh.hasSpacePose = me._sHasPose; sh.landed = me._sLanded; sh.docked = me._sDocked; sh.spaceMode = me._sMode; sh.currentBodyId = me._sBody;
             sh.spacePosX = me._sx; sh.spacePosY = me._sy; sh.spacePosZ = me._sz; sh.spaceRotation = me._sRot;
             m.deployed = me._sDeployed; m.phase = me._sPhase;
+            m.parkedOut = me._sParkedOut;
+            m.parkedBodyId = me._sParkedBodyId;
+            m.parkedPlaceId = me._sParkedPlaceId;
+            m.parkedSeated = me._sParkedSeated;
+            m.hasParkedPlayerPose = me._sHasParkedPlayerPose;
         }
 
         // ---------------------------------------------------------------- launch
@@ -164,6 +333,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = S; var x = X; var d = D;
             if (!s.general.enabled || s.shuttle == null || !s.shuttle.enabled) { reason = "flyable shuttle is off (Studio: Shuttle Flight)"; return false; }
             if (_active || _busy) { reason = "already out"; return false; }
+            if (Mission != null && Mission.parkedOut) { reason = "the shuttle is parked on the surface — Recall it from Inventory"; return false; }
             var session = XenoarchRuntime.Session;
             if (x == null || session == null || !session.AboardShip || SceneManager.GetActiveScene().name != SceneNames.ShipStarter) { reason = "board the ship first"; return false; }
             if (Scenes.SceneLoader.Busy) { reason = "busy"; return false; }
@@ -242,7 +412,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // Space view at the mothership's held pose (classic park when it had none); the stored pose keeps it shown.
             if (!d.SpaceViewShown) d.ShowSpaceView();
-            d.StoreShipPose();
+            d.StoreShipPose(true);   // the mothership's held pose (the focus is still the mothership here)
             yield return null;
             var o = d.Origin;
             if (o == null || d.Builder == null) { Abort(player, "space view unavailable"); yield break; }
@@ -281,8 +451,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!seated && !seat.Sit(player, () => seated = true)) { Abort(player, "the helm seat is taken"); yield break; }
             for (float t = 0f; !seated && t < 5f; t += Time.unscaledDeltaTime) yield return null;
             if (!seated) { Abort(player, "could not sit at the helm"); yield break; }
-            d.StoreShipPose();
-            d.Pilot.TakeControls();
+            d.Pilot.TakeControls();   // (no StoreShipPose: the focus is the shuttle now, the mothership pose stays at its orbit hold)
             if (!d.Pilot.Controlling) { Abort(player, "flight controls unavailable"); yield break; }
             m.phase = (int)Phase.Piloting;
             x.NotifyChanged();
@@ -327,8 +496,10 @@ namespace DMI.Xenoarch.SpaceFlight
             if (m != null) m.phase = (int)Phase.Docking;
             yield return null;
             if (d != null && d.Pilot != null) { d.Pilot.HaltMotion(); d.Pilot.ReleaseControls(); }
+            DMI.Xenoarch.Ship.ShipInteriorSleeper.Wake("dock");
             RestoreMothership(d);
             if (m != null && S.shuttle.refillOnDock) m.oxygen01 = 1f;
+            ShuttleTanks.RefillFromShip("dock");   // Anthony, 4 Dec 2026: main first, then the rover reserve, 1:1 from the ship tank
             var player = PlayerRigLocator.Find() as FirstPersonController;
             ReturnPlayer(player, respawn ? ShipTravel.ShipSpawnShuttleBay : null);
             EndMission(d);
@@ -361,7 +532,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 d.Origin.ResetTo(MothershipPosition);
                 d.Origin.FocusRotation = m.motherRotation;
-                d.StoreShipPose();
+                d.StoreShipPose(true);
             }
             else
             {
@@ -396,7 +567,16 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var m = Mission; var x = X;
             _active = false; _useShuttleModel = false; _busy = false; _motherStored = false;
-            if (m != null) { m.deployed = false; m.phase = (int)Phase.InShip; m.autoReturnLeft = 0f; m.outsideSeconds = 0f; }
+            _recalling = false; _returning = false;
+            DestroyRecallFlyer();
+            _boarding = false; _exiting = false; _haveSeatPos = false; _gearModel = null; _gearApplied = -1; _gear.Clear();
+            DestroySurfaceStandIn();
+            if (TonysMoonLanding.ShuttleTouchedDown) TonysMoonLanding.ClearTouchedDown();
+            if (m != null)
+            {
+                m.deployed = false; m.phase = (int)Phase.InShip; m.autoReturnLeft = 0f; m.outsideSeconds = 0f;
+                ClearParkedRecord(m);
+            }
             if (d != null && d.Builder != null) d.Builder.DiscardShipModel();
             DestroyMother();
             x?.NotifyChanged();
@@ -406,45 +586,80 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void Update()
         {
+            TickRecallInput();
             var x = X;
             if (x != null && x.Ship != _seenShip)
             {
                 _seenShip = x.Ship;
-                // New game / load while a mission was live in memory, or an older state that still says deployed: complete to the ship.
-                if (_active && !_busy) { _active = false; _useShuttleModel = false; DestroyMother(); HideBay(false); }
+                // New game / load: drop any live copy, then restore a parked shuttle or complete a mid-flight leftover to the ship.
+                if (_active && !_busy) { _active = false; _useShuttleModel = false; DestroyMother(); }
                 var m = Mission;
-                if (m != null && m.deployed && !_active && !_busy)
+                _restoreTried = false;
+                RepairMothershipLanded(x, m);
+                if (m != null && m.parkedOut) BeginRestoreParked();
+                else
                 {
-                    x.Ship.spacePosX = m.motherX; x.Ship.spacePosY = m.motherY; x.Ship.spacePosZ = m.motherZ; x.Ship.spaceRotation = m.motherRotation;
-                    x.Ship.hasSpacePose = m.motherHadSpacePose;
-                    m.deployed = false; m.phase = (int)Phase.InShip;
+                    HideBay(false);
+                    if (m != null && m.deployed && !_active && !_busy)
+                    {
+                        x.Ship.spacePosX = m.motherX; x.Ship.spacePosY = m.motherY; x.Ship.spacePosZ = m.motherZ; x.Ship.spaceRotation = m.motherRotation;
+                        x.Ship.hasSpacePose = m.motherHadSpacePose;
+                        m.deployed = false; m.phase = (int)Phase.InShip;
+                    }
                 }
             }
-            if (!_active || _busy) return;
+            if (_restoring) return;
+            if (!_active || _busy)
+            {
+                var pending = Mission;
+                if (pending != null && pending.parkedOut && !_restoring && !_restoreTried) BeginRestoreParked();
+                return;
+            }
             var session = XenoarchRuntime.Session;
             bool aboard = session != null && session.AboardShip && SceneManager.GetActiveScene().name == SceneNames.ShipStarter;
             var d = D;
             if (!aboard || d == null)
             {
-                // Left the ship scene some other way (menu, load): put the mothership back and end quietly.
+                // Left the ship scene: keep a parked-out record (the shuttle stays on the body), otherwise end the mission.
+                var left = Mission;
+                if (left != null && left.parkedOut)
+                {
+                    if (_useShuttleModel && !TonysMoonLandedFrame.IsAttached) CaptureParkedPose();
+                    if (TonysMoonLanding.ShuttleTouchedDown) TonysMoonLanding.ClearTouchedDown();
+                    DestroySurfaceStandIn();
+                    _active = false; _useShuttleModel = false;
+                    DestroyMother();
+                    if (d != null && d.Builder != null) d.Builder.DiscardShipModel();
+                    HideBay(true);
+                    return;
+                }
                 RestoreMothership(d);
                 EndMission(d);
                 return;
             }
             var mm = Mission;
+            if (mm != null && mm.parkedOut && !_useShuttleModel)
+            {
+                // Aboard the mothership with the shuttle still parked on a body: don't treat this as a takeoff.
+                HideBay(true);
+                return;
+            }
             if (mm != null)
             {
-                var want = TonysMoonLanding.IsTouchedDown ? Phase.Landed : Phase.Piloting;
+                var want = TonysMoonLanding.ShuttleTouchedDown ? Phase.Landed : Phase.Piloting;
+                if (mm.phase == (int)Phase.Landed && want == Phase.Piloting && mm.phase != (int)Phase.Docking) ClearParkedRecord(mm);
                 if (mm.phase != (int)want && mm.phase != (int)Phase.Docking) mm.phase = (int)want;
             }
+            TickLanded();
         }
 
         void LateUpdate()
         {
+            DMI.Xenoarch.Ship.ShipInteriorSleeper.Tick();
             if (!_active) return;
             var d = D;
             if (d == null || d.Origin == null || d.Builder == null) return;
-            if (_mother == null) SpawnMother(d, S);
+            if (_useShuttleModel && _mother == null) SpawnMother(d, S);
             if (_motherAnchor != null)
             {
                 _motherAnchor.position = MothershipPosition;
@@ -452,6 +667,869 @@ namespace DMI.Xenoarch.SpaceFlight
                 var m = Mission;
                 if (m != null) _mother.transform.rotation = m.motherRotation;
             }
+            if (_useShuttleModel) ShuttleWings.TickFlown();
+        }
+
+        // ---------------------------------------------------------------- landed: gear, exit, re-board (Anthony, 4 Dec 2026)
+
+        bool _boarding;
+        int _gearApplied = -1;
+        Transform _gearModel;
+        readonly System.Collections.Generic.List<Transform> _gear = new System.Collections.Generic.List<Transform>();
+        FirstPersonController _exitInputOwner;
+        IInteractionInput _exitInput;
+
+        bool _exiting, _haveSeatPos, _standingOk, _surfaceStoodOnce;
+        float _exitStartedAt;
+        Vector3 _seatPos; Quaternion _seatRot;
+        GameObject _surfaceStandIn, _surfaceBlocker;
+        float _noGroundSince = -1f, _nextSurfaceWatch, _surfaceWatchArmedAt = -1f;
+        static float s_surfaceEntryAt = -10f;
+        /// <summary>Stepping out / re-boarding is running (fade, surface load, seat swap).</summary>
+        public static bool Exiting => Instance != null && (Instance._exiting || Instance._boarding);
+        /// <summary>Just stepped out: the board prompt ignores the very key press that opened the hatch.</summary>
+        public static bool JustSteppedOut => Time.unscaledTime - s_surfaceEntryAt < 0.75f;
+        /// <summary>The shuttle's on-foot surface frame has the stand-in up (the player may be outside).</summary>
+        public static bool SurfaceStandInUp => Instance != null && Instance._surfaceStandIn != null;
+
+        /// <summary>A mothership ShipState saved while the shuttle touched down (before the shuttle/mothership separation) can say "the ship is
+        /// landed here" with the ship pose equal to the shuttle's. A real mothership landing is at least land-near-min metres from the parked
+        /// shuttle, so a ship pose on top of the shuttle means the shuttle's touchdown was written onto the mothership. Put it back in its orbit hold.</summary>
+        const double ShuttleSiteRadiusM = 15.0;
+        void RepairMothershipLanded(ExplorationService x, ShuttleMissionState m)
+        {
+            if (x == null || m == null || !m.parkedOut) return;
+            var sh = x.Ship;
+            if (sh == null || !sh.landed) return;
+            if (m.parkedX == 0d && m.parkedY == 0d && m.parkedZ == 0d) return;
+            var shipPos = new SpaceVector3d(sh.spacePosX, sh.spacePosY, sh.spacePosZ);
+            var parkedPos = new SpaceVector3d(m.parkedX, m.parkedY, m.parkedZ);
+            double dist = SpaceVector3d.Distance(shipPos, parkedPos);
+            if (!sh.hasSpacePose || dist > ShuttleSiteRadiusM) return;
+            bool haveMother = m.motherHadSpacePose && !(m.motherX == 0d && m.motherY == 0d && m.motherZ == 0d);
+            Debug.LogWarning($"[Shuttle] Repairing a save: the mothership was marked landed {dist:0.0} m from the parked shuttle (the shuttle's touchdown leaked onto the ship). " +
+                             $"Clearing landed/docked; mothership pose {(haveMother ? "restored from the launch record" : "cleared (orbit hold)")}.");
+            sh.landed = false; sh.docked = false;
+            if (haveMother)
+            {
+                sh.hasSpacePose = true;
+                sh.spacePosX = m.motherX; sh.spacePosY = m.motherY; sh.spacePosZ = m.motherZ;
+                sh.spaceRotation = m.motherRotation;
+            }
+            else sh.hasSpacePose = false;
+            sh.spaceMode = (int)SpaceFlightMode.Parked;
+            if (!string.IsNullOrEmpty(m.bodyId)) sh.currentBodyId = m.bodyId;
+            x.NotifyChanged();
+        }
+
+        void TickLanded()
+        {
+            var d = D;
+            if (d == null || d.Builder == null) return;
+            bool touched = TonysMoonLanding.ShuttleTouchedDown;
+            if (_exiting && Time.unscaledTime - _exitStartedAt > 90f)
+            {
+                // Failsafe: a step-out that never finished must not leave the screen black or the controls locked.
+                Debug.LogWarning("[Shuttle] Exit watchdog: the step-out ran past 90 s; resetting.");
+                _exiting = false;
+                StartCoroutine(FadeScreen(0f));
+            }
+            SetGear(touched || TonysMoonLanding.IsDescending);
+            // The parked pose is the space-world pose at touchdown. It is frozen while the moon is posed into the ship scene (on foot).
+            if (touched && _useShuttleModel && !_refuelBorrowed && !_exiting && !TonysMoonLandedFrame.IsAttached) CaptureParkedPose();
+            if (touched && _useShuttleModel) TickSurfaceWatch();
+            if (!touched || !_useShuttleModel || _boarding || _exiting || _restoring || _refuelBorrowed || TonysMoonVisit.IsActive || TonysMoonLanding.IsDescending) return;
+            // Landed, seated, off the controls: E or Space leaves the seat (E is roll while flying, so never while controlling).
+            var p = d.Pilot; var seat = CockpitSeat.Occupied;
+            if (p == null || p.Controlling || seat == null || seat.Transitioning) return;
+            if (UIState.BlocksGameplay || UIState.FlightInputCaptured || UIState.ConsoleCursor) return;
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            if (player == null || !player.Seated || !player.InputEnabled) return;
+            if (_exitInputOwner != player) { _exitInputOwner = player; _exitInput = player.GetComponentInChildren<IInteractionInput>(); }
+            var kb = Keyboard.current;
+            bool space = kb != null && kb.spaceKey.wasPressedThisFrame;
+            bool e = _exitInput != null && _exitInput.InteractPressed;
+            if (space || e) ExitShuttle();
+        }
+
+        /// <summary>Leave the seat onto the surface beside the landed shuttle. Works the same in the chase and the cockpit view: it never goes
+        /// through the mothership's ramp / airlock. The moon's collision is brought up under the hatch first (behind a fade); the player is only
+        /// released onto confirmed ground, otherwise they stay in the seat.</summary>
+        void ExitShuttle()
+        {
+            if (_exiting || _boarding || _restoring) return;
+            _exitStartedAt = Time.unscaledTime;
+            StartCoroutine(ExitRoutine());
+        }
+
+        IEnumerator FadeScreen(float target)
+        {
+            var loader = XenoarchRuntime.Scenes;
+            float secs = S != null && S.shuttle != null ? Mathf.Max(0f, S.shuttle.surfaceFadeSeconds) : 0.5f;
+            if (loader == null || secs < 0.05f) yield break;
+            float saved = loader.fadeDuration;
+            loader.fadeDuration = secs;
+            yield return loader.FadeTo(target);
+            loader.fadeDuration = saved;
+        }
+
+        IEnumerator ExitRoutine()
+        {
+            _exiting = true;
+            var d = D; var x = X; var cfg = S != null ? S.shuttle : null;
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            var seat = FindHelmSeat();
+            float wait = cfg != null ? Mathf.Max(1f, cfg.exitGroundWaitSeconds) : 20f;
+            float drop = cfg != null ? cfg.surfaceFrameDropMeters : 800f;
+            if (d == null || d.Origin == null || player == null)
+            {
+                _exiting = false;
+                Toast.Show("Shuttle: couldn't open the hatch (no player or space view). Try again.", 4f);
+                yield break;
+            }
+            Debug.Log($"[Shuttle] Exit requested ({(FirstPerson ? "cockpit" : "chase")} view): shuttle touched down={TonysMoonLanding.ShuttleTouchedDown}, " +
+                      $"mothership landed={x?.Ship.landed} (touched down={TonysMoonLanding.IsTouchedDown}).");
+            if (d.Pilot != null && d.Pilot.Controlling) d.Pilot.ReleaseControls();
+            _seatPos = player.Root.position; _seatRot = player.Root.rotation; _haveSeatPos = true;
+            CaptureParkedPose();   // freeze the parked pose now: the space and ship worlds are still the same view
+            yield return FadeScreen(1f);
+
+            // Stand up (clean seat state), then bring the moon's surface up under the hatch.
+            if (seat != null && seat.IsOccupied && !seat.Transitioning) seat.Stand();
+            for (float t = 0f; (CockpitSeat.Occupied != null || (seat != null && seat.Transitioning)) && t < 3f; t += Time.unscaledDeltaTime) yield return null;
+            if (CockpitSeat.Occupied != null && player.Seated) player.EndSeat();
+
+            yield return null;
+            yield return null;   // the pilot returns the camera rig to the interior view once the seat is empty (the walk layer is chosen from its mask)
+            string why;
+            if (!TonysMoonLandedFrame.BeginShuttle(drop, out why)) { yield return AbortExit($"couldn't bring the surface up ({why})"); yield break; }
+            float t0 = Time.unscaledTime; bool ready = false;
+            bool preparingToast = false;
+            float deadline = wait;
+            const float maxWait = 60f;
+            while (Time.unscaledTime - t0 < deadline)
+            {
+                if (TonysMoonLandedFrame.ShuttleSiteReady()) { ready = true; break; }
+                if (!preparingToast && Time.unscaledTime - t0 >= 2f)
+                {
+                    Toast.Show("Preparing surface...", 4f);
+                    preparingToast = true;
+                }
+                // Extend while collision patches / the ground snap are still in flight.
+                if (TonysMoonLandedFrame.ShuttleSiteStillLoading() && deadline < maxWait && (deadline - (Time.unscaledTime - t0)) < 1f)
+                    deadline = Mathf.Min(maxWait, deadline + 5f);
+                yield return null;
+            }
+            if (!ready) { yield return AbortExit("the surface under the hatch isn't ready yet"); yield break; }
+            Debug.Log($"[Shuttle] Ground ready under the hatch after {Time.unscaledTime - t0:0.00} s (wait budget {deadline:0.0} s). parkedBodyLocal={Mission != null && Mission.parkedBodyLocal}.");
+            if (!BuildSurfaceStandIn(out why)) { yield return AbortExit(why); yield break; }
+
+            Vector3 feet = default; Quaternion look = Quaternion.identity; bool placed = false;
+            float t1 = Time.unscaledTime;
+            while (Time.unscaledTime - t1 < wait)
+            {
+                if (TryPickExitSpot(out feet, out look)) { placed = true; break; }
+                yield return new WaitForSecondsRealtime(0.15f);
+            }
+            if (!placed) { yield return AbortExit("no clear ground beside the shuttle"); yield break; }
+            player.Teleport(feet, look);
+            UIState.FlightInputCaptured = false;
+            yield return VerifyStanding(player, wait);
+            if (!_standingOk) { yield return AbortExit("no ground detected under you"); yield break; }
+            s_surfaceEntryAt = Time.unscaledTime;
+            _surfaceStoodOnce = true;
+            _surfaceWatchArmedAt = Time.unscaledTime;
+            Debug.Log($"[Shuttle] Exit complete: on foot at {feet} (gap to collision confirmed), mothership landed={x?.Ship.landed}.");
+            _exiting = false;
+            yield return FadeScreen(0f);
+            Toast.Show($"Out on {TonysMoonIds.DisplayName}. Aim at the shuttle and press E to board.", 6f);
+        }
+
+        IEnumerator AbortExit(string reason)
+        {
+            Debug.LogWarning($"[Shuttle] Exit aborted: {reason}. Putting the player back in the seat.");
+            yield return BoardRoutine($"Shuttle: couldn't step out ({reason}). You're back in the seat. Try again in a moment.", false, true, endSurface: false);
+        }
+
+        IEnumerator VerifyStanding(FirstPersonController player, float wait)
+        {
+            _standingOk = false;
+            float stable = 0f, t0 = Time.unscaledTime;
+            while (Time.unscaledTime - t0 < wait)
+            {
+                yield return null;
+                if (player == null) yield break;
+                if (TonysMoonLandedFrame.FeetGap(player.Root.position, out float gap) && gap > -0.5f && gap < 1.5f)
+                {
+                    stable += Time.unscaledDeltaTime;
+                    if (stable >= 0.3f) { _standingOk = true; yield break; }
+                }
+                else stable = 0f;
+            }
+        }
+
+        /// <summary>Clear ground beside the stand-in (starboard, port, aft, bow), on collision that exists, not steep.</summary>
+        bool TryPickExitSpot(out Vector3 feet, out Quaternion look)
+        {
+            feet = default; look = Quaternion.identity;
+            if (_surfaceStandIn == null || !TryStandInBounds(out var b)) return false;
+            var up = TonysMoonLandedFrame.UpWorld;
+            var rot = _surfaceStandIn.transform.rotation;
+            var right = Vector3.ProjectOnPlane(rot * Vector3.right, up);
+            var fwd = Vector3.ProjectOnPlane(rot * Vector3.forward, up);
+            if (right.sqrMagnitude < 1e-6f) right = Vector3.right;
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+            right.Normalize(); fwd.Normalize();
+            float reach = Mathf.Max(2f, Mathf.Max(b.extents.x, b.extents.z)) + 4f;
+            var offsets = new[] { right * reach, -right * reach, -fwd * reach, fwd * reach };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                var probe = b.center + offsets[i];
+                if (!TonysMoonLandedFrame.TryGroundAt(probe, out var ground, out float slope) || slope < 0.7f) continue;
+                feet = ground + up * 0.8f;
+                var toShuttle = Vector3.ProjectOnPlane(b.center - feet, up);
+                look = toShuttle.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toShuttle.normalized, up) : Quaternion.identity;
+                return true;
+            }
+            return false;
+        }
+
+        bool TryStandInBounds(out Bounds b)
+        {
+            b = default;
+            if (_surfaceStandIn == null) return false;
+            bool any = false;
+            foreach (var r in _surfaceStandIn.GetComponentsInChildren<Renderer>(false))
+            {
+                if (r == null || !r.enabled) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            return any;
+        }
+
+        /// <summary>A visual of the parked shuttle in the ship scene on the posed moon (its body-local parked pose), with a collision blocker
+        /// the player can aim at to board.</summary>
+        bool TryResolveStandInPose(out Vector3 pos, out Quaternion rot, out string why)
+        {
+            why = null; pos = default; rot = Quaternion.identity;
+            var m = Mission;
+            if (m == null) { why = "no parked shuttle pose"; return false; }
+
+            PlanetaryLocalCollider col = null;
+            bool haveCol = PlacedWorldDirector.TryBody(out _, out col) && col != null && col.Frame != null && col.Source != null;
+            if (!haveCol)
+            {
+                col = TonysMoonPlanetForgeHook.LocalCollider;
+                haveCol = col != null && col.Frame != null && col.Source != null;
+            }
+
+            if (haveCol && m.parkedBodyLocal)
+            {
+                var dir = Unity.Mathematics.math.normalizesafe((Unity.Mathematics.double3)(Unity.Mathematics.float3)m.parkedLocalPosition, new Unity.Mathematics.double3(0, 1, 0));
+                double r = col.Source.SampleSurfaceRadius(dir) + m.parkedHeightAboveSurface;
+                pos = col.Frame.TransformPoint((Vector3)(Unity.Mathematics.float3)(dir * r));
+                rot = col.Frame.rotation * m.parkedLocalRotation;
+                return true;
+            }
+
+            // t1068u: the shuttle surface frame's virtual contact IS the landing site (the moon was posed under the parked Focus).
+            // Use that when body-local was never captured (TryBody needs GroundReady, which is only true after the frame is up).
+            if (TonysMoonLandedFrame.IsShuttleMode)
+            {
+                pos = TonysMoonLandedFrame.ShipContactWorld;
+                var up = TonysMoonLandedFrame.UpWorld;
+                var fwd = Vector3.ProjectOnPlane(m.parkedRotation * Vector3.forward, up);
+                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(m.parkedRotation * Vector3.right, up);
+                rot = fwd.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(fwd.normalized, up) : Quaternion.LookRotation(Vector3.forward, up);
+                if (haveCol)
+                {
+                    var local = col.Frame.InverseTransformPoint(pos);
+                    m.parkedLocalPosition = local;
+                    m.parkedLocalRotation = Quaternion.Inverse(col.Frame.rotation) * rot;
+                    m.parkedBodyLocal = true;
+                    if (string.IsNullOrEmpty(m.parkedBodyId)) m.parkedBodyId = !string.IsNullOrEmpty(m.bodyId) ? m.bodyId : TonysMoonIds.BodyId;
+                    double rr = Unity.Mathematics.math.length((Unity.Mathematics.double3)(Unity.Mathematics.float3)local);
+                    m.parkedHeightAboveSurface = (float)(rr - col.Source.SampleSurfaceRadius(col.PlanetDirection(pos)));
+                    UpsertParkedEntry(m);
+                    Debug.Log($"[Shuttle] Parked body-local pose filled from the surface-frame contact at {pos}.");
+                }
+                return true;
+            }
+
+            why = "no parked shuttle pose";
+            return false;
+        }
+
+        bool BuildSurfaceStandIn(out string why)
+        {
+            why = null;
+            DestroyStandInInternal();
+            if (!TryResolveStandInPose(out var pos, out var rot, out why)) return false;
+            var go = BuildParkedCopy(SceneManager.GetActiveScene(), pos, rot);
+            if (go == null) { why = "the shuttle model isn't available"; return false; }
+            _surfaceStandIn = go;
+            if (TryStandInBounds(out var b))
+            {
+                _surfaceBlocker = new GameObject("Landed Shuttle Blocker");
+                _surfaceBlocker.transform.SetPositionAndRotation(b.center, Quaternion.identity);
+                var box = _surfaceBlocker.AddComponent<BoxCollider>();
+                box.size = new Vector3(Mathf.Max(1f, b.size.x), Mathf.Max(0.5f, b.size.y - 0.4f), Mathf.Max(1f, b.size.z));
+                box.center = new Vector3(0f, 0.2f, 0f);
+                _surfaceBlocker.AddComponent<ShuttleSurfaceBoard>();
+            }
+            var parkedM = Mission; Debug.Log($"[Shuttle] Surface stand-in up at {pos} (body-local pose, {(parkedM != null ? parkedM.parkedHeightAboveSurface : 0f):0.0} m above the surface).");
+            return true;
+        }
+
+        void DestroyStandInInternal()
+        {
+            if (_refuelStandIn != null && _refuelStandIn == _surfaceStandIn) { _refuelStandIn = null; _refuelBorrowed = false; }
+            if (_surfaceStandIn != null) Object.Destroy(_surfaceStandIn);
+            if (_surfaceBlocker != null) Object.Destroy(_surfaceBlocker);
+            _surfaceStandIn = null; _surfaceBlocker = null;
+        }
+
+        public static void DestroySurfaceStandIn()
+        {
+            var me = Instance;
+            if (me != null) me.DestroyStandInInternal();
+        }
+
+        /// <summary>The refuel run moved the stand-in: keep the new spot as the parked pose (body-local) and move the blocker with it.</summary>
+        void ReparkSurfaceStandIn(Vector3 worldPos, Quaternion worldRot)
+        {
+            var m = Mission;
+            if (m != null && PlacedWorldDirector.TryBody(out _, out var col))
+            {
+                var frame = col.Frame;
+                var local = frame.InverseTransformPoint(worldPos);
+                m.parkedLocalPosition = local;
+                m.parkedLocalRotation = Quaternion.Inverse(frame.rotation) * worldRot;
+                double rr = Unity.Mathematics.math.length((Unity.Mathematics.double3)(Unity.Mathematics.float3)local);
+                m.parkedHeightAboveSurface = (float)(rr - col.Source.SampleSurfaceRadius(col.PlanetDirection(worldPos)));
+                m.parkedBodyLocal = true;
+                UpsertParkedEntry(m);
+            }
+            if (_surfaceBlocker != null && TryStandInBounds(out var b)) _surfaceBlocker.transform.position = b.center;
+        }
+
+        /// <summary>Safety net while on foot beside the shuttle: if no ground is found under the player for a few seconds (the moon isn't there,
+        /// or the collision is gone) they go back to the seat with a toast instead of free-falling.</summary>
+        void TickSurfaceWatch()
+        {
+            if (!TonysMoonLandedFrame.IsShuttleMode || _exiting || _boarding || _restoring || _refuelBorrowed
+                || DMI.Xenoarch.Vehicles.RoverShuttleRefuel.Busy || DMI.Xenoarch.Vehicles.RoverVehicle.AnyOccupied) { _noGroundSince = -1f; return; }
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            if (player == null || player.Seated || !_surfaceStoodOnce) { _noGroundSince = -1f; return; }
+            if (Time.unscaledTime < _nextSurfaceWatch) return;
+            _nextSurfaceWatch = Time.unscaledTime + 0.2f;
+            var pos = player.Root.position;
+            var up = TonysMoonLandedFrame.UpWorld;
+            bool ground = TonysMoonLandedFrame.FeetGap(pos, out float gap) && gap > -3f;
+            if (!ground) ground = Physics.Raycast(pos + up * 0.5f, -up, 6f, ~0, QueryTriggerInteraction.Ignore);   // a dug floor / object still counts
+            if (ground)
+            {
+                if (_surfaceWatchArmedAt < 0f) _surfaceWatchArmedAt = Time.unscaledTime;
+                _noGroundSince = -1f;
+                return;
+            }
+            // Grace after the first confirmed stand so a late patch swap cannot bounce them back into the seat.
+            if (_surfaceWatchArmedAt < 0f || Time.unscaledTime - _surfaceWatchArmedAt < 0.5f) { _noGroundSince = -1f; return; }
+            if (_noGroundSince < 0f) { _noGroundSince = Time.unscaledTime; return; }
+            float limit = S != null && S.shuttle != null ? Mathf.Max(0.5f, S.shuttle.surfaceLostGroundSeconds) : 2f;
+            if (Time.unscaledTime - _noGroundSince < limit) return;
+            _noGroundSince = -1f;
+            Debug.LogWarning($"[Shuttle] No ground under the player for {limit:0.0} s at {pos}: returning them to the seat.");
+            StartCoroutine(BoardRoutine("Shuttle: lost the ground under you. You're back in the seat. Try stepping out again.", true, true));
+        }
+
+        /// <summary>After a load with the player on foot beside the parked shuttle: raise the surface, stand the player where they were (on
+        /// confirmed ground), or leave them in the seat. Runs behind the load screen.</summary>
+        IEnumerator RestoreOnFootRoutine(ShuttleMissionState m)
+        {
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            var cfg = S != null ? S.shuttle : null;
+            float wait = cfg != null ? Mathf.Max(1f, cfg.exitGroundWaitSeconds) : 20f;
+            float drop = cfg != null ? cfg.surfaceFrameDropMeters : 800f;
+            if (player == null) yield break;
+            _seatPos = player.Root.position; _seatRot = player.Root.rotation; _haveSeatPos = true;
+            string why = "the surface didn't finish loading";
+            bool ok = false;
+            if (TonysMoonLandedFrame.BeginShuttle(drop, out var beginWhy))
+            {
+                float t0 = Time.unscaledTime; bool ready = false;
+                bool preparingToast = false;
+                float deadline = wait;
+                const float maxWait = 60f;
+                while (Time.unscaledTime - t0 < deadline)
+                {
+                    if (TonysMoonLandedFrame.ShuttleSiteReady()) { ready = true; break; }
+                    if (!preparingToast && Time.unscaledTime - t0 >= 2f)
+                    {
+                        Toast.Show("Preparing surface...", 4f);
+                        preparingToast = true;
+                    }
+                    if (TonysMoonLandedFrame.ShuttleSiteStillLoading() && deadline < maxWait && (deadline - (Time.unscaledTime - t0)) < 1f)
+                        deadline = Mathf.Min(maxWait, deadline + 5f);
+                    yield return null;
+                }
+                if (ready)
+                {
+                    Debug.Log($"[Shuttle] Restore: ground ready after {Time.unscaledTime - t0:0.00} s.");
+                    if (BuildSurfaceStandIn(out why) && PlacedWorldDirector.TryBody(out _, out var col))
+                    {
+                        var saved = col.Frame.TransformPoint(m.parkedPlayerLocal);
+                        float t1 = Time.unscaledTime;
+                        while (Time.unscaledTime - t1 < wait)
+                        {
+                            if (TonysMoonLandedFrame.TryGroundAt(saved, out var ground, out float slope) && slope > 0.5f)
+                            {
+                                var up = TonysMoonLandedFrame.UpWorld;
+                                float above = Vector3.Dot(saved - ground, up);
+                                var feet = above > -0.5f && above < 3f ? saved + up * 0.1f : ground + up * 0.8f;
+                                player.Teleport(feet, Quaternion.Euler(0f, m.parkedPlayerYaw, 0f));
+                                UIState.FlightInputCaptured = false;
+                                ok = true;
+                                break;
+                            }
+                            yield return new WaitForSecondsRealtime(0.15f);
+                        }
+                        if (ok)
+                        {
+                            yield return VerifyStanding(player, wait);
+                            ok = _standingOk;
+                            if (!ok) why = "no ground detected under the saved position";
+                        }
+                        else why = "no ground under the saved position";
+                    }
+                }
+            }
+            else why = beginWhy;
+            if (ok)
+            {
+                s_surfaceEntryAt = Time.unscaledTime;
+                _surfaceStoodOnce = true;
+                _surfaceWatchArmedAt = Time.unscaledTime;
+                Debug.Log("[Shuttle] Restore on foot: player placed on confirmed ground beside the parked shuttle.");
+                yield break;
+            }
+            Debug.LogWarning($"[Shuttle] Restore on foot failed: {why}. Player goes to the seat.");
+            yield return BoardRoutine($"Shuttle: the surface wasn't ready ({why}). You're in the seat. Press E to step out.", false, false);
+        }
+
+        /// <summary>"Board shuttle" (E on the parked shuttle) calls this: fade, put the moon back in the space view, sit at the helm again and
+        /// take the controls so G lifts off.</summary>
+        public static void BoardFromSurface()
+        {
+            var me = Instance;
+            if (me == null || !me._active || me._boarding || me._exiting) return;
+            me.StartCoroutine(me.BoardRoutine(null, true, true));
+        }
+
+        IEnumerator BoardRoutine(string toast, bool fadeOut, bool fadeIn, bool endSurface = true)
+        {
+            _boarding = true;
+            if (fadeOut) yield return FadeScreen(1f);
+            Debug.Log($"[Shuttle] Board: {(string.IsNullOrEmpty(toast) ? "player boarded from the surface" : toast)} (endSurface={endSurface})");
+            if (endSurface)
+            {
+                TonysMoonLandedFrame.End();   // moon back to the space view, stand-in gone, gravity restored
+                DestroyStandInInternal();
+                _surfaceStoodOnce = false;
+                _surfaceWatchArmedAt = -1f;
+            }
+            yield return null;
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            var seat = FindHelmSeat();
+            if (player == null || seat == null)
+            {
+                _boarding = false; _exiting = false;
+                if (fadeIn) yield return FadeScreen(0f);
+                yield break;
+            }
+            if (_haveSeatPos) player.Teleport(_seatPos, _seatRot);
+            yield return null;
+            for (float t = 0f; (CockpitSeat.Occupied != null || seat.Transitioning) && t < 2f; t += Time.unscaledDeltaTime) yield return null;
+            bool seated = false;
+            if (!seat.Sit(player, () => seated = true))
+            {
+                _boarding = false; _exiting = false;
+                if (fadeIn) yield return FadeScreen(0f);
+                Toast.Show("Shuttle: couldn't take the seat. Press E at the helm seat.", 5f);
+                yield break;
+            }
+            for (float t = 0f; !seated && t < 5f; t += Time.unscaledDeltaTime) yield return null;
+            var d = D;
+            bool controls = false;
+            if (seated && d != null && d.Pilot != null && TonysMoonLanding.ShuttleTouchedDown) { d.Pilot.TakeControls(); controls = d.Pilot.Controlling; }
+            Debug.Log($"[Shuttle] Board complete: seated={seated}, controls={controls}, mothership landed={X?.Ship.landed}.");
+            _boarding = false; _exiting = false;
+            if (fadeIn) yield return FadeScreen(0f);
+            if (!string.IsNullOrEmpty(toast)) Toast.Show(toast, 5f);
+        }
+
+
+        /// <summary>The Mark_2 gear nodes are inactive in the prefab (and the skid offset counts them): out for the descent and while
+        /// touched down, in once the shuttle has lifted off.</summary>
+        void SetGear(bool deployed)
+        {
+            var model = D.Builder.ShipModel;
+            if (model == null) return;
+            if (_gearModel != model)
+            {
+                _gearModel = model; _gearApplied = -1; _gear.Clear();
+                var def = X != null ? X.ShipDefinition : null;
+                var names = def != null ? def.shuttleGearNames : null;
+                if (names != null)
+                    foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                        foreach (var n in names) if (t.name == n) { _gear.Add(t); break; }
+            }
+            int want = deployed ? 1 : 0;
+            if (want == _gearApplied) return;
+            _gearApplied = want;
+            foreach (var g in _gear) if (g != null) g.gameObject.SetActive(deployed);
+        }
+
+        // ---------------------------------------------------------------- parked-on-surface persistence (Anthony, 4 Dec 2026, t1028-t1031)
+
+        void CaptureParkedPose()
+        {
+            var m = Mission; var d = D;
+            if (m == null || d == null || d.Origin == null) return;
+            var o = d.Origin;
+            m.parkedOut = true;
+            m.parkedX = o.Focus.x; m.parkedY = o.Focus.y; m.parkedZ = o.Focus.z;
+            m.parkedRotation = o.FocusRotation;
+            if (string.IsNullOrEmpty(m.parkedBodyId)) m.parkedBodyId = m.bodyId;
+            // t1068u: TryBody requires SeamlessSurface.GroundReady, which is only true after the shuttle frame is attached.
+            // Capture body-local from the close-up frame while it is still in the same space as the 3P model (before BeginShuttle).
+            PlanetaryLocalCollider col = null;
+            string body = null;
+            if (PlacedWorldDirector.TryBody(out body, out col) && col != null && col.Frame != null) { }
+            else
+            {
+                col = TonysMoonPlanetForgeHook.LocalCollider;
+                body = !string.IsNullOrEmpty(m.parkedBodyId) ? m.parkedBodyId : TonysMoonIds.BodyId;
+                if (col == null || col.Frame == null || TonysMoonLandedFrame.IsAttached) col = null;
+            }
+            if (col != null && col.Frame != null && col.Source != null)
+            {
+                var model = d.Builder != null ? d.Builder.ShipModel : null;
+                var pos = model != null ? model.position : o.FocusWorld;
+                var rot = model != null ? model.rotation : o.FocusRotation;
+                var frame = col.Frame;
+                var local = frame.InverseTransformPoint(pos);
+                m.parkedBodyId = body;
+                m.parkedBodyLocal = true;
+                m.parkedLocalPosition = local;
+                m.parkedLocalRotation = Quaternion.Inverse(frame.rotation) * rot;
+                double r = Unity.Mathematics.math.length((Unity.Mathematics.double3)(Unity.Mathematics.float3)local);
+                m.parkedHeightAboveSurface = (float)(r - col.Source.SampleSurfaceRadius(col.PlanetDirection(pos)));
+                UpsertParkedEntry(m);
+                Debug.Log($"[Shuttle] Parked pose captured body-local on {body}, {m.parkedHeightAboveSurface:0.0} m above the surface.");
+            }
+            else
+                Debug.Log($"[Shuttle] Parked pose captured in space only (body-local deferred until the surface frame is up).");
+        }
+
+        void CapturePlayerSurfacePose()
+        {
+            var m = Mission;
+            var player = PlayerRigLocator.Find() as FirstPersonController;
+            if (m == null || player == null) return;
+            if (!PlacedWorldDirector.TryBody(out _, out var col)) { m.hasParkedPlayerPose = false; return; }
+            m.hasParkedPlayerPose = true;
+            m.parkedPlayerLocal = col.Frame.InverseTransformPoint(player.Root.position);
+            m.parkedPlayerYaw = player.Root.eulerAngles.y;
+        }
+
+        static void ClearParkedRecord(ShuttleMissionState m)
+        {
+            if (m == null) return;
+            if (!string.IsNullOrEmpty(m.parkedPlaceId))
+            {
+                XenoarchRuntime.Session?.World?.Unplace(m.parkedPlaceId);
+                m.parkedPlaceId = null;
+            }
+            m.parkedOut = false;
+            m.parkedSeated = false;
+            m.hasParkedPlayerPose = false;
+            m.parkedBodyLocal = false;
+            m.parkedBodyId = null;
+        }
+
+        void UpsertParkedEntry(ShuttleMissionState m)
+        {
+            var w = XenoarchRuntime.Session?.World;
+            if (w == null || m == null || !m.parkedBodyLocal) return;
+            var e = w.FindPlaced(m.parkedPlaceId);
+            if (e == null)
+            {
+                e = w.Place(ParkedKind, m.parkedBodyId, null, m.parkedLocalPosition, m.parkedLocalRotation, null, 1);
+                m.parkedPlaceId = e.id;
+            }
+            e.kind = ParkedKind;
+            e.bodyId = m.parkedBodyId;
+            e.bodyLocal = true;
+            e.scene = null;
+            e.position = m.parkedLocalPosition;
+            e.rotation = m.parkedLocalRotation;
+            e.heightAboveSurface = m.parkedHeightAboveSurface;
+        }
+
+        void BeginRestoreParked()
+        {
+            var m = Mission;
+            if (m == null || !m.parkedOut || _restoring || _busy || _restoreTried) return;
+            _restoreTried = true;
+            _restoring = true;
+            HideBay(true);
+            StartCoroutine(RestoreParkedRoutine());
+        }
+
+        IEnumerator RestoreParkedRoutine()
+        {
+            _restoring = true;
+            HideBay(true);
+            var m = Mission; var x = X;
+            if (m == null || x == null) { _restoring = false; yield break; }
+            // Wait for the ship scene and the space view (the load screen stays up via ReadyGates).
+            float wait = 0f;
+            while (wait < 20f)
+            {
+                var session = XenoarchRuntime.Session;
+                bool scene = session != null && SceneManager.GetActiveScene().name == SceneNames.ShipStarter;
+                var d = D;
+                if (scene && d != null)
+                {
+                    if (!d.SpaceViewShown) d.ShowSpaceView();
+                    if (d.Origin != null && d.Builder != null) break;
+                }
+                wait += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            var dir = D;
+            if (dir == null || dir.Origin == null || dir.Builder == null) { _restoring = false; yield break; }
+
+            bool withShuttle = m.parkedSeated || m.hasParkedPlayerPose;
+            if (!withShuttle)
+            {
+                // Player is aboard the mothership: keep the ship in orbit, bay empty, shuttle parked on the body.
+                _active = true;
+                _useShuttleModel = false;
+                _motherStored = true;
+                m.deployed = true;
+                m.phase = (int)Phase.Landed;
+                HideBay(true);
+                _restoring = false;
+                yield break;
+            }
+
+            // Put the flown shuttle on the parked pose and re-enter the landed state.
+            if (!TryApplyParkedFocus(m, dir))
+            {
+                // Body frame may not be ready yet: wait a little, then use the space-pose fallback.
+                float g = 0f;
+                while (g < 8f && !PlacedWorldDirector.TryBody(out _, out _)) { g += Time.unscaledDeltaTime; yield return null; }
+                if (!TryApplyParkedFocus(m, dir)) { _restoring = false; Toast.Show("Shuttle: couldn't restore the parked shuttle.", 5f); yield break; }
+            }
+            _active = true;
+            _useShuttleModel = true;
+            _motherStored = true;
+            m.deployed = true;
+            m.phase = (int)Phase.Landed;
+            dir.Builder.DiscardShipModel();
+            dir.Builder.EnsureShipModel(S);
+            dir.Builder.ShowShipModel(true);
+            dir.Builder.PoseShipModel(dir.Origin.FocusWorld, dir.Origin.FocusRotation, Quaternion.identity);
+            SpawnMother(dir, S);
+            HideBay(true);
+            SetGear(true);
+            if (!TonysMoonLanding.RestoreTouchedDown(shuttle: true))
+            {
+                _restoring = false;
+                Toast.Show("Shuttle: couldn't restore the landing.", 5f);
+                yield break;
+            }
+            yield return null;
+            if (m.parkedSeated)
+            {
+                var player = PlayerRigLocator.Find() as FirstPersonController;
+                var seat = FindHelmSeat();
+                if (player != null && seat != null)
+                {
+                    bool seated = false;
+                    if (CockpitSeat.Occupied == null) seat.Sit(player, () => seated = true);
+                    for (float t = 0f; !seated && CockpitSeat.Occupied == null && t < 4f; t += Time.unscaledDeltaTime) yield return null;
+                }
+            }
+            else if (m.hasParkedPlayerPose)
+            {
+                yield return RestoreOnFootRoutine(m);
+            }
+            _restoring = false;
+        }
+
+        static bool TryApplyParkedFocus(ShuttleMissionState m, SpaceFlightDirector d)
+        {
+            var o = d.Origin;
+            if (o == null) return false;
+            if (m.parkedBodyLocal && PlacedWorldDirector.TryBody(out var body, out var col)
+                && (string.IsNullOrEmpty(m.parkedBodyId) || m.parkedBodyId == body))
+            {
+                var dir = Unity.Mathematics.math.normalizesafe((Unity.Mathematics.double3)(Unity.Mathematics.float3)m.parkedLocalPosition, new Unity.Mathematics.double3(0, 1, 0));
+                double r = col.Source.SampleSurfaceRadius(dir) + m.parkedHeightAboveSurface;
+                var world = col.Frame.TransformPoint((Vector3)(Unity.Mathematics.float3)(dir * r));
+                o.ResetTo(o.ToSpace(world));
+                o.FocusRotation = col.Frame.rotation * m.parkedLocalRotation;
+                // (the mothership pose is not written: the focus is the shuttle)
+                return true;
+            }
+            if (m.parkedX == 0d && m.parkedY == 0d && m.parkedZ == 0d && m.parkedRotation == Quaternion.identity) return false;
+            o.ResetTo(new SpaceVector3d(m.parkedX, m.parkedY, m.parkedZ));
+            o.FocusRotation = m.parkedRotation.x == 0f && m.parkedRotation.y == 0f && m.parkedRotation.z == 0f && m.parkedRotation.w == 0f
+                ? Quaternion.identity : m.parkedRotation;
+            // (the mothership pose is not written: the focus is the shuttle)
+            return true;
+        }
+
+        /// <summary>Hides the flown parked shuttle and returns a same-scene stand-in the Grasshopper Refuel run can fly. Null if none is parked.</summary>
+        public static Transform BorrowParkedForRefuel(Scene scene)
+        {
+            var me = Instance;
+            if (me == null || me._refuelBorrowed) return null;
+            var m = me.Mission;
+            if ((m == null || !m.parkedOut) && !ParkedOnSurface) return null;
+            if (me._surfaceStandIn != null)
+            {
+                // t1052u: on foot beside the shuttle: the visual stand-in is already in the ship scene on the posed moon.
+                me._refuelStandIn = me._surfaceStandIn;
+                me._refuelBorrowed = true;
+                if (me._surfaceBlocker != null) me._surfaceBlocker.SetActive(false);
+                Debug.Log("[Shuttle] Grasshopper Refuel borrowed the surface stand-in.");
+                return me._surfaceStandIn.transform;
+            }
+            var d = D;
+            Vector3 pos; Quaternion rot;
+            bool hideFlown = me._useShuttleModel && d != null && d.Builder != null && d.Builder.ShipModel != null;
+            if (hideFlown)
+            {
+                pos = d.Builder.ShipModel.position;
+                rot = d.Builder.ShipModel.rotation;
+            }
+            else if (!TryGetParkedWorldPose(out pos, out rot, out _)) return null;
+            var copy = me.BuildParkedCopy(scene, pos, rot);
+            if (copy == null) return null;
+            me._refuelStandIn = copy;
+            me._refuelBorrowed = true;
+            if (hideFlown) d.Builder.ShowShipModel(false);
+            if (!string.IsNullOrEmpty(m != null ? m.parkedPlaceId : null))
+            {
+                XenoarchRuntime.Session?.World?.Unplace(m.parkedPlaceId);
+                m.parkedPlaceId = null;
+            }
+            return copy.transform;
+        }
+
+        /// <summary>Ends a Grasshopper Refuel borrow: destroys the stand-in and puts the flown shuttle back at the returned pose.</summary>
+        public static void ReturnParkedFromRefuel(Vector3 worldPos, Quaternion worldRot)
+        {
+            var me = Instance;
+            if (me == null) return;
+            if (me._surfaceStandIn != null && me._refuelStandIn == me._surfaceStandIn)
+            {
+                me._refuelStandIn = null;
+                me._refuelBorrowed = false;
+                me._surfaceStandIn.transform.SetPositionAndRotation(worldPos, worldRot);
+                me.ReparkSurfaceStandIn(worldPos, worldRot);
+                if (me._surfaceBlocker != null) me._surfaceBlocker.SetActive(true);
+                Debug.Log("[Shuttle] Grasshopper Refuel returned the surface stand-in.");
+                return;
+            }
+            if (me._refuelStandIn != null) Object.Destroy(me._refuelStandIn);
+            me._refuelStandIn = null;
+            me._refuelBorrowed = false;
+            var d = D;
+            if (me._useShuttleModel)
+            {
+                if (d == null || d.Origin == null || d.Builder == null) return;
+                d.Origin.ResetTo(d.Origin.ToSpace(worldPos));
+                d.Origin.FocusRotation = worldRot;
+                d.StoreShipPose();
+                d.Builder.ShowShipModel(true);
+                d.Builder.PoseShipModel(d.Origin.FocusWorld, worldRot, Quaternion.identity);
+                me.SetGear(true);
+                me.CaptureParkedPose();
+                return;
+            }
+            var m = me.Mission;
+            if (m != null && d != null && d.Origin != null)
+            {
+                var space = d.Origin.ToSpace(worldPos);
+                m.parkedX = space.x; m.parkedY = space.y; m.parkedZ = space.z;
+                m.parkedRotation = worldRot;
+                m.parkedOut = true;
+                me.UpsertParkedEntry(m);
+            }
+        }
+
+        GameObject BuildParkedCopy(Scene scene, Vector3 worldPos, Quaternion worldRot)
+        {
+            var s = S; var def = X != null ? X.ShipDefinition : null;
+            var prefab = s != null && s.shuttle != null && s.shuttle.shuttlePrefabOverride != null
+                ? s.shuttle.shuttlePrefabOverride : def != null ? def.shuttlePrefab : null;
+            if (prefab == null) return null;
+            float scale = s != null && s.shuttle != null && s.shuttle.modelScale > 0.001f
+                ? s.shuttle.modelScale : def != null && def.shuttleScale > 0.01f ? def.shuttleScale : 1f;
+            var holder = new GameObject("Shuttle (parked / refuel)");
+            if (scene.IsValid() && holder.scene != scene) SceneManager.MoveGameObjectToScene(holder, scene);
+            holder.SetActive(false);
+            var inst = Object.Instantiate(prefab, holder.transform, false);
+            inst.name = prefab.name;
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.Euler(0f, PrefabNoseYaw + (s != null && s.shuttle != null ? s.shuttle.modelYawOffset : 0f), 0f);
+            inst.transform.localScale = Vector3.one * scale;
+            foreach (var bay in holder.GetComponentsInChildren<ShuttleBayShuttle>(true)) Object.Destroy(bay);
+            foreach (var si in holder.GetComponentsInChildren<ShuttleInteractable>(true)) Object.Destroy(si);
+            foreach (var mb in holder.GetComponentsInChildren<MonoBehaviour>(true))
+                if (mb != null && mb is not DMI.Xenoarch.Exploration.ShuttleThrusters) mb.enabled = false;
+            foreach (var c in holder.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            foreach (var b in holder.GetComponentsInChildren<Rigidbody>(true)) { b.isKinematic = true; b.detectCollisions = false; }
+            var rs = inst.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length > 0)
+            {
+                var b = rs[0].bounds;
+                foreach (var r in rs) b.Encapsulate(r.bounds);
+                inst.transform.localPosition -= holder.transform.InverseTransformPoint(b.center);
+            }
+            var names = def != null ? def.shuttleGearNames : null;
+            if (names != null)
+                foreach (var t in holder.GetComponentsInChildren<Transform>(true))
+                    foreach (var n in names) if (t.name == n) t.gameObject.SetActive(true);
+            var frame = PlacedWorldDirector.TryBody(out _, out var col) ? col.Frame : null;
+            if (frame != null) holder.transform.SetParent(frame, true);
+            holder.transform.SetPositionAndRotation(worldPos, worldRot);
+            holder.SetActive(true);
+            ShuttleWings.Bind(holder.transform, forceVertical: true);
+            ShuttleDashDisplays.Bind(holder.transform);
+            return holder;
+        }
+
+        /// <summary>PlacedWorldDirector spawner: a visual of the parked shuttle when the flown model is not already showing it (player is aboard the mothership).</summary>
+        static GameObject SpawnParkedVisual(WorldPersistence.PlacedEntry e)
+        {
+            var me = Instance;
+            if (me != null && me._useShuttleModel && me._active) return null;   // the flown 3P model is already the shuttle
+            if (me == null || e == null) return null;
+            Vector3 pos = e.position; Quaternion rot = e.rotation;
+            if (e.bodyLocal && PlacedWorldDirector.TryBody(out _, out var col))
+            {
+                var dir = Unity.Mathematics.math.normalizesafe((Unity.Mathematics.double3)(Unity.Mathematics.float3)e.position, new Unity.Mathematics.double3(0, 1, 0));
+                double r = col.Source.SampleSurfaceRadius(dir) + e.heightAboveSurface;
+                pos = col.Frame.TransformPoint((Vector3)(Unity.Mathematics.float3)(dir * r));
+                rot = col.Frame.rotation * e.rotation;
+            }
+            return me.BuildParkedCopy(SceneManager.GetActiveScene(), pos, rot);
         }
 
         // ---------------------------------------------------------------- mothership exterior + bay shuttle
@@ -497,23 +1575,48 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         readonly System.Collections.Generic.List<Renderer> _hiddenBayRenderers = new System.Collections.Generic.List<Renderer>();
+        readonly System.Collections.Generic.List<(Collider c, bool on)> _hiddenBayColliders = new System.Collections.Generic.List<(Collider, bool)>();
+        readonly System.Collections.Generic.List<(Behaviour b, bool on)> _hiddenBayBehaviours = new System.Collections.Generic.List<(Behaviour, bool)>();
 
-        /// <summary>The bay shuttle is "out": its renderers are hidden (colliders and the interactable stay; nobody is in the bay).</summary>
+        /// <summary>The bay shuttle is out: hide its renderers, colliders (t1059u leftover collision) and interactables. Restore on dock.</summary>
         void HideBay(bool hide)
         {
             if (hide)
             {
                 if (_hiddenBay == null) _hiddenBay = FindAnyObjectByType<ShuttleBayShuttle>();
-                if (_hiddenBay == null || _hiddenBayRenderers.Count > 0) return;
-                foreach (var r in _hiddenBay.GetComponentsInChildren<Renderer>(false))
+                if (_hiddenBay == null || _hiddenBayRenderers.Count > 0 || _hiddenBayColliders.Count > 0) return;
+                foreach (var r in _hiddenBay.GetComponentsInChildren<Renderer>(true))
                     if (r != null && r.enabled) { r.enabled = false; _hiddenBayRenderers.Add(r); }
+                foreach (var c in _hiddenBay.GetComponentsInChildren<Collider>(true))
+                    if (c != null) { _hiddenBayColliders.Add((c, c.enabled)); c.enabled = false; }
+                foreach (var b in _hiddenBay.GetComponentsInChildren<Behaviour>(true))
+                    if (b != null && b is IInteractable) { _hiddenBayBehaviours.Add((b, b.enabled)); b.enabled = false; }
             }
             else
             {
                 foreach (var r in _hiddenBayRenderers) if (r != null) r.enabled = true;
+                foreach (var (c, on) in _hiddenBayColliders) if (c != null) c.enabled = on;
+                foreach (var (b, on) in _hiddenBayBehaviours) if (b != null) b.enabled = on;
                 _hiddenBayRenderers.Clear();
+                _hiddenBayColliders.Clear();
+                _hiddenBayBehaviours.Clear();
                 _hiddenBay = null;
+                ShuttleDashDisplays.EnsureBay();
             }
+        }
+    }
+
+    /// <summary>"Board shuttle": aim at the parked shuttle (or its blocker) on foot beside it and press E.</summary>
+    public sealed class ShuttleSurfaceBoard : MonoBehaviour, IInteractable
+    {
+        public float GetPriority(in InteractionContext c) => !ShuttleFlight.JustSteppedOut && !ShuttleFlight.Exiting && !DMI.Xenoarch.Vehicles.RoverShuttleRefuel.Busy ? 1f : -1f;
+        public string GetPrompt(in InteractionContext c) => "Board shuttle";
+        public float GetHoldDuration(in InteractionContext c) => 0f;   // tap E
+        public Transform InteractionTransform => transform;
+        public bool TryInteract(in InteractionContext c)
+        {
+            ShuttleFlight.BoardFromSurface();
+            return true;
         }
     }
 }

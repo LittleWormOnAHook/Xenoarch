@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
@@ -90,18 +90,18 @@ namespace DMI.Xenoarch.SpaceFlight
             bool otherPanel = UIState.BlocksGameplay && !IsOpen;
             if (!otherPanel && key != Key.None && kb != null && kb[key].wasPressedThisFrame)
             {
-                if (IsOpen) Close(); else Open();
+                if (IsOpen) Close(true); else Open();
             }
 
             if (!IsOpen) { XenoarchUI.Show(_root, false); return; }
 
             if (kb != null)
             {
-                if (kb.escapeKey.wasPressedThisFrame) { Close(); return; }
+                if (kb.escapeKey.wasPressedThisFrame) { Close(true); return; }
                 if (kb.tabKey.isPressed)
                 {
                     _tabHeld += Time.unscaledDeltaTime;
-                    if (_tabHeld >= Mathf.Max(0.15f, s.hud.starMapHoldExitSeconds)) { Close(); return; }
+                    if (_tabHeld >= Mathf.Max(0.15f, s.hud.starMapHoldExitSeconds)) { Close(true); return; }
                 }
                 else _tabHeld = 0f;
 
@@ -128,6 +128,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _viewSystemId = _selectedSystemId;
             _galaxy = x == null || x.GalaxyMapUnlocked;
             _tabHeld = 0f;
+            _openDestKey = DestKey();
             IsOpen = true;
             UIState.SetOpen(PanelId, true);
             XenoarchUI.Show(_root, true);
@@ -137,13 +138,32 @@ namespace DMI.Xenoarch.SpaceFlight
             RefreshPanels();
         }
 
-        void Close()
+        string _openDestKey;
+
+        /// <summary>Plotted body + T-tagged local target, as one comparable key.</summary>
+        string DestKey()
+        {
+            var x = X;
+            var dir = SpaceFlightDirector.Instance;
+            var tg = dir != null ? dir.Targeting : null;
+            string plotted = x != null && x.PlottedBody != null ? x.PlottedBody.Id : "";
+            string tag = tg != null && tg.TaggedLocal != null ? tg.TaggedLocal.id : "";
+            return plotted + "|" + tag;
+        }
+
+        /// <param name="playerExit">Esc / hold Tab / map key. Only a player exit retargets a live sublight run (t1041u); jump, disable and losing control do not.</param>
+        void Close(bool playerExit = false)
         {
             if (!IsOpen) return;
             IsOpen = false;
             _tabHeld = 0f;
             UIState.SetOpen(PanelId, false);
             if (_root != null) { XenoarchUI.Show(_root, false); _root.pickingMode = PickingMode.Ignore; }
+            if (playerExit && DestKey() != _openDestKey)
+            {
+                var p = Pilot;
+                if (p != null && p.SublightEngaged) p.RetargetFromStarMap();
+            }
         }
 
         // ---------------------------------------------------------------- build
@@ -849,10 +869,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 Row("VISITS", bd.visited ? "visited" : "not visited");
                 Row("LANDING", body.HasLanding ? (body.kind == CelestialKind.Station ? "docking available" : "zone surveyed") : "orbit only");
                 Row("SITES", n == 0 ? "--" : $"{revealed} found, {pinned} pinned");
+                if (ShuttleFlight.ParkedOutOn(body.Id)) Row("SHUTTLE", "parked on surface");
                 for (; i < _leftStats.Count; i++) SetStat(_leftStats, i, null, null);
 
                 int si = 0;
                 _siteLabs[si].text = "SCAN SITES"; _siteLabs[si].style.color = XenoarchPalette.Highlight; si++;
+                if (si < _siteLabs.Count && ShuttleFlight.ParkedOutOn(body.Id))
+                { _siteLabs[si].text = "Parked shuttle"; _siteLabs[si].style.color = XenoarchPalette.Highlight; si++; }
                 foreach (var site in x.SitesOnBody(body.Id))
                 {
                     if (si >= _siteLabs.Count) break;

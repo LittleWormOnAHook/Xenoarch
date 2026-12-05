@@ -54,7 +54,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AbsorptionDensity: 0.6
+    - _AbsorptionDensity: 0
     - _Airflow: 0.08
     - _BackFaceReflection: 0.73
     - _BumpScale: 0.05
@@ -126,7 +126,7 @@ Material:
     - _MoistureEdgeWidth: 0.3
     - _MoistureFog: 0.55
     - _MoistureOpacity: 0.09
-    - _Opacity: 0.019
+    - _Opacity: 0.005
     - _OutsideReflection: 1
     - _PaneMode: 0
     - _ProjectMode: 0
@@ -151,7 +151,7 @@ Material:
     - _ScratchScale: 14
     - _Scratches: 0.22
     - _Smoothness: 1
-    - _Specular: 1.08
+    - _Specular: 1.22
     - _StreakTexTiling: 2
     - _Thickness: 0.035
     - _TintBody: 0.86
@@ -190,7 +190,7 @@ Material:
     - _ReflectHorizon: {r: 0.62, g: 0.72, b: 0.85, a: 1}
     - _ReflectTop: {r: 0.32, g: 0.45, b: 0.7, a: 1}
     - _ScratchColor: {r: 0.9, g: 0.95, b: 1, a: 1}
-    - _SpecColor: {r: 0.6754716, g: 0.6754716, b: 0.6754716, a: 1}
+    - _SpecColor: {r: 0.2830189, g: 0.2830189, b: 0.2830189, a: 1}
     - _WarpColor: {r: 0.45, g: 0.75, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

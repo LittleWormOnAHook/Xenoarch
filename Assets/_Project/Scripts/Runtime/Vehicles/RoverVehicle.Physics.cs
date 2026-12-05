@@ -171,7 +171,7 @@ namespace DMI.Xenoarch.Vehicles
         /// <summary>Uniform runtime scale of the rover root (visuals, rig, seats). Prefab is not edited.</summary>
         void ApplyBodyScale()
         {
-            float want = _profile != null ? Mathf.Clamp(_profile.bodyScale, 0.4f, 1.5f) : 1f;
+            float want = _profile != null ? Mathf.Clamp(_profile.bodyScale, 0.1f, 3f) : 1f;
             float ratio = want / Mathf.Max(1e-4f, _bodyScaleApplied);
             if (Mathf.Abs(ratio - 1f) < 1e-4f) return;
             transform.localScale *= ratio;
@@ -563,27 +563,35 @@ namespace DMI.Xenoarch.Vehicles
                 return;
             }
 
+            // Local planet up (SeamlessSurface.Up while landed on a seamless body, else world up). Gravity, downforce,
+            // anti-flip, the air clamps and the self-right assist all work along it instead of a fixed Vector3.up.
+            RefreshUp();
+            var wup = _upAxis;
             float g = PlanetGravity();
             bool grounded = AnyWheelGrounded();
             var p = _profile;
-            _rb.AddForce(Vector3.down * g, ForceMode.Acceleration);
-            if (grounded && p != null && p.extraDownforceG > 0f)
-                _rb.AddForce(Vector3.down * (g * p.extraDownforceG), ForceMode.Acceleration);
+            SelfRightSense(wup);   // tilt, wheel-contact normal, wheelie angle, and the start / stop of a righting attempt
+            _rb.AddForce(-wup * g, ForceMode.Acceleration);
+            // While righting, the extra downforce is dropped so the lift can actually raise the rover off a wedge.
+            if (grounded && !_righting && p != null && p.extraDownforceG > 0f)
+                _rb.AddForce(-wup * (g * p.extraDownforceG), ForceMode.Acceleration);
 
             var vel = _rb.linearVelocity;
-            var planar = vel; planar.y = 0f;
+            var planar = Vector3.ProjectOnPlane(vel, wup);
             float downforce = (p != null ? p.downforceCoeff : 0.12f) * planar.sqrMagnitude;
-            _rb.AddForce(Vector3.down * downforce, ForceMode.Acceleration);
+            if (!_righting) _rb.AddForce(-wup * downforce, ForceMode.Acceleration);
 
-            // Anti-flip
+            // Anti-flip (soft; fades in past ~11 degrees, none past ~78 degrees: SelfRightApply takes over when truly tipped)
             var up = transform.up;
-            if (up.y < 0.98f && up.y > 0.2f)
+            float upDot = Vector3.Dot(up, wup);
+            if (upDot < 0.98f && upDot > 0.2f)
             {
-                var correct = Vector3.Cross(up, Vector3.up);
-                float tip = 1f - Mathf.Clamp01(up.y);
+                var correct = Vector3.Cross(up, wup);
+                float tip = 1f - Mathf.Clamp01(upDot);
                 float k = p != null ? p.antiFlip : 16f;
                 _rb.AddTorque(correct * (tip * k), ForceMode.Acceleration);
             }
+            SelfRightApply(wup, g);
 
             // Air control / launch clamp
             float maxUp = p != null ? p.maxAirUpSpeed : 5.5f;
@@ -593,13 +601,13 @@ namespace DMI.Xenoarch.Vehicles
                 float air = p != null ? p.airborneDamping : 1.6f;
                 vel = _rb.linearVelocity;
                 float damp = Mathf.Exp(-air * Time.fixedDeltaTime);
-                vel.x *= damp;
-                vel.z *= damp;
-                _rb.linearVelocity = vel;
+                var vUp0 = wup * Vector3.Dot(vel, wup);
+                _rb.linearVelocity = vUp0 + (vel - vUp0) * damp;
             }
             vel = _rb.linearVelocity;
-            if (vel.y > maxUp) vel.y = maxUp;
-            if (vel.y < -maxDown) vel.y = -maxDown;
+            float vUp = Vector3.Dot(vel, wup);
+            if (vUp > maxUp) vel -= wup * (vUp - maxUp);
+            if (vUp < -maxDown) vel += wup * (-maxDown - vUp);
             _rb.linearVelocity = vel;
 
             ApplyAntiPitch(grounded);
@@ -615,7 +623,7 @@ namespace DMI.Xenoarch.Vehicles
                     w.collider.steerAngle = 0f;
                 }
                 vel = _rb.linearVelocity;
-                if (grounded && vel.magnitude < 0.15f && _rb.angularVelocity.magnitude < 0.15f)
+                if (grounded && SleepAllowed() && vel.magnitude < 0.15f && _rb.angularVelocity.magnitude < 0.15f)
                 {
                     _settleTimer += Time.fixedDeltaTime;
                     if (_settleTimer > 0.4f)
@@ -697,7 +705,9 @@ namespace DMI.Xenoarch.Vehicles
             if (!grounded || _rb == null || _state != State.Driving || !_powered) { _prevFwdVel = _rb != null ? Vector3.Dot(_rb.linearVelocity, Fwd) : 0f; return; }
             var p = _profile;
             var right = transform.right;
-            float pitchRate = Vector3.Dot(_rb.angularVelocity, right); // + = nose up
+            // Right-hand rule about +right turns up toward forward, i.e. a positive rate is the nose going DOWN.
+            float pitchRate = Vector3.Dot(_rb.angularVelocity, right);
+            float noseUpRate = -pitchRate;
             float damp = p != null ? p.antiPitch : 18f;
             if (damp > 0f) _rb.AddTorque(-right * pitchRate * damp, ForceMode.Acceleration);
 
@@ -715,9 +725,10 @@ namespace DMI.Xenoarch.Vehicles
                 float dive = p != null ? p.antiDive : 16f;
                 // Always a little nose-down on the brakes (real dive). If the nose is rising, fight it hard.
                 noseDown += dive * 0.35f * accMag;
-                if (pitchRate > 0f) noseDown += dive * pitchRate;
+                if (noseUpRate > 0f) noseDown += dive * noseUpRate;
             }
-            if (noseDown > 0f) _rb.AddTorque(-right * noseDown, ForceMode.Acceleration);
+            // +right torque = nose down (the old -right lifted the nose, which is why anti-squat / anti-dive "lifted the rear").
+            if (noseDown > 0f) _rb.AddTorque(right * noseDown, ForceMode.Acceleration);
         }
 
         void HideDriverArms()

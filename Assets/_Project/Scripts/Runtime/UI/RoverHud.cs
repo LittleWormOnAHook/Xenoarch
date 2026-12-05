@@ -1,6 +1,7 @@
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Economy;
 using DMI.Xenoarch.Vehicles;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -61,7 +62,7 @@ namespace DMI.Xenoarch.UI
             _boostFill = Bar(_cluster, out _boostTxt, "BOOST");
             _warn = Lab(_cluster, 13, XenoarchPalette.WarnText, "");
             _warn.style.marginTop = 2;
-            Lab(_cluster, 12, XenoarchPalette.SecondaryText, "Shift boost   R refuel   V camera   E exit");
+            Lab(_cluster, 12, XenoarchPalette.SecondaryText, "Shift boost   R refuel   V camera   hold G right   E exit");
 
             _menu = new VisualElement { pickingMode = PickingMode.Position };
             _menu.style.position = Position.Absolute;
@@ -146,6 +147,7 @@ namespace DMI.Xenoarch.UI
         {
             var d = RoverDirector.Instance;
             if (d == null) return;
+            if (!d.InShipApron(out var apronWhy)) { _menuMsg.text = apronWhy; RefreshMenu(); return; }   // fill from ship: apron only (4 Dec 2026)
             float n = op(d);
             _menuMsg.text = n > 0.05f ? $"Transferred {n:0.#} units." : "Nothing to transfer (or tank full).";
             RefreshMenu();
@@ -167,7 +169,8 @@ namespace DMI.Xenoarch.UI
             float ship = s != null && s.Exploration != null ? s.Exploration.Ship.fuel : 0f;
             float shipCap = s != null && s.Exploration != null ? s.Exploration.Ship.fuelCapacity : 0f;
             int cr = s != null && s.Economy != null ? s.Economy.Credits : 0;
-            _menuBody.text = $"Rover  {d.Fuel:0.#} / {d.FuelCapacity:0} units\nShip   {ship:0.#} / {shipCap:0} units\n{cr:N0} cr   ({RoverDirector.DefaultFuelPricePerUnit:0.#} cr per unit)";
+            string apron = d.InShipApron(out var apronWhy) ? (d.ApronFilling ? "Ship apron: filling" : "Ship apron: in range") : apronWhy;
+            _menuBody.text = $"Rover  {d.Fuel:0.#} / {d.FuelCapacity:0} units\nShip   {ship:0.#} / {shipCap:0} units\n{apron}\n{cr:N0} cr   ({RoverDirector.DefaultFuelPricePerUnit:0.#} cr per unit)";
         }
 
         void SetBar(VisualElement fill, Label txt, float v01, string label, bool warn)
@@ -217,10 +220,11 @@ namespace DMI.Xenoarch.UI
             if (_speedTxt.Stale(HudText.Q(rover.SpeedKph, 1))) _speed.text = _speedTxt.Text = $"{rover.SpeedKph:0} km/h";
             if (_fuelStr.Stale(HudText.Q(d.Fuel, 1) * 1000003L + HudText.Q(d.FuelCapacity, 1))) _fuelStr.Text = $"{d.Fuel:0}/{d.FuelCapacity:0}";
             if (_boostStr.Stale(HudText.Q(rover.Boost01 * 100f, 1))) _boostStr.Text = $"{rover.Boost01 * 100f:0}%";
-            SetBar(_fuelFill, _fuelTxt, fuel01, _fuelStr.Text, fuel01 <= 0.2f);
+            SetBar(_fuelFill, _fuelTxt, fuel01, _fuelStr.Text, fuel01 <= ShuttleTanks.LowFuelFraction);
             SetBar(_boostFill, _boostTxt, rover.Boost01, _boostStr.Text, false);
-            if (d.Fuel <= 0.01f) _warn.text = "OUT OF FUEL — R to refuel";
-            else if (fuel01 <= 0.2f) _warn.text = "LOW FUEL";
+            if (RoverShuttleRefuel.Locks(rover)) _warn.text = $"REFUELING — {RoverShuttleRefuel.Instance.StageLabel()}   (V camera, E exit)";
+            else if (ShuttleTanks.IsEmpty(d.Fuel)) _warn.text = "OUT OF FUEL — R to refuel";
+            else if (ShuttleTanks.IsLow01(fuel01)) _warn.text = "LOW FUEL";
             else _warn.text = "";
         }
     }

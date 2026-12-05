@@ -179,6 +179,8 @@ namespace DMI.Xenoarch.Galaxy
             if (l == null || l.type != LightType.Directional || !l.isActiveAndEnabled) return false;
             if (l.gameObject.scene != scene) return false;
             if (l.name == "Star Light") return false;
+            // Ship_Starter root "Directional Light" is an editor preview; the ship gets a runtime [Sun Light].
+            if (scene.name == SceneNames.ShipStarter && l.name == "Directional Light" && l.transform.parent == null) return false;
             int spaceLayer = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active != null
                 ? DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active.general.spaceLayer
                 : 30;

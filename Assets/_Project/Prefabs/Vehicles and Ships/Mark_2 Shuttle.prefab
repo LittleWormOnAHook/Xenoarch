@@ -16714,7 +16714,7 @@ GameObject:
   - component: {fileID: 6649752607033228948}
   - component: {fileID: 4935917789971921326}
   m_Layer: 0
-  m_Name: Screen
+  m_Name: Screen_main
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -16994,8 +16994,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b5b09d9598354d43988c1f2e1659217, type: 2}
-  - {fileID: 2100000, guid: 5e32c61bac44a44648664772ddadca39, type: 2}
+  - {fileID: 2100000, guid: c05da716f2d24fbf9dab83b296ac1b70, type: 2}
+  - {fileID: 2100000, guid: b47e6684f1e743d782191d05c310ecd9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

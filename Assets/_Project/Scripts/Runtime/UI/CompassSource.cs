@@ -1,6 +1,7 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Exploration;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Vehicles;
@@ -125,7 +126,13 @@ namespace DMI.Xenoarch.UI
             var x = s != null ? s.Exploration : null;
             if (x == null || x.Galaxy == null) return;
             var body = x.Galaxy.FindBodyByScene(SceneManager.GetActiveScene().name);
-            if (!ShipTravel.UsesShuttle(body) || body.surfaceMapRect.width < 10f) return;
+            bool moonSurface = TonysMoonVisit.IsActive || TonysMoonLanding.IsOnSurface
+                || (TonysMoonLanding.AnyTouchedDown && SeamlessSurface.PlayerOutside);
+            if (body == null && moonSurface)
+                body = x.Galaxy.FindBody(TonysMoonIds.BodyId);
+            if (body == null) return;
+            if (!(TonysMoonIds.IsBody(body.Id) && moonSurface)
+                && (!ShipTravel.UsesShuttle(body) || body.surfaceMapRect.width < 10f)) return;
             OnSurface = true;
 
             // Objective: only when its destination site is known (revealed) on this body.
@@ -155,6 +162,12 @@ namespace DMI.Xenoarch.UI
 
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null) Marks.Add(new CompassMark { id = "shuttle", kind = CompassKind.Shuttle, pos = shuttle.transform.position });
+            else if (ShuttleFlight.TryGetParkedWorldPose(out var parkedShuttle, out _, out var parkedBody)
+                     && (string.IsNullOrEmpty(parkedBody) || parkedBody == body.Id))
+                Marks.Add(new CompassMark { id = "shuttle", kind = CompassKind.Shuttle, pos = parkedShuttle });
+            // t1069u: mothership bearing while the shuttle is out (on foot on the posed surface, or any time we can resolve a world pose).
+            if (ShuttleFlight.Active && ShuttleFlight.TryGetMothershipWorldPose(out var motherWorld, out _))
+                Marks.Add(new CompassMark { id = "mothership", kind = CompassKind.Poi, pos = motherWorld });
             var rover = RoverDirector.Instance != null ? RoverDirector.Instance.Current : null;
             if (rover != null) Marks.Add(new CompassMark { id = "rover", kind = CompassKind.Rover, pos = rover.transform.position });
         }

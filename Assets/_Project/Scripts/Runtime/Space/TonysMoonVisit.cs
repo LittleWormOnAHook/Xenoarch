@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Planetary;
@@ -52,6 +52,9 @@ namespace DMI.Xenoarch.SpaceFlight
         GameObject _beacon;
         Vector3 _shipPosAtBlocker;
         float _nextPlayerClamp;
+        float _enteredAt = -10f;
+        /// <summary>Stepped out a moment ago: the return beacon ignores the very key press that opened the hatch.</summary>
+        public bool JustEntered => Time.unscaledTime - _enteredAt < 0.75f;
 
         // Surface environment taken over while on foot (restored on Leave).
         Light _sun;
@@ -180,7 +183,10 @@ namespace DMI.Xenoarch.SpaceFlight
             PlanetaryPerfTelemetry.SetPhase("airlock-exit", 3f, "on-foot");
             PlanetaryPerfTelemetry.Marker("airlock exit placed");
             Active = this;
-            Toast.Show($"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
+            _enteredAt = Time.unscaledTime;
+            Toast.Show(ShuttleFlight.Active
+                ? $"Out on {TonysMoonIds.DisplayName}. Aim at the shuttle (or the beacon) and press E to board."
+                : $"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
             return true;
         }
 
@@ -337,6 +343,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(Mathf.Max(1f, b.size.x), Mathf.Max(0.5f, b.size.y - 0.4f), Mathf.Max(1f, b.size.z));
             box.center = new Vector3(0f, 0.2f, 0f);
+            if (ShuttleFlight.Active) go.AddComponent<TonysMoonReturnInteractable>().Init(this);   // E on the parked shuttle itself boards
             return go;
         }
 
@@ -566,7 +573,7 @@ namespace DMI.Xenoarch.SpaceFlight
             DynamicGI.UpdateEnvironment();
         }
 
-        public void Leave(bool silent = false)
+        public void Leave(bool silent = false, bool teleport = true)
         {
             Persist();
             RestoreSurfaceEnvironment();
@@ -582,7 +589,7 @@ namespace DMI.Xenoarch.SpaceFlight
             RestoreLayers();
             RestoreAlignment();
             var fpc = Player();
-            if (fpc != null) fpc.Teleport(_returnPos, _returnRot);
+            if (teleport && fpc != null) fpc.Teleport(_returnPos, _returnRot);
             if (fpc != null && _haveFpcGravity) fpc.gravity = _fpcGravityBefore;
             _haveFpcGravity = false;
             if (_viewCam != null) _viewCam.farClipPlane = _farClipBefore;
@@ -591,7 +598,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _haveGravity = false;
             PlanetaryPerfTelemetry.SetPhase("landed");
             Active = null;
-            if (!silent) Toast.Show("Back aboard. Press G to take off when you're ready.", 5f);
+            if (!silent) Toast.Show(ShuttleFlight.Active ? "Back in the shuttle. Press G to take off when you're ready." : "Back aboard. Press G to take off when you're ready.", 5f);
             if (gameObject != null) Destroy(gameObject);
         }
 
@@ -616,13 +623,15 @@ namespace DMI.Xenoarch.SpaceFlight
     {
         TonysMoonVisit _visit;
         public void Init(TonysMoonVisit visit) => _visit = visit;
-        public float GetPriority(in InteractionContext c) => _visit != null ? 1f : -1f;
-        public string GetPrompt(in InteractionContext c) => "Return to Ship";
-        public float GetHoldDuration(in InteractionContext c) => 0.5f;
+        public float GetPriority(in InteractionContext c) => _visit != null && !_visit.JustEntered && !DMI.Xenoarch.Vehicles.RoverShuttleRefuel.Busy ? 1f : -1f;
+        public string GetPrompt(in InteractionContext c) => ShuttleFlight.Active ? "Board shuttle" : "Return to Ship";
+        public float GetHoldDuration(in InteractionContext c) => ShuttleFlight.Active ? 0f : 0.5f;   // shuttle: tap E
         public Transform InteractionTransform => transform;
         public bool TryInteract(in InteractionContext c)
         {
+            bool shuttle = ShuttleFlight.Active;
             _visit?.Leave(silent: false);
+            if (shuttle) ShuttleFlight.BoardFromSurface();   // sit at the helm again and take the controls
             return true;
         }
     }

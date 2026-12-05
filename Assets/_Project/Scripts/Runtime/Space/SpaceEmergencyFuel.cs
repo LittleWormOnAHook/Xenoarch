@@ -32,6 +32,15 @@ namespace DMI.Xenoarch.SpaceFlight
         static GameSession Session => XenoarchRuntime.Session;
         static ExplorationService X => Session?.Exploration;
 
+        // Anthony, 4 Dec 2026 (t1012u-t1015u): in space / orbit the call sends the Isabella fuel ship, which docks beside the
+        // flown vehicle (shuttle main tank while the shuttle is out, else the mothership). On a planet surface it drops a
+        // Fuel Cell crate near the player instead. Same pricing and one-call-at-a-time rule for all three.
+        public const string FuelCellId = "material.fuel_cell";
+        public static bool OnSurface => SeamlessSurface.Landed || CompassSource.OnSurface;
+        public static bool ForShuttle => ShuttleFlight.IsFlownCraft && !OnSurface;
+        /// <summary>Which vehicle / delivery the next call is for (button and confirm text).</summary>
+        public static string TargetLabel => OnSurface ? "surface crate" : ForShuttle ? "shuttle" : "ship";
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
 
@@ -92,6 +101,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var x = X;
             if (x == null || x.Ship == null) return 0f;
+            if (OnSurface) return S != null ? Mathf.Max(25f, S.emergencyFuel.crateUnits) : 50f;
+            if (ForShuttle) return Mathf.Max(0f, ShuttleTanks.MainCapacity - ShuttleTanks.Main);
             float cap = Mathf.Max(0f, x.Ship.fuelCapacity);
             float room = Mathf.Max(0f, cap - x.Ship.fuel);
             float set = S != null ? S.emergencyFuel.units : 0f;
@@ -167,6 +178,24 @@ namespace DMI.Xenoarch.SpaceFlight
                 return false;
             }
 
+            var ship0 = x.Ship;
+            if (OnSurface)
+            {
+                float etaC = s.emergencyFuel.crateEtaSeconds;
+                ship0.emergencyFuelCallSerial++;
+                ship0.emergencyFuelPending = true;
+                ship0.emergencyFuelCrate = true;
+                ship0.emergencyFuelShuttle = false;
+                ship0.emergencyFuelArriveAt = Clock(x) + etaC;
+                ship0.emergencyFuelUnits = units;
+                ship0.emergencyFuelCost = cost;
+                x.NotifyChanged();
+                message = $"Fuel crate drop called · {Mathf.CeilToInt(units / 25f - 0.001f)} Fuel Cells · {cost} cr · ETA {FmtEta(etaC)}.";
+                return true;
+            }
+            ship0.emergencyFuelCrate = false;
+            ship0.emergencyFuelShuttle = ForShuttle;
+
             if (!TryPlaceFreighter(x, s, out var pos, out float distM, out string placeWhy))
             {
                 eco.Earn(cost, "emergency.fuel.refund", "freighter.sol", "fuel");
@@ -187,7 +216,7 @@ namespace DMI.Xenoarch.SpaceFlight
             ship.emergencyFuelCost = cost;
             x.NotifyChanged();
 
-            message = $"Emergency fuel called · {units:0} u · {cost} cr · ETA {FmtEta(eta)} · {FmtDist(distM, s)} out.";
+            message = $"Fuel ship called for the {(ship.emergencyFuelShuttle ? "shuttle" : "ship")} · {units:0} u · {cost} cr · ETA {FmtEta(eta)} · {FmtDist(distM, s)} out.";
             return true;
         }
 
@@ -208,6 +237,8 @@ namespace DMI.Xenoarch.SpaceFlight
             x.Ship.emergencyFuelUnits = 0f;
             x.Ship.emergencyFuelArriveAt = 0f;
             x.Ship.emergencyFuelCost = 0;
+            x.Ship.emergencyFuelCrate = false;
+            x.Ship.emergencyFuelShuttle = false;
             x.NotifyChanged();
             var eco = Session?.Economy;
             if (refund > 0 && eco != null)
@@ -317,16 +348,66 @@ namespace DMI.Xenoarch.SpaceFlight
             return new SpaceVector3d(r, 0.0, 0.0);
         }
 
-        static void Deliver(ExplorationService x)
+        bool _delivering;
+
+        void Deliver(ExplorationService x)
         {
+            if (_delivering) return;
             float units = x.Ship.emergencyFuelUnits;
             if (units < 0.01f) units = UnitsToDeliver();
-            if (units > 0f) x.Refuel(units);
+            if (x.Ship.emergencyFuelCrate)
+            {
+                int cells = Mathf.Max(1, Mathf.CeilToInt(units / 25f - 0.001f));
+                Finish(x);
+                if (EmergencyFuelCrate.TryDrop(cells, out var why)) Toast.Show($"Fuel crate dropping nearby ({cells} Fuel Cells).", 5f);
+                else
+                {
+                    int added = Session != null && Session.Inventory != null ? Session.Inventory.Add(FuelCellId, cells) : 0;
+                    Toast.Show(added > 0 ? $"{why} {added} Fuel Cells added to your backpack." : (why ?? "Fuel crate lost."), 5f);
+                }
+                return;
+            }
+            bool shuttle = x.Ship.emergencyFuelShuttle;
+            var target = PumpTarget(shuttle);
+            var prefab = S != null ? S.emergencyFuel.freighterPrefab : null;
+            if (prefab != null && target != null && !OnSurface)
+            {
+                _delivering = true;
+                EmergencyFuelShipVisual.Run(prefab, target, S.emergencyFuel, () =>
+                {
+                    _delivering = false;
+                    var xx = X; if (xx == null || xx.Ship == null || !xx.Ship.emergencyFuelPending) return;
+                    Apply(xx, units, shuttle);
+                });
+                return;
+            }
+            Apply(x, units, shuttle);
+        }
+
+        static Transform PumpTarget(bool shuttle)
+        {
+            var d = D;
+            if (d == null || d.Pilot == null) return null;
+            if (shuttle && !ShuttleFlight.IsFlownCraft) return null;
+            return d.Pilot.transform;
+        }
+
+        static void Finish(ExplorationService x)
+        {
             x.Ship.emergencyFuelPending = false;
             x.Ship.emergencyFuelUnits = 0f;
             x.Ship.emergencyFuelArriveAt = 0f;
+            x.Ship.emergencyFuelCrate = false;
+            x.Ship.emergencyFuelShuttle = false;
             x.NotifyChanged();
-            string msg = units > 0f ? $"Emergency fuel delivered ({units:0.#} units)." : "Emergency fuel arrived.";
+        }
+
+        static void Apply(ExplorationService x, float units, bool shuttle)
+        {
+            if (shuttle) { float u = ShuttleTanks.AddMain(units); if (units - u > 0.01f) x.Refuel(units - u); }
+            else if (units > 0f) x.Refuel(units);
+            Finish(x);
+            string msg = units > 0f ? $"Fuel ship delivered {units:0.#} units to the {(shuttle ? "shuttle main tank" : "ship")}." : "Fuel ship arrived.";
             if (HasSellable()) msg += " Press N to sell resources to the freighter.";
             Toast.Show(msg, 5f);
         }

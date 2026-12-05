@@ -50,6 +50,7 @@ namespace DMI.Xenoarch.Vehicles
         void Awake()
         {
             Instance = this;
+            if (GetComponent<RoverShuttleRefuel>() == null) gameObject.AddComponent<RoverShuttleRefuel>();   // Grasshopper Refuel (4 Dec 2026)
             var saves = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Saves : null;
             saves?.Register(new JsonStateSection<RoverState>(SaveKey, 22,
                 () => new RoverState { fuel = _fuel },
@@ -333,7 +334,7 @@ namespace DMI.Xenoarch.Vehicles
                 UI.Toast.Show($"{reason} {msg}", 4f);
         }
 
-        public void SpendFuel(float units) => _fuel = Mathf.Max(0f, _fuel - Mathf.Max(0f, units));
+        public void SpendFuel(float units) => _fuel = Mathf.Max(0f, _fuel - Mathf.Max(0f, units) * RoverShuttleRefuel.RoverBurnMultiplier);   // x1 unless the Grasshopper Refuel extreme preset is on
 
         /// <summary>Clamps stored fuel to the current (upgraded) tank capacity.</summary>
         public void ClampFuelToCapacity() => _fuel = Mathf.Clamp(_fuel, 0f, FuelCapacity);
@@ -432,10 +433,57 @@ namespace DMI.Xenoarch.Vehicles
         void Update()
         {
             SeamlessTick();
+            ApronTick();
             if (_rover == null || Time.unscaledTime < _nextCheck) return;
             _nextCheck = Time.unscaledTime + 1f;
             var s = XenoarchRuntime.Session;
             if (s != null && !string.IsNullOrEmpty(_itemId) && s.Stock.Count(_itemId) <= 0 && !_rover.Occupied) Recall();
+        }
+
+        // ---------------------------------------------------------------- ship apron (Anthony, 4 Dec 2026)
+
+        bool _apronFilling, _apronToastFill, _apronToastFull; float _apronAcc;
+        /// <summary>True while the parked rover is drinking from the landed ship's tank this frame.</summary>
+        public bool ApronFilling => _apronFilling;
+
+        static SpaceFlight.SpaceFlightSettings.RoverRefuelSettings ApronSettings
+            => SpaceFlight.SpaceFlightSettings.Active != null ? SpaceFlight.SpaceFlightSettings.Active.roverRefuel : null;
+
+        /// <summary>The deployed rover is within the apron range of the landed ship (seamless landing). Fill-from-ship needs this.</summary>
+        public bool InShipApron(out string why)
+        {
+            why = null;
+            if (_rover == null) { why = "No rover is deployed."; return false; }
+            var r = ApronSettings;
+            if (r != null && !r.apronEnabled) { why = "Ship apron refuel is off."; return false; }
+            if (!SpaceFlight.SeamlessSurface.Landed || !SpaceFlight.TonysMoonLandedFrame.IsActive) { why = "Fill from the ship only next to the landed ship."; return false; }
+            float range = r != null ? r.apronRangeMeters : 40f;
+            float dist = Vector3.Distance(_rover.transform.position, SpaceFlight.TonysMoonLandedFrame.ShipContactWorld);
+            if (dist > range) { why = $"Drive within {range:0} m of the ship to fill from its tank ({dist:0} m away)."; return false; }
+            return true;
+        }
+
+        void ApronTick()
+        {
+            _apronFilling = false;
+            var r = ApronSettings;
+            if (_rover == null || r == null || !r.apronEnabled || RoverShuttleRefuel.Busy) { _apronAcc = 0f; _apronToastFill = false; return; }
+            if (!InShipApron(out _)) { _apronAcc = 0f; _apronToastFill = false; _apronToastFull = false; return; }
+            if (_rover.SpeedKph / 3.6f > r.apronMaxSpeed) { _apronAcc = 0f; return; }
+            if (_fuel >= FuelCapacity - 0.01f)
+            {
+                if (_apronToastFill && !_apronToastFull) { _apronToastFull = true; UI.Toast.Show("Grasshopper full (ship apron).", 2.5f); }
+                return;
+            }
+            var x = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
+            if (x == null || x.Ship == null || x.Ship.fuel <= 0.01f) return;
+            _apronFilling = true;
+            _apronAcc += Time.deltaTime;
+            if (_apronAcc < 0.25f) return;   // batch: ConsumeFuel raises Changed
+            float rate = r.extremePreset ? r.extremeApronUnitsPerSecond : r.apronUnitsPerSecond;
+            float moved = TransferFromShip(rate * _apronAcc);
+            _apronAcc = 0f;
+            if (moved > 0f && !_apronToastFill) { _apronToastFill = true; _apronToastFull = false; UI.Toast.Show("Grasshopper filling from the ship tank (apron).", 3f); }
         }
 
         [System.Serializable]

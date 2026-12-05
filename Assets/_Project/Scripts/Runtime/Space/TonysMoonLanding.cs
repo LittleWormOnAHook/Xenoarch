@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Planetary;
@@ -18,7 +18,12 @@ namespace DMI.Xenoarch.SpaceFlight
     public sealed class TonysMoonLanding : MonoBehaviour
     {
         public static TonysMoonLanding Instance { get; private set; }
+        /// <summary>The MOTHERSHIP is touched down on Tony's Moon (landed frame, ramp, airlock). Never set by the shuttle (t1052u).</summary>
         public static bool IsTouchedDown { get; private set; }
+        /// <summary>t1052u: the flown SHUTTLE is touched down. The mothership keeps holding orbit; the two states are separate.</summary>
+        public static bool ShuttleTouchedDown { get; private set; }
+        /// <summary>The craft being flown (mothership or shuttle) is touched down.</summary>
+        public static bool AnyTouchedDown => IsTouchedDown || ShuttleTouchedDown;
         /// <summary>The player is outside the ship: the legacy airlock visit, or off Mark_1's deck via the boarding ramp (t766).</summary>
         public static bool IsOnSurface => TonysMoonVisit.IsActive || TonysMoonLandedFrame.PlayerOffShip;
         public static bool IsDescending => Instance != null && Instance._busy;
@@ -220,7 +225,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 Boot();
                 self = Instance;
             }
-            if (self == null || self._busy || IsTouchedDown) return false;
+            if (self == null || self._busy || AnyTouchedDown) return false;
             if (ShipLanding.Running) return false;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Pilot == null) return false;
@@ -238,10 +243,10 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool BeginTakeoff()
         {
             var self = Instance;
-            if (self == null || self._busy || !IsTouchedDown) return false;
+            if (self == null || self._busy || !AnyTouchedDown) return false;
             if (IsOnSurface)
             {
-                Toast.Show("Return to the ship before takeoff.", 4f);
+                Toast.Show(ShuttleFlight.IsFlownCraft ? "Board the shuttle before takeoff (aim at it and press E)." : "Return to the ship before takeoff.", 4f);
                 return false;
             }
             var d = SpaceFlightDirector.Instance;
@@ -252,7 +257,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             // t814: do not auto-raise an open (or still-closing) ramp and lift off — ask the player to close it first.
             var hinge = ShipRampHinge.Instance;
-            if (hinge != null && !hinge.IsClosed)
+            if (hinge != null && !hinge.IsClosed && !ShuttleFlight.IsFlownCraft)   // the shuttle has no ramp (and never the mothership's ramp check)
             {
                 Toast.Show("Close the boarding ramp before takeoff.", 4f);
                 return false;
@@ -268,15 +273,84 @@ namespace DMI.Xenoarch.SpaceFlight
             return TonysMoonVisit.Enter();
         }
 
+        /// <summary>Leave the touched-down state without a takeoff (return to the mothership, or a recall mid-park).</summary>
+        public static void ClearTouchedDown()
+        {
+            if (ShuttleTouchedDown)
+            {
+                // t1052u: the flown shuttle's touchdown only. The mothership's own landed state (if any) is untouched.
+                TonysMoonLandedFrame.End();
+                ShuttleTouchedDown = false;
+                if (!IsTouchedDown) LandingSurfaceRadius = 0f;
+                return;
+            }
+            TonysMoonLandedFrame.End();
+            IsTouchedDown = false;
+            LandingSurfaceRadius = 0f;
+            XenoarchRuntime.Session?.Exploration?.SetLanded(false, false);
+        }
+
+        /// <summary>Re-enter the landed state after a save load (or a parked-shuttle restore) at the current focus pose. Does not replay the descent.</summary>
+        public static bool RestoreTouchedDown(bool shuttle = false)
+        {
+            var d = SpaceFlightDirector.Instance;
+            var o = d != null ? d.Origin : null;
+            if (d == null || o == null || d.Builder == null) return false;
+            if (!IsBody(XenoarchRuntime.Session?.Exploration?.CurrentBody)) return false;
+            if (Instance == null) Boot();
+            if (Instance == null || Instance._busy) return false;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return false;
+            d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var anchor);
+            var radial = o.Focus - centre;
+            if (radial.SqrMagnitude < 1.0) return false;
+            var dir = radial.Normalized.ToVector3();
+            SurfaceCoord(Quaternion.Inverse(MoonFrameRotation(anchor)) * dir, out float lat, out float lon);
+            LandingLatitude = lat;
+            LandingLongitude = lon;
+            float surfaceR = SampledSurfaceRadius(dir);
+            if (surfaceR < 100f) surfaceR = (float)radial.Magnitude;
+            LandingSurfaceRadius = surfaceR;
+            TonysMoonWorld.Ensure();
+            var landRot = o.FocusRotation;
+            var x = XenoarchRuntime.Session?.Exploration;
+            if (shuttle)
+            {
+                // t1052u: a parked SHUTTLE came back; the mothership state is not touched.
+                ShuttleTouchedDown = true;
+                if (d.Mode != SpaceFlightMode.Docked) d.SetMode(SpaceFlightMode.Docked);
+                d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+                d.Builder.ShowShipModel(true);
+                d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
+                Debug.Log($"[Shuttle] Touchdown restored on {TonysMoonIds.DisplayName} (lat {lat:0.00}, lon {lon:0.00}, surface radius {surfaceR:0.0} m); mothership landed={x?.Ship.landed}.");
+                return true;
+            }
+            IsTouchedDown = true;
+            x?.SetLanded(true, false);
+            if (d.Mode != SpaceFlightMode.Docked) d.SetMode(SpaceFlightMode.Docked);
+            d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+            d.Builder.ShowShipModel(true);
+            d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
+            TonysMoonLandedFrame.Begin();
+            d.StoreShipPose();
+            return true;
+        }
+
         IEnumerator Descent(CelestialBodyDefinition body, SpaceAnchor anchor)
         {
             _busy = true;
+            // t1052u: which craft is landing? The shuttle must never mark the MOTHERSHIP landed (state, pose, frame, IsTouchedDown).
+            bool shuttleCraft = ShuttleFlight.IsFlownCraft;
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
             var from = o.Focus;
             var fromRot = o.FocusRotation;
             var centre = anchor.position;
+            var start = from;
+            var startRot = fromRot;
+            string nearToast = null;
+            if (body != null && ShuttleFlight.TryShiftLandingNearParked(body.Id, centre, from, fromRot, out var shifted, out nearToast))
+                from = shifted;
             var radial = (from - centre);
             if (radial.SqrMagnitude < 1.0) radial = new SpaceVector3d(0, 1, 0);
             var dir = radial.Normalized;
@@ -321,12 +395,13 @@ namespace DMI.Xenoarch.SpaceFlight
             p.BeginAutopilot();
             p.HaltMotion();
             d.SetMode(SpaceFlightMode.Docking);
-            Toast.Show($"Landing on {TonysMoonIds.DisplayName}…", 3f);
+            Toast.Show(!string.IsNullOrEmpty(nearToast) ? nearToast : $"Landing on {TonysMoonIds.DisplayName}…", 3f);
 
             // Kill forward drift, auto-level pitch/roll in place, then descend straight down onto the surface.
             // The touchdown height is re-sampled all the way down (live collider + GetLocalPoint floor) as SGT
             // refines the LOD under the hull, instead of trusting the one sample taken when G was pressed.
-            yield return Fly(o, p, d, from, fromRot, from, landRot, 0.45f);
+            float alignSec = nearToast != null ? 2.2f : 0.45f;
+            yield return Fly(o, p, d, start, startRot, from, landRot, alignSec);
             yield return DescendTracking(o, p, d, anchor, dir, landRot, TouchdownSeconds);
             // Final seat on the refined surface before the settle bump.
             prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
@@ -342,15 +417,29 @@ namespace DMI.Xenoarch.SpaceFlight
             PlanetaryPerfTelemetry.SetPhase("touchdown", 3f, "landed");
             yield return TouchdownSettle(o, p, d, touchPos, landRot, up);
 
-            d.CaptureOrbit(body);
             var x = XenoarchRuntime.Session?.Exploration;
-            x?.SetLanded(true, false);
-            if (x != null && body != null)
+            if (shuttleCraft)
             {
-                x.Body(body.Id).visited = true;
-                XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
+                if (x != null && body != null)
+                {
+                    x.Body(body.Id).visited = true;
+                    XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
+                }
+                ShuttleTouchedDown = true;
+                Debug.Log($"[Shuttle] Touchdown on {TonysMoonIds.DisplayName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m. " +
+                          $"Mothership untouched (ship landed={x?.Ship.landed}, ship touched down={IsTouchedDown}, body {x?.Ship.currentBodyId}).");
             }
-            IsTouchedDown = true;
+            else
+            {
+                d.CaptureOrbit(body);
+                x?.SetLanded(true, false);
+                if (x != null && body != null)
+                {
+                    x.Body(body.Id).visited = true;
+                    XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
+                }
+                IsTouchedDown = true;
+            }
             // Keep the 3P hull posed tangent to the surface (up = radial) even after leaving the seat,
             // so the landed ship isn't left world-upright at a stale chase pose.
             if (d.Builder != null && o != null)
@@ -360,12 +449,14 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
             }
             // t766: pose the close-up moon under Mark_1's landing feet (shared camera, sun and collision frame).
-            TonysMoonLandedFrame.Begin();
+            if (!shuttleCraft) TonysMoonLandedFrame.Begin();   // the shuttle's on-foot frame starts at the hatch (ShuttleFlight), never under the mothership's feet
             p.EndAutopilot();
             p.ReleaseControls();
             d.SetMode(SpaceFlightMode.Docked);
             d.StoreShipPose();
-            Toast.Show($"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then G to take off.", 6f);
+            Toast.Show(shuttleCraft
+                ? $"Touchdown on {TonysMoonIds.DisplayName}. Press E to leave the shuttle, or R then G to take off."
+                : $"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then G to take off.", 6f);
             _busy = false;
         }
 
@@ -375,10 +466,11 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
+            bool shuttleCraft = ShuttleFlight.IsFlownCraft;
             TonysMoonVisit.EndIfActive();
             // Ramp is required closed at BeginTakeoff; this is only a last-resort snap if something else started us.
             var hinge = ShipRampHinge.Instance;
-            if (hinge != null && !hinge.IsClosed) hinge.CloseNow();
+            if (hinge != null && !hinge.IsClosed && !shuttleCraft) hinge.CloseNow();
             TonysMoonLandedFrame.End();
             var from = o != null ? o.Focus : default;
             var fromRot = o != null ? o.FocusRotation : Quaternion.identity;
@@ -404,10 +496,18 @@ namespace DMI.Xenoarch.SpaceFlight
             PlanetaryPerfTelemetry.SetPhase("takeoff", 4f, "approach");
             yield return Fly(o, p, d, from, fromRot, hover, look, TakeoffSeconds);
 
-            IsTouchedDown = false;
-            LandingSurfaceRadius = 0f;
-            var x = XenoarchRuntime.Session?.Exploration;
-            x?.SetLanded(false, false);
+            if (shuttleCraft)
+            {
+                ShuttleTouchedDown = false;
+                if (!IsTouchedDown) LandingSurfaceRadius = 0f;
+                Debug.Log($"[Shuttle] Takeoff from {TonysMoonIds.DisplayName}: mothership untouched (ship landed={XenoarchRuntime.Session?.Exploration?.Ship.landed}).");
+            }
+            else
+            {
+                IsTouchedDown = false;
+                LandingSurfaceRadius = 0f;
+                XenoarchRuntime.Session?.Exploration?.SetLanded(false, false);
+            }
             p.HaltMotion();
             p.EndAutopilot();
             d.SetMode(SpaceFlightMode.Flying);
@@ -603,7 +703,8 @@ namespace DMI.Xenoarch.SpaceFlight
             // After touchdown, visual LOD can still refine upward. Keep the ship (and therefore the 1P
             // helm / SpaceCamera, which is posed from Focus) on or above the rendered surface.
             // Also runs on foot: if finer LOD refines upward under the parked ship it is lifted onto the new surface.
-            if (!IsTouchedDown || _busy) return;
+            if (!AnyTouchedDown || _busy) return;
+            if (TonysMoonLandedFrame.IsShuttleMode) return;   // t1052u: on foot beside the shuttle the focus (and the saved parked pose) stay frozen
             // 1 s: nine authoritative samples per check; LOD no longer changes the surface height, so this is only a
             // safety net.
             if (Time.unscaledTime < _nextClamp) return;

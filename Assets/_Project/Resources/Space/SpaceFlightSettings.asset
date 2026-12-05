@@ -79,6 +79,18 @@ MonoBehaviour:
     fallbackPricePerUnit: 4
     minSpawnAU: 0.4
     maxSpawnAU: 30
+    freighterPrefab: {fileID: 7479927671933262709, guid: 5e40ef911e1c3804f91ae6176eac5d4a, type: 3}
+    dockOffsetMeters: 4
+    approachDistance: 600
+    approachSeconds: 8
+    pumpSeconds: 5
+    departSeconds: 6
+    cratePrefab: {fileID: 1306471657898646, guid: 0219d9ce8850940c6afd4fbfad32c86b, type: 3}
+    crateUnits: 50
+    crateEtaSeconds: 20
+    crateDistance: 7
+    crateDropHeight: 60
+    crateFallSpeed: 25
   alertLights:
     stopped: {r: 1, g: 1, b: 1, a: 1}
     stoppedIntensity: 1.2
@@ -162,6 +174,7 @@ MonoBehaviour:
     ftlJump: 20
     emergencyFuel: 22
     emergencyFuelSell: 28
+    shuttleReserveTransfer: 25
   thrusters:
     enabled: 1
     nameContains: Particle_Afterburner
@@ -339,6 +352,16 @@ MonoBehaviour:
     gSensitivity: 1
     highGThreshold: 3
     maxGDisplay: 6
+    gVignetteStartG: 3
+    gVignetteFullG: 6
+    gVignetteMax: 0.62
+    gBlurMax: 0.55
+    gTunnelMax: 0.7
+    gBlackoutG: 6
+    gBlackoutHoldSeconds: 2
+    gBlackoutClearG: 3
+    gBlackoutFade: 0.38
+    gBlinkSeconds: 1.55
     gSmoothTime: 0.14
     meterNearBodyRadii: 12
   planetMesh:
@@ -366,11 +389,18 @@ MonoBehaviour:
     approachSpeedTaperAltitudeM: 2000
     entryDurationSeconds: 5
     exitDurationSeconds: 1.4
+    landingPadEnabled: 1
+    landingPadFlatRadiusM: 24
+    landingPadBlendRadiusM: 48
     aglGaugeHideSlopM: 150
     landingHandleEaseSeconds: 0.4
     landingTurnScale: 0.45
     landingAccelScale: 0.4
     landingSpeedCapMps: 400
+    lowAltitudeLimitM: 500
+    lowAltitudeCruiseMps: 100
+    lowAltitudeBoostMps: 150
+    lowAltitudeEaseM: 1000
   starTracers:
     enabled: 1
     count: 20
@@ -387,3 +417,105 @@ MonoBehaviour:
     spawnNear: 2.5
     fadeSeconds: 0.55
     color: {r: 0.85, g: 0.93, b: 1, a: 0.1125}
+  arrivalHold:
+    enabled: 1
+    ftlMinExtraHoldSeconds: 1.6
+    ftlMaxWaitSeconds: 5
+    readySettleSeconds: 0.35
+    sublightPrewarmSeconds: 4
+    sublightHoldMinSeconds: 0.6
+    sublightHoldMaxSeconds: 2.5
+  shuttle:
+    enabled: 1
+    orbitHoldParkMultiple: 2.5
+    spawnGapMeters: 60
+    loadScreenMinSeconds: 1.5
+    shuttlePrefabOverride: {fileID: 0}
+    modelScale: 0
+    modelYawOffset: 0
+    chaseZoomScale: 0.3
+    ion:
+      maxSpeed: 2000
+      acceleration: 480
+      reverseFraction: 0.6
+      reverseMaxFraction: 0.4
+      strafeAcceleration: 200
+      verticalAcceleration: 200
+      yawRate: 45
+      pitchRate: 35
+      rollSpeed: 60
+      rollAcceleration: 240
+      turnResponse: 0.25
+      thrustResponse: 0.18
+      strafeMaxFraction: 0.5
+      bodyClearanceRadii: 1.02
+      flightAssist: 1
+      assistDamping: 1.5
+      fuelPerMinute: 0
+      boostMultiplier: 2.5
+      boostRampSeconds: 0.5
+      boostReleaseSeconds: 1.2
+      boostSeconds: 0
+      boostRechargeSeconds: 6
+    allowBoost: 1
+    dockRangeMeters: 1500
+    tetherAuto: 1
+    tetherMarginMeters: 2000
+    tetherRadiusMeters: 20000
+    tetherWarnFraction: 0.85
+    autoReturnEnabled: 1
+    autoReturnSeconds: 10
+    autoReturnThrottle: 1
+    oxygenStressEnabled: 0
+    oxygenOutsideMultiplier: 4
+    oxygenMinutes: 20
+    refillOnDock: 1
+    refillWhileLanded: 0
+    zeroOxygen: 0
+    mainTankCapacity: 40
+    mainBurnPerMinute: 2
+    reserveTankCapacity: 100
+    reserveStartFraction: 0.5
+    reserveTransferPerSecond: 5
+    reserveTransferPerHold: 10
+    refillTanksOnDock: 1
+    hullCapacity: 100
+    shieldCapacity: 100
+  roverRefuel:
+    lowFuelFraction: 0.1
+    apronEnabled: 1
+    apronRangeMeters: 40
+    apronUnitsPerSecond: 10
+    apronMaxSpeed: 1.5
+    hoverHeight: 18
+    cruiseClearance: 40
+    cruiseSpeed: 60
+    verticalSpeed: 12
+    spawnHeight: 140
+    pumpUnitsPerSecond: 10
+    hoseSeconds: 2.5
+    hoseSag: 2.5
+    hoseWidth: 0.18
+    hoseColor: {r: 0.13, g: 0.13, b: 0.14, a: 1}
+    riderChaseDistance: 26
+    riderChaseHeight: 8
+    extremePreset: 0
+    extremeMainTank: 8
+    extremeReserveTank: 15
+    extremeMainBurnPerMinute: 20
+    extremeRoverBurnMultiplier: 10
+    extremeHoverHeight: 5
+    extremePumpUnitsPerSecond: 50
+    extremeApronUnitsPerSecond: 50
+  planetaryCollision:
+    patchSizeMeters: 128
+    gridResolution: 128
+    recenterDistanceMeters: 20
+    predictiveLeadSeconds: 0.35
+    maxLeadFraction: 0.5
+    enableThresholdAglMeters: 1500
+    recenterSpeedSeconds: 0.6
+    minActiveAglMeters: 150
+    touchdownLeadSeconds: 8
+    emergencyClampDepthMeters: 3
+    cookingOptions: 18

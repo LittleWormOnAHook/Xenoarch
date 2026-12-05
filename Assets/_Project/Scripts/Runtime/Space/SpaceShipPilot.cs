@@ -4,6 +4,7 @@ using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.UI;
+using DMI.Xenoarch.Audio;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -34,7 +35,7 @@ namespace DMI.Xenoarch.SpaceFlight
         static int s_thirdPerson = -1;   // cached PlayerPrefs value (-1 = not read yet)
         public static bool ThirdPerson
         {
-            get { if (ShuttleFlight.Active) return true;   // the flyable shuttle has no cockpit view in v1
+            get { if (ShuttleFlight.IsFlownCraft) return !ShuttleFlight.FirstPerson;   // the flyable shuttle keeps its own remembered view (V)
                 if (s_thirdPerson < 0) s_thirdPerson = PlayerPrefs.GetInt(ThirdPersonPref, 0) == 1 ? 1 : 0; return s_thirdPerson == 1; }
             set { s_thirdPerson = value ? 1 : 0; PlayerPrefs.SetInt(ThirdPersonPref, s_thirdPerson); PlayerPrefs.Save(); }
         }
@@ -77,6 +78,10 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>F3 automatic approach (landing / docking / orbit capture) owns the pose; input is ignored.</summary>
         public bool AutopilotActive { get; private set; }
         float _subCharge, _subRamp, _subCruise, _fuelAcc;
+        // t1041u: star map course change mid-sublight (smooth turn + cruise-speed blend).
+        float _subCruiseEff, _cruiseFrom, _cruiseBlendT = 1f, _retargetStart;
+        bool _retargeting;
+        bool _warnedFuelLow, _warnedFuelEmpty;
         readonly HashSet<string> _subIgnoreIds = new HashSet<string>();
         string _subTargetId;
         bool _subTargetLocal;   // F4: tagged station / asteroid instead of a plotted body
@@ -97,7 +102,7 @@ namespace DMI.Xenoarch.SpaceFlight
         Vector2 _stick;           // 3P lead-reticle / virtual stick, -1..1 (mouse moves it, ship follows)
         float _mousePitch;        // 1P mouse Y pitch command, -1..1 (eases back to 0)
         Vector2 _orbit;           // 3P free-look offsets (deg): x yaw, y pitch
-        bool _ctrlOrbit;          // 3P: hold Ctrl to mouse-orbit the camera without steering
+        bool _ctrlOrbit;          // 3P: hold thirdPersonFreeOrbit (default Left Alt) to mouse-orbit the camera without steering
         float _lastOrbitInput;
         int _zoomStep = -1;
         float _zoomDistance, _zoomVel, _lastScroll;
@@ -105,6 +110,7 @@ namespace DMI.Xenoarch.SpaceFlight
         bool _camInit;
         float _fov;
         bool _lastThirdPerson;
+        DMI.Xenoarch.Player.FirstPersonController _shuttleLook;   // seat look (yaw / pitch within the helm limits) drives the shuttle cockpit camera
 
         static SpaceFlightSettings S => SpaceFlightSettings.Active;
         static SpaceFlightDirector D => SpaceFlightDirector.Instance;
@@ -134,7 +140,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (Controlling || !CanFly() || D == null) return;
             var xs = XenoarchRuntime.Session?.Exploration;
-            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsOnSurface)
+            if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsOnSurface)
             {
                 // R takes the helm on Tony's Moon; G then lifts off. Do not undock or switch to free flight yet.
                 Controlling = true;
@@ -170,7 +176,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (D.Mode == SpaceFlightMode.Flying || D.Mode == SpaceFlightMode.SublightCruise) { D.SetMode(SpaceFlightMode.Parked); D.SetDrive(SpaceDrive.Ion); }
                 if (D.CameraRig != null) D.CameraRig.SetThirdPerson(false);
-                if (D.Builder != null) D.Builder.ShowShipModel(false);
+                if (D.Builder != null) D.Builder.ShowShipModel(ShuttleFlight.IsFlownCraft);   // the shuttle model stays up while it is out
             }
             InteractionPromptHud.IdlePrompt = null;
             DMI.Xenoarch.Player.FirstPersonController.RestoreAfterFlight();
@@ -196,7 +202,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 // Stay at the helm during an FTL jump so drop-out does not depend on taking the controls again.
                 var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
                 var seat = CockpitSeat.Occupied;
-                bool midFtl = ftl != null && ftl.Running && seat != null && !seat.Transitioning;
+                bool midFtl = seat != null && !seat.Transitioning && (
+                    (ftl != null && ftl.Running) ||
+                    (D != null && (D.Mode == SpaceFlightMode.FtlSpool || D.Mode == SpaceFlightMode.FtlJump)));
                 if (!midFtl) ReleaseControls();
             }
             if (kb != null && !blocked && CanFly() && !AutopilotActive && Pressed(kb, s.keys.takeControls))
@@ -217,7 +225,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // integrate thrust / turn / flight assist and above all do not run KeepOutOfBodies, which re-seats the focus at
             // surface + belly (a different height than the gear-seated touchdown) and lifted the ship off the ground.
             // Takeoff (G) runs under autopilot in Docking mode, so this ends the moment the lift-off starts.
-            if (TonysMoonLanding.IsTouchedDown && !TonysMoonLanding.IsDescending && !AutopilotActive && d.Mode == SpaceFlightMode.Docked)
+            if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsDescending && !AutopilotActive && d.Mode == SpaceFlightMode.Docked)
             {
                 Velocity = Vector3.zero; ForwardSpeed = 0f; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
                 Boost = 0f; BoostHeld = false; _mousePitch = 0f; _stick = Vector2.zero; _boostKeyTime = _subKeyTime = 0f;
@@ -245,8 +253,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 // Q/E roll is swapped (t673u): keep rollLeft=Q and rollRight=E so the HUD still reads "Q/E roll".
                 turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollRight, k.rollLeft));
                 _manualSteer = Mathf.Abs(turnIn.x) > 0.01f || Mathf.Abs(turnIn.y) > 0.01f;
-                // 3P hold-Ctrl: mouse free-orbits the chase camera and must not also descend (LeftCtrl is moveDown).
-                _ctrlOrbit = third && (Held(kb, Key.LeftCtrl) || Held(kb, Key.RightCtrl));
+                // 3P hold free-orbit (default Left Alt): mouse orbits the chase camera. Left Ctrl is move-down (opposite of Space).
+                _ctrlOrbit = third && k.thirdPersonFreeOrbit != Key.None && Held(kb, k.thirdPersonFreeOrbit);
                 if (_ctrlOrbit) thrustIn.y = 0f;
                 // Shared Shift key: TAP (< sublightTapSeconds, min 0.25s) toggles sublight.
                 // A press longer than the tap window is a hold and never toggles.
@@ -304,14 +312,20 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
                 if (boostHeld) thrustIn.z = 1f;   // boost always drives forward
                 if (CruiseLocked && Pressed(kb, k.tagTarget)) CancelCruise("Cruise cancelled.", dropSublight: true);
-                if (Pressed(kb, k.toggleView) && !ShuttleFlight.Active) ThirdPerson = !ThirdPerson;
+                if (Pressed(kb, k.toggleView))
+                {
+                    if (ShuttleFlight.IsFlownCraft) { ShuttleFlight.FirstPerson = !ShuttleFlight.FirstPerson; _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; }
+                    else ThirdPerson = !ThirdPerson;
+                }
                 third = ThirdPerson;
 
                 var md = mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
                 float inv = cam.mousePitchInvert ? -1f : 1f;
                 bool freeLook = !third && Held(kb, k.cockpitFreeLook);
-                // 1P: mouse Y may pitch the nose (unless cockpit free-look). 3P: mouse moves the lead reticle and the ship follows, unless Ctrl is held for camera-only orbit.
-                mousePitch = !third && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
+                bool shuttleFp = ShuttleFlight.IsFlownCraft && ShuttleFlight.FirstPerson;
+                // 1P: mouse Y may pitch the nose (unless cockpit free-look). Shuttle 1P: mouse Y looks up/down within helm limits (t1067u), like sitting at the helm.
+                // 3P: mouse moves the lead reticle and the ship follows, unless free-orbit is held for camera-only orbit.
+                mousePitch = !third && !shuttleFp && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
                 if (mousePitch && Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                 if (third && _ctrlOrbit)
                 {
@@ -340,18 +354,13 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!input) _mousePitch = 0f;
             turnIn.x = Mathf.Clamp(turnIn.x + _mousePitch, -1f, 1f);
             // Cockpit: while the mouse pitches the ship, the seat camera keeps its vertical angle (horizontal look stays).
+            // Shuttle 1P keeps seat pitch unlocked so mouse Y looks up and down (ShuttleCockpitCamera reads Pitch).
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = input && !third && mousePitch;
             DMI.Xenoarch.Player.FirstPersonController.SeatRestPitch = cam.cockpitRestPitch;
             DMI.Xenoarch.Player.FirstPersonController.SeatLevelRate = cam.cockpitLevelRate;
 
             // ---- boost: smooth ramp up / fade, optional energy
-            if (ShuttleFlight.Active && !s.shuttle.allowBoost) boostHeld = false;
-            if (x != null && x.Ship.fuel <= 0f && !ShuttleFlight.Active)   // the shuttle does not burn the mothership's fuel tank
-            {
-                thrustIn = Vector3.zero;
-                boostHeld = false;
-                if (SublightEngaged) DropSublight("Out of fuel.");
-            }
+            if (ShuttleFlight.IsFlownCraft && !s.shuttle.allowBoost) boostHeld = false;
             if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
@@ -380,12 +389,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_subRamp <= 0f && d.Drive == SpaceDrive.Sublight) { d.SetDrive(SpaceDrive.Ion); if (d.Mode == SpaceFlightMode.SublightCruise) d.SetMode(SpaceFlightMode.Flying); }
             }
             float subE = Mathf.SmoothStep(0f, 1f, _subRamp);
-            SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, _subCruise), subE) : 0f;
+            SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, EffectiveCruise(sub, dt)), subE) : 0f;
             SublightLevel = Mathf.Max(_subCharge * 0.25f, subE);
             if (SublightLevel > 0f) { thrustIn.z = Mathf.Max(thrustIn.z, 1f); Boost = Mathf.Max(Boost, subE); }
             // Sublight drop-out is a swept test after Velocity is known, so a single frame cannot tunnel past the shell.
             float turnScaleNow = Mathf.Lerp(1f, sub.turnScale, Mathf.Max(_subCharge, subE));
             turnIn *= turnScaleNow;
+            ApplyEmptyTankLimits(ref thrustIn, ref turnIn, ref boostHeld);   // after sublight so a decaying cruise cannot re-apply thrust
 
             // ---- spool thrust / turn (smooth, AAA feel)
             float kT = ion.thrustResponse > 0f ? 1f - Mathf.Exp(-dt / ion.thrustResponse) : 1f;
@@ -406,6 +416,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Free ion, free sublight, and unlocked FTL never pull the nose, and never re-aim.
             bool cruiseSteer = CruiseLocked && (_manualSteer || turnIn.sqrMagnitude > 0.0004f || Mathf.Abs(thrustIn.x) > 0.01f);
             if (cruiseSteer) _cruiseSteerAt = Time.unscaledTime;
+            if (_retargeting && !SublightEngaged) _retargeting = false;
             bool destinationLocked = CruiseLocked
                 || ((Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump)
                     && HasLockedDestination())
@@ -416,7 +427,21 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var want = Quaternion.LookRotation(destDir, rot * Vector3.up);
                 float offDeg = Vector3.Angle(rot * Vector3.forward, destDir);
-                if (CruiseLocked)
+                if (_retargeting && offDeg <= sub.retargetDoneAngleDeg) { _retargeting = false; _cruiseSteerAt = Time.unscaledTime; }
+                if (_retargeting)
+                {
+                    // t1041u: star map course change. Eased constant-rate turn; no cruise warn / break / drop while turning.
+                    if (!_manualSteer && !cruiseSteer)
+                    {
+                        float rate = Mathf.Max(1f, sub.retargetTurnDegPerSec);
+                        float easeIn = Mathf.SmoothStep(0.1f, 1f, Mathf.Clamp01((Time.unscaledTime - _retargetStart) / 0.75f));
+                        float easeOut = Mathf.Clamp(offDeg / Mathf.Max(1f, rate * 0.5f), 0.2f, 1f);
+                        rot = Quaternion.RotateTowards(rot, want, rate * easeIn * easeOut * dt);
+                        aligning = true;
+                        _stick = Vector2.MoveTowards(_stick, Vector2.zero, dt * 4f);
+                    }
+                }
+                else if (CruiseLocked)
                 {
                     if (offDeg > sub.cruiseWarnAngleDeg) PulseOffTargetWarning(sub);
                     if (offDeg > sub.cruiseBreakAngleDeg)
@@ -492,7 +517,7 @@ namespace DMI.Xenoarch.SpaceFlight
             ForwardSpeed = local.z;
             Velocity = rot * local;
             // Keep the trajectory vector with the nose during locked sublight (covers residual ion speed during spool).
-            if (aligning && SublightEngaged && Velocity.sqrMagnitude > 1f && destDir.sqrMagnitude > 0.5f)
+            if (aligning && SublightEngaged && !_retargeting && Velocity.sqrMagnitude > 1f && destDir.sqrMagnitude > 0.5f)
             {
                 float spd = Velocity.magnitude;
                 float kV = 1f - Mathf.Exp(-dt * 3f);
@@ -515,8 +540,19 @@ namespace DMI.Xenoarch.SpaceFlight
                     bool thrusting = thrustIn.sqrMagnitude > 0.0001f || Boost > 0.02f;
                     if (thrusting) _fuelAcc += ion.fuelPerMinute / 60f * dt;
                 }
+                if (ShuttleFlight.IsFlownCraft)
+                {
+                    // Anthony, 4 Dec 2026: the flown shuttle burns its own main tank, never the mothership's.
+                    if (Controlling && (thrustIn.sqrMagnitude > 0.0001f || Boost > 0.02f))
+                    {
+                        float burn = ShuttleTanks.MainBurnPerMinute / 60f * dt;
+                        if (burn > 0f && ShuttleTanks.Main > 0f) ShuttleTanks.BurnMain(burn);
+                    }
+                }
+                TickReserveTransfer(dt);
+                TickFuelWarnings();
                 if (_fuelAcc > 0.01f) { x.ConsumeFuel(_fuelAcc); _fuelAcc = 0f; }
-                if (x.Ship.fuel <= 0f && SublightEngaged) DropSublight("Sublight: out of fuel.");
+                if (!ShuttleFlight.IsFlownCraft && ShuttleTanks.IsEmpty(x.Ship.fuel) && SublightEngaged) DropSublight("Sublight: out of fuel.");
             }
             pos = KeepOutOfBodies(pos, d.Builder, ion.bodyClearanceRadii);
             o.Focus = pos;
@@ -590,16 +626,27 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (!p.Contains(hint)) InteractionPromptHud.IdlePrompt = p + "  ·  " + hint;
             }
             if (d == null || d.CameraRig == null || d.Origin == null || d.Builder == null) { _lastThirdPerson = false; return; }
-            bool third = (Controlling || ShuttleFlight.Active) && ThirdPerson;   // shuttle: chase view even while landed off the controls
+            // Shuttle out: its own camera (chase or cockpit eye) whenever the player sits in it, flying or landed; on foot = the normal view.
+            bool shuttleCam = ShuttleFlight.IsFlownCraft && ShuttleFlight.InSeat;
+            bool shuttleEye = shuttleCam && ShuttleFlight.FirstPerson;
+            bool chase = ShuttleFlight.IsFlownCraft ? shuttleCam : Controlling && ThirdPerson;
             var rig = d.CameraRig;
-            if (third != _lastThirdPerson || rig.ThirdPerson != third)
+            if (chase != _lastThirdPerson || rig.ThirdPerson != chase)
             {
-                rig.SetThirdPerson(third);
-                if (third) { d.Builder.EnsureShipModel(s); _camInit = false; }
-                d.Builder.ShowShipModel(third);
-                _lastThirdPerson = third;
+                rig.SetThirdPerson(chase);
+                if (chase) { d.Builder.EnsureShipModel(s); _camInit = false; }
+                d.Builder.ShowShipModel(chase || ShuttleFlight.IsFlownCraft);   // the shuttle model stays up on foot beside it
+                _lastThirdPerson = chase;
             }
-            if (!third) return;
+            else if (chase && d.Builder.ShipModel == null)
+            {
+                // Mid-FTL system rebuild destroys the builder / 3P copy without changing the view flag.
+                d.Builder.EnsureShipModel(s);
+                d.Builder.ShowShipModel(true);
+            }
+            rig.ChaseFirstPerson = shuttleEye;
+            if (!chase) return;
+            if (shuttleEye) { ShuttleCockpitCamera(d, s, rig); return; }
 
             var o = d.Origin;
             var cam = s.cameras;
@@ -616,16 +663,17 @@ namespace DMI.Xenoarch.SpaceFlight
             // Zoom: 4 steps, smoothed; never inside the hull.
             var steps = cam.thirdPersonZoomSteps;
             if (_zoomStep < 0) _zoomStep = Mathf.Clamp(PlayerPrefs.GetInt(ZoomPref, cam.thirdPersonStartStep), 0, Mathf.Max(0, steps.Length - 1));
-            float zoomMul = ShuttleFlight.Active ? Mathf.Max(0.01f, s.shuttle.chaseZoomScale) : 1f;
+            float zoomMul = ShuttleFlight.IsFlownCraft ? Mathf.Max(0.01f, s.shuttle.chaseZoomScale) : 1f;
             float wanted = Mathf.Max((steps.Length > 0 ? steps[Mathf.Clamp(_zoomStep, 0, steps.Length - 1)] : 30f) * zoomMul, d.Builder.ShipModelRadius * 1.3f);
             if (!_camInit) _zoomDistance = wanted;
             _zoomDistance = Mathf.SmoothDamp(_zoomDistance, wanted, ref _zoomVel, Mathf.Max(0.01f, cam.zoomSmoothing), Mathf.Infinity, dt);
 
             // Free-look eases back behind the ship after a pause, or sooner while thrusting / steering.
-            // Hold-Ctrl orbit stays put until Ctrl is released (it must not yank the view while looking around).
+            // Free-orbit stays put until the bound key (default Left Alt) is released (it must not yank the view while looking around).
             bool steering = Mouse.current != null && Mouse.current.rightButton.isPressed;
             bool thrusting = Thrust.sqrMagnitude > 0.05f;
-            bool orbitHold = Keyboard.current != null && (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed);
+            var orbitKey = S != null ? S.keys.thirdPersonFreeOrbit : Key.LeftAlt;
+            bool orbitHold = Keyboard.current != null && orbitKey != Key.None && Keyboard.current[orbitKey].isPressed;
             if (!orbitHold && (steering || thrusting || Time.unscaledTime - _lastOrbitInput > cam.orbitRecenterDelay))
                 _orbit = Vector2.Lerp(_orbit, Vector2.zero, 1f - Mathf.Exp(-dt * cam.orbitRecenterSpeed * (steering ? 4f : 1f)));
 
@@ -645,6 +693,22 @@ namespace DMI.Xenoarch.SpaceFlight
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
             rig.SetChasePose(camPos, lookRot, _fov);
+        }
+
+        /// <summary>Shuttle cockpit view: the camera sits at the pilot eye inside the shuttle model and looks where the seat look points,
+        /// within the helm's look limits. The ship's own cabin is not drawn (the interior camera is culled), the hull is.</summary>
+        void ShuttleCockpitCamera(SpaceFlightDirector d, SpaceFlightSettings s, SpaceCameraRig rig)
+        {
+            var o = d.Origin;
+            var shipRot = o.FocusRotation;
+            d.Builder.PoseShipModel(o.FocusWorld, shipRot, Quaternion.identity);   // no cosmetic bank: the eye is inside the hull
+            var eye = d.Builder.ShipModelWorldPoint(s.shuttle.cockpitEyeInPrefab);
+            if (_shuttleLook == null) _shuttleLook = DMI.Xenoarch.Player.PlayerRigLocator.Find() as DMI.Xenoarch.Player.FirstPersonController;
+            float pitch = _shuttleLook != null ? _shuttleLook.Pitch : 0f;
+            float yaw = _shuttleLook != null ? _shuttleLook.SeatYawOffset : 0f;
+            float fov = s.shuttle.cockpitFov > 1f ? s.shuttle.cockpitFov : rig.Interior != null ? rig.Interior.fieldOfView : 70f;
+            _camInit = false;   // the chase camera re-snaps when V goes back to it
+            rig.SetChasePose(eye, shipRot * Quaternion.Euler(pitch, yaw, 0f), fov);
         }
 
         /// <summary>3P lead-reticle aim stick, -1..1. Zero is the ship's nose. The ship steers to follow this.</summary>
@@ -747,13 +811,115 @@ namespace DMI.Xenoarch.SpaceFlight
             return Quaternion.Slerp(from, to, k);
         }
 
+        void ApplyEmptyTankLimits(ref Vector3 thrustIn, ref Vector3 turnIn, ref bool boostHeld)
+        {
+            // t1008u / t1009u: empty propulsion tank cuts main, translational and boost thrust (and drops sublight).
+            // Weak attitude stays so the player can orient for a landing. Docking autopilot is left alone.
+            if (AutopilotActive || !ShuttleTanks.PilotedTankEmpty) return;
+            if (SublightEngaged) DropSublight(ShuttleFlight.IsFlownCraft ? "Shuttle out of fuel." : "Out of fuel.");
+            _subCharge = 0f;
+            _subRamp = 0f;
+            SublightSpeed = 0f;
+            SublightLevel = 0f;
+            thrustIn = Vector3.zero;
+            boostHeld = false;
+            Boost = 0f;
+            BoostHeld = false;
+            Thrust = Vector3.zero;
+            turnIn *= ShuttleTanks.EmptyAttitudeScale;
+        }
+
+        float _xferThisHold;
+        bool _xferActive;
+        /// <summary>HUD hint for the shuttle reserve -> main transfer (null when unavailable). Shown under LOW FUEL / OUT OF FUEL.</summary>
+        public static string ReserveTransferHint { get; private set; }
+
+        // Anthony, 4 Dec 2026 (t1012u): hold the transfer key while piloting the shuttle to pump the rover reserve into
+        // the main tank. Rate and per-hold cap: SpaceFlightSettings.shuttle.reserveTransferPerSecond / reserveTransferPerHold.
+        void TickReserveTransfer(float dt)
+        {
+            ReserveTransferHint = null;
+            var s = SpaceFlightSettings.Active;
+            if (!Controlling || !ShuttleFlight.IsFlownCraft || s == null || s.shuttle == null) { _xferThisHold = 0f; _xferActive = false; return; }
+            Key key = s.keys.shuttleReserveTransfer;
+            float cap = ShuttleTanks.MainCapacity, main = ShuttleTanks.Main, res = ShuttleTanks.Reserve;
+            bool lowOrEmpty = ShuttleTanks.IsEmpty(main) || ShuttleTanks.IsLow01(cap > 0f ? main / cap : 0f);
+            bool can = res > 0.01f && main < cap - 0.01f && key != Key.None;
+            var kb = Keyboard.current;
+            bool held = can && kb != null && kb[key].isPressed && !UIState.BlocksGameplay;
+            if (!held)
+            {
+                if (_xferActive && _xferThisHold > 0.05f) Toast.Show($"Reserve transfer: +{_xferThisHold:0.#} u. Main {ShuttleTanks.Main:0}/{cap:0}, reserve {ShuttleTanks.Reserve:0}.", 3f);
+                _xferThisHold = 0f; _xferActive = false;
+                if (can && (lowOrEmpty || _xferActive)) ReserveTransferHint = $"HOLD {key.ToString().ToUpperInvariant()} · RESERVE TO MAIN ({res:0} u)";
+                return;
+            }
+            float perHold = s.shuttle.reserveTransferPerHold;
+            float want = Mathf.Max(0.1f, s.shuttle.reserveTransferPerSecond) * dt;
+            if (perHold > 0f) want = Mathf.Min(want, perHold - _xferThisHold);
+            want = Mathf.Min(want, cap - main);
+            if (want > 0f)
+            {
+                float got = ShuttleTanks.TakeReserve(want);
+                ShuttleTanks.AddMain(got);
+                _xferThisHold += got;
+                _xferActive = true;
+            }
+            ReserveTransferHint = perHold > 0f && _xferThisHold >= perHold - 0.01f
+                ? $"TRANSFER DONE ({_xferThisHold:0} u) · RELEASE {key.ToString().ToUpperInvariant()}"
+                : $"TRANSFERRING RESERVE TO MAIN · {ShuttleTanks.Main:0}/{cap:0}";
+        }
+
+        void TickFuelWarnings()
+        {
+            if (!Controlling) return;
+            float units, cap;
+            string lowMsg, emptyMsg;
+            if (ShuttleFlight.IsFlownCraft)
+            {
+                units = ShuttleTanks.Main;
+                cap = ShuttleTanks.MainCapacity;
+                lowMsg = "Shuttle main tank low.";
+                emptyMsg = ShuttleTanks.Reserve > 0.01f ? "Shuttle main tank empty. Hold " + SpaceFlightSettings.Active.keys.shuttleReserveTransfer + " to transfer from the reserve." : "Shuttle main tank empty. Call Emergency Fuel from Inventory.";
+            }
+            else
+            {
+                var x = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
+                if (x == null || x.Ship == null) return;
+                units = x.Ship.fuel;
+                cap = x.Ship.fuelCapacity;
+                lowMsg = "Ship fuel low.";
+                emptyMsg = "Ship out of fuel. Call Emergency Fuel from Inventory to refill.";
+            }
+            float fuel01 = cap > 0f ? units / cap : 0f;
+            if (ShuttleTanks.IsEmpty(units))
+            {
+                if (!_warnedFuelEmpty)
+                {
+                    _warnedFuelEmpty = true;
+                    Toast.Show(emptyMsg, 5f);
+                    UISound.Play(UISoundEvent.Error);
+                }
+            }
+            else if (ShuttleTanks.IsLow01(fuel01))
+            {
+                if (!_warnedFuelLow)
+                {
+                    _warnedFuelLow = true;
+                    Toast.Show(lowMsg, 3.5f);
+                    UISound.Play(UISoundEvent.Error);
+                }
+            }
+            else { _warnedFuelLow = false; _warnedFuelEmpty = false; }
+        }
+
         void ToggleSublight()
         {
             if (SublightEngaged) { DropSublight("Sublight disengaged."); return; }
             if (ShuttleFlight.DeniesDrive("Sublight")) return;   // flyable shuttle: ion only
             var d = D; var s = S; var x = XenoarchRuntime.Session?.Exploration;
             if (d == null || d.Origin == null || d.Builder == null || !Controlling || AutopilotActive) return;
-            if (s.sublight.fuelScale > 0f && x != null && x.Ship.fuel <= 0f) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
+            if (x != null && ShuttleTanks.IsEmpty(x.Ship.fuel)) { DMI.Xenoarch.UI.Toast.Show("Sublight needs fuel.", 3f); return; }
             var o = d.Origin;
             BindSublightTarget();
             // Entering sublight with a lock: drop any leftover 3P lead so alignment can start immediately.
@@ -770,7 +936,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var here = x != null ? x.Ship.currentBodyId : null;
             if (!string.IsNullOrEmpty(here)) _subIgnoreIds.Add(here);
             if (_subIgnoreIds.Count > 0) ShiftDiag("sublight ignore departures: " + string.Join(", ", _subIgnoreIds));
-            SublightEngaged = true; _subCharge = 0f;
+            SublightEngaged = true; _subCharge = 0f; _cruiseBlendT = 1f; _retargeting = false;
             _sublightGraceUntil = Time.unscaledTime + 0.35f;
             d.SetDrive(SpaceDrive.Sublight);
             ShiftDiag($"sublight engaged drive={d.Drive} target={SublightTargetName ?? "free"} cruise={_subCruise:0} m/s grace=0.35s");
@@ -778,6 +944,49 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.UI.Toast.Show(SublightTargetName != null ? $"Sublight spooling: {SublightTargetName} (gold route, ~{SublightEta:0} s at x{d.SublightMultiplier:0.#} FTL time)" : "Sublight spooling.", 3f);
             if (s.general.verboseLog) Debug.Log($"[Space] Sublight engaged: cruise {_subCruise:0} m/s, target {(SublightTargetName ?? "free")}");
             SublightToggled?.Invoke(true);
+        }
+
+        float EffectiveCruise(SpaceFlightSettings.SublightSettings sub, float dt)
+        {
+            if (_cruiseBlendT < 1f)
+            {
+                float secs = sub.retargetSpeedBlendSeconds;
+                _cruiseBlendT = secs <= 0.01f ? 1f : Mathf.MoveTowards(_cruiseBlendT, 1f, dt / secs);
+                _subCruiseEff = _cruiseBlendT >= 1f ? _subCruise
+                    : SpaceFlightMath.LogLerp(Mathf.Max(1f, _cruiseFrom), Mathf.Max(1f, _subCruise), Mathf.SmoothStep(0f, 1f, _cruiseBlendT));
+            }
+            else _subCruiseEff = _subCruise;
+            return _subCruiseEff;
+        }
+
+        /// <summary>
+        /// t1041u: the star map closed (Esc / hold Tab / map key) with a different plotted course or tag while in sublight.
+        /// Rebinds the sublight target and turns onto it smoothly; sublight stays engaged, never starts FTL.
+        /// Cleared course (nothing left to bind): cruise lock releases, the ship holds its current heading and speed.
+        /// </summary>
+        public void RetargetFromStarMap()
+        {
+            if (!SublightEngaged || AutopilotActive || !Controlling) return;
+            if (ShuttleTanks.PilotedTankEmpty) return;   // empty-tank rules own this case (sublight is dropping)
+            string oldId = _subTargetId; bool oldLocal = _subTargetLocal;
+            float from = _subCruiseEff > 0f ? _subCruiseEff : _subCruise;
+            bool has = BindSublightTarget();
+            if (!has)
+            {
+                _subCruise = from; _cruiseBlendT = 1f; _retargeting = false;
+                CruiseLocked = false;
+                ShiftDiag("star map: course cleared mid-sublight -> holding heading");
+                DMI.Xenoarch.UI.Toast.Show("COURSE CLEARED: holding heading", 3f);
+                return;
+            }
+            _cruiseFrom = from;
+            _cruiseBlendT = Mathf.Abs(from - _subCruise) < 1f ? 1f : 0f;
+            if (_subTargetId == oldId && _subTargetLocal == oldLocal) return;
+            _retargeting = true;
+            _retargetStart = Time.unscaledTime;
+            _stick = Vector2.zero;
+            ShiftDiag($"star map: course changed mid-sublight -> {SublightTargetName} cruise {from:0}->{_subCruise:0} m/s");
+            DMI.Xenoarch.UI.Toast.Show($"COURSE CHANGED: {SublightTargetName ?? "target"}", 3f);
         }
 
         /// <summary>Used by the piloted FTL hold so a live sublight run is cleared before the jump starts.</summary>
@@ -790,6 +999,9 @@ namespace DMI.Xenoarch.SpaceFlight
             SublightEngaged = false;
             CruiseLocked = false;
             _subCharge = 0f;
+            // Freeze any course-change speed blend where it is so the wind-down starts from the current speed.
+            if (_cruiseBlendT < 1f && _subCruiseEff > 0f) _subCruise = _subCruiseEff;
+            _cruiseBlendT = 1f; _retargeting = false;
             if (!string.IsNullOrEmpty(message)) DMI.Xenoarch.UI.Toast.Show(message, 3f);
             SublightToggled?.Invoke(false);
         }
@@ -1087,7 +1299,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 : $"Tap {KeyName(k.sublight)}: sublight  ·  Hold {KeyName(k.sublight)}: cruise  ·  Hold {KeyName(k.boost)}: boost";
             string common = $"{speed}  ·  W/S thrust  ·  A/D turn  ·  {KeyName(k.rollLeft)}/{KeyName(k.rollRight)} roll  ·  {KeyName(k.strafeLeft)}/{KeyName(k.strafeRight)} strafe  ·  {KeyName(k.moveUp)}/{KeyName(k.moveDown)} up/down  ·  Mouse: pitch  ·  {shift}";
             InteractionPromptHud.IdlePrompt = third
-                ? $"{common}  ·  Mouse: aim (ship follows)  ·  Hold Ctrl: free orbit  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
+                ? $"{common}  ·  Mouse: aim (ship follows)  ·  Hold {KeyName(k.thirdPersonFreeOrbit)}: free orbit  ·  Wheel: zoom  ·  {k.toggleView}: cockpit  ·  {k.takeControls}: leave controls"
                 : $"{common}  ·  Hold {KeyName(k.cockpitFreeLook)}: look  ·  {k.toggleView}: chase view  ·  {k.takeControls}: leave controls";
             InteractionPromptHud.ForceIdlePrompt = true;
         }

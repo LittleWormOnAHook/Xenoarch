@@ -256,7 +256,7 @@ namespace DMI.Xenoarch.Rendering
 
         void TickDust(float dt, SpaceFlightDirector d, SpaceShipPilot pilot, in GlassBodyInfo b, WeatherDirector wd, float dustWeather, float rain, float entryHaze)
         {
-            bool touched = TonysMoonLanding.IsTouchedDown;
+            bool touched = TonysMoonLanding.AnyTouchedDown;
             bool busy = TonysMoonLanding.IsDescending;
             if (touched && !_lastTouched) _burst = Mathf.Max(_burst, _s.touchdownBurst);                 // gear down
             if (busy && !_lastBusy && touched) _burst = Mathf.Max(_burst, _s.touchdownBurst * 0.9f);     // take-off start

@@ -29,6 +29,7 @@ namespace DMI.Xenoarch.SpaceFlight
         static Material s_fallback;
         SpaceFlightSettings.ThrusterFxSettings _cfg;
         float _level, _seed;
+        float _sizeMul = 1f;
 
         static readonly Color IonColor = new Color(1f, 0.55f, 0.18f, 1f);
         static readonly Color SublightColor = new Color(0.25f, 0.85f, 1f, 1f);
@@ -39,18 +40,22 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Current smoothed thruster level (0 = off, 1 = full thrust, before boost flare).</summary>
         public float Level => _level;
 
-        public void Bind(GameObject shipCopy, SpaceFlightSettings.ThrusterFxSettings cfg)
+        /// <param name="nameContainsOverride">Nozzle name to look for instead of the settings' (the shuttle's "Afterburner" nozzles).</param>
+        /// <param name="sizeMul">Extra flame size scale on top of the settings' (the shuttle's smaller nozzles).</param>
+        public void Bind(GameObject shipCopy, SpaceFlightSettings.ThrusterFxSettings cfg, string nameContainsOverride = null, float sizeMul = 1f)
         {
             _cfg = cfg;
+            _sizeMul = sizeMul > 0.001f ? sizeMul : 1f;
+            string key = string.IsNullOrEmpty(nameContainsOverride) && cfg != null ? cfg.nameContains : nameContainsOverride;
             _burners.Clear();
             _lights.Clear();
             if (_tintMat != null) { Object.Destroy(_tintMat); _tintMat = null; }
             _haveDriveColor = false;
             _seed = Random.value * 100f;
-            if (shipCopy == null || cfg == null || !cfg.enabled || string.IsNullOrEmpty(cfg.nameContains)) return;
+            if (shipCopy == null || cfg == null || !cfg.enabled || string.IsNullOrEmpty(key)) return;
             foreach (var t in shipCopy.GetComponentsInChildren<Transform>(true))
             {
-                if (!t.name.Contains(cfg.nameContains)) continue;
+                if (!t.name.Contains(key)) continue;
                 if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);   // inactive in the prefab (copy only)
                 foreach (var ps in t.GetComponentsInChildren<ParticleSystem>(true))
                 {
@@ -137,7 +142,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 em.rateOverTimeMultiplier = b.rate * emit;
                 em.rateOverDistanceMultiplier = b.rateDist * emit;
                 main.startSpeedMultiplier = b.speed * speed;
-                main.startSizeMultiplier = b.size * size * c.sizeScale;
+                main.startSizeMultiplier = b.size * size * c.sizeScale * _sizeMul;
                 main.startLifetimeMultiplier = b.life * length;
                 if (b.r != null) b.r.maxParticleSize = c.maxScreenSize;
                 if (b.r != null && b.r.renderMode == ParticleSystemRenderMode.Stretch) { b.r.lengthScale = b.length * length; b.r.velocityScale = b.velScale * length; }

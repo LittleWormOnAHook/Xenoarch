@@ -48,9 +48,15 @@ namespace DMI.Xenoarch.SpaceFlight
 
             if (!_started)
             {
-                if (ShuttleFlight.Active)
+                if (ShuttleFlight.IsFlownCraft)
                 {
                     if (kb[key].wasPressedThisFrame) ShuttleFlight.DeniesDrive("FTL");   // flyable shuttle: ion only
+                    return;
+                }
+                var xFuel = XenoarchRuntime.Session != null ? XenoarchRuntime.Session.Exploration : null;
+                if (xFuel != null && xFuel.Ship != null && ShuttleTanks.IsEmpty(xFuel.Ship.fuel))
+                {
+                    if (kb[key].wasPressedThisFrame) Toast.Show("FTL needs fuel.", 3f);
                     return;
                 }
                 if (!TryGetDestination(out _))

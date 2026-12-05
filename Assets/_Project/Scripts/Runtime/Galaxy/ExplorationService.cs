@@ -50,12 +50,14 @@ namespace DMI.Xenoarch.Galaxy
         public float emergencyFuelUnits;
         public int emergencyFuelCost;
         public int emergencyFuelCallSerial;
+        [Tooltip("Pending emergency fuel is for the flown shuttle's main tank (not the ship).")] public bool emergencyFuelShuttle;
+        [Tooltip("Pending emergency fuel is a surface crate drop (Fuel Cells), not the fuel ship.")] public bool emergencyFuelCrate;
         [Tooltip("Flyable bay shuttle mission (ShuttleFlight). Missing in older saves = not deployed.")]
         public ShuttleMissionState shuttleMission = new ShuttleMissionState();
     }
 
     /// <summary>Flyable bay shuttle (ShuttleFlight): mission phase, the held mothership pose, the player's return pose
-    /// aboard, tether and oxygen. v1 saves "as docked" (ShuttleFlight.BeginSave), so a save never holds deployed = true.</summary>
+    /// aboard, tether and oxygen. Mid-flight saves are still written "as docked" (shuttle back in the bay). A save while the shuttle is parked on a surface keeps it parked (body-local pose, tanks, bay empty) and puts the player back where they were.</summary>
     [Serializable]
     public sealed class ShuttleMissionState
     {
@@ -71,6 +73,23 @@ namespace DMI.Xenoarch.Galaxy
         public float returnYaw;
         [Tooltip("Tether wall radius (m) around the mothership, fixed at launch.")] public float tetherRadiusMeters;
         [Tooltip("Phase 3: seconds spent past the wall / left on the auto-return burn.")] public float outsideSeconds, autoReturnLeft;
+        [Tooltip("Shuttle main (flight) tank, units. -1 = unset (older saves without tank data): full. New Game writes a full tank.")] public float mainFuel = -1f;
+        [Tooltip("Shuttle rover reserve tank, units. -1 = unset (older saves without tank data): full. New Game writes reserveStartFraction of capacity (default half).")] public float reserveFuel = -1f;
+        [Tooltip("Shuttle-local hull / shield damage (the mothership's are on ShipState).")] public float hullDamage, shieldDamage;
+        [Tooltip("Grasshopper Refuel launched from the bay: the bay shuttle is 'out'. Cleared when the run ends, or safely restored on load if the run can't resume.")] public bool grasshopperRefuelAway;
+        [Tooltip("The shuttle was left on a landable body (not in the bay). Saved with its body-local pose; mid-flight saves clear this.")] public bool parkedOut;
+        public string parkedBodyId;
+        public bool parkedBodyLocal;
+        public Vector3 parkedLocalPosition;
+        public Quaternion parkedLocalRotation = Quaternion.identity;
+        public float parkedHeightAboveSurface;
+        [Tooltip("Fallback: system-space pose of the parked shuttle (used if the body frame is not ready).")] public double parkedX, parkedY, parkedZ;
+        public Quaternion parkedRotation = Quaternion.identity;
+        [Tooltip("The player was seated in the parked shuttle at the save.")] public bool parkedSeated;
+        [Tooltip("The player was on foot beside the parked shuttle; parkedPlayerLocal is planet-frame local.")] public bool hasParkedPlayerPose;
+        public Vector3 parkedPlayerLocal;
+        public float parkedPlayerYaw;
+        [Tooltip("WorldPersistence placed-entry id for the parked shuttle visual, or empty.")] public string parkedPlaceId;
     }
 
     [Serializable]
@@ -150,6 +169,8 @@ namespace DMI.Xenoarch.Galaxy
                 currentBodyId = d != null ? d.startingBodyId : NoBody,
             };
             Ship.currentSystemId = Galaxy != null && Galaxy.SystemOf(Ship.currentBodyId) is StarSystemDefinition s ? s.Id : "";
+            if (Ship.shuttleMission == null) Ship.shuttleMission = new ShuttleMissionState();
+            ShuttleTanks.ApplyNewGameStart(Ship.shuttleMission);   // Anthony, 4 Dec 2026: main full, reserve at half (Studio: reserveStartFraction)
             Discovery = new DiscoveryData();
             if (Galaxy != null)
                 foreach (var sys in Galaxy.systems)

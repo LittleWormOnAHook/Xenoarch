@@ -77,6 +77,26 @@ namespace DMI.Xenoarch.Vehicles
 
         [Tooltip("Anti-flip uprighting torque.")]
         public float antiFlip = 16f;
+
+        [Header("Self-right / unstick (local planet up). Wide ranges; Self Right off disables the automatic assist and the hold key.")]
+        [Tooltip("ON = a rover tipped past Self Right Angle and (nearly) stopped rights itself, and the hold key (G) rights it on demand.")]
+        public bool selfRight = true;
+        [Tooltip("Tilt from local planet up (degrees) that counts as tipped. A rover lying on a steep slope with 2+ wheels down and aligned to it does not count.")]
+        [Range(8f, 90f)] public float selfRightAngle = 32f;
+        [Tooltip("Seconds tipped and slow before the automatic assist starts.")]
+        [Range(0f, 10f)] public float selfRightDelay = 1.2f;
+        [Tooltip("Only assists automatically below this speed (m/s).")]
+        [Range(0.1f, 20f)] public float selfRightMaxSpeed = 2f;
+        [Tooltip("Strongest righting angular acceleration (rad/s^2). Gentle default.")]
+        [Range(0.2f, 20f)] public float selfRightAccel = 3f;
+        [Tooltip("Fastest righting turn rate (rad/s).")]
+        [Range(0.2f, 4f)] public float selfRightMaxRate = 1f;
+        [Tooltip("Upward help while righting, as a multiple of planet gravity (needs > 1 to lift; capped at 1 m/s up). 0 = rotate only.")]
+        [Range(0f, 6f)] public float selfRightLift = 2f;
+        [Tooltip("An automatic righting attempt stops after this many seconds (then a short pause) so it never fights a wedge forever. Holding the key ignores it.")]
+        [Range(1f, 30f)] public float selfRightSeconds = 6f;
+        [Tooltip("Wheelie guard: drive torque fades out when the nose is this many degrees above the ground the wheels stand on (fully off 12 degrees later). 0 = off.")]
+        [Range(0f, 45f)] public float wheelieGuardDeg = 10f;
         [Tooltip("Extra velocity damping per second while airborne (not a launch killer on jumps, just air control).")]
         public float airborneDamping = 1.6f;
         [Tooltip("Clamp on upward speed so hills don't throw the rover into space (m/s).")]
@@ -136,8 +156,8 @@ namespace DMI.Xenoarch.Vehicles
         [Header("Wheels")]
         [Tooltip("Scale of the wheel meshes and wheel colliders (1 = authored size). The wheel centre stays where it was authored.")]
         [Range(0.5f, 2.5f)] public float wheelScale = 1f;
-        [Tooltip("Uniform runtime scale of the whole rover (1 = authored size). Does not edit the prefab. Keep high enough that the cabin first-person view is not cramped.")]
-        [Range(0.4f, 1.5f)] public float bodyScale = 0.75f;
+        [Tooltip("Uniform runtime scale of the whole rover on top of the prefab root scale (1 = as authored; the prefab root is 0.25 since the Dec 4 resize). Wide range 0.1-3 for live tuning; does not edit the prefab. Seat eye height and the door-entry eye clearance follow the scale; keep the cabin first-person view from getting cramped.")]
+        [Range(0.1f, 3f)] public float bodyScale = 0.75f;
         [Tooltip("Metres the tyres sit lower / press into the ground (-1..1). Shrinks the wheel collider radius by this much while the visual tyre keeps its size, so the whole rover rides lower and the tyre visibly touches the terrain. Positive = lower, negative = higher.")]
         [Range(-1f, 1f)] public float wheelGroundOffset = 0f;
 

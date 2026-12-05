@@ -33,6 +33,8 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>F2: 3P chase view. The interior camera stays in the stack (post-processing, UI overlays) but draws
         /// nothing; the space camera takes the pose given by <see cref="SetChasePose"/>.</summary>
         public bool ThirdPerson => _thirdPerson;
+        /// <summary>The chase pose is the shuttle's cockpit eye (not an exterior chase camera): aim along the nose, not the camera.</summary>
+        public bool ChaseFirstPerson { get; set; }
         /// <summary>Inverse of the helm's interior basis: interior → space rotation is FocusRotation · this.</summary>
         public Quaternion InteriorBasisInverse => _interiorBasisInv;
         /// <summary>Interior pivot (helm) the space camera is mapped about.</summary>
@@ -161,8 +163,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (main != null && main != SpaceCamera && main != Interior) Bind(main);
             if (Interior == null) { SpaceCamera.enabled = false; return; }
             SpaceCamera.enabled = true;
-            // t770: FTL preload builds the destination behind the tunnel; draw only the sky until the drop-out reveal.
-            int mask = SpaceArrivalGate.HideSpaceLayer ? 0 : 1 << _layer;
+            // t770: 1P FTL preload builds the destination behind the tunnel; draw only the sky until the drop-out reveal.
+            // 3P keeps the space layer on so the exterior ship (and the tunnel, which is on this layer) stay visible.
+            int mask = (SpaceArrivalGate.HideSpaceLayer && !_thirdPerson) ? 0 : 1 << _layer;
             if (SpaceCamera.cullingMask != mask) SpaceCamera.cullingMask = mask;
             SyncFromInterior();
             var o = SpaceFloatingOrigin.Instance;

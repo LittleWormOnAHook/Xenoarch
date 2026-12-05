@@ -204,6 +204,7 @@ namespace DMI.Xenoarch.Ship
             var flash = BuildFlash(root);
             float baseFov = cam.fieldOfView;
             _ftlCam = cam; _ftlBaseFov = baseFov; _ftlRig = rig;
+            AttachFxRootToView(root, eye, windowDir);
 
             // Spool: turn to face the window, engines wind up. A piloted F-hold already did a 3 s windup, so skip it.
             var startRot = rig.Root.rotation;
@@ -428,6 +429,90 @@ namespace DMI.Xenoarch.Ship
             r.velocityScale = streakStretch; r.lengthScale = 2.6f;
             r.sharedMaterial = mat != null ? mat : RuntimeAdditive();
             return ps;
+        }
+
+
+        // ---------- 3P view binding ----------
+        // 1P: the tunnel sits at the cockpit eye, on the default layer, and ship walls occlude it so it only
+        // shows through the windows. 3P: the same rig is reparented to the chase camera on the space layer so
+        // it fills the screen around the visible ship. 1P placement is unchanged when the chase view is off.
+
+        static bool FtlFxThirdPerson()
+        {
+            var d = SpaceFlightDirector.Instance;
+            var rig = d != null ? d.CameraRig : null;
+            return rig != null && rig.ThirdPerson && rig.SpaceCamera != null && rig.SpaceCamera.enabled;
+        }
+
+        static void AttachFxRootToView(GameObject root, Vector3 builtEye, Vector3 builtDir)
+        {
+            if (root == null) return;
+            var follow = root.GetComponent<FtlFxFollowView>() ?? root.AddComponent<FtlFxFollowView>();
+            follow.builtEye = builtEye;
+            follow.builtDir = builtDir.sqrMagnitude > 0.01f ? builtDir.normalized : Vector3.forward;
+            follow.thirdPerson = FtlFxThirdPerson();
+            follow.Apply(forceRetarget: true);
+        }
+
+        sealed class FtlFxFollowView : MonoBehaviour
+        {
+            public bool thirdPerson;
+            public Vector3 builtEye;
+            public Vector3 builtDir = Vector3.forward;
+            bool _localized;
+
+            public void LateUpdate() => Apply(forceRetarget: false);
+
+            public void Apply(bool forceRetarget)
+            {
+                if (!thirdPerson)
+                {
+                    if (transform.parent != null) transform.SetParent(null, true);
+                    return;
+                }
+                var d = SpaceFlightDirector.Instance;
+                var sc = d != null && d.CameraRig != null ? d.CameraRig.SpaceCamera : null;
+                if (sc == null) return;
+                if (!_localized)
+                {
+                    LocalizeChildren();
+                    _localized = true;
+                }
+                if (forceRetarget || transform.parent != sc.transform)
+                {
+                    int layer = sc.gameObject.layer;
+                    SetLayerRecurse(transform, layer);
+                    transform.SetParent(sc.transform, false);
+                    transform.localPosition = Vector3.zero;
+                    transform.localRotation = Quaternion.identity;
+                    transform.localScale = Vector3.one;
+                }
+            }
+
+            void LocalizeChildren()
+            {
+                var dir = builtDir.sqrMagnitude > 0.01f ? builtDir.normalized : Vector3.forward;
+                var inv = Quaternion.Inverse(Quaternion.LookRotation(dir, Vector3.up));
+                var locals = new System.Collections.Generic.List<(Transform t, Vector3 p, Quaternion r, Vector3 s)>();
+                for (int i = 0; i < transform.childCount; i++)
+                {
+                    var t = transform.GetChild(i);
+                    locals.Add((t, inv * (t.position - builtEye), inv * t.rotation, t.lossyScale));
+                }
+                for (int i = 0; i < locals.Count; i++)
+                {
+                    var e = locals[i];
+                    e.t.localPosition = e.p;
+                    e.t.localRotation = e.r;
+                    e.t.localScale = e.s;
+                }
+            }
+
+            static void SetLayerRecurse(Transform t, int layer)
+            {
+                t.gameObject.layer = layer;
+                for (int i = 0; i < t.childCount; i++) SetLayerRecurse(t.GetChild(i), layer);
+            }
         }
 
         // ---------- Swirl tunnel ----------
@@ -733,6 +818,7 @@ namespace DMI.Xenoarch.Ship
             _wCore = tunnel && tunnelCore ? BuildCore(root.transform, eye, dir) : null;
             _wVol = BuildVolume(root, out _wLens, out _wCa, out _wBloom);
             _windupRoot = root;
+            AttachFxRootToView(root, eye, dir);
         }
 
         public void TickWindupPreview(float k)

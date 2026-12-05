@@ -58,10 +58,20 @@ namespace DMI.Xenoarch.SpaceFlight
 
             if (x != null)
             {
-                float tank = Mathf.Max(0.001f, x.Ship.fuelCapacity);
-                r.fuel = x.Ship.fuel;
-                r.fuelCap = x.Ship.fuelCapacity;
-                r.fuel01 = Mathf.Clamp01(r.fuel / tank);
+                if (ShuttleFlight.IsFlownCraft)
+                {
+                    // While flying the shuttle, the gauge is the shuttle main tank (t1007u low-fuel warn).
+                    r.fuel = ShuttleTanks.Main;
+                    r.fuelCap = ShuttleTanks.MainCapacity;
+                    r.fuel01 = Mathf.Clamp01(r.fuel / Mathf.Max(0.001f, r.fuelCap));
+                }
+                else
+                {
+                    float tank = Mathf.Max(0.001f, x.Ship.fuelCapacity);
+                    r.fuel = x.Ship.fuel;
+                    r.fuelCap = x.Ship.fuelCapacity;
+                    r.fuel01 = Mathf.Clamp01(r.fuel / tank);
+                }
                 var plotted = x.PlottedBody;
                 if (seq != null && seq.Running) r.fuelCommit = seq.ReservedFuel;
                 else if (plotted != null) r.fuelCommit = x.FuelCost(plotted);

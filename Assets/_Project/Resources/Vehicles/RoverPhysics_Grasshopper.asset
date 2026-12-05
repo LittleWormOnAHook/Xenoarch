@@ -16,11 +16,11 @@ MonoBehaviour:
   extraDownforceG: 0.35
   downforceCoeff: 0.12
   mass: 2800
-  comDown: 0.55
+  comDown: 0.275
   comForeAft: 0
   spring: 200000
   damper: 16000
-  travel: 0.28
+  travel: 0.14
   targetPosition: 0.45
   forceAppPointDistance: 0
   sidewaysStiffness: 2
@@ -42,15 +42,24 @@ MonoBehaviour:
   pitchInertia: 1.6
   angularDamping: 2.2
   antiFlip: 19
+  selfRight: 1
+  selfRightAngle: 32
+  selfRightDelay: 1.2
+  selfRightMaxSpeed: 2
+  selfRightAccel: 3
+  selfRightMaxRate: 1
+  selfRightLift: 2
+  selfRightSeconds: 6
+  wheelieGuardDeg: 10
   airborneDamping: 1.6
   maxAirUpSpeed: 5.5
   maxAirDownSpeed: 14
-  chaseDistanceNear: 8
-  chaseDistanceMid: 14
-  chaseDistanceFar: 22
-  chaseHeightNear: 3.2
-  chaseHeightMid: 4.8
-  chaseHeightFar: 6.8
+  chaseDistanceNear: 4
+  chaseDistanceMid: 7
+  chaseDistanceFar: 11
+  chaseHeightNear: 1.6
+  chaseHeightMid: 2.4
+  chaseHeightFar: 3.4
   tankCapacity: 50
   fuelPerSecond: 0.12
   fuelPerMetre: 0.008
@@ -69,7 +78,7 @@ MonoBehaviour:
   softSuspension: 1
   softSpring: 90000
   softDampingRatio: 0.9
-  softTravel: 0.5
+  softTravel: 0.25
   softRestPosition: 0.5
   wheelScale: 1
   bodyScale: 1

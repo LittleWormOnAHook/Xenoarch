@@ -126,7 +126,7 @@ MonoBehaviour:
     emissionColor: {r: 15.283, g: 0, b: 0, a: 2}
     emissionIntensity: 1.05
   specular:
-    smoothness: 0.914
+    smoothness: 0.555
     metallic: 1
     specularHighlights: 1
     environmentReflections: 1

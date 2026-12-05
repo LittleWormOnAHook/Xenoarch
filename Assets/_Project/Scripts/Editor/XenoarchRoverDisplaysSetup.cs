@@ -17,6 +17,7 @@ namespace DMI.Xenoarch.EditorTools
     static class XenoarchRoverDisplaysSetup
     {
         const string Trigger = "Temp/xenoarch_roverdisplays.trigger";
+        const string TriggerC = "Temp/xenoarch_roverdisplays_c.trigger";
         const string LogFile = "Logs/xenoarch_roverdisplays.txt";
         const string GrasshopperGuid = "73a3d6dceb2a6f747b43ee02c5144d36";
         const string ScreenDir = "Assets/_Project/Texure-Materials/Materials/Ship/Screens/";
@@ -38,10 +39,49 @@ namespace DMI.Xenoarch.EditorTools
             if (EditorApplication.timeSinceStartup < _next) return;
             _next = EditorApplication.timeSinceStartup + 0.5;
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+            if (File.Exists(TriggerC))
+            {
+                File.Delete(TriggerC);
+                try { RunScreenC(); }
+                catch (Exception e) { Log("FAILED " + e); }
+                return;
+            }
             if (!File.Exists(Trigger)) return;
             File.Delete(Trigger);
             try { Run(); }
             catch (Exception e) { Log("FAILED " + e); }
+        }
+
+        /// <summary>Screen C is now a 3D wire map rendered at 5-10 Hz: set the local-map live refresh on the prefab component (0.5 s -> 0.15 s).</summary>
+        public static void RunScreenC()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) { Log("abort: exit Play Mode first"); return; }
+            string path = AssetDatabase.GUIDToAssetPath(GrasshopperGuid);
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) { Log("abort: Grasshopper prefab not found for guid " + GrasshopperGuid); return; }
+            GameObject contents = null;
+            try
+            {
+                contents = PrefabUtility.LoadPrefabContents(path);
+                var rd = contents.GetComponent<RoverDisplays>();
+                if (rd == null) { Log("abort: no RoverDisplays on root (run the materials setup first)"); return; }
+                Log($"screen C: localMapLiveSeconds {rd.localMapLiveSeconds:0.###} -> 0.15");
+                rd.localMapLiveSeconds = 0.15f;
+                PrefabUtility.SaveAsPrefabAsset(contents, path);
+                Log("screen C: saved prefab asset");
+            }
+            finally
+            {
+                if (contents != null) PrefabUtility.UnloadPrefabContents(contents);
+            }
+            var sh = Resources.Load<Shader>("Shaders/Xenoarch_RoverMapWire");
+            if (sh == null) Log("shader: Xenoarch/RoverMapWire not found in Resources/Shaders");
+            else
+            {
+                var msgs = ShaderUtil.GetShaderMessages(sh);
+                Log($"shader: {sh.name} supported={sh.isSupported} messages={msgs.Length}");
+                foreach (var m in msgs) Log($"shader {m.severity}: {m.message} ({m.file}:{m.line})");
+            }
+            Log("done");
         }
 
         [MenuItem("Xenoarch/Setup/Rover: Screen Materials + RoverDisplays", priority = 65)]

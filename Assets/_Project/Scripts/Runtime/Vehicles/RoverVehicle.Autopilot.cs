@@ -39,7 +39,7 @@ namespace DMI.Xenoarch.Vehicles
             if (player == null) { why = "Can't find your position."; return false; }
             float dist = PlanarDistance(player.transform.position);
             if (dist > AutoMaxDistance) { why = $"Rover is {dist:0} m away (max {AutoMaxDistance:0} m)."; return false; }
-            if (dist <= AutoParkDistance + 1f)
+            if (dist <= ParkDistance + 1f)
             {
                 FaceToward(player.transform.position);
                 why = $"Rover is already nearby ({dist:0} m).";
@@ -85,12 +85,12 @@ namespace DMI.Xenoarch.Vehicles
 
             Vector3 toPlayer = playerPos - transform.position; toPlayer.y = 0f;
             Vector3 target = playerPos;
-            if (toPlayer.sqrMagnitude > 0.01f) target = playerPos - toPlayer.normalized * AutoParkDistance;
+            if (toPlayer.sqrMagnitude > 0.01f) target = playerPos - toPlayer.normalized * ParkDistance;
             float toTarget = PlanarDistance(target);
             var planarVel = _rb.linearVelocity; planarVel.y = 0f;
             float speed = planarVel.magnitude;
 
-            if (dist <= AutoParkDistance + 0.75f && speed < 0.6f)
+            if (dist <= ParkDistance + 0.75f && speed < 0.6f)
             {
                 FaceToward(playerPos);
                 CancelAutopilot(true);
@@ -164,11 +164,12 @@ namespace DMI.Xenoarch.Vehicles
         float AvoidSteer(out bool blocked)
         {
             blocked = false;
-            Vector3 origin = transform.position + Vector3.up * 0.9f + Fwd * 1.2f;
+            float sc = Mathf.Clamp(transform.lossyScale.x / AuthoredRootScale, 0.25f, 4f);
+            Vector3 origin = transform.position + Vector3.up * (0.9f * sc) + Fwd * Mathf.Max(1.2f * sc, HullHalfLength() - 0.3f);   // from the nose, scale aware
             float left = Probe(origin, Quaternion.Euler(0f, -28f, 0f) * Fwd);
             float center = Probe(origin, Fwd);
             float right = Probe(origin, Quaternion.Euler(0f, 28f, 0f) * Fwd);
-            if (SlopeBlocked(Fwd * 4.5f)) { center = Mathf.Min(center, 1.5f); blocked = true; }
+            if (SlopeBlocked(Fwd * Mathf.Max(4.5f, HullHalfLength() + 1f))) { center = Mathf.Min(center, 1.5f); blocked = true; }
             const float close = 3.2f;
             if (center < close || left < close * 0.85f || right < close * 0.85f) blocked = true;
             float steer = 0f;
@@ -217,11 +218,14 @@ namespace DMI.Xenoarch.Vehicles
 
         void FaceToward(Vector3 world)
         {
-            var dir = world - transform.position; dir.y = 0f;
+            // Turn about local up only: the old version forced the rover level (pitch/roll 0) in world space, which on a slope buried
+            // one end in the ground and let it settle tipped.
+            var up = _upAxis.sqrMagnitude > 0.25f ? _upAxis : Vector3.up;
+            var dir = Vector3.ProjectOnPlane(world - transform.position, up);
             if (dir.sqrMagnitude < 0.05f) return;
-            transform.rotation = Quaternion.FromToRotation(Fwd, dir.normalized) * transform.rotation;
-            var e = transform.eulerAngles;
-            transform.rotation = Quaternion.Euler(0f, e.y, 0f);
+            var fl = Vector3.ProjectOnPlane(rig != null ? rig.forward : transform.forward, up);
+            if (fl.sqrMagnitude < 1e-4f) return;
+            transform.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(fl, dir, up), up) * transform.rotation;
             if (_rb != null)
             {
                 _rb.linearVelocity = Vector3.zero;

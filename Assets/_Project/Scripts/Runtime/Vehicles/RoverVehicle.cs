@@ -5,7 +5,9 @@ using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.Ship;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.UI;
+using DMI.Xenoarch.Audio;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -128,6 +130,7 @@ namespace DMI.Xenoarch.Vehicles
             _rb.linearDamping = 0.08f; _rb.angularDamping = 1.2f; _rb.maxAngularVelocity = 3f;
             foreach (var mc in GetComponentsInChildren<MeshCollider>(true)) if (!mc.convex) _concave.Add(mc);
             if (console != null) _power = ConsolePower.Attach(console.gameObject, null);   // starts dark
+            CaptureDoorTop();
             InitPhysicsRuntime();
         }
 
@@ -342,6 +345,8 @@ namespace DMI.Xenoarch.Vehicles
         public bool PlaceNear(Transform player, float distance)
         {
             var pf = player.forward; pf.y = 0f; if (pf.sqrMagnitude < 0.01f) pf = Vector3.forward; pf.Normalize();
+            // The authored deploy distance (item asset, 14 m) fits the 0.5 root scale; follow the live scale so a smaller rover is not dropped far away.
+            distance *= Mathf.Clamp(transform.lossyScale.x / AuthoredRootScale, 0.25f, 4f);
             for (int i = 0; i < 12; i++)
             {
                 float ang = (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 30f;
@@ -354,6 +359,16 @@ namespace DMI.Xenoarch.Vehicles
                 var off = c - transform.position; off.y = 0f;
                 transform.position = new Vector3(p.x, transform.position.y, p.z) - off;
                 Physics.SyncTransforms();
+                // Lay the rover on the slope under its wheels (was flattened to world level, which left one end buried or hanging and let it settle tipped).
+                if (GroundPlaneNormal(player, out var gn) && gn.y >= 0.86f)
+                {
+                    Quaternion.FromToRotation(Vector3.up, gn).ToAngleAxis(out float tiltAng, out Vector3 tiltAxis);
+                    if (tiltAng > 0.1f && tiltAng < 32f)
+                    {
+                        transform.RotateAround(com != null ? com.position : transform.position, tiltAxis, tiltAng);
+                        Physics.SyncTransforms();
+                    }
+                }
                 transform.position = new Vector3(transform.position.x, hit.point.y + WheelContactBelowRoot() + 0.03f, transform.position.z);
                 Physics.SyncTransforms();
                 SnapToGround();
@@ -417,7 +432,7 @@ namespace DMI.Xenoarch.Vehicles
 
         // ================================================================== enter / exit
 
-        public bool CanEnter(FirstPersonController p) => Live && p != null && !p.Seated && _state == State.Parked;
+        public bool CanEnter(FirstPersonController p) => Live && p != null && !p.Seated && _state == State.Parked && !RoverShuttleRefuel.Locks(this);   // no boarding while the shuttle refuels it
 
         public bool Enter(FirstPersonController p)
         {
@@ -465,10 +480,11 @@ namespace DMI.Xenoarch.Vehicles
             while (door != null && _door01 < 0.8f) yield return null;
             HideBody(p, true);
             var inside = doorInside != null ? doorInside.position : centre;
-            yield return Glide(p, start, inside, yaw0, fwdYaw, pitch0, 0f, eye0, eye0);
+            float eyeIn = DoorEye(eye0);   // duck under the door frame (the door is lower on a smaller rover)
+            yield return Glide(p, start, inside, yaw0, fwdYaw, pitch0, 0f, eye0, eyeIn);
             SetDoor(false);
             float seatYaw = LookYaw;
-            yield return Glide(p, inside, SeatRoot, fwdYaw, seatYaw, 0f, 8f, eye0, seatedEyeHeight);
+            yield return Glide(p, inside, SeatRoot, fwdYaw, seatYaw, 0f, 8f, eyeIn, seatedEyeHeight);
             CenterHead(p, true);
             _state = State.Driving;
             ApplySeatLookForCamera();
@@ -490,7 +506,7 @@ namespace DMI.Xenoarch.Vehicles
                 if (_power != null) _power.PowerOn();
                 _powered = true;
                 SetDynamic(true);
-                Toast.Show("Rover powered. W drive, S reverse, A/D steer, Space brake, Shift boost, V camera, R refuel. E to get out.", 6f);
+                Toast.Show("Rover powered. W drive, S reverse, A/D steer, Space brake, Shift boost, V camera, R refuel, hold G to right it. E to get out.", 6f);
             }
             var arms = _player != null ? _player.GetComponentInChildren<FirstPersonArms>() : null;
             var eye = _player != null && _player.ViewCamera != null ? _player.ViewCamera.transform.position : transform.position;
@@ -520,12 +536,13 @@ namespace DMI.Xenoarch.Vehicles
             var p = _player;
             float fwdYaw = Quaternion.LookRotation(Fwd, Vector3.up).eulerAngles.y, backYaw = fwdYaw + 180f;
             var inside = doorInside != null ? doorInside.position : transform.position;
-            yield return Glide(p, p.transform.position, inside, p.transform.eulerAngles.y, backYaw, p.Pitch, 0f, seatedEyeHeight, p.StandingEyeHeight);
+            float eyeIn = DoorEye(p.StandingEyeHeight);
+            yield return Glide(p, p.transform.position, inside, p.transform.eulerAngles.y, backYaw, p.Pitch, 0f, seatedEyeHeight, eyeIn);
             SetDoor(true);
             while (door != null && _door01 < 0.95f) yield return null;
             var outside = doorOutside != null ? doorOutside.position : transform.position - Fwd * 4f;
             if (Ground(outside, p.transform, out var hit)) outside = hit.point;
-            yield return Glide(p, inside, outside, backYaw, backYaw, 0f, 0f, p.StandingEyeHeight, p.StandingEyeHeight);
+            yield return Glide(p, inside, outside, backYaw, backYaw, 0f, 0f, eyeIn, p.StandingEyeHeight);
             p.SetSeatPose(outside, backYaw, 0f, p.StandingEyeHeight);
             p.EndSeat();
             ClearDriverArms();
@@ -637,6 +654,7 @@ namespace DMI.Xenoarch.Vehicles
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (RoverDevInput.Active) { throttle = Mathf.Clamp(RoverDevInput.Throttle, -1f, 1f); steer = Mathf.Clamp(RoverDevInput.Steer, -1f, 1f); hand = RoverDevInput.Hand; wantBoost = false; }   // dev rover test only
 #endif
+            if (RoverShuttleRefuel.Locks(this)) { throttle = 0f; steer = 0f; hand = true; wantBoost = false; }   // REFUELING: drive locked (exit still allowed)
             ApplyDriveInput(throttle, steer, hand, wantBoost);
         }
 
@@ -653,8 +671,8 @@ namespace DMI.Xenoarch.Vehicles
             boosting = boosting && _boost01 > 0.001f;
 
             float v = Vector3.Dot(_rb.linearVelocity, Fwd);
-            bool dry = fuel <= 0.01f;
-            if (dry) throttle = 0f;
+            bool dry = ShuttleTanks.IsEmpty(fuel);
+            if (dry) { throttle = 0f; wantBoost = false; _throttleSmooth = 0f; }   // no drive torque; come to a halt (t1007u)
             float cap = boosting ? boostSpeed : maxSpeed;
             if (speedCap > 0.1f) cap = Mathf.Min(cap, speedCap);
             float limit = throttle >= 0f ? cap : maxSpeed / 3f;
@@ -688,6 +706,13 @@ namespace DMI.Xenoarch.Vehicles
                 // Motor sign is flipped so W (positive throttle) drives along visual / console forward.
                 motor = -_throttleSmooth * _motorTorque * (boosting ? 1.35f : 1f);
             }
+            motor *= WheelieGuardScale();   // nose lifting off the ground the wheels stand on: ease the drive torque out
+            if (dry)
+            {
+                motor = 0f;
+                // Strong enough to stop in a short distance and hold on a slope so it can't creep. Steering still applies.
+                brake = _brakeTorque * (hand ? 1.3f : (Mathf.Abs(v) > 0.25f ? 0.65f : 0.85f));
+            }
             float steerDeg = steer * Mathf.Lerp(maxSteer, highSpeedSteer, Mathf.Clamp01(Mathf.Abs(v) / Mathf.Max(0.01f, cap)));
             foreach (var w in wheels)
             {
@@ -702,13 +727,23 @@ namespace DMI.Xenoarch.Vehicles
             float use = ComputeFuelUse(throttle, planar.magnitude, boosting, dt);
             if (use > 0f && dir != null) dir.SpendFuel(use);
             float fuel01 = dir != null ? dir.Fuel01 : 0f;
-            if (dir != null && dir.Fuel <= 0.01f)
+            if (dir != null && ShuttleTanks.IsEmpty(dir.Fuel))
             {
-                if (!_warnedEmpty) { _warnedEmpty = true; Toast.Show("Rover out of fuel. Press R to refuel, or use the ship refuelling terminal.", 5f); }
+                if (!_warnedEmpty)
+                {
+                    _warnedEmpty = true;
+                    Toast.Show("Rover out of fuel. Press R to refuel, or use the ship refuelling terminal.", 5f);
+                    UISound.Play(UISoundEvent.Error);
+                }
             }
-            else if (fuel01 <= 0.2f)
+            else if (ShuttleTanks.IsLow01(fuel01))
             {
-                if (!_warnedLow) { _warnedLow = true; Toast.Show("Rover fuel low.", 3.5f); }
+                if (!_warnedLow)
+                {
+                    _warnedLow = true;
+                    Toast.Show("Rover fuel low.", 3.5f);
+                    UISound.Play(UISoundEvent.Error);
+                }
             }
             else { _warnedLow = false; _warnedEmpty = false; }
         }

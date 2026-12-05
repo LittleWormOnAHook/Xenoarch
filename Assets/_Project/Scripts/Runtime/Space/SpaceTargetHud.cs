@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.UI;
@@ -309,6 +309,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // Landing-site markers on the nearest landable body.
             int mk = LandingMarkers(cam, tg, s, W, H);
+            mk += DrawMothershipPoi(cam, mk, W, H);
             for (int i = mk; i < _markerPool.Count; i++) Hide(_markerPool[i]);
             for (int i = _poiArrowUsed; i < _poiArrowPool.Count; i++) Hide(_poiArrowPool[i]);
 
@@ -461,6 +462,30 @@ namespace DMI.Xenoarch.SpaceFlight
             _rule.style.display = _hints.style.display = hints.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        /// <summary>t1069u: while flying the shuttle, the mothership is a POI (name, distance, on-screen marker or off-screen edge arrow) in the existing target style.</summary>
+        int DrawMothershipPoi(Camera cam, int used, float W, float H)
+        {
+            if (!ShuttleFlight.IsFlownCraft) return 0;
+            if (!ShuttleFlight.TryGetMothershipWorldPose(out var wp, out var name)) return 0;
+            if (string.IsNullOrEmpty(name)) name = ShuttleFlight.MothershipName;
+            float dist = Vector3.Distance(cam.transform.position, wp);
+            string text = name + "\n" + FormatRange(dist);
+            var col = Teal;
+            Vector2 sp = default;
+            bool onScreen = ProjectWorld(cam, wp, W, H, out sp);
+            if (onScreen)
+            {
+                var v = Pool(_markerPool, used, MarkerSize, PaintMarker);
+                Place(v, sp, MarkerSize, col, -1f);
+                ShowLabel(v, sp + new Vector2(12f, -16f), col, text);
+                if (v.lab != null) v.lab.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.9f) };
+                return 1;
+            }
+            var a = Pool(_poiArrowPool, _poiArrowUsed++, ArrowSize, PaintArrow);
+            EdgeWorld(a, cam, wp, W, H, col, text);
+            return 0;
+        }
+
         int LandingMarkers(Camera cam, SpaceTargeting tg, SpaceFlightSettings s, float W, float H)
         {
             _poiArrowUsed = 0;
@@ -526,6 +551,30 @@ namespace DMI.Xenoarch.SpaceFlight
                     EdgeWorld(v, cam, wp, W, H, col, text);
                 }
             }
+            void MarkWorld(string label, Vector3 wp, Vector3 c0)
+            {
+                if (used + _poiArrowUsed >= s.targeting.maxLandingMarkers) return;
+                var nrm = (wp - c0).normalized;
+                bool farSide = Vector3.Dot(nrm, (camPos - wp).normalized) < 0.15f;
+                float dist = Vector3.Distance(camPos, wp);
+                string text = label + "\n" + FormatRange(dist);
+                var col = farSide ? XenoarchPalette.A(Teal, 0.45f) : Teal;
+                Vector2 sp = default;
+                bool onScreen = false;
+                if (!farSide) onScreen = ProjectWorld(cam, wp, W, H, out sp);
+                if (onScreen)
+                {
+                    var v = Pool(_markerPool, used++, MarkerSize, PaintMarker);
+                    Place(v, sp, MarkerSize, col, -1f);
+                    ShowLabel(v, sp + new Vector2(12f, -16f), col, text);
+                    if (v.lab != null) v.lab.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.9f) };
+                }
+                else
+                {
+                    var v = Pool(_poiArrowPool, _poiArrowUsed++, ArrowSize, PaintArrow);
+                    EdgeWorld(v, cam, wp, W, H, col, text);
+                }
+            }
             if (near.body.hasBaseLanding) Mark(near.body.Id + ".base", "Base landing");
             foreach (var site in x.SitesOnBody(near.body.Id))
             {
@@ -541,6 +590,8 @@ namespace DMI.Xenoarch.SpaceFlight
                     Mark(poi.id, poi.label);
                 }
             }
+            if (ShuttleFlight.TryGetParkedWorldPose(out var shWorld, out _, out var shBody) && shBody == near.body.Id)
+                MarkWorld("Shuttle", shWorld, centre);
             return used;
         }
 
