@@ -3468,6 +3468,7 @@ GameObject:
   - component: {fileID: 4316298860131885556}
   - component: {fileID: 946110343885354094}
   - component: {fileID: 6513776498336077199}
+  - component: {fileID: 562877994318093304}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -3523,7 +3524,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 92f73440ff679dd44856ae9d0de7afa2, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -3547,6 +3548,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &562877994318093304
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 276995511503580615}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.16601562, y: 0.16601562, z: 0.6464844, w: 0.3046875}
+  imageName: Circular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &281146943219822120
 GameObject:
   m_ObjectHideFlags: 0
@@ -11202,6 +11221,7 @@ GameObject:
   - component: {fileID: 5879197208898442138}
   - component: {fileID: 2156206344738546765}
   - component: {fileID: 8160046725127393853}
+  - component: {fileID: 5363845703496360877}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -11257,7 +11277,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -11303,6 +11323,24 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300002, guid: 9fcc5c1235adf4aa79f562fa76b6b7ab, type: 3}
+--- !u!114 &5363845703496360877
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 875976644764954967}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3330078, y: 0.2548828, z: 0.234375, w: 0.74121094}
+  imageName: Computer_03.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &877182288080742220
 GameObject:
   m_ObjectHideFlags: 0
@@ -31381,6 +31419,7 @@ GameObject:
   - component: {fileID: 5319059908103371738}
   - component: {fileID: 6820860903722296211}
   - component: {fileID: 4423049008690017534}
+  - component: {fileID: 2484414909700390236}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -31436,7 +31475,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -31482,6 +31521,24 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300002, guid: 9fcc5c1235adf4aa79f562fa76b6b7ab, type: 3}
+--- !u!114 &2484414909700390236
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1607333684495679184}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3330078, y: 0.2548828, z: 0.234375, w: 0.74121094}
+  imageName: Computer_03.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &1611347132527014152
 GameObject:
   m_ObjectHideFlags: 0
@@ -33180,6 +33237,7 @@ GameObject:
   - component: {fileID: 8734849910337166737}
   - component: {fileID: 586143233646344017}
   - component: {fileID: 7395617176022468787}
+  - component: {fileID: 2974196387374482990}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -33235,7 +33293,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: b51fde51f27395049abe799adf3f2a94, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -33259,6 +33317,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &2974196387374482990
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1682406066124679988}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.2548828, y: 0.11425781, z: 0.70410156, w: 0.041015625}
+  imageName: Triangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &1690089954563976923
 GameObject:
   m_ObjectHideFlags: 0
@@ -34783,7 +34859,7 @@ MonoBehaviour:
   useObjectBoundsForEdges: 1
   effectsIntensity: 1
   autoFromBody: 1
-  wetness: 0
+  wetness: 0.014
   cold: 0
   airflow: 0
   fadeInSeconds: 6
@@ -34806,12 +34882,12 @@ MonoBehaviour:
     shimmerColor: {r: 0.4, g: 0.9, b: 1, a: 1}
     lineWidth: 0.01
     shimmerStrength: 1.5
-    growSeconds: 0.18
+    growSeconds: 2
     healDelay: 4
     healDuration: 6
-    impactClip: {fileID: 0}
-    healClip: {fileID: 0}
-    impactVolume: 0.8
+    impactClip: {fileID: 8300000, guid: 7901f742f141ad840ba44bb369f2501d, type: 3}
+    healClip: {fileID: 8300000, guid: 9ac2320ba5c0906448690113e8b45c95, type: 3}
+    impactVolume: 0.896
     healVolume: 0.35
     spatialBlend: 0.45
     pitchRange: {x: 0.9, y: 1.1}
@@ -34839,7 +34915,7 @@ MonoBehaviour:
     ftlDropFadeSeconds: 2.5
     warpRiseFall: {x: 2, y: 1.2}
     fadeSpaceStreaksInAtmosphere: 1
-    cloudWetness: 0.6
+    cloudWetness: 0.537
     descentCondensation: 0.55
     windAirflow: 0.5
     kickRangeMeters: 90
@@ -46938,6 +47014,7 @@ GameObject:
   - component: {fileID: 689911041759601394}
   - component: {fileID: 5399149850989414238}
   - component: {fileID: 7827905884779382137}
+  - component: {fileID: 105763959589855173}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -46993,7 +47070,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 5b18c0b4cb13f9647b9a0b72319c88d8, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -47017,6 +47094,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &105763959589855173
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2245021500831118808}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.21386719, y: 0.16601562, z: 0.48242188, w: 0.041992188}
+  imageName: Rectangular_Screen_C.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &2266146718691569840
 GameObject:
   m_ObjectHideFlags: 0
@@ -71560,6 +71655,7 @@ GameObject:
   - component: {fileID: 889747151579540568}
   - component: {fileID: 707644106746928748}
   - component: {fileID: 2176209423842639810}
+  - component: {fileID: 4916459604374321238}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -71615,7 +71711,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -71661,6 +71757,24 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300002, guid: 9fcc5c1235adf4aa79f562fa76b6b7ab, type: 3}
+--- !u!114 &4916459604374321238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3226035667686430979}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3330078, y: 0.2548828, z: 0.234375, w: 0.74121094}
+  imageName: Computer_03.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &3228680400774090509
 GameObject:
   m_ObjectHideFlags: 0
@@ -80663,6 +80777,7 @@ GameObject:
   - component: {fileID: 9214877447472600516}
   - component: {fileID: 3634603246575866548}
   - component: {fileID: 2460023801266491880}
+  - component: {fileID: 1283766383949531769}
   m_Layer: 0
   m_Name: Screen_3
   m_TagString: Untagged
@@ -80718,7 +80833,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -80742,6 +80857,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1283766383949531769
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3452738868718711628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3154297, y: 0.2548828, z: 0.6425781, w: 0.47851562}
+  imageName: Helm_Screen_3.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &3453369794466056258
 GameObject:
   m_ObjectHideFlags: 0
@@ -92060,6 +92193,7 @@ GameObject:
   - component: {fileID: 4891981638875588452}
   - component: {fileID: 6224036981108127306}
   - component: {fileID: 3611152529510512567}
+  - component: {fileID: 5657302485393544234}
   m_Layer: 0
   m_Name: Screen_2
   m_TagString: Untagged
@@ -92115,7 +92249,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -92139,6 +92273,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &5657302485393544234
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4186834446271958331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.31152344, y: 0.2548828, z: 0.3232422, w: 0.47851562}
+  imageName: Helm_Screen_2.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &4190875533746156910
 GameObject:
   m_ObjectHideFlags: 0
@@ -93669,6 +93821,7 @@ GameObject:
   - component: {fileID: 6548656359373752520}
   - component: {fileID: 1656962106885935887}
   - component: {fileID: 976563907650568130}
+  - component: {fileID: 7612788743188610538}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -93724,7 +93877,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 056962124370f33419888aa023dad50b, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -93748,6 +93901,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7612788743188610538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4310703650820998205}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.16601562, y: 0.16601562, z: 0.8203125, w: 0.3046875}
+  imageName: Circular_Screen_B.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &4314441202763984327
 GameObject:
   m_ObjectHideFlags: 0
@@ -97993,6 +98164,7 @@ GameObject:
   - component: {fileID: 3328583848282971229}
   - component: {fileID: 7750354439296601479}
   - component: {fileID: 521321437350612763}
+  - component: {fileID: 3786379700991431486}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -98048,7 +98220,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -98072,6 +98244,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &3786379700991431486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4647213857723373381}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3154297, y: 0.2548828, z: 0.5751953, w: 0.74121094}
+  imageName: Computer_01_Cockpit.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &4649558446225372336
 GameObject:
   m_ObjectHideFlags: 0
@@ -98304,6 +98494,7 @@ GameObject:
   - component: {fileID: 821871862233471941}
   - component: {fileID: 8287367887340144812}
   - component: {fileID: 5994523629140178026}
+  - component: {fileID: 3564468419570533581}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -98359,7 +98550,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: b51fde51f27395049abe799adf3f2a94, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -98383,6 +98574,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &3564468419570533581
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4675736578872868405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.2548828, y: 0.11425781, z: 0.70410156, w: 0.041015625}
+  imageName: Triangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &4680797864488373272
 GameObject:
   m_ObjectHideFlags: 0
@@ -107004,6 +107213,7 @@ GameObject:
   - component: {fileID: 1126043655455020268}
   - component: {fileID: 2597982039134386846}
   - component: {fileID: 6074773873768815926}
+  - component: {fileID: 7940429358561770544}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -107059,7 +107269,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 19d46ac2024fbb3489274cf76fa72762, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -107083,6 +107293,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7940429358561770544
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4962548039140825376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.21386719, y: 0.16601562, z: 0.2607422, w: 0.009765625}
+  imageName: Rectangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &4962692293515556752
 GameObject:
   m_ObjectHideFlags: 0
@@ -120979,6 +121207,7 @@ GameObject:
   - component: {fileID: 3726835159051170434}
   - component: {fileID: 7174737721128237583}
   - component: {fileID: 6395059885962793698}
+  - component: {fileID: 8906763741641135905}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -121034,7 +121263,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 19d46ac2024fbb3489274cf76fa72762, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -121058,6 +121287,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8906763741641135905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5538877397820871896}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.21386719, y: 0.16601562, z: 0.2607422, w: 0.009765625}
+  imageName: Rectangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &5545490901420156606
 GameObject:
   m_ObjectHideFlags: 0
@@ -126847,6 +127094,7 @@ GameObject:
   - component: {fileID: 4184084448902456941}
   - component: {fileID: 3224473192812297430}
   - component: {fileID: 5846136432906584091}
+  - component: {fileID: 2617260119084047003}
   m_Layer: 0
   m_Name: Screen_1
   m_TagString: Untagged
@@ -126902,7 +127150,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -126926,6 +127174,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &2617260119084047003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5932683405355620007}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.31152344, y: 0.2548828, z: 0.00390625, w: 0.18359375}
+  imageName: Helm_Screen_1.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &5939445075189188902
 GameObject:
   m_ObjectHideFlags: 0
@@ -127643,6 +127909,7 @@ GameObject:
   - component: {fileID: 5901516403184409865}
   - component: {fileID: 2960972524660962186}
   - component: {fileID: 2355443604850338992}
+  - component: {fileID: 348558345832633571}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -127698,7 +127965,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6809534aa6ffb4d4f9f3f9cf6087c452, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -127722,6 +127989,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &348558345832633571
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5970232905510258119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.22265625, y: 0.28710938, z: 0.00390625, w: 0.7089844}
+  imageName: Vertical_Screen_Deck_A.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &5974966310853300291
 GameObject:
   m_ObjectHideFlags: 0
@@ -131476,6 +131761,7 @@ GameObject:
   - component: {fileID: 7832282793319083107}
   - component: {fileID: 1451806800950739673}
   - component: {fileID: 1127105742574857744}
+  - component: {fileID: 4333178041053678572}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -131531,7 +131817,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: b51fde51f27395049abe799adf3f2a94, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -131555,6 +131841,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &4333178041053678572
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6186180658110618790}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.2548828, y: 0.11425781, z: 0.70410156, w: 0.041015625}
+  imageName: Triangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &6198384600570115351
 GameObject:
   m_ObjectHideFlags: 0
@@ -139135,6 +139439,7 @@ GameObject:
   - component: {fileID: 2881300901816546221}
   - component: {fileID: 1995115786880306251}
   - component: {fileID: 1585692181956337429}
+  - component: {fileID: 7572964173612612874}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -139190,7 +139495,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: b51fde51f27395049abe799adf3f2a94, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -139214,6 +139519,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7572964173612612874
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6739704726165971826}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.2548828, y: 0.11425781, z: 0.70410156, w: 0.041015625}
+  imageName: Triangular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &6742261779376278997
 GameObject:
   m_ObjectHideFlags: 0
@@ -139787,6 +140110,7 @@ GameObject:
   - component: {fileID: 3090144289013806468}
   - component: {fileID: 6439991797494917272}
   - component: {fileID: 8027757860763216321}
+  - component: {fileID: 8006311439363125669}
   m_Layer: 0
   m_Name: Screen_C
   m_TagString: Untagged
@@ -139842,7 +140166,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 2e19349182bbe4b8d95a6a7eeab4fcbc, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -139866,6 +140190,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8006311439363125669
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6789604465955515476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.31152344, y: 0.2548828, z: 0.00390625, w: 0.44628906}
+  imageName: Computer_04.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &6791918478279500254
 GameObject:
   m_ObjectHideFlags: 0
@@ -140480,6 +140822,7 @@ GameObject:
   - component: {fileID: 4460873009990368306}
   - component: {fileID: 5097280236700857129}
   - component: {fileID: 1809023281003390443}
+  - component: {fileID: 6007963752136686466}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -140535,7 +140878,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 06a55a5eac788104295feb6d36b57a66, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -140559,6 +140902,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &6007963752136686466
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6883375336127780052}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.18945312, y: 0.13378906, z: 0.70410156, w: 0.16308594}
+  imageName: Rectangular_Screen_B.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &6888758293565645925
 GameObject:
   m_ObjectHideFlags: 0
@@ -145618,6 +145979,7 @@ GameObject:
   - component: {fileID: 3363279853465643847}
   - component: {fileID: 4171872000730135439}
   - component: {fileID: 7144704253515423642}
+  - component: {fileID: 1578315077819075729}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -145673,7 +146035,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6318fefa0496641d99772f0ab37c0873, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -145719,6 +146081,24 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300002, guid: 9fcc5c1235adf4aa79f562fa76b6b7ab, type: 3}
+--- !u!114 &1578315077819075729
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7219386837530507216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3330078, y: 0.2548828, z: 0.234375, w: 0.74121094}
+  imageName: Computer_03.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &7223690251517836260
 GameObject:
   m_ObjectHideFlags: 0
@@ -146886,6 +147266,7 @@ GameObject:
   - component: {fileID: 5633471575650644905}
   - component: {fileID: 3983881805969015167}
   - component: {fileID: 2420812832725330963}
+  - component: {fileID: 1110740484647576227}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -146941,7 +147322,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 5b18c0b4cb13f9647b9a0b72319c88d8, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -146965,6 +147346,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1110740484647576227
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7306123691381800382}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.21386719, y: 0.16601562, z: 0.48242188, w: 0.041992188}
+  imageName: Rectangular_Screen_C.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &7306503527118578031
 GameObject:
   m_ObjectHideFlags: 0
@@ -157312,6 +157711,7 @@ GameObject:
   - component: {fileID: 7785245723715497239}
   - component: {fileID: 1014472222832743844}
   - component: {fileID: 2683282027095582508}
+  - component: {fileID: 7723375227787461314}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -157367,7 +157767,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 92f73440ff679dd44856ae9d0de7afa2, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -157391,6 +157791,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7723375227787461314
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7676384241604577643}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.16601562, y: 0.16601562, z: 0.6464844, w: 0.3046875}
+  imageName: Circular_Screen_A.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &7676642170339098280
 GameObject:
   m_ObjectHideFlags: 0
@@ -158540,6 +158958,7 @@ GameObject:
   - component: {fileID: 5228697576689980462}
   - component: {fileID: 5488108523038498598}
   - component: {fileID: 1467383927140989801}
+  - component: {fileID: 429181833226576001}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -158595,7 +159014,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -158640,6 +159059,24 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.0970502, y: 0.00000018626451, z: 1.3452053}
   m_Center: {x: 0, y: 0.08347456, z: 0}
+--- !u!114 &429181833226576001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7772312974702905562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.24902344, y: 0.16601562, z: 0.00390625, w: 0.009765625}
+  imageName: Computer_01.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &7774222993065251147
 GameObject:
   m_ObjectHideFlags: 0
@@ -162414,6 +162851,7 @@ GameObject:
   - component: {fileID: 8535711862073397569}
   - component: {fileID: 625477799381345681}
   - component: {fileID: 5666662511399433227}
+  - component: {fileID: 5469597857232588427}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -162469,7 +162907,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 056962124370f33419888aa023dad50b, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -162493,6 +162931,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &5469597857232588427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7985090590114419991}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.16601562, y: 0.16601562, z: 0.8203125, w: 0.3046875}
+  imageName: Circular_Screen_B.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &7990894681967063023
 GameObject:
   m_ObjectHideFlags: 0
@@ -166552,6 +167008,7 @@ GameObject:
   - component: {fileID: 7057204104596745824}
   - component: {fileID: 3794421897156756406}
   - component: {fileID: 8909215995742948420}
+  - component: {fileID: 1387956528295519880}
   m_Layer: 0
   m_Name: Screen_4
   m_TagString: Untagged
@@ -166607,7 +167064,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -166631,6 +167088,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1387956528295519880
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8307687432995502765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3154297, y: 0.2548828, z: 0.3232422, w: 0.21582031}
+  imageName: Helm_Screen_4.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &8313577307868936563
 GameObject:
   m_ObjectHideFlags: 0
@@ -182611,6 +183086,7 @@ GameObject:
   - component: {fileID: 8398717555527344850}
   - component: {fileID: 4228261442695748546}
   - component: {fileID: 4089259367892455309}
+  - component: {fileID: 1255934933509102464}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -182666,7 +183142,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 06a55a5eac788104295feb6d36b57a66, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -182690,6 +183166,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1255934933509102464
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9066488878726836113}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.18945312, y: 0.13378906, z: 0.70410156, w: 0.16308594}
+  imageName: Rectangular_Screen_B.png
+  brightness: 1
+  smoothnessScale: 1
 --- !u!1 &9072558557058556031
 GameObject:
   m_ObjectHideFlags: 0
@@ -184988,6 +185482,7 @@ GameObject:
   - component: {fileID: 7340572520545472515}
   - component: {fileID: 8038437918180614457}
   - component: {fileID: 7277144506900894603}
+  - component: {fileID: 3645517951471721527}
   m_Layer: 0
   m_Name: Screen_A
   m_TagString: Untagged
@@ -185043,7 +185538,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e13a37e9a62e74538b14e665a4469c09, type: 2}
+  - {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -185067,6 +185562,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &3645517951471721527
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9184499992184291370}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.24902344, y: 0.16601562, z: 0.00390625, w: 0.009765625}
+  imageName: Computer_01.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &9184912852874098665
 GameObject:
   m_ObjectHideFlags: 0
@@ -185433,6 +185946,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8653103676009185540}
     m_Modifications:
+    - target: {fileID: 849097165119977321, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
     - target: {fileID: 6576651296497496592, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
       propertyPath: m_Lightmapping
       value: 1
@@ -185501,10 +186018,36 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 849097165122234793, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 756036907704683311}
     - targetCorrespondingSourceObject: {fileID: 1849115999009421522, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4835537980993050567}
   m_SourcePrefab: {fileID: 100100000, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+--- !u!1 &819378276563546888 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 849097165122234793, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+  m_PrefabInstance: {fileID: 42675812924332705}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &756036907704683311
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 819378276563546888}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.22265625, y: 0.28710938, z: 0.00390625, w: 0.7089844}
+  imageName: Vertical_Screen_Deck_A.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &1819168757623923315 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1849115999009421522, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
@@ -186394,6 +186937,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2334008, guid: 6c4905d8863281d4eba7458bba1f5284, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 30b88e2f5b24ae647a5679431a7d5d0c, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -187552,6 +188099,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8653103676009185540}
     m_Modifications:
+    - target: {fileID: 849097165119977321, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
     - target: {fileID: 6576651296497496592, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
       propertyPath: m_Lightmapping
       value: 1
@@ -187620,6 +188171,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 849097165122234793, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3277300419994461796}
     - targetCorrespondingSourceObject: {fileID: 1849115999009421522, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3504706343102147028}
@@ -187663,6 +188217,29 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &6321608040388594879 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 849097165122234793, guid: 471ee3fee92d44d4aad0d470cb88b37e, type: 3}
+  m_PrefabInstance: {fileID: 6661461958656222486}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3277300419994461796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6321608040388594879}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.22265625, y: 0.28710938, z: 0.00390625, w: 0.7089844}
+  imageName: Vertical_Screen_Deck_A.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1001 &7038307287327829303
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -188127,6 +188704,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 23627099931862552, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6ec04181d44d4844796064254ba0fe49, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -188134,12 +188715,38 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1955899491647976, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4245140287875838636}
+    - targetCorrespondingSourceObject: {fileID: 1716329455104746, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3396891507049372754}
   m_SourcePrefab: {fileID: 100100000, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
 --- !u!4 &7936041304864879353 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4517624539673972, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
   m_PrefabInstance: {fileID: 7940540229073897357}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7941094889391600999 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1716329455104746, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
+  m_PrefabInstance: {fileID: 7940540229073897357}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3396891507049372754
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7941094889391600999}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3316e7ade6e1684ea0e19ebd8af9a65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Ship.AtlasScreenRegion
+  atlasMaterialName: ShipScreens_Atlas
+  materialSlot: 0
+  regionSt: {x: 0.3330078, y: 0.2548828, z: 0.234375, w: 0.74121094}
+  imageName: Computer_03.png
+  brightness: 1
+  smoothnessScale: 0
 --- !u!1 &7941118987361617509 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1955899491647976, guid: da7504b9c6d094071a934f435a34f06a, type: 3}
@@ -188412,7 +189019,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 0.0007386966
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalPosition.y
@@ -188420,23 +189027,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 0.0652504
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.70710653
+      value: -0.008050915
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.70710707
+      value: -0.00805092
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0
+      value: 0.7070613
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0
+      value: -0.70706064
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -188448,7 +189055,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 413026, guid: 529301910563afd49b74825121f95044, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
+      value: -181.305
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

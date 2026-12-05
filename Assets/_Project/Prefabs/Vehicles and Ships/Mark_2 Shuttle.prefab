@@ -4548,6 +4548,7 @@ GameObject:
   - component: {fileID: 1278519167339572352}
   - component: {fileID: 3180188780123167240}
   - component: {fileID: 9007747549047748647}
+  - component: {fileID: 8074499065928566904}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -4648,6 +4649,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.009976, y: 0.00000018626451, z: 1.5064772}
   m_Center: {x: -0.00040465602, y: 0.08347456, z: -0.0019374196}
+--- !u!114 &8074499065928566904
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2292192860061650306}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3e8a71b5d2f4a9e8c1b6d0f4a7e3921, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.SpaceFlight.ShuttleDashScreenRegion
+  region: 3
+  brightness: 1
 --- !u!1 &2302925124344835531
 GameObject:
   m_ObjectHideFlags: 0
@@ -10096,6 +10111,7 @@ GameObject:
   - component: {fileID: 8031072993114283519}
   - component: {fileID: 1590928409617643328}
   - component: {fileID: 5854442528351364875}
+  - component: {fileID: 8193446845218241572}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -10196,6 +10212,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.009976, y: 0.00000018626451, z: 1.5064772}
   m_Center: {x: -0.00040465602, y: 0.08347456, z: -0.0019374196}
+--- !u!114 &8193446845218241572
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2665604524830153198}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3e8a71b5d2f4a9e8c1b6d0f4a7e3921, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.SpaceFlight.ShuttleDashScreenRegion
+  region: 1
+  brightness: 1
 --- !u!1 &2683892260869261849
 GameObject:
   m_ObjectHideFlags: 0
@@ -16713,6 +16743,7 @@ GameObject:
   - component: {fileID: 7746680826852176905}
   - component: {fileID: 6649752607033228948}
   - component: {fileID: 4935917789971921326}
+  - component: {fileID: 3205944799455442691}
   m_Layer: 0
   m_Name: Screen_main
   m_TagString: Untagged
@@ -16813,6 +16844,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.009976, y: 0.00000018626451, z: 1.5064772}
   m_Center: {x: -0.00040465602, y: 0.08347456, z: -0.0019374196}
+--- !u!114 &3205944799455442691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3963562646334938302}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3e8a71b5d2f4a9e8c1b6d0f4a7e3921, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.SpaceFlight.ShuttleDashScreenRegion
+  region: 0
+  brightness: 1
 --- !u!1 &4055802188580040813
 GameObject:
   m_ObjectHideFlags: 0
@@ -18613,6 +18658,7 @@ GameObject:
   - component: {fileID: 6140440672016992650}
   - component: {fileID: 3155743158905723217}
   - component: {fileID: 610258348362234208}
+  - component: {fileID: 3808539231620795947}
   m_Layer: 0
   m_Name: Screen
   m_TagString: Untagged
@@ -18713,6 +18759,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.0970502, y: 0.00000018626451, z: 1.3452053}
   m_Center: {x: 0, y: 0.08347456, z: 0}
+--- !u!114 &3808539231620795947
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5115008771034927026}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3e8a71b5d2f4a9e8c1b6d0f4a7e3921, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.SpaceFlight.ShuttleDashScreenRegion
+  region: 2
+  brightness: 1
 --- !u!1 &5117661162873275437
 GameObject:
   m_ObjectHideFlags: 0

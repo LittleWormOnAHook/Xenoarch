@@ -326,6 +326,7 @@ namespace DMI.Xenoarch.Ship
             }
             ApplyScreenMapping(face);
             r.sharedMaterial = face.instance;
+            AtlasScreenRegion.YieldToLive(r);
             return face;
         }
 
@@ -510,6 +511,7 @@ namespace DMI.Xenoarch.Ship
             if (face.renderer != null)
             {
                 if (face.original != null) face.renderer.sharedMaterial = face.original;
+                AtlasScreenRegion.RestoreFromLive(face.renderer);
                 face.renderer.gameObject.layer = face.originalLayer;
             }
             if (face.instance != null) Destroy(face.instance);

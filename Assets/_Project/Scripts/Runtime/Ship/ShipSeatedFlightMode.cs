@@ -197,7 +197,7 @@ namespace DMI.Xenoarch.Ship
         // PVS scratch
         readonly RaycastHit[] _hits = new RaycastHit[48];
         readonly Vector3[] _pts = new Vector3[15];
-        readonly Dictionary<int, bool> _transCache = new Dictionary<int, bool>(256);
+        readonly Dictionary<EntityId, bool> _transCache = new Dictionary<EntityId, bool>(256);
 
         // ------------------------------------------------------------------ boot
 
@@ -811,7 +811,7 @@ namespace DMI.Xenoarch.Ship
 
         bool IsTransparent(Collider col)
         {
-            int id = col.GetInstanceID();
+            var id = col.GetEntityId();
             if (_transCache.TryGetValue(id, out bool t)) return t;
             t = _csvTrans.Length > 0 && (HasAny(col.name, _csvTrans) || (col.transform.parent != null && HasAny(col.transform.parent.name, _csvTrans)));
             _transCache[id] = t;

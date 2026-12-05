@@ -18,7 +18,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         Transform _left, _right, _root;
         Quaternion _leftRest, _rightRest;
-        float _leftAngle, _rightAngle, _leftVel, _rightVel;
+        float _leftAngle, _rightAngle;
         bool _bound, _loggedMissing;
         bool _forceVertical;
         float _nextRebind;
@@ -91,7 +91,6 @@ namespace DMI.Xenoarch.SpaceFlight
             _leftRest = _left.localRotation;
             _rightRest = _right.localRotation;
             _leftAngle = _rightAngle = 0f;
-            _leftVel = _rightVel = 0f;
             _lastPos = transform.position;   // no first-frame velocity spike on recall / refuel copies
             _bound = true;
         }
@@ -126,7 +125,6 @@ namespace DMI.Xenoarch.SpaceFlight
         void SnapVertical()
         {
             _leftAngle = _rightAngle = 0f;
-            _leftVel = _rightVel = 0f;
             if (_left != null) _left.localRotation = _leftRest;
             if (_right != null) _right.localRotation = _rightRest;
         }

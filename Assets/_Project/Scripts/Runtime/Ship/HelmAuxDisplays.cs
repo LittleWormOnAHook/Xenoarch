@@ -200,6 +200,7 @@ namespace DMI.Xenoarch.Ship
             if (f.instance.HasProperty(MainTexId)) ApplySt(f.instance, MainTexId, f.flipU, f.flipV);
             if (f.instance.HasProperty(EmissionMapId)) ApplySt(f.instance, EmissionMapId, f.flipU, f.flipV);
             r.sharedMaterial = f.instance;
+            AtlasScreenRegion.YieldToLive(r);
             Debug.Log($"[HelmScreen] {r.name} bound flipU={f.flipU} flipV={f.flipV}");
             return f;
         }
@@ -292,6 +293,7 @@ namespace DMI.Xenoarch.Ship
         {
             if (f == null) return;
             if (f.renderer != null && f.original != null) f.renderer.sharedMaterial = f.original;
+            if (f.renderer != null) AtlasScreenRegion.RestoreFromLive(f.renderer);
             if (f.instance != null) Destroy(f.instance);
             if (f.rt != null) { f.rt.Release(); Destroy(f.rt); }
             if (f.panelSettings != null) Destroy(f.panelSettings);

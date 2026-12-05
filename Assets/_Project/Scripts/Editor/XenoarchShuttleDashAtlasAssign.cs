@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using DMI.Xenoarch.SpaceFlight;
 using UnityEditor;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ namespace DMI.Xenoarch.EditorTools
     static class XenoarchShuttleDashAtlasAssign
     {
         public const string Trigger = "Temp/xenoarch_shuttle_dash_atlas.trigger";
+        public const string RegionTrigger = "Temp/xenoarch_shuttle_dash_regions.trigger";
         public const string Log = "Logs/xenoarch_shuttle_dash_atlas.txt";
         const string PrefabPath = "Assets/_Project/Prefabs/Vehicles and Ships/Mark_2 Shuttle.prefab";
         const string MatPath = "Assets/_Project/Materials/ShuttleDash/ShuttleDash_Atlas.mat";
@@ -22,9 +24,11 @@ namespace DMI.Xenoarch.EditorTools
 
         internal static void TryRun()
         {
-            if (!File.Exists(Trigger) || EditorApplication.isPlayingOrWillChangePlaymode) return;
-            File.Delete(Trigger);
-            Run();
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            bool run = false;
+            if (File.Exists(Trigger)) { File.Delete(Trigger); run = true; }
+            if (File.Exists(RegionTrigger)) { File.Delete(RegionTrigger); run = true; }
+            if (run) Run();
         }
 
         [MenuItem("Xenoarch/Assign Shuttle Dash Atlas Material")]
@@ -95,6 +99,13 @@ namespace DMI.Xenoarch.EditorTools
                     else if (filter != null && filter.sharedMesh != null)
                         uv = "uv not readable (mesh " + filter.sharedMesh.name + ")";
                     L($"assigned slot 0 on {PathOf(r.transform)} materials={r.sharedMaterials.Length} {uv}");
+                    var kind = ShuttleDashScreenRegion.KindFromCockpitPanel(r.transform);
+                    var reg = r.GetComponent<ShuttleDashScreenRegion>();
+                    if (reg == null) reg = r.gameObject.AddComponent<ShuttleDashScreenRegion>();
+                    reg.region = kind;
+                    if (reg.brightness <= 0f) reg.brightness = 1f;
+                    L($"region {kind} on {PathOf(r.transform)}");
+
                 }
                 PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath);
                 L($"saved {PrefabPath} ({assigned} glasses)");

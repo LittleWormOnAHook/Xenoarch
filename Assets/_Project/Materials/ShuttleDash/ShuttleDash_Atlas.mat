@@ -123,7 +123,7 @@ Material:
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
-    - _Smoothness: 0.2
+    - _Smoothness: 0.36
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -131,17 +131,17 @@ Material:
     - _Surface: 0
     - _WorkflowMode: 1
     - _XDetailAOStrength: 1
-    - _XDetailMetalStrength: 0.35
-    - _XDetailSmoothStrength: 0.5
-    - _XDetailTiling: 1
+    - _XDetailMetalStrength: 0.464
+    - _XDetailSmoothStrength: 0.438
+    - _XDetailTiling: 4.43
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
     - _XEdgeWear: 1
-    - _XEmissionIntensity: 1
+    - _XEmissionIntensity: 1.14
     - _XGrimeStrength: 1
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
+    - _XMetalRemapMin: 1
     - _XRMotionVectorsPass: 1
     - _XScratchDepth: 1
     - _XScratchStrength: 1

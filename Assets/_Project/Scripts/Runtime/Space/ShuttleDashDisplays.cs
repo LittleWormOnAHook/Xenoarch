@@ -9,7 +9,8 @@ namespace DMI.Xenoarch.SpaceFlight
     /// <summary>
     /// Mark_2 shuttle dash. Live UITK readout on the glass named Screen_Main (Anthony saved it as
     /// Screen_main under P_Panel_Screen_04, the upper-center panel). Bound by that name, case-insensitive.
-    /// Static plates: PROCEDURES lower-left (P_Panel_Screen_03), IDENT lower-right (P_Panel_Screen_02),
+    /// Static plates, from the cockpit (pilot facing the nose at -Z; local +X is the pilot's left):
+    /// PROCEDURES lower-left (P_Panel_Screen_02), IDENT lower-right (P_Panel_Screen_03),
     /// TETHER / SYS lower-center (P_Panel_Screen_01).
     ///
     /// All four glasses share Assets/_Project/Materials/ShuttleDash/ShuttleDash_Atlas.mat (Xenoarch/Lit
@@ -22,9 +23,10 @@ namespace DMI.Xenoarch.SpaceFlight
     ///
     /// Atlas 3072×1920, Unity UV origin bottom-left:
     ///   live (Screen_main, 1576×960)        at (0, 960)
-    ///   IDENT (P_Panel_Screen_02, 1432×960) at (1576, 960)
-    ///   SYS (P_Panel_Screen_01, 1497×960)   at (0, 0)
-    ///   PROCEDURES (P_Panel_Screen_03, 1432×960) at (1576, 0)
+    ///   IDENT (P_Panel_Screen_03, lower right, 1432×960) at (1576, 960)
+    ///   SYS (P_Panel_Screen_01, lower center, 1497×960)  at (0, 0)
+    ///   PROCEDURES (P_Panel_Screen_02, lower left, 1432×960) at (1576, 0)
+    /// Each glass has a ShuttleDashScreenRegion so the crop is visible in the editor too.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ShuttleDashDisplays : MonoBehaviour
@@ -257,18 +259,23 @@ namespace DMI.Xenoarch.SpaceFlight
         void TryBind()
         {
             var rs = GetComponentsInChildren<MeshRenderer>(true);
-            MeshRenderer main = null, left = null, right = null, lower = null;
+            // Cockpit view (pilot facing the nose at -Z): Screen_02 is lower-left, Screen_03 is lower-right.
+            MeshRenderer main = null, procedures = null, ident = null, lower = null;
             for (int i = 0; i < rs.Length; i++)
             {
                 var r = rs[i];
                 if (r == null) continue;
                 if (IsNamedMain(r.name)) main = r;
-                else if (IsScreen(r.transform, "P_Panel_Screen_03")) left = r;
-                else if (IsScreen(r.transform, "P_Panel_Screen_02")) right = r;
+                else if (IsScreen(r.transform, "P_Panel_Screen_02")) procedures = r;
+                else if (IsScreen(r.transform, "P_Panel_Screen_03")) ident = r;
                 else if (IsScreen(r.transform, "P_Panel_Screen_01")) lower = r;
             }
 
-            EnsureAtlas(main ?? left ?? right ?? lower);
+            EnsureAtlas(main ?? procedures ?? ident ?? lower);
+            EnsureRegion(main, ShuttleDashScreenRegion.Kind.Live, liveBrightness);
+            EnsureRegion(procedures, ShuttleDashScreenRegion.Kind.Procedures, proceduresBrightness);
+            EnsureRegion(ident, ShuttleDashScreenRegion.Kind.Ident, identBrightness);
+            EnsureRegion(lower, ShuttleDashScreenRegion.Kind.Systems, systemsBrightness);
 
             if (main != null && _main == null)
             {
@@ -277,9 +284,9 @@ namespace DMI.Xenoarch.SpaceFlight
                     Debug.Log($"[ShuttleDash] live readout bound to {PathOf(main.transform)} ({TexWMain}x{TexH}, name={main.name}, atlas={_usingAtlas}).");
             }
 
-            BindStatic(ref _statics[0], left, ResProcedures, "procedures (lower left)", ProceduresRect, proceduresBrightness);
-            BindStatic(ref _statics[1], right, ResIdent, "ident (lower right)", IdentRect, identBrightness);
-            BindStatic(ref _statics[2], lower, ResSystems, "tether/sys (lower center)", SystemsRect, systemsBrightness);
+            BindStatic(ref _statics[0], procedures, ResProcedures, "procedures (lower left, Screen_02)", ShuttleDashScreenRegion.ProceduresRect, proceduresBrightness);
+            BindStatic(ref _statics[1], ident, ResIdent, "ident (lower right, Screen_03)", ShuttleDashScreenRegion.IdentRect, identBrightness);
+            BindStatic(ref _statics[2], lower, ResSystems, "tether/sys (lower center)", ShuttleDashScreenRegion.SystemsRect, systemsBrightness);
             if (_usingAtlas) ApplyAllBlocks();
         }
 
@@ -452,17 +459,37 @@ namespace DMI.Xenoarch.SpaceFlight
             Debug.Log($"[ShuttleDash] static {tag} bound to {PathOf(r.transform)} ({tex.width}x{tex.height}, atlas={_usingAtlas}).");
         }
 
+        static ShuttleDashScreenRegion EnsureRegion(MeshRenderer r, ShuttleDashScreenRegion.Kind kind, float brightness)
+        {
+            if (r == null) return null;
+            var c = r.GetComponent<ShuttleDashScreenRegion>();
+            if (c == null)
+            {
+                c = r.gameObject.AddComponent<ShuttleDashScreenRegion>();
+                c.region = kind;
+                c.brightness = brightness;
+            }
+            return c;
+        }
+
         void ApplyAllBlocks()
         {
             if (!_usingAtlas || _atlasRt == null || _atlasMat == null) return;
+            var regs = GetComponentsInChildren<ShuttleDashScreenRegion>(true);
+            if (regs != null && regs.Length > 0)
+            {
+                for (int i = 0; i < regs.Length; i++)
+                    if (regs[i] != null) regs[i].ApplyBlock(_atlasRt, _atlasMat);
+                return;
+            }
             if (_main != null && _main.atlas && _main.renderer != null)
-                ApplyBlock(_main.renderer, _atlasMat, _atlasRt, LiveRect, _main.flipU, _main.flipV, liveBrightness);
+                ApplyBlock(_main.renderer, _atlasMat, _atlasRt, ShuttleDashScreenRegion.LiveRect, _main.flipU, _main.flipV, liveBrightness);
             if (_statics[0] != null && _statics[0].atlas)
-                ApplyBlock(_statics[0].renderer, _atlasMat, _atlasRt, ProceduresRect, _statics[0].flipU, _statics[0].flipV, proceduresBrightness);
+                ApplyBlock(_statics[0].renderer, _atlasMat, _atlasRt, ShuttleDashScreenRegion.ProceduresRect, _statics[0].flipU, _statics[0].flipV, proceduresBrightness);
             if (_statics[1] != null && _statics[1].atlas)
-                ApplyBlock(_statics[1].renderer, _atlasMat, _atlasRt, IdentRect, _statics[1].flipU, _statics[1].flipV, identBrightness);
+                ApplyBlock(_statics[1].renderer, _atlasMat, _atlasRt, ShuttleDashScreenRegion.IdentRect, _statics[1].flipU, _statics[1].flipV, identBrightness);
             if (_statics[2] != null && _statics[2].atlas)
-                ApplyBlock(_statics[2].renderer, _atlasMat, _atlasRt, SystemsRect, _statics[2].flipU, _statics[2].flipV, systemsBrightness);
+                ApplyBlock(_statics[2].renderer, _atlasMat, _atlasRt, ShuttleDashScreenRegion.SystemsRect, _statics[2].flipU, _statics[2].flipV, systemsBrightness);
         }
 
         static void ApplyBlock(MeshRenderer r, Material mat, Texture atlas, RectInt rect, bool flipU, bool flipV, float brightness)
@@ -529,7 +556,12 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_copyCo != null) { StopCoroutine(_copyCo); _copyCo = null; }
             if (_main.renderer != null)
             {
-                if (_main.atlas) _main.renderer.SetPropertyBlock(null, 0);
+                if (_main.atlas)
+                {
+                    var reg = _main.renderer.GetComponent<ShuttleDashScreenRegion>();
+                    if (reg != null) reg.ClearBlock();
+                    else _main.renderer.SetPropertyBlock(null, 0);
+                }
                 else if (_main.original != null) _main.renderer.sharedMaterial = _main.original;
             }
             if (_main.instance != null) Destroy(_main.instance);
@@ -544,7 +576,12 @@ namespace DMI.Xenoarch.SpaceFlight
             if (s == null) return;
             if (s.renderer != null)
             {
-                if (s.atlas) s.renderer.SetPropertyBlock(null, 0);
+                if (s.atlas)
+                {
+                    var reg = s.renderer.GetComponent<ShuttleDashScreenRegion>();
+                    if (reg != null) reg.ClearBlock();
+                    else s.renderer.SetPropertyBlock(null, 0);
+                }
                 else if (s.original != null) s.renderer.sharedMaterial = s.original;
             }
             if (s.instance != null) Destroy(s.instance);

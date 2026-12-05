@@ -22,7 +22,7 @@ namespace DMI.Xenoarch.Ship
         const string HostName = "[Xenoarch Ship Shadow Budget]";
         const float RefreshInterval = 0.25f;
         static ShipShadowBudget s_instance;
-        static readonly Dictionary<int, LightShadows> s_original = new Dictionary<int, LightShadows>(64);
+        static readonly Dictionary<EntityId, LightShadows> s_original = new Dictionary<EntityId, LightShadows>(64);
         static readonly List<Cand> s_spots = new List<Cand>(64);
         static int s_lastKeepHash;
         static float s_next;
@@ -98,7 +98,7 @@ namespace DMI.Xenoarch.Ship
                 if (l.type != LightType.Spot && l.type != LightType.Point) continue;
                 if (l.bakingOutput.lightmapBakeType == LightmapBakeType.Baked) continue;
 
-                int id = l.GetInstanceID();
+                var id = l.GetEntityId();
                 if (!s_original.ContainsKey(id))
                     s_original[id] = l.shadows;   // remember the authored mode, including already-None so we never invent shadows
                 var authored = s_original[id];
@@ -130,10 +130,10 @@ namespace DMI.Xenoarch.Ship
                 var l = s_spots[i].light;
                 if (i < MaxShadowedSpots)
                 {
-                    var want = s_original[l.GetInstanceID()];
+                    var want = s_original[l.GetEntityId()];
                     if (l.shadows != want) l.shadows = want;
                     keep++;
-                    keepHash = keepHash * 31 + l.GetInstanceID();
+                    keepHash = keepHash * 31 + l.GetEntityId().GetHashCode();
                 }
                 else if (l.shadows != LightShadows.None)
                 {
