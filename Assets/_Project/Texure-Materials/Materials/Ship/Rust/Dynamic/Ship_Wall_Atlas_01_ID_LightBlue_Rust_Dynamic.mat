@@ -301,7 +301,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 1
+    - _Smoothness: 0.565
     - _SmoothnessRemapMax: 0.85
     - _SmoothnessRemapMin: 0
     - _SmoothnessTextureChannel: 0
@@ -352,13 +352,13 @@ Material:
     - _XEmissionIntensity: 1
     - _XGrimeStrength: 1
     - _XHeightSource: 0
-    - _XMetalRemapMax: 1
+    - _XMetalRemapMax: 0.869
     - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
     - _XScratchDepth: 1
     - _XScratchStrength: 1
     - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
+    - _XSmoothRemapMin: 0.674
     - _XStainStrength: 1
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
@@ -391,7 +391,7 @@ Material:
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
     - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
+    - _XGrimeColor: {r: 0.15471691, g: 0.13501239, b: 0.11530788, a: 1}
     - _XTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

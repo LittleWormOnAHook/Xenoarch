@@ -288,7 +288,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 1
+    - _Smoothness: 0
     - _SmoothnessRemapMax: 0.85
     - _SmoothnessRemapMin: 0
     - _SmoothnessTextureChannel: 0
@@ -331,22 +331,22 @@ Material:
     - _WorkflowMode: 1
     - _XDetailAOStrength: 1
     - _XDetailMetalStrength: 0.35
-    - _XDetailSmoothStrength: 0.5
+    - _XDetailSmoothStrength: 0.446
     - _XDetailTiling: 1
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1.14
-    - _XEmissionIntensity: 1
-    - _XGrimeStrength: 1
+    - _XEdgeWear: 0.86
+    - _XEmissionIntensity: 0.48
+    - _XGrimeStrength: 1.02
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
+    - _XMetalRemapMin: 0.78
     - _XRMotionVectorsPass: 1
     - _XScratchDepth: 1
-    - _XScratchStrength: 1
-    - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XStainStrength: 1
+    - _XScratchStrength: 0.58
+    - _XSmoothRemapMax: 0.812
+    - _XSmoothRemapMin: 0.08
+    - _XStainStrength: 0.77
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2

@@ -342,7 +342,7 @@ Material:
     - _UseEmissiveIntensity: 0
     - _UseShadowThreshold: 0
     - _WorkflowMode: 1
-    - _XDetailAOStrength: 1
+    - _XDetailAOStrength: 0.322
     - _XDetailMetalStrength: 0.35
     - _XDetailSmoothStrength: 0.5
     - _XDetailTiling: 1
@@ -374,7 +374,7 @@ Material:
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.37398398, g: 0.36903527, b: 0.4415095, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 0.37398395, g: 0.36903524, b: 0.44150946, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}

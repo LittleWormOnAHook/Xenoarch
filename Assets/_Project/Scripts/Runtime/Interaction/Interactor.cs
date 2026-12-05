@@ -35,6 +35,7 @@ namespace DMI.Xenoarch.Interaction
         IInteractionInput _input;
         float _nextRefresh, _nextUse, _holdTime;
         IInteractable _holdTarget;
+        bool _consumeUntilRelease;
         readonly RaycastHit[] _hits = new RaycastHit[16];
 
         void Awake()
@@ -48,7 +49,17 @@ namespace DMI.Xenoarch.Interaction
         void Update()
         {
             if (_rig == null || _rig.ViewCamera == null) return;
-            if (!_rig.InputEnabled || UIState.BlocksGameplay || UIState.ConsoleCursor || UIState.FlightInputCaptured) { ClearTarget(); return; } // free cursor (Alt at a console / screen focus): nothing under the reticle is usable
+            if (!_rig.InputEnabled || UIState.BlocksGameplay || UIState.ConsoleCursor || UIState.FlightInputCaptured)
+            {
+                if (_input != null && _input.InteractHeld) _consumeUntilRelease = true;
+                ClearTarget();
+                return;
+            } // free cursor (Alt at a console / screen focus): nothing under the reticle is usable
+            if (_consumeUntilRelease)
+            {
+                if (!_input.InteractHeld) _consumeUntilRelease = false;
+                else { ResetHold(); return; }
+            }
 
             var ctx = BuildContext();
             if (Time.unscaledTime >= _nextRefresh || Target == null)
@@ -71,9 +82,19 @@ namespace DMI.Xenoarch.Interaction
                 if (_holdTarget != Target) { _holdTarget = Target; _holdTime = 0f; }
                 _holdTime += Time.deltaTime;
                 HoldProgress01 = Mathf.Clamp01(_holdTime / hold);
-                if (_holdTime >= hold) { Use(ctx); ResetHold(); }
+                if (_holdTime >= hold)
+                {
+                    Use(ctx);
+                    ResetHold();
+                    _consumeUntilRelease = true;
+                }
             }
-            else ResetHold();
+            else
+            {
+                if (_holdTarget != null && _holdTime > 0f && _holdTime < hold && Time.unscaledTime >= _nextUse)
+                    Tap(ctx);
+                ResetHold();
+            }
         }
 
         /// <summary>Test/tooling hook: interact with the current target as if the button was pressed.</summary>
@@ -93,6 +114,18 @@ namespace DMI.Xenoarch.Interaction
             if (ok) Interacted?.Invoke(used);
             _nextRefresh = 0f;
             return ok;
+        }
+
+        void Tap(in InteractionContext ctx)
+        {
+            _nextUse = Time.unscaledTime + useDebounce;
+            var used = _holdTarget ?? Target;
+            if (used is ITapHoldInteractable tap)
+            {
+                bool ok = tap.TryTap(ctx);
+                if (ok) Interacted?.Invoke(used);
+            }
+            _nextRefresh = 0f;
         }
 
         void ResetHold() { _holdTarget = null; _holdTime = 0f; HoldProgress01 = 0f; }

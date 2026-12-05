@@ -1,4 +1,4 @@
-using DMI.Xenoarch.Inventory;
+﻿using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -46,12 +46,12 @@ namespace DMI.Xenoarch.UI
             var left = ScrollCol(body, 0, true);
             Text(left, $"BACKPACK  ({inv.Capacity - inv.FreeSlots}/{inv.Capacity})", "xa-term__h");
             Text(left, "Click or drag a stack to stash it here. You can also Send to ship from the right-click menu.", "xa-term__dim");
-            Grid(left, inv, hold, "backpack", "vehicle", 7);
+            Grid(left, inv, hold, "backpack", "vehicle", CargoCapacity.PackColumns);
 
             var right = ScrollCol(body, 1, true);
             Text(right, $"{_title.ToUpperInvariant()}  ({used}/{hold.Capacity})", "xa-term__h");
             Text(right, "Click or drag a stack to take it. Right-click any item to inspect.", "xa-term__dim");
-            Grid(right, hold, inv, "vehicle", "backpack", 8);
+            Grid(right, hold, inv, "vehicle", "backpack", CargoCapacity.VehicleColumns);
         }
 
         void Grid(VisualElement col, InventoryModel from, InventoryModel to, string kind, string otherKind, int columns)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.Items;
@@ -60,6 +60,7 @@ namespace DMI.Xenoarch.Core
         public bool OwnsInstance(string instanceId) =>
             !string.IsNullOrEmpty(instanceId) && (Inventory.ContainsInstance(instanceId) || System.Linq.Enumerable.Any(Holds.Values, h => h.ContainsInstance(instanceId))
             || DMI.Xenoarch.Inventory.VehicleCargo.OwnsInstance(this, instanceId)
+            || (Cargo != null && Cargo.ContainsInstance(instanceId))
             || (Recovery != null && Recovery.IsPending(instanceId)));
         public DMI.Xenoarch.Excavation.ExcavationService Excavation { get; }
         /// <summary>Dig site maps: fenced site codes (Ma1), refined-scan spots (Ma11) and their dig state.</summary>
@@ -70,6 +71,8 @@ namespace DMI.Xenoarch.Core
         public ItemPool Stock { get; }
         /// <summary>Shuttle and rover stashes (t303u). Empty in older saves.</summary>
         public DMI.Xenoarch.Inventory.VehicleCargo VehicleCargo { get; }
+        /// <summary>Cargo save version, Test All flag and the overflow list ("cargo.meta").</summary>
+        public CargoState Cargo { get; private set; }
         public DMI.Xenoarch.Crafting.CraftingService Crafting { get; }
         public bool AboardShip => Location != null && Location.sceneName == SceneNames.ShipStarter;
         public PlayerLocationState Location { get; internal set; } = new PlayerLocationState();
@@ -85,12 +88,12 @@ namespace DMI.Xenoarch.Core
         {
             Config = config != null ? config : throw new ArgumentNullException(nameof(config));
             Items = items ?? throw new ArgumentNullException(nameof(items));
-            Inventory = new InventoryModel(items, config.inventoryCapacity);
+            Inventory = new InventoryModel(items, CargoCapacity.Pack(0));   // New Game base (10); upgrades raise it (CargoCapacity)
             World = new WorldPersistence(WorldKey, 10);
             Saves = new SaveService(storage);
 
             Saves.Register(new JsonStateSection<PlayerLocationState>(LocationKey, 0, () => Location, v => Location = v));
-            Saves.Register(new InventorySection(InventoryKey, 0, Inventory, config.inventoryCapacity));
+            Saves.Register(new InventorySection(InventoryKey, 0, Inventory, CargoCapacity.Pack(0)));
             Hotbar = new Hotbar(() => Config.surfaceScanner != null ? Config.surfaceScanner.itemId : "item.tool.handheld_scanner",
                 () => { var l = new System.Collections.Generic.List<string>(); foreach (var t in DMI.Xenoarch.Excavation.DigTools.All) { l.Add(t.itemId); if (t.itemId == DMI.Xenoarch.Excavation.SonicTools.ExcavatorId) l.Add(DMI.Xenoarch.Excavation.SonicTools.LegacyPrecisionId); } l.Add(DMI.Xenoarch.Excavation.DepthProbeDefinition.Load().itemId); return l; });
             Saves.Register(new JsonStateSection<HotbarData>(Hotbar.Key, 0, () => Hotbar.Data, v => Hotbar.Set(v)));
@@ -135,6 +138,8 @@ namespace DMI.Xenoarch.Core
             Inventory.CanBulkRemoveInstance = bulkGuard;
             foreach (var h in Holds.Values) h.CanBulkRemoveInstance = bulkGuard;
             VehicleCargo.Bind(this);
+            Cargo = new CargoState(Saves);
+            Recovery.HeldElsewhere = id => DMI.Xenoarch.Inventory.VehicleCargo.OwnsInstance(this, id) || Cargo.ContainsInstance(id);
             Saves.Loaded += _ => Recovery.Ensure("load");
             Saves.Loaded += _ => TonysMoonWorld.Apply(this);
             Materials.Pool = Stock;
@@ -228,6 +233,9 @@ namespace DMI.Xenoarch.Core
             Exploration.TravelBlock = to => BodyGates.TravelBlock(this, to, Exploration.IsInterstellar(to), false);
             if (Materials != null) Materials.RefineTimeScale = () => DMI.Xenoarch.Crafting.UpgradeEffects.RefineTimeScale(UpgradeLevel);
             Upgrades.Changed += DMI.Xenoarch.Crafting.UpgradeEffects.RaiseChanged;   // rover re-applies its modifiers
+            Upgrades.Changed += ApplyCargoCapacities;   // pack / shuttle / rover cargo nodes grow their hold
+            Saves.Loaded += _ => CargoMigration.OnLoaded(this);   // one-time shrink of old saves + overflow flush
+            foreach (var h in Holds.Values) h.Changed += () => CargoMigration.Flush(this);   // waiting overflow moves into the ship as room appears
             Objectives.ExtraSides = PinnedObjectiveViews;
             CraftProgress.Changed += () => Objectives.Evaluate(false);
             ResourceDiscovery.Changed += () => Objectives.Evaluate(false);
@@ -397,8 +405,20 @@ namespace DMI.Xenoarch.Core
                     return true;
                 case UpgradeRoverFuelEfficiency: s.roverFuelEfficiencyLevel++; return true;
             }
-            return Upgrades != null && Upgrades.Raise(id); // Phase 2 M4 ids (nav, FTL, modules)
+            return Upgrades != null && Upgrades.Raise(id); // Phase 2 M4 ids (nav, FTL, modules, cargo nodes: ApplyCargoCapacities runs from Upgrades.Changed)
         }
+
+        /// <summary>Grows the backpack, shuttle hold and rover hold to the size their upgrade level gives (never shrinks: the one-time shrink of old saves is
+        /// <see cref="CargoMigration"/>, and New Test All may inflate the pack on purpose). New Game = level 0 = 10 / 10 / 5.</summary>
+        public void ApplyCargoCapacities()
+        {
+            Grow(Inventory, CargoCapacity.Pack(UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.PackCapacity)));
+            if (VehicleCargo == null) return;
+            Grow(VehicleCargo.Shuttle, CargoCapacity.Shuttle(UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.ShuttleCargo)));
+            Grow(VehicleCargo.Rover, CargoCapacity.Rover(UpgradeLevel(DMI.Xenoarch.Crafting.UpgradeCatalog.RoverCargo)));
+        }
+
+        static void Grow(InventoryModel m, int target) { if (m != null && m.Capacity < target) m.SetCapacity(target); }
 
         /// <summary>Resets every section and grants the starting kit. Does not load a scene.</summary>
         public void StartNewGame()
@@ -406,7 +426,12 @@ namespace DMI.Xenoarch.Core
             Saves.ResetAllToNewGame();
             PlaySeconds = 0f;
             foreach (var s in Config.startingItems)
-                if (s != null && s.item != null) Inventory.Add(s.item.Id, s.count);
+            {
+                if (s == null || s.item == null) continue;
+                int left = Inventory.Add(s.item.Id, s.count);
+                if (left > 0) CargoMigration.PlaceInShip(this, new ItemStack(s.item.Id, left));   // never lose a starting item if the 10-slot pack is short
+            }
+            Cargo?.StampCurrent();   // new saves are already in the current cargo format (no migration)
             Location = new PlayerLocationState { sceneName = Config.firstGameplayScene, spawnId = Config.firstSpawnId };
             ApplyDevLoadout();
             GrantStarterVehicles();

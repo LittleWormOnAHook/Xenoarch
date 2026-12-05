@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using DMI.Xenoarch.Items;
 using UnityEngine;
@@ -48,7 +48,8 @@ namespace DMI.Xenoarch.Core
         [Header("New game")]
         public string firstGameplayScene = SceneNames.ShipStarter;
         public string firstSpawnId = PlayerSpawnIds.Default;
-        [Min(1)] public int inventoryCapacity = 29;
+        [Tooltip("LEGACY, ignored: the backpack starts at CargoCapacity.Pack(0) (10 slots) and grows through the pack.capacity upgrade nodes (10/15/20/30).")]
+        [Min(1)] public int inventoryCapacity = 10;
         public List<StartingItem> startingItems = new List<StartingItem>();
         [Tooltip("Spawned by SceneLoader when a surface scene has no XA_Player (Sol expansion excavations such as Io).")]
         public GameObject playerPrefab;

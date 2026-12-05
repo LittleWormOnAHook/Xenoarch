@@ -112,6 +112,28 @@ namespace DMI.Xenoarch.Vehicles
         public float chaseHeightMid = 4.8f;
         public float chaseHeightFar = 6.8f;
 
+        [Header("Handling (Dec 5): steering at speed, traction, climb. Wide ranges; use the context-menu presets (right-click the asset).")]
+        [Tooltip("Steer angle falloff shape: angle = lerp(Max Steer, High Speed Steer, (speed/top)^power). 1 = linear (old), higher keeps full steering to higher speed.")]
+        [Range(0.3f, 4f)] public float steerFalloffPower = 1.5f;
+        [Tooltip("Lateral acceleration limit as a multiple of the rover's effective downward acceleration (gravity + grip + speed downforce). Caps the steer angle at speed so it stays stable without making it sluggish. 0 = off. Extreme: 2+.")]
+        [Range(0f, 4f)] public float maxLateralG = 1.3f;
+        [Tooltip("How fast the steer angle moves (degrees/second); returns to centre 1.5x faster. 0 = instant (old).")]
+        [Range(0f, 1000f)] public float steerRateDegPerSec = 240f;
+        [Tooltip("Constant pressure into the ground while wheels touch (m/s^2, ignores planet gravity). Low-g moons have almost no tyre load, so this is the main traction / hill-climb control. 0 = off (old).")]
+        [Range(0f, 60f)] public float groundGripAccel = 9f;
+        [Tooltip("Cap on the speed-squared downforce (m/s^2). Stops the suspension bottoming out at boost speed. 0 = no cap (old).")]
+        [Range(0f, 300f)] public float downforceMaxAccel = 30f;
+        [Tooltip("Motor torque multiplier when climbing at low speed (fades out by ~70% of top speed). 1 = off.")]
+        [Range(1f, 5f)] public float climbTorqueBoost = 1.6f;
+        [Tooltip("Climb slope (degrees) at which the full climb boost applies.")]
+        [Range(2f, 45f)] public float climbFullSlopeDeg = 18f;
+        [Tooltip("Brake strength while coasting with no throttle, as a fraction of full brake torque (old 0.05 = rolled on forever and gained speed downhill).")]
+        [Range(0f, 1f)] public float coastBrakeFraction = 0.25f;
+        [Tooltip("Brake strength with no throttle once nearly stopped (holds the rover on a slope so it cannot creep).")]
+        [Range(0f, 1.3f)] public float holdBrakeFraction = 0.85f;
+        [Tooltip("Roll-rate damping (0-20). Rigidbody Angular Damping also slows yaw, so it was lowered and roll damping split out to keep roll as stable as before.")]
+        [Range(0f, 20f)] public float rollDamping = 1.2f;
+
         [Header("Fuel")]
         [Tooltip("Tank capacity in fuel units.")]
         [Range(1f, 10000f)] public float tankCapacity = 50f;
@@ -192,6 +214,37 @@ namespace DMI.Xenoarch.Vehicles
             if (step == 0) { distance = chaseDistanceNear; height = chaseHeightNear; }
             else if (step == 2) { distance = chaseDistanceFar; height = chaseHeightFar; }
             else { distance = chaseDistanceMid; height = chaseHeightMid; }
+        }
+
+        void MarkHandlingDirty()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorUtility.SetDirty(this);
+#endif
+        }
+
+        /// <summary>Experimental: push the new handling fields to extreme values to see what breaks (right-click the asset). Edit mode only.</summary>
+        [ContextMenu("Handling: Apply EXTREME preset (experimental)")]
+        public void ApplyExtremeHandlingPreset()
+        {
+            acceleration = 20f; maxSpeedKph = 110f; boostSpeedKph = 180f;
+            maxSteer = 45f; highSpeedSteer = 35f; steerFalloffPower = 1f; maxLateralG = 2.2f; steerRateDegPerSec = 400f;
+            groundGripAccel = 16f; downforceMaxAccel = 60f; climbTorqueBoost = 2.5f; climbFullSlopeDeg = 15f;
+            sidewaysStiffness = 3.5f; forwardStiffness = 3.2f; throttleRise = 0.15f;
+            coastBrakeFraction = 0.4f; holdBrakeFraction = 1f; rollDamping = 3f; angularDamping = 1.0f; downforceCoeff = 0.05f;
+            MarkHandlingDirty();
+        }
+
+        /// <summary>Back to the Dec 5 handling defaults (right-click the asset). Edit mode only.</summary>
+        [ContextMenu("Handling: Apply Dec 5 default preset")]
+        public void ApplyDefaultHandlingPreset()
+        {
+            acceleration = 12f; maxSpeedKph = 70f; boostSpeedKph = 120f;
+            maxSteer = 39f; highSpeedSteer = 22f; steerFalloffPower = 1.5f; maxLateralG = 1.3f; steerRateDegPerSec = 240f;
+            groundGripAccel = 9f; downforceMaxAccel = 30f; climbTorqueBoost = 1.6f; climbFullSlopeDeg = 18f;
+            sidewaysStiffness = 2.6f; forwardStiffness = 2.4f; throttleRise = 0.3f;
+            coastBrakeFraction = 0.25f; holdBrakeFraction = 0.85f; rollDamping = 1.2f; angularDamping = 1.0f; downforceCoeff = 0.05f;
+            MarkHandlingDirty();
         }
 
 #if UNITY_EDITOR

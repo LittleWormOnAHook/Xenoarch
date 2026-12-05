@@ -695,7 +695,10 @@ namespace DMI.Xenoarch.Vehicles
             else if (coast)
             {
                 motor = 0f;
-                brake = _brakeTorque * 0.05f;
+                // Coast: gentle braking that firms up to a hold as the rover stops, so it neither rolls on forever nor creeps on a slope.
+                float holdFrac = _profile != null ? _profile.holdBrakeFraction : 0.85f;
+                float coastFrac = _profile != null ? _profile.coastBrakeFraction : 0.25f;
+                brake = _brakeTorque * Mathf.Lerp(holdFrac, coastFrac, Mathf.Clamp01(Mathf.Abs(v) / 1.5f));
             }
             else if (dry || Mathf.Abs(v) > limit)
             {
@@ -705,6 +708,7 @@ namespace DMI.Xenoarch.Vehicles
             {
                 // Motor sign is flipped so W (positive throttle) drives along visual / console forward.
                 motor = -_throttleSmooth * _motorTorque * (boosting ? 1.35f : 1f);
+                motor *= ClimbTorqueScale(throttle, v);
             }
             motor *= WheelieGuardScale();   // nose lifting off the ground the wheels stand on: ease the drive torque out
             if (dry)
@@ -713,7 +717,7 @@ namespace DMI.Xenoarch.Vehicles
                 // Strong enough to stop in a short distance and hold on a slope so it can't creep. Steering still applies.
                 brake = _brakeTorque * (hand ? 1.3f : (Mathf.Abs(v) > 0.25f ? 0.65f : 0.85f));
             }
-            float steerDeg = steer * Mathf.Lerp(maxSteer, highSpeedSteer, Mathf.Clamp01(Mathf.Abs(v) / Mathf.Max(0.01f, cap)));
+            float steerDeg = ComputeSteerAngle(steer, v, cap, dt);
             foreach (var w in wheels)
             {
                 if (w.collider == null) continue;

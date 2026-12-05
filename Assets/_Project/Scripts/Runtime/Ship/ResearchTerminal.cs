@@ -45,7 +45,7 @@ namespace DMI.Xenoarch.Ship
         protected override void Build(VisualElement body)
         {
             var arts = Session.Artifacts;
-            Status.text = arts.Busy ? "LAB BUSY" : "LAB IDLE";
+            if (Status != null) Status.text = arts.Busy ? "LAB BUSY" : "LAB IDLE";
 
             var finds = ScrollCol(body, 0);
             Text(finds, "FINDS", "xa-term__h");

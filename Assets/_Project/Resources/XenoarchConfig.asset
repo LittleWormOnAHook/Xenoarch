@@ -130,6 +130,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 91bfb84cb1af496ea8548faa00771bc5, type: 2}
   - {fileID: 11400000, guid: 6aebae8d6db743d1acf0ffd96c474886, type: 2}
   - {fileID: 11400000, guid: 502db8bac4b24c45ab1574fc2221606f, type: 2}
+  - {fileID: 11400000, guid: 629444ba9fbe7d14aa3bf49a208ecca2, type: 2}
+  - {fileID: 11400000, guid: d5a46d623b267ff42b0d22626e285976, type: 2}
+  - {fileID: 11400000, guid: a881363eeb50e744da857f35a4437f09, type: 2}
+  - {fileID: 11400000, guid: 405c1549fbe6a5547827e67e5f9d1740, type: 2}
+  - {fileID: 11400000, guid: 18c77fbd7bd05f44c898c65327108472, type: 2}
+  - {fileID: 11400000, guid: 877914241bd854b4bbfece0b304429af, type: 2}
+  - {fileID: 11400000, guid: 84c2690a08f20ee4fadd79f1091d95ff, type: 2}
+  - {fileID: 11400000, guid: 6931aef7757378b42bd2fee0cdab2dd9, type: 2}
+  - {fileID: 11400000, guid: 80ef759f4fa64d443bcfc083dba8ffc1, type: 2}
   defaultEnvironment: {fileID: 11400000, guid: 5fac926dabbf55d4a95db386765f0917, type: 2}
   defaultSpaceSkybox: {fileID: 2100000, guid: 8ba5043e1a9251278cb647dc04d2b025, type: 2}
   preferOrbitViews: 1
@@ -152,7 +161,6 @@ MonoBehaviour:
   basePostEnabled: 1
   firstGameplayScene: Ship_Starter
   firstSpawnId: default
-  playerPrefab: {fileID: 4439054525628738990, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
   inventoryCapacity: 29
   startingItems:
   - item: {fileID: 11400000, guid: 320668b74695aef49a837cdbbf1f205d, type: 2}
@@ -171,6 +179,7 @@ MonoBehaviour:
     count: 1
   - item: {fileID: 11400000, guid: 1bcbfbe4059e47f4b282b2526ade5d8f, type: 2}
     count: 1
+  playerPrefab: {fileID: 4439054525628738990, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
   devTestingLoadout: 0
   mainMenuScene: MainMenu
   fadeDuration: 0.35

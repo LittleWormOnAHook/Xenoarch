@@ -52,6 +52,7 @@ namespace DMI.Xenoarch.SpaceFlight
         // VIRTUAL contact point above the mothership interior (the interior is buried, never clips the terrain), the shuttle is a visual
         // stand-in at its parked body-local pose, and the walking player stands beside it. Local up = +Y (the touchdown levelled the shuttle).
         bool _shuttle;
+        bool _shuttleFeetSettled;
         /// <summary>The frame is serving the flown shuttle on foot (not the mothership).</summary>
         public static bool IsShuttleMode => Instance != null && Instance._shuttle;
         const string ExitAnchor = "shuttle-exit";
@@ -408,6 +409,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // FirstPersonController was already found, and nothing re-registered it afterwards. Idempotent per frame.
             if (_local != null && _fpc != null && !_fpc.Seated) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _fpc.transform);
             SnapToGround();
+            if (_shuttle) TickShuttleFootSettle();
             GroundGuard();
             Stamp();
             AimSun();
@@ -609,6 +611,15 @@ namespace DMI.Xenoarch.SpaceFlight
                 Debug.Log($"[Xenoarch] Landed frame: gear seated on the collision patch ({hits}/{_feet.Count} feet hit, moved the moon {-best:+0.00;-0.00} m, total {_groundOffset:+0.00;-0.00} m).");
             }
             _grounded = true;
+        }
+
+        void TickShuttleFootSettle()
+        {
+            if (_shuttleFeetSettled || !_grounded) return;
+            if (!ShuttleFlight.TryGetParkedSurfaceShuttle(out var model) || model == null) return;
+            var up = _up.sqrMagnitude > 0.01f ? _up.normalized : Vector3.up;
+            if (ShuttleFootSettle.TrySettle(model, up, out _))
+                _shuttleFeetSettled = true;
         }
 
         /// <summary>t778: safety net for the ramp-and-walk flow (the old EmergencyClamp only ran in the airlock-era TonysMoonVisit).

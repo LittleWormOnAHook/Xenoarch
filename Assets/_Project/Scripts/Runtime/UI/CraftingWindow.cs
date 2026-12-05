@@ -20,7 +20,7 @@ namespace DMI.Xenoarch.UI
     {
         protected override string PanelId => "crafting.tree";
         protected override string BackgroundResource => "UI/Backgrounds/bg_crafting";
-        public const float NodeW = 230f, NodeH = 74f, ColW = 276f, RowH = 90f, HeadH = 30f;
+        public const float NodeW = 250f, NodeH = 90f, ColW = 296f, RowH = 110f, HeadH = 30f;
 
         static readonly (CraftBranch branch, string label, string glyph)[] BranchTabs =
         {
@@ -28,6 +28,9 @@ namespace DMI.Xenoarch.UI
             (CraftBranch.DigTools, "Tools", "ui-upgrade"), (CraftBranch.Scanners, "Scanners", "nav-radar-dish"), (CraftBranch.Navigation, "Navigation", "nav-satellite"),
             (CraftBranch.Components, "Components", "ui-skill"), (CraftBranch.Refining, "Refining", "nav-refinery"), (CraftBranch.Equipment, "Equipment", "ui-equipment"),
         };
+
+        /// <summary>When true (Engineering Hub Upgrades tab) the tree shows only upgrade recipes.</summary>
+        public bool UpgradesOnly;
 
         CraftBranch _branch = CraftBranch.Suit;
         string _sel, _message;
@@ -60,10 +63,10 @@ namespace DMI.Xenoarch.UI
                 s.CraftProgress.Changed += Refresh; s.ResourceDiscovery.Changed += Refresh; s.Upgrades.Changed += Refresh;
             }
             var kb = Keyboard.current; if (kb == null) return;
-            if (IsOpen)
+            if (IsOpen || PanelActive)
             {
-                if (Time.unscaledTime - _openTime < 0.2f) return;
-                if (kb.kKey.wasPressedThisFrame) { Close(); return; }
+                if (IsOpen && Time.unscaledTime - _openTime < 0.2f) return;
+                if (IsOpen && kb.kKey.wasPressedThisFrame) { Close(); return; }
                 var tabs = ActiveTabs();
                 if (kb.qKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) { Step(tabs, kb.qKey.wasPressedThisFrame ? -1 : 1); }
                 else if (kb.pKey.wasPressedThisFrame) TogglePin();
@@ -73,7 +76,8 @@ namespace DMI.Xenoarch.UI
             {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
                 if (scene == SceneNames.MainMenu || scene == SceneNames.Bootstrap || Scenes.SceneLoader.Busy) return;
-                Open();
+                if (s.AboardShip) EngineeringHubWindow.OpenTo(EngineeringHubWindow.Tab.Crafting);
+                else Open();
             }
         }
 
@@ -85,7 +89,9 @@ namespace DMI.Xenoarch.UI
 
         List<CraftBranch> ActiveTabs()
         {
-            var have = new HashSet<CraftBranch>(Session.Crafting.Recipes.Where(r => r != null).Select(CraftingTree.BranchOf));
+            var recs = Session.Crafting.Recipes.Where(r => r != null);
+            if (UpgradesOnly) recs = recs.Where(r => r.IsUpgrade);
+            var have = new HashSet<CraftBranch>(recs.Select(CraftingTree.BranchOf));
             return BranchTabs.Where(t => have.Contains(t.branch)).Select(t => t.branch).ToList();
         }
 
@@ -111,10 +117,19 @@ namespace DMI.Xenoarch.UI
             var s = Session; var c = s.Crafting; var prog = s.CraftProgress;
             var tabs = ActiveTabs();
             if (!tabs.Contains(_branch) && tabs.Count > 0) _branch = tabs[0];
-            Status.text = $"Crafting level {prog.Level}   |   {s.Economy.Credits:N0} cr" + (s.AboardShip ? "   |   Aboard: ship workshop" : "   |   Ship workshop needs you aboard");
-            Hint.text = "Q / E: branch   |   P: pin   |   Enter: craft   |   K / Esc: close";
+            if (Status != null) Status.text = (UpgradesOnly ? "Upgrades" : "Crafting level") + $" {prog.Level}   |   {s.Economy.Credits:N0} cr" + (s.AboardShip ? "   |   Aboard: ship workshop" : "   |   Ship workshop needs you aboard");
+            if (Hint != null) Hint.text = "Q / E: branch   |   P: pin   |   Enter: craft   |   K / Esc: close";
 
-            var nodes = CraftingTree.Build(c, prog).Where(n => n.branch == _branch).ToList();
+            var nodesQ = CraftingTree.Build(c, prog).Where(n => n.branch == _branch);
+            if (UpgradesOnly) nodesQ = nodesQ.Where(n => n.recipe != null && n.recipe.IsUpgrade);
+            var nodes = nodesQ.ToList();
+            if (UpgradesOnly && nodes.Count == 0)
+            {
+                var empty = new Label("No upgrades yet.");
+                empty.AddToClassList("xa-term__text");
+                body.Add(empty);
+                return;
+            }
             if (!string.IsNullOrEmpty(_sel) && nodes.All(n => n.recipe.Id != _sel)) _sel = null;
             if (_sel == null) _sel = (nodes.FirstOrDefault(n => n.state == CraftNodeState.Ready) ?? nodes.FirstOrDefault(n => n.state != CraftNodeState.Hidden) ?? nodes.FirstOrDefault())?.recipe.Id;
 
@@ -212,8 +227,15 @@ namespace DMI.Xenoarch.UI
                 var q = MUI.L(b, "?", "xa-craft__q"); q.pickingMode = PickingMode.Ignore;
             }
             else b.Add(NodeIcon(n.recipe, "xa-craft__icon"));
-            var col = new VisualElement { pickingMode = PickingMode.Ignore }; col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
-            MUI.L(col, n.state == CraftNodeState.Hidden ? "UNDISCOVERED" : n.title.ToUpperInvariant(), "xa-craft__title").pickingMode = PickingMode.Ignore;
+            var col = new VisualElement { pickingMode = PickingMode.Ignore };
+            col.AddToClassList("xa-craft__body");
+            var titleRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleRow.AddToClassList("xa-craft__title-row");
+            MUI.L(titleRow, n.state == CraftNodeState.Hidden ? "UNDISCOVERED" : n.title.ToUpperInvariant(), "xa-craft__title").pickingMode = PickingMode.Ignore;
+            string mark = st switch { "done" => "DONE", "ready" => "READY", "locked" => "LOCKED", "later" => "LATER", _ => null };
+            if (mark != null) { var m = MUI.L(titleRow, mark, "xa-craft__mark", "xa-craft__mark--" + st); m.pickingMode = PickingMode.Ignore; }
+            if (n.pinned) { var pin = MUI.L(titleRow, "PIN", "xa-craft__pin"); pin.pickingMode = PickingMode.Ignore; }
+            col.Add(titleRow);
             string sub = n.state switch
             {
                 CraftNodeState.Hidden => n.hint,
@@ -223,9 +245,6 @@ namespace DMI.Xenoarch.UI
             };
             MUI.L(col, sub ?? "", "xa-craft__sub").pickingMode = PickingMode.Ignore;
             b.Add(col);
-            string mark = st switch { "done" => "DONE", "ready" => "READY", "locked" => "LOCKED", "later" => "LATER", _ => null };
-            if (mark != null) { var m = MUI.L(b, mark, "xa-craft__mark", "xa-craft__mark--" + st); m.pickingMode = PickingMode.Ignore; }
-            if (n.pinned) { var p = MUI.L(b, "PIN", "xa-craft__pin"); p.pickingMode = PickingMode.Ignore; }
             return b;
         }
 

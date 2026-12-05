@@ -92,7 +92,7 @@ namespace DMI.Xenoarch.UI
             var left = ScrollCol(body, 0, true);
             Text(left, "BACKPACK", "xa-term__h");
             var grid = new VisualElement(); grid.style.flexDirection = FlexDirection.Row; grid.style.flexWrap = Wrap.Wrap;
-            grid.style.width = 84 * 6; // six 80px slots with 4px gutters, so 29 slots land on a clean last row of five
+            grid.style.width = 84 * CargoCapacity.PackColumns; // five 80px slots with 4px gutters: every pack tier (10/15/20/30) is whole rows
             left.Add(grid);
             for (int i = 0; i < inv.Slots.Count; i++) grid.Add(Tile(inv.Slots[i], i));
             Text(left, "Drag items to rearrange, onto the hotbar, or onto a crate below. Right-click to inspect, move, split, drop or destroy.", "xa-term__dim");
@@ -179,7 +179,7 @@ namespace DMI.Xenoarch.UI
                     _confirmShuttle = false;
                     _confirmRover = false;
                     _confirmGrass = false; _confirmRecall = false; _confirmReturn = false;
-                    if (!SpaceEmergencyFuel.TryCall(out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
+                    if (!EmergencyFuelService.Request(EmergencyFuelService.Source.Inventory, out var msg)) Toast.Show(msg ?? "Can't call emergency fuel.", 3.5f);
                     else Toast.Show(msg, 4f);
                     Refresh();
                 });
@@ -265,7 +265,7 @@ namespace DMI.Xenoarch.UI
                     Text(left, $"Fuel delivery inbound · ETA {SpaceEmergencyFuel.FormatEta(SpaceEmergencyFuel.RemainingSeconds())}", "xa-term__dim");
                     Btn(left, "Cancel Fuel Delivery", () =>
                     {
-                        if (!SpaceEmergencyFuel.TryCancel(out var msg)) Toast.Show(msg ?? "Couldn't cancel fuel delivery.", 3f);
+                        if (!EmergencyFuelService.Cancel(out var msg)) Toast.Show(msg ?? "Couldn't cancel fuel delivery.", 3f);
                         else Toast.Show(msg, 4f);
                         Refresh();
                     });
@@ -445,7 +445,7 @@ namespace DMI.Xenoarch.UI
             var right = ScrollCol(body, 2);
             var c = s.Crafting;
             Text(right, "CRAFTING", "xa-term__h");
-            Btn(right, "Open the crafting tree  [K]", () => { Close(); FindAnyObjectByType<CraftingWindow>()?.Open(); });   // M4: branches, levels, unlocks, pins
+            Btn(right, "Open the crafting tree  [K]", () => { Close(); if (Session != null && Session.AboardShip) EngineeringHubWindow.OpenTo(EngineeringHubWindow.Tab.Crafting); else FindAnyObjectByType<CraftingWindow>()?.Open(); });
             var tabs = new VisualElement(); tabs.style.flexDirection = FlexDirection.Row; tabs.style.flexWrap = Wrap.Wrap; right.Add(tabs);
             void Tab(string label, CraftCategory? cat)
             {

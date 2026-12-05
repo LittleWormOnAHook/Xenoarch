@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Planetary;
@@ -60,8 +60,10 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 var s = SpaceFlightSettings.Active;
                 float m = s != null && s.approachScale != null ? s.approachScale.touchdownClearanceM : 0.15f;
-                if (m > 0.5f) m = 0.15f;
-                return Mathf.Clamp(m, 0f, 0.25f);
+                // The authored field is still the old 3 m hover clearance (clamped to >= 0.5 in the asset).
+                // That must not lift the pads off the ground; only a hairline contact tolerance is used here.
+                if (m > 0.25f) m = 0.02f;
+                return Mathf.Clamp(m, 0f, 0.05f);
             }
         }
 
@@ -73,6 +75,11 @@ namespace DMI.Xenoarch.SpaceFlight
             if (ship == null)
                 return builder != null ? Mathf.Clamp(builder.ShipModelBottom, 0.5f, 12f) : TonysMoonIds.ShipHover;
 
+            if (ShuttleFlight.IsFlownCraft)
+            {
+                float gear = ShuttleFootSettle.MeasurePivotToFeet(ship, ship.up);
+                if (gear > 0.05f) return Mathf.Clamp(gear, 0.2f, 12f);
+            }
             float skid = 0f;
             bool any = false;
             var renderers = ship.GetComponentsInChildren<Renderer>(true);
@@ -129,9 +136,14 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         /// <summary>World radius of the ship pivot at touchdown: max footprint surface + skid offset + contact tolerance.</summary>
+        static float _shuttleSeatedClearance = -1f;
+
         public static float TouchdownRadius(Vector3 dir, Quaternion landRot)
         {
-            return FootprintSurfaceRadius(dir, landRot) + MeasureSkidOffset() + SkidContactToleranceM;
+            float surface = FootprintSurfaceRadius(dir, landRot);
+            if (ShuttleTouchedDown && _shuttleSeatedClearance >= 0f)
+                return surface + _shuttleSeatedClearance;
+            return surface + MeasureSkidOffset() + SkidContactToleranceM;
         }
 
         public static float TakeoffHoverHeightM
@@ -281,6 +293,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 // t1052u: the flown shuttle's touchdown only. The mothership's own landed state (if any) is untouched.
                 TonysMoonLandedFrame.End();
                 ShuttleTouchedDown = false;
+                _shuttleSeatedClearance = -1f;
                 if (!IsTouchedDown) LandingSurfaceRadius = 0f;
                 return;
             }
@@ -321,6 +334,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
                 d.Builder.ShowShipModel(true);
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
+                SettleTouchedCraft(o, d, anchor, dir, landRot, shuttleCraft: true);
                 Debug.Log($"[Shuttle] Touchdown restored on {TonysMoonIds.DisplayName} (lat {lat:0.00}, lon {lon:0.00}, surface radius {surfaceR:0.0} m); mothership landed={x?.Ship.landed}.");
                 return true;
             }
@@ -338,6 +352,7 @@ namespace DMI.Xenoarch.SpaceFlight
         IEnumerator Descent(CelestialBodyDefinition body, SpaceAnchor anchor)
         {
             _busy = true;
+            _shuttleSeatedClearance = -1f;
             // t1052u: which craft is landing? The shuttle must never mark the MOTHERSHIP landed (state, pose, frame, IsTouchedDown).
             bool shuttleCraft = ShuttleFlight.IsFlownCraft;
             var d = SpaceFlightDirector.Instance;
@@ -448,6 +463,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.ShowShipModel(true);
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
             }
+            if (shuttleCraft) SettleTouchedCraft(o, d, anchor, (o.Focus - anchor.position).Normalized.ToVector3(), landRot, shuttleCraft: true);
             // t766: pose the close-up moon under Mark_1's landing feet (shared camera, sun and collision frame).
             if (!shuttleCraft) TonysMoonLandedFrame.Begin();   // the shuttle's on-foot frame starts at the hatch (ShuttleFlight), never under the mothership's feet
             p.EndAutopilot();
@@ -499,6 +515,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (shuttleCraft)
             {
                 ShuttleTouchedDown = false;
+                _shuttleSeatedClearance = -1f;
                 if (!IsTouchedDown) LandingSurfaceRadius = 0f;
                 Debug.Log($"[Shuttle] Takeoff from {TonysMoonIds.DisplayName}: mothership untouched (ship landed={XenoarchRuntime.Session?.Exploration?.Ship.landed}).");
             }
@@ -697,6 +714,45 @@ namespace DMI.Xenoarch.SpaceFlight
             _fade.color = new Color(0f, 0f, 0f, 0f);
             _fade.raycastTarget = false;
         }
+
+
+        static void RememberShuttleSeat(SpaceFloatingOrigin o, SpaceAnchor anchor, Vector3 up, Quaternion rot)
+        {
+            if (o == null || anchor == null) return;
+            float surface = FootprintSurfaceRadius(up, rot);
+            if (surface < 100f) return;
+            _shuttleSeatedClearance = Mathf.Max(0.05f, (float)((o.Focus - anchor.position).Magnitude - surface));
+        }
+
+        static bool SettleTouchedCraft(SpaceFloatingOrigin o, SpaceFlightDirector d, SpaceAnchor anchor, Vector3 up, Quaternion rot, bool shuttleCraft)
+        {
+            if (o == null || d == null || d.Builder == null || anchor == null) return false;
+            var model = d.Builder.ShipModel;
+            if (model == null) return false;
+            if (up.sqrMagnitude < 1e-8f) return false;
+            up.Normalize();
+            Physics.SyncTransforms();
+            if (!ShuttleFootSettle.TryMeasureMinGap(model, up, out float minGap, out _, out _))
+                return false;
+            float delta = minGap - ShuttleFootSettle.ContactEpsilon;
+            if (Mathf.Abs(delta) <= 0.005f)
+            {
+                if (shuttleCraft) RememberShuttleSeat(o, anchor, up, rot);
+                return true;
+            }
+            delta = Mathf.Clamp(delta, -ShuttleFootSettle.MaxLift, ShuttleFootSettle.MaxDrop);
+            o.Focus = o.Focus - SpaceVector3d.From(up * delta);
+            o.FocusRotation = rot;
+            d.StoreShipPose();
+            d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
+            d.Builder.ShowShipModel(true);
+            d.Builder.PoseShipModel(o.FocusWorld, rot, Quaternion.identity);
+            Physics.SyncTransforms();
+            if (shuttleCraft) RememberShuttleSeat(o, anchor, up, rot);
+            Debug.Log($"[Shuttle] Touchdown focus adjusted {-delta:+0.000;-0.000} m along up (min pad gap was {minGap:0.000} m).");
+            return true;
+        }
+
 
         void LateUpdate()
         {

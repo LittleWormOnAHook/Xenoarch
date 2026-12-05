@@ -83,9 +83,13 @@
     width: 88%; height: 88%; min-width: 1000px; min-height: 600px; max-width: 94%; max-height: 92%; padding: 22px 26px; background-color: var(--xa-panel-a);
     border-width: 2px; border-color: var(--xa-frame); border-top-width: 3px; border-top-color: var(--xa-heading);
 }
-.xa-term__header { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.xa-term__title { font-size: 26px; -unity-font-style: bold; color: var(--xa-heading); letter-spacing: 4px; }
-.xa-term__status { font-size: 15px; color: var(--xa-text); }
+.xa-term__header {
+    flex-direction: row; align-items: center; justify-content: space-between; flex-shrink: 0;
+    min-height: 44px; padding: 10px 2px 12px 2px; margin-bottom: 12px; overflow: visible;
+    border-bottom-width: 1px; border-bottom-color: var(--xa-frame);
+}
+.xa-term__title { font-size: 26px; -unity-font-style: bold; color: var(--xa-heading); letter-spacing: 4px; overflow: visible; padding-top: 2px; padding-bottom: 2px; flex-shrink: 0; }
+.xa-term__status { font-size: 15px; color: var(--xa-text); flex-shrink: 1; min-width: 0; margin-left: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xa-term__body { flex-grow: 1; flex-direction: row; }
 .xa-term__col { flex-grow: 1; flex-basis: 0; margin-right: 14px; min-width: 240px; min-height: 0; }
 .xa-term__col--wide { flex-grow: 1.6; }
@@ -334,15 +338,16 @@
 .xa-m-star--off { -unity-background-image-tint-color: rgba(232, 226, 208, 0.30); }
 
 /* Tab bar with Q / E chips (journal and other multi-tab windows) */
-.xa-m-tabs { flex-direction: row; align-items: center; flex-shrink: 0; border-bottom-width: 1px; border-bottom-color: var(--xa-m-line); margin-bottom: 8px; flex-wrap: wrap; }
+.xa-m-tabs { flex-direction: row; align-items: center; flex-shrink: 0; border-bottom-width: 1px; border-bottom-color: var(--xa-m-line); margin-bottom: 8px; flex-wrap: nowrap; overflow: hidden; }
 .xa-m-tab {
-    height: 46px; padding: 0 16px; margin: 0; flex-direction: row; align-items: center; -unity-text-align: middle-center;
-    font-size: 15px; letter-spacing: 1.8px; color: var(--xa-secondary-text); background-color: rgba(0, 0, 0, 0);
+    height: 36px; padding: 0 8px; margin: 0; flex-direction: row; align-items: center; -unity-text-align: middle-center;
+    font-size: 13px; letter-spacing: 1px; color: var(--xa-secondary-text); background-color: rgba(0, 0, 0, 0);
     border-width: 0; border-bottom-width: 2px; border-bottom-color: rgba(0, 0, 0, 0); border-radius: 0;
+    flex-shrink: 1; min-width: auto; overflow: hidden; white-space: nowrap;
 }
 .xa-m-tab:hover { color: var(--xa-text); background-color: rgba(232, 226, 208, 0.05); }
 .xa-m-tab--on { color: var(--xa-text); border-bottom-color: var(--xa-highlight); }
-.xa-m-tab__icon { width: 20px; height: 20px; margin-right: 8px; -unity-background-scale-mode: scale-to-fit; }
+.xa-m-tab__icon { width: 16px; height: 16px; margin-right: 4px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; }
 .xa-m-tabs__spacer { flex-grow: 1; }
 
 /* Confirm band (full-width, Morpheus "Are you sure?") */
@@ -384,9 +389,9 @@
     background-color: var(--xa-m-glass); border-width: 1px; border-color: var(--xa-m-line); border-top-width: 1px; border-top-color: var(--xa-m-line-2);
     padding: 18px 24px;
 }
-.xa-term__header { padding-bottom: 10px; border-bottom-width: 1px; border-bottom-color: var(--xa-m-line); }
-.xa-term__title { font-size: 20px; letter-spacing: 4px; -unity-font-style: normal; }
-.xa-term__status { font-size: 13px; letter-spacing: 1.5px; color: var(--xa-highlight); padding: 2px 8px; border-width: 1px; border-color: rgba(104, 223, 214, 0.5); }
+.xa-term__header { padding: 10px 2px 12px 2px; min-height: 44px; margin-bottom: 12px; overflow: visible; border-bottom-width: 1px; border-bottom-color: var(--xa-m-line); }
+.xa-term__title { font-size: 20px; letter-spacing: 4px; -unity-font-style: normal; overflow: visible; padding-top: 2px; padding-bottom: 2px; flex-shrink: 0; }
+.xa-term__status { font-size: 13px; letter-spacing: 1.5px; color: var(--xa-highlight); padding: 3px 10px; border-width: 1px; border-color: rgba(104, 223, 214, 0.5); flex-shrink: 1; min-width: 0; margin-left: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xa-term__h {
     font-size: 13px; letter-spacing: 2px; -unity-font-style: normal; margin: 10px 0 6px 0; padding: 6px 10px;
     background-color: var(--xa-m-tile-hi); border-width: 1px; border-color: var(--xa-m-line);
@@ -716,8 +721,9 @@
 .xa-craft__scroll { flex-grow: 1; min-height: 0; }
 .xa-craft__tier { position: absolute; top: 0; font-size: 12px; letter-spacing: 2px; color: var(--xa-secondary-text); }
 .xa-craft__node {
-    position: absolute; width: 230px; height: 74px; flex-direction: row; align-items: center; margin: 0; padding: 8px 10px;
+    position: absolute; width: 250px; height: 90px; flex-direction: row; align-items: flex-start; margin: 0; padding: 8px 10px;
     background-color: var(--xa-m-tile); border-width: 1px; border-color: var(--xa-m-line); border-radius: 0; color: var(--xa-text);
+    overflow: hidden;
 }
 .xa-craft__node:hover { border-color: var(--xa-m-line-2); background-color: var(--xa-m-tile-hi); }
 .xa-craft__node--done { border-color: rgba(104, 223, 214, 0.55); background-color: rgba(104, 223, 214, 0.14); }
@@ -726,16 +732,18 @@
 .xa-craft__node--later { opacity: 0.45; }
 .xa-craft__node--hidden { background-color: rgba(40, 9, 14, 0.6); border-color: var(--xa-m-line-2); }
 .xa-craft__node--sel, .xa-craft__node--sel:hover { border-color: var(--xa-highlight); border-width: 2px; opacity: 1; }
-.xa-craft__icon { width: 46px; height: 46px; margin-right: 10px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; }
-.xa-craft__q { width: 46px; height: 46px; margin-right: 10px; flex-shrink: 0; font-size: 32px; -unity-text-align: middle-center; color: var(--xa-secondary-text); border-width: 1px; border-color: var(--xa-m-line-2); }
+.xa-craft__icon { width: 46px; height: 46px; margin-right: 8px; margin-top: 2px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; }
+.xa-craft__q { width: 46px; height: 46px; margin-right: 8px; margin-top: 2px; flex-shrink: 0; font-size: 32px; -unity-text-align: middle-center; color: var(--xa-secondary-text); border-width: 1px; border-color: var(--xa-m-line-2); }
 .xa-craft__q--big { width: 84px; height: 84px; font-size: 46px; margin-right: 16px; background-color: rgba(118, 28, 39, 0.3); }
-.xa-craft__title { font-size: 14px; letter-spacing: 1px; color: var(--xa-text); white-space: normal; }
+.xa-craft__body { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: column; align-items: stretch; }
+.xa-craft__title-row { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; min-width: 0; }
+.xa-craft__title { font-size: 13px; letter-spacing: 0.6px; color: var(--xa-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; flex-shrink: 1; min-width: 0; padding-right: 6px; }
 .xa-craft__node--hidden .xa-craft__title { color: var(--xa-secondary-text); }
-.xa-craft__sub { font-size: 12px; color: var(--xa-secondary-text); white-space: normal; margin-top: 2px; }
-.xa-craft__mark { position: absolute; right: 6px; top: 3px; font-size: 10px; letter-spacing: 1px; color: var(--xa-secondary-text); }
+.xa-craft__sub { font-size: 12px; color: var(--xa-secondary-text); white-space: normal; margin-top: 2px; overflow: hidden; max-height: 32px; }
+.xa-craft__mark { position: relative; right: auto; top: auto; flex-shrink: 0; font-size: 10px; letter-spacing: 1px; color: var(--xa-secondary-text); margin-left: 4px; }
 .xa-craft__mark--done { color: var(--xa-highlight); }
 .xa-craft__mark--ready { color: var(--xa-heading); }
-.xa-craft__pin { position: absolute; right: 6px; bottom: 3px; font-size: 10px; letter-spacing: 1px; color: var(--xa-m-gold); }
+.xa-craft__pin { position: relative; right: auto; bottom: auto; flex-shrink: 0; font-size: 10px; letter-spacing: 1px; color: var(--xa-m-gold); margin-left: 4px; }
 .xa-craft__dhead { flex-direction: row; align-items: center; flex-shrink: 0; }
 .xa-craft__dicon { width: 84px; height: 84px; margin-right: 16px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; background-color: rgba(78, 18, 26, 0.72); border-width: 1px; border-color: var(--xa-m-line); }
 .xa-craft__dtitle { font-size: 24px; letter-spacing: 1.4px; color: var(--xa-text); white-space: normal; margin-top: 4px; }

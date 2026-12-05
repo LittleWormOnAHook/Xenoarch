@@ -1,18 +1,20 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Excavation;
 using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.Items;
 using DMI.Xenoarch.Save;
+using DMI.Xenoarch.Ship;
 using UnityEditor;
 using UnityEngine;
 
 namespace DMI.Xenoarch.EditorTools
 {
     /// <summary>
-    /// t243u / t244u: backpack is 29 slots, old 24-slot saves grow, hotbar stacks do not use backpack space,
-    /// New Test All still fills. Edit Mode only. Menu Xenoarch/Validate/Run Inventory Check, or trigger
+    /// t243u / t244u / t1125s4923: New Game backpack is 10 slots (upgrade tiers 10/15/20/30 in rows of five), restoring never shrinks,
+    /// the one-time cargo migration shrinks old 29-slot saves without losing items, hotbar stacks do not use backpack space,
+    /// New Test All maxes every hold (vehicle holds empty) and still fills. Edit Mode only. Menu Xenoarch/Validate/Run Inventory Check, or trigger
     /// Temp/xenoarch_invcheck.trigger. Report: Logs/xenoarch_inv_check.txt.
     /// </summary>
     [InitializeOnLoad]
@@ -66,12 +68,20 @@ namespace DMI.Xenoarch.EditorTools
                 return;
             }
             Check(true, "Config and item registry are available");
-            Check(config.inventoryCapacity == 29, $"Config inventory capacity is 29 (got {config.inventoryCapacity})");
+            Check(CargoCapacity.Pack(0) == 10 && CargoCapacity.Shuttle(0) == 10 && CargoCapacity.Rover(0) == 5, "New Game cargo bases are pack 10 / shuttle 10 / rover 5");
+            bool rows = true;
+            foreach (var n in CargoCapacity.PackSlotsByLevel) rows &= n % CargoCapacity.PackColumns == 0;
+            foreach (var n in CargoCapacity.ShuttleSlotsByLevel) rows &= n % CargoCapacity.VehicleColumns == 0;
+            foreach (var n in CargoCapacity.RoverSlotsByLevel) rows &= n % CargoCapacity.VehicleColumns == 0;
+            foreach (var n in config.starterShip.holdSlotsByLevel) rows &= n % CargoCapacity.ShipColumns == 0;
+            Check(rows, "Every cargo tier is a whole number of rows of its grid");
 
             Section("New Game capacity and hotbar shelving");
             var s = new GameSession(config, config.itemRegistry, new MemorySaveStorage());
             s.StartNewGame();
-            Check(s.Inventory.Capacity == 29, $"New Game backpack has 29 slots (got {s.Inventory.Capacity})");
+            Check(s.Inventory.Capacity == 10, $"New Game backpack has 10 slots (got {s.Inventory.Capacity})");
+            Check(s.VehicleCargo.Shuttle.Capacity == 10 && s.VehicleCargo.Rover.Capacity == 5, $"New Game shuttle / rover holds are 10 / 5 (got {s.VehicleCargo.Shuttle.Capacity} / {s.VehicleCargo.Rover.Capacity})");
+            Check(s.Cargo.State.version == CargoState.CurrentVersion, "New Game is stamped with the current cargo save version");
             s.Hotbar.ShelveFrom(s.Inventory);
             string shovel = DigTools.All != null && DigTools.All.Length > 0 ? DigTools.All[0].itemId : null;
             if (string.IsNullOrEmpty(shovel)) Check(false, "Default dig tool id is available");
@@ -86,14 +96,14 @@ namespace DMI.Xenoarch.EditorTools
                 Check(inPack == 0, "The shovel no longer occupies a backpack slot");
             }
 
-            Section("Old 24-slot saves grow to 29");
+            Section("Restoring a larger save never shrinks");
             var old = new InventorySaveData { capacity = 24 };
             for (int i = 0; i < 24; i++) old.slots.Add(new ItemStack());
             string res = FirstResource(config);
             if (res != null) { old.slots[0].itemId = res; old.slots[0].count = 3; }
             s.Inventory.Restore(old);
-            Check(s.Inventory.Capacity == 29, $"Restoring a 24-slot save keeps 29 slots (got {s.Inventory.Capacity})");
-            Check(s.Inventory.Slots[28].IsEmpty, "The five new slots are empty");
+            Check(s.Inventory.Capacity == 24, $"Restoring a 24-slot save keeps 24 slots (got {s.Inventory.Capacity})");
+            Check(s.Inventory.Slots[23].IsEmpty, "The last slot is empty");
             if (res != null) Check(s.Inventory.Count(res) == 3, "The saved stack is still in the backpack");
 
             Section("Grown inventories survive save and load");
@@ -110,7 +120,12 @@ namespace DMI.Xenoarch.EditorTools
             var t = new GameSession(config, config.itemRegistry, new MemorySaveStorage());
             t.StartNewGame();
             t.ApplyTestAllLoadout();
-            Check(t.Inventory.Capacity >= 29, $"Test All backpack is at least 29 slots (got {t.Inventory.Capacity})");
+            Check(t.Inventory.Capacity >= 30 && t.Inventory.Capacity % CargoCapacity.PackColumns == 0, $"Test All backpack is at least the max tier (30) in whole rows (got {t.Inventory.Capacity})");
+            Check(t.VehicleCargo.Shuttle.Capacity == 30 && t.VehicleCargo.Rover.Capacity == 20, $"Test All shuttle / rover holds are maxed 30 / 20 (got {t.VehicleCargo.Shuttle.Capacity} / {t.VehicleCargo.Rover.Capacity})");
+            Check(t.VehicleCargo.Shuttle.FreeSlots == t.VehicleCargo.Shuttle.Capacity && t.VehicleCargo.Rover.FreeSlots == t.VehicleCargo.Rover.Capacity, "Test All leaves the vehicle holds empty");
+            Check(t.Cargo.State.testAll, "Test All flags the save as Test All (the cargo migration never shrinks it)");
+            // ShipHold.Upgrade reads XenoarchRuntime.Session for its max level, which only exists in a running game: ship hold maxing is a Play check.
+            if (XenoarchRuntime.Session != null) Check(t.UpgradeLevel(GameSession.UpgradeHold) == t.UpgradeMax(GameSession.UpgradeHold), "Test All maxes the ship hold");
             if (!string.IsNullOrEmpty(shovel)) Check(t.Inventory.Count(shovel) > 0, "Test All still grants the shovel");
             if (res != null)
             {
@@ -121,6 +136,41 @@ namespace DMI.Xenoarch.EditorTools
             foreach (var d in config.itemRegistry.Entries)
                 if (d != null && (d.category == ItemCategory.Tool || d.category == ItemCategory.Equipment) && t.Inventory.Count(d.Id) <= 0) toolsMissing++;
             Check(toolsMissing == 0, "Test All grants every tool and equipment item (" + toolsMissing + " missing)");
+
+            Section("Cargo migration shrinks an old 29 / 16 / 8 save without losing items");
+            var m = new GameSession(config, config.itemRegistry, new MemorySaveStorage());
+            m.StartNewGame();
+            m.Inventory.Clear();
+            m.Inventory.SetCapacity(29);
+            string mat = res ?? FirstResource(config);
+            if (mat != null)
+            {
+                m.Inventory.Add(mat, 2);                                  // slot 0 (stays)
+                for (int i = 1; i < 29; i++) m.Inventory.TryPlace(new ItemStack(mat, 1), i);   // fill (merges are not forced: place by slot)
+            }
+            m.VehicleCargo.Shuttle.SetCapacity(16);
+            m.VehicleCargo.Rover.SetCapacity(8);
+            if (mat != null) { m.VehicleCargo.Shuttle.TryPlace(new ItemStack(mat, 3), 15); m.VehicleCargo.Rover.TryPlace(new ItemStack(mat, 4), 7); }
+            int before = mat == null ? 0 : m.Inventory.Count(mat) + m.VehicleCargo.Shuttle.Count(mat) + m.VehicleCargo.Rover.Count(mat) + ShipTotal(m, mat);
+            m.Cargo.State.version = 0;                                    // an old save: no cargo.meta
+            CargoMigration.OnLoaded(m);
+            Check(m.Inventory.Capacity == 10 && m.VehicleCargo.Shuttle.Capacity == 10 && m.VehicleCargo.Rover.Capacity == 5, $"Migration shrinks to 10 / 10 / 5 (got {m.Inventory.Capacity} / {m.VehicleCargo.Shuttle.Capacity} / {m.VehicleCargo.Rover.Capacity})");
+            Check(m.Cargo.State.version == CargoState.CurrentVersion, "Migration stamps the current cargo version");
+            if (mat != null)
+            {
+                int after = m.Inventory.Count(mat) + m.VehicleCargo.Shuttle.Count(mat) + m.VehicleCargo.Rover.Count(mat) + ShipTotal(m, mat) + m.Cargo.OverflowCount;
+                Check(after == before, $"Migration loses nothing ({before} before, {after} after)");
+            }
+            int cap = m.Inventory.Capacity;
+            CargoMigration.OnLoaded(m);
+            Check(m.Inventory.Capacity == cap, "A second load does not migrate again");
+        }
+
+        static int ShipTotal(GameSession s, string itemId)
+        {
+            int n = 0;
+            foreach (var h in s.Holds.Values) n += h.Count(itemId);
+            return n;
         }
 
         static string FirstResource(XenoarchConfig config)

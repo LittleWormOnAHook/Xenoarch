@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -36,6 +36,8 @@ namespace DMI.Xenoarch.Crafting
         public const string SuitCold = "suit.cold", SuitHeat = "suit.heat", SuitFilter = "suit.filter", SuitPressure = "suit.pressure", SuitRadiation = "suit.radiation";
         public const string RoverTires = "rover.tires", RoverMotor = "rover.motor", RoverBrakes = "rover.brakes", RoverSuspension = "rover.suspension", RoverBoost = "rover.boost", RoverHeater = "rover.heater";
         public const string ShipDrive = "ship.drive", ShipShielding = "ship.shielding", RefinerSpeed = "refiner.speed";
+        /// <summary>Cargo capacity nodes (levels 0-3; slot counts in <see cref="DMI.Xenoarch.Inventory.CargoCapacity"/>): backpack, shuttle hold, rover hold.</summary>
+        public const string PackCapacity = "pack.capacity", ShuttleCargo = "shuttle.cargo", RoverCargo = "rover.cargo";
 
         /// <summary>In-system hop fuel saved per nav-computer level, interstellar fuel saved per FTL-efficiency level.</summary>
         public const float NavFuelSavingPerLevel = 0.10f, FtlFuelSavingPerLevel = 0.12f;
@@ -90,7 +92,13 @@ namespace DMI.Xenoarch.Crafting
                 effects = new[] { "Faster in-system travel", "Faster in-system travel", "Fastest in-system travel" } },
             new UpgradeDefinition { id = ShipShielding, title = "Hull Shielding", branch = CraftBranch.Ship, storedMax = 1, placeholder = true,
                 effects = new[] { "Survives debris fields and radiation belts" } },
-            // ---- Refining
+            // ---- Cargo capacity (backpack, shuttle hold, rover hold). Slot counts are whole rows of five (CargoCapacity).
+            new UpgradeDefinition { id = PackCapacity, title = "Pack Expansion", branch = CraftBranch.Equipment, storedMax = 3,
+                effects = new[] { "Backpack 10 to 15 slots", "Backpack 15 to 20 slots", "Backpack 20 to 30 slots" } },
+            new UpgradeDefinition { id = ShuttleCargo, title = "Shuttle Cargo Expansion", branch = CraftBranch.Ship, storedMax = 3,
+                effects = new[] { "Shuttle hold 10 to 15 slots", "Shuttle hold 15 to 25 slots", "Shuttle hold 25 to 30 slots" } },
+            new UpgradeDefinition { id = RoverCargo, title = "Rover Cargo Expansion", branch = CraftBranch.Rover, storedMax = 3,
+                effects = new[] { "Rover hold 5 to 10 slots", "Rover hold 10 to 15 slots", "Rover hold 15 to 20 slots" } },            // ---- Refining
             new UpgradeDefinition { id = RefinerSpeed, title = "Refiner Speed", branch = CraftBranch.Refining, storedMax = 3,
                 effects = new[] { "Refining takes 15% less time", "Refining takes 30% less time", "Refining takes 45% less time" } },
         };

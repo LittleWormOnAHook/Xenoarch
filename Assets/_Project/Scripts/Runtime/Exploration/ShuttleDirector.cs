@@ -296,6 +296,8 @@ namespace DMI.Xenoarch.Exploration
                     if (near != null && near.shuttle != null) { UsePreplaced(near); LastPick += $"; player {d:0} m away, switched to nearest zone '{near.name}'"; }
                 }
             }
+            if (Shuttle != null)
+                ShuttleFootSettle.TrySettle(Shuttle.transform, Vector3.up, out _);
             _busy = false;
             if (Shuttle != null) LogPlaced(Shuttle, "preplaced zone");
             t = 0f;
@@ -350,6 +352,7 @@ namespace DMI.Xenoarch.Exploration
                 return;
             }
             holder.position = p + Vector3.up * delta;
+            ShuttleFootSettle.TrySettle(holder, Vector3.up, out _);
         }
 
         bool TrySurfaceY(float x, float z, out float y, out bool hole)
@@ -887,6 +890,8 @@ namespace DMI.Xenoarch.Exploration
             }
             else if (hp.y < gy + _groundOffset - 1.5f)
             { GroundByBounds(holder.transform, height); fixedWhat = (fixedWhat != null ? fixedWhat + ", " : "") + "re-grounded"; }
+            else if (ShuttleFootSettle.TrySettle(holder.transform, Vector3.up, out float moved) && Mathf.Abs(moved) > 0.01f)
+                fixedWhat = (fixedWhat != null ? fixedWhat + ", " : "") + "foot-settled";
             if (fixedWhat != null) LogPlaced(holder, "watchdog: " + fixedWhat);
         }
 

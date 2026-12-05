@@ -24,6 +24,7 @@ namespace DMI.Xenoarch.Vehicles
         float _settleTimer;
         float _throttleSmooth;
         float _prevFwdVel;
+        float _steerSmooth, _lastG = 9.81f, _wheelbase = 2.5f;
         bool _pivotsBound;
         readonly List<Corner> _corners = new List<Corner>();
 
@@ -83,6 +84,7 @@ namespace DMI.Xenoarch.Vehicles
             int n = Mathf.Max(1, WheelCount());
             _motorTorque = mass * acceleration * r / n;
             _brakeTorque = mass * brakeDecel * r / n;
+            _wheelbase = ComputeWheelbase();
             ApplyHandlingFromProfile();
             ApplySuspensionSprings();
             ApplyCom();
@@ -142,6 +144,66 @@ namespace DMI.Xenoarch.Vehicles
             foreach (var w in wheels)
                 if (w != null && w.collider != null) { r += WorldRadius(w.collider); n++; }
             return n > 0 ? r / n : 0.35f;
+        }
+
+        /// <summary>Front-to-rear axle distance in world metres (steering geometry for the lateral-acceleration steer limit).</summary>
+        float ComputeWheelbase()
+        {
+            float lo = float.MaxValue, hi = float.MinValue; var f = Fwd;
+            foreach (var w in wheels)
+            {
+                if (w == null || w.collider == null) continue;
+                float d = Vector3.Dot(w.collider.transform.position, f);
+                if (d < lo) lo = d;
+                if (d > hi) hi = d;
+            }
+            return hi > lo ? Mathf.Clamp(hi - lo, 0.5f, 20f) : 2.5f;
+        }
+
+        float DownforceAt(float speed)
+        {
+            var p = _profile;
+            float d = (p != null ? p.downforceCoeff : 0.12f) * speed * speed;
+            if (p != null && p.downforceMaxAccel > 0f) d = Mathf.Min(d, p.downforceMaxAccel);
+            return d;
+        }
+
+        /// <summary>Steer angle (degrees): speed falloff, then a lateral-acceleration cap, then rate smoothing.</summary>
+        float ComputeSteerAngle(float steer, float v, float cap, float dt)
+        {
+            var p = _profile;
+            float frac = Mathf.Clamp01(Mathf.Abs(v) / Mathf.Max(0.01f, cap));
+            float power = p != null ? Mathf.Max(0.1f, p.steerFalloffPower) : 1f;
+            float maxDeg = Mathf.Lerp(maxSteer, highSpeedSteer, Mathf.Pow(frac, power));
+            if (p != null && p.maxLateralG > 0.01f)
+            {
+                float av = Mathf.Max(Mathf.Abs(v), 0.5f);
+                float gEff = _lastG * (1f + Mathf.Max(0f, p.extraDownforceG)) + Mathf.Max(0f, p.groundGripAccel) + DownforceAt(av);
+                float latDeg = Mathf.Atan(p.maxLateralG * gEff * _wheelbase / (av * av)) * Mathf.Rad2Deg;
+                maxDeg = Mathf.Min(maxDeg, Mathf.Max(latDeg, 3f));
+            }
+            float target = steer * maxDeg;
+            float rate = p != null ? p.steerRateDegPerSec : 0f;
+            if (rate > 0.01f)
+            {
+                float step = rate * dt * (Mathf.Abs(target) < Mathf.Abs(_steerSmooth) ? 1.5f : 1f);
+                _steerSmooth = Mathf.MoveTowards(_steerSmooth, target, step);
+            }
+            else _steerSmooth = target;
+            return _steerSmooth;
+        }
+
+        /// <summary>Extra motor torque while climbing at low speed (slope measured along the drive direction from the wheel contact normals).</summary>
+        float ClimbTorqueScale(float throttle, float v)
+        {
+            var p = _profile;
+            if (p == null || p.climbTorqueBoost <= 1.001f || _groundWheels < 2) return 1f;
+            float uphill = -Vector3.Dot(Fwd, _groundN) * Mathf.Sign(throttle);
+            if (uphill <= 0f) return 1f;
+            float slopeDeg = Mathf.Asin(Mathf.Clamp01(uphill)) * Mathf.Rad2Deg;
+            float slope01 = Mathf.Clamp01(slopeDeg / Mathf.Max(1f, p.climbFullSlopeDeg));
+            float fade = 1f - Mathf.Clamp01(Mathf.Abs(v) / Mathf.Max(1f, 0.7f * maxSpeed));
+            return 1f + (p.climbTorqueBoost - 1f) * slope01 * fade;
         }
 
         float ScaleOf(WheelCollider wc)
@@ -249,7 +311,7 @@ namespace DMI.Xenoarch.Vehicles
             float susp = UpgradeMods().suspension;   // M4 suspension upgrade; targetPosition is left as authored
             float spring = (p.EffSpring > 0f ? p.EffSpring : sprung * 90f) * susp;
             float damper = p.EffDamper(sprung) * susp;
-            float tgt = p.SpringTarget(sprung, PlanetGravity());
+            float tgt = p.SpringTarget(sprung, PlanetGravity() + Mathf.Max(0f, p.groundGripAccel) / (1f + Mathf.Max(0f, p.extraDownforceG)));   // grip pressure counts as load so the rest ride height stays put
             foreach (var w in wheels)
             {
                 if (w == null || w.collider == null) continue;
@@ -346,6 +408,7 @@ namespace DMI.Xenoarch.Vehicles
             foreach (var mc in _concave) if (mc != null) mc.enabled = false;
             if (chassis != null) chassis.enabled = true;
             _rb.isKinematic = false;
+            _steerSmooth = 0f;
             ApplyCom();
             ApplyHandlingFromProfile();
             ApplySuspensionSprings();
@@ -572,13 +635,18 @@ namespace DMI.Xenoarch.Vehicles
             var p = _profile;
             SelfRightSense(wup);   // tilt, wheel-contact normal, wheelie angle, and the start / stop of a righting attempt
             _rb.AddForce(-wup * g, ForceMode.Acceleration);
+            _lastG = g;
             // While righting, the extra downforce is dropped so the lift can actually raise the rover off a wedge.
             if (grounded && !_righting && p != null && p.extraDownforceG > 0f)
                 _rb.AddForce(-wup * (g * p.extraDownforceG), ForceMode.Acceleration);
+            // Traction pressure along the surface normal (no slope-parallel component). Low-g moons have almost no tyre load otherwise.
+            if (grounded && !_righting && p != null && p.groundGripAccel > 0f)
+                _rb.AddForce(-(_groundWheels >= 2 ? _groundN : wup) * p.groundGripAccel, ForceMode.Acceleration);
 
             var vel = _rb.linearVelocity;
             var planar = Vector3.ProjectOnPlane(vel, wup);
             float downforce = (p != null ? p.downforceCoeff : 0.12f) * planar.sqrMagnitude;
+            if (p != null && p.downforceMaxAccel > 0f) downforce = Mathf.Min(downforce, p.downforceMaxAccel);
             if (!_righting) _rb.AddForce(-wup * downforce, ForceMode.Acceleration);
 
             // Anti-flip (soft; fades in past ~11 degrees, none past ~78 degrees: SelfRightApply takes over when truly tipped)
@@ -606,11 +674,15 @@ namespace DMI.Xenoarch.Vehicles
             }
             vel = _rb.linearVelocity;
             float vUp = Vector3.Dot(vel, wup);
-            if (vUp > maxUp) vel -= wup * (vUp - maxUp);
+            // The up-speed clamp stops hills launching the rover, but climbing a slope is upward speed too: skip it while rolling along the surface.
+            bool onSurface = grounded && _groundWheels >= 2 && Mathf.Abs(Vector3.Dot(vel, _groundN)) < 3f;
+            if (vUp > maxUp && !onSurface) vel -= wup * (vUp - maxUp);
             if (vUp < -maxDown) vel += wup * (-maxDown - vUp);
             _rb.linearVelocity = vel;
 
             ApplyAntiPitch(grounded);
+            float rollK = p != null ? p.rollDamping : 0f;
+            if (rollK > 0f) _rb.AddTorque(-transform.forward * (Vector3.Dot(_rb.angularVelocity, transform.forward) * rollK), ForceMode.Acceleration);
 
             bool parked = _state != State.Driving || !_powered;
             if (parked)

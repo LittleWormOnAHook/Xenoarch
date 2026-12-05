@@ -25,7 +25,9 @@ namespace DMI.Xenoarch.Core
             var upgradeIds = new System.Collections.Generic.List<string>
             {
                 GameSession.UpgradeHold, GameSession.UpgradeHandheldScanner, GameSession.UpgradeOrbitalScanner, GameSession.UpgradeDepthProbe,
-                GameSession.UpgradeEmergencyShuttle, GameSession.UpgradeEmergencyRover
+                GameSession.UpgradeEmergencyShuttle, GameSession.UpgradeEmergencyRover,
+                // Cargo capacity nodes: backpack, shuttle hold, rover hold (ship crates are GameSession.UpgradeHold above). Also raised by the recipes loop below.
+                UpgradeCatalog.PackCapacity, UpgradeCatalog.ShuttleCargo, UpgradeCatalog.RoverCargo
             };
             if (session.Crafting != null)
                 foreach (var r in session.Crafting.Recipes)
@@ -33,6 +35,8 @@ namespace DMI.Xenoarch.Core
                         upgradeIds.Add(r.upgradeId);
             foreach (var id in upgradeIds)
                 while (session.ApplyUpgrade(id)) { }
+            session.ApplyCargoCapacities();   // pack 30, shuttle 30, rover 20 at max. The vehicle holds are left EMPTY on purpose (t1125s4923).
+            if (session.Cargo != null) session.Cargo.State.testAll = true;   // Test All saves are never shrunk by the cargo migration
 
             // Tank upgrades raise capacity after the rover section already reset to a full stock tank.
             var rover = DMI.Xenoarch.Vehicles.RoverDirector.Instance;
@@ -126,7 +130,7 @@ namespace DMI.Xenoarch.Core
             foreach (var d in tools)
             {
                 if (inv.Count(d.Id) > 0) continue;
-                if (inv.FreeSlots <= 0) inv.SetCapacity(inv.Capacity + 1);
+                if (inv.FreeSlots <= 0) inv.SetCapacity(inv.Capacity + CargoCapacity.PackColumns);   // a whole new row
                 if (inv.Add(d.Id, 1) != 0)
                     Debug.LogWarning($"[Xenoarch] New Test All: could not add {d.Id} to the backpack.");
             }
@@ -143,7 +147,8 @@ namespace DMI.Xenoarch.Core
                         if (!s.IsEmpty && s.itemId == d.Id) room += System.Math.Max(0, d.EffectiveMaxStack - s.count);
                     if (d.EffectiveMaxStack - inv.Count(d.Id) > room) extra++;
                 }
-            if (extra > inv.FreeSlots) inv.SetCapacity(inv.Capacity + extra - inv.FreeSlots);
+            // The test goods need more room than the maxed pack: grow it in whole rows of the grid, never a half row.
+            if (extra > inv.FreeSlots) inv.SetCapacity(CargoCapacity.RoundUpToRows(inv.Capacity + extra - inv.FreeSlots, CargoCapacity.PackColumns));
 
             foreach (var d in resources)
             {
@@ -163,7 +168,7 @@ namespace DMI.Xenoarch.Core
 
             foreach (var hold in session.Holds.Values)
             {
-                if (hold.Capacity < resources.Count) hold.SetCapacity(resources.Count);
+                if (hold.Capacity < resources.Count) hold.SetCapacity(CargoCapacity.RoundUpToRows(resources.Count, CargoCapacity.ShipColumns));
                 foreach (var d in resources)
                 {
                     int want = d.EffectiveMaxStack - hold.Count(d.Id);

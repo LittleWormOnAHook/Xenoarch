@@ -77,14 +77,14 @@ namespace DMI.Xenoarch.Ship
             var m = Session.Materials;
             int done = 0, run = 0;
             foreach (var j in m.Jobs) { if (j.done) done++; else run++; }
-            Status.text = done > 0 ? "BATCH READY" : run > 0 ? $"{run}/{MaterialsService.RefinerSlots} REFINING" : "IDLE";
+            if (Status != null) Status.text = done > 0 ? "BATCH READY" : run > 0 ? $"{run}/{MaterialsService.RefinerSlots} REFINING" : "IDLE";
         }
 
         protected override void Build(VisualElement body)
         {
             var m = Session.Materials; var x = Session.Exploration; var inv = Session.Inventory;
             UpdateStatus();
-            Hint.text = "E: select   |   Amount   |   Enter: start   |   Esc: close";
+            if (Hint != null) Hint.text = "E: select   |   Amount   |   Enter: start   |   Esc: close";
 
             var recipes = ScrollCol(body, 0, true);
             var rh = new VisualElement(); rh.style.flexDirection = FlexDirection.Row; rh.style.justifyContent = Justify.SpaceBetween; recipes.Add(rh);

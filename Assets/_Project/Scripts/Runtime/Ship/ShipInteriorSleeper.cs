@@ -153,14 +153,8 @@ namespace DMI.Xenoarch.Ship
                 _lights.Add(new LightRec { l = l, enabled = l.enabled });
                 l.enabled = false;
             }
-            var probes = ship.GetComponentsInChildren<ReflectionProbe>(true);
-            for (int i = 0; i < probes.Length; i++)
-            {
-                var b = probes[i];
-                if (b == null || KeepTransform(b.transform, playerRoot, seat)) continue;
-                _probes.Add(new BehRec { b = b, enabled = b.enabled });
-                b.enabled = false;
-            }
+            // Do not disable ReflectionProbes: toggling a baked probe at runtime crashed Unity after the Ship_Starter bake
+            // (BuiltinRuntimeReflectionSystem.TickRealtimeProbes). Light probe groups are safe to sleep.
             var groups = ship.GetComponentsInChildren<LightProbeGroup>(true);
             for (int i = 0; i < groups.Length; i++)
             {

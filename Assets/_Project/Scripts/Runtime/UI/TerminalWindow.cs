@@ -36,16 +36,49 @@ namespace DMI.Xenoarch.UI
         /// <summary>Resources path (or file name under UI/Backgrounds) for the window backdrop. Null means none.</summary>
         protected virtual string BackgroundResource => null;
 
-        UIDocument _doc;
-        VisualElement _root;
+        protected UIDocument _doc;
+        protected VisualElement _root;
         Label _title;
-        float _openedAt;
+        protected Label TitleLabel => _title;
+        protected float _openedAt;
 
         public Transform InteractionTransform => interactionPoint != null ? interactionPoint : transform;
-        public virtual float GetPriority(in InteractionContext c) => IsOpen ? -1f : 1f;
+        /// <summary>True when this terminal is hosted inside another window (the Engineering Hub) and must not be an E-target.</summary>
+        public bool PanelHosted { get; set; }
+        /// <summary>True when the host is showing this terminal's tab, so Tick/keys/Refresh apply to the host panel.</summary>
+        public bool PanelActive { get; set; }
+        /// <summary>Host refresh callback used instead of rebuilding this window's own body.</summary>
+        public Action PanelRefresh;
+
+        public virtual float GetPriority(in InteractionContext c) => (IsOpen || PanelHosted) ? -1f : 1f;
         public virtual string GetPrompt(in InteractionContext c) => $"Use {terminalName}";
         public float GetHoldDuration(in InteractionContext c) => 0f;
-        public virtual bool TryInteract(in InteractionContext c) { Open(); return IsOpen; }
+        public virtual bool TryInteract(in InteractionContext c)
+        {
+            if (PanelHosted) return false;
+            Open();
+            return IsOpen;
+        }
+
+        /// <summary>Subscribe to job events without opening this window's own UI (hub host).</summary>
+        public void BindPanel() { PanelHosted = true; OnOpened(); }
+        public void UnbindPanel() { if (PanelHosted) OnClosed(); }
+        public void TickPanel() { Tick(); }
+        /// <summary>Build this terminal's contents into a host panel. Status/Hint are
+        /// given dummy labels so Build() does not NRE when this window has no chrome.</summary>
+        public void BuildPanel(VisualElement body)
+        {
+            if (Status == null) Status = new Label();
+            if (Hint == null) Hint = new Label();
+            Build(body);
+        }
+        /// <summary>Use the host window's UITK root so drag-ghosts and overlays work.</summary>
+        public void ShareHostRoot(VisualElement root)
+        {
+            if (root == null) return;
+            _root = root;
+            _drag = null;
+        }
 
         public void Open()
         {
@@ -77,6 +110,11 @@ namespace DMI.Xenoarch.UI
         /// <summary>Rebuild the window contents from state.</summary>
         public void Refresh()
         {
+            if (PanelActive && PanelRefresh != null)
+            {
+                PanelRefresh.Invoke();
+                return;
+            }
             if (!IsOpen || Body == null) return;
             Body.Clear();
             Build(Body);
@@ -99,7 +137,7 @@ namespace DMI.Xenoarch.UI
 
         protected virtual void OnDisable() { if (IsOpen) Close(); }
 
-        void EnsureUi()
+        protected virtual void EnsureUi()
         {
             if (_doc != null) return;
             var host = new GameObject($"{terminalName} UI");

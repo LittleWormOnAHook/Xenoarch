@@ -4,10 +4,12 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// Movement-driven Wing_Left / Wing_Right on every shuttle copy (flown, parked, refuel, recall).
-    /// Rest pose is captured at bind (authored local Euler X is already 90 = vertical). Forward flight adds
-    /// +forwardMax (default 90°) on local X so the exhaust tips aft of the real nose after PrefabNoseYaw.
-    /// Reverse tips the other way, capped lower (default 45°). Q/E roll adds a damped opposite offset.
-    /// Landed / descent / auto-land forces vertical. Afterburner FX stay parented to each nozzle.
+    /// Rest pose is captured at bind (authored local Euler X is already 90 = vertical). The 3P visual is
+    /// yawed 180° (PrefabNoseYaw) under the flight wrapper, so a raw positive local-X tilt would tip
+    /// exhaust toward the nose. Pitch sign is measured at bind so W tips exhaust aft and S tips it
+    /// forward. Space / Ctrl (vertical) keep the pods near that vertical rest. A/D yaw and Q/E roll add
+    /// a damped opposite-pod offset; mouse pitch/yaw never does. Afterburner FX stay parented to each
+    /// nozzle, so the flames follow the pod.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(160)]
@@ -19,7 +21,8 @@ namespace DMI.Xenoarch.SpaceFlight
         Transform _left, _right, _root;
         Quaternion _leftRest, _rightRest;
         float _leftAngle, _rightAngle;
-        bool _bound, _loggedMissing;
+        float _pitchSign = -1f;
+        bool _bound, _loggedMissing, _loggedSign;
         bool _forceVertical;
         float _nextRebind;
         static Transform s_flownModel;      // per-frame lookup cache for TickFlown
@@ -62,15 +65,12 @@ namespace DMI.Xenoarch.SpaceFlight
                            || TonysMoonLanding.ShuttleTouchedDown
                            || TonysMoonLanding.IsDescending);
             w._forceVertical = landed;
-            Vector3 vel = d.Pilot != null ? d.Pilot.Velocity : Vector3.zero;
-            float roll = 0f;
-            if (d.Pilot != null && model != null)
-            {
-                var fwd = model.forward;
-                float rate = Vector3.Dot(d.Pilot.AngularVelocity, fwd);
-                roll = Mathf.Clamp(rate / 1.2f, -1f, 1f);
-            }
-            w.Apply(vel, roll, Time.deltaTime);
+            // Drive from the pilot's commands, not world velocity / AngularVelocity: W/S tilt the
+            // pods, Space/Ctrl leave them vertical, and only A/D + Q/E split them. Mouse pitch/yaw
+            // used to leak into a world-dot of Euler rates and twist the nacelles the wrong way.
+            Vector3 thrust = d.Pilot != null ? d.Pilot.Thrust : Vector3.zero;
+            Vector2 keyYawRoll = d.Pilot != null ? d.Pilot.KeyYawRoll : Vector2.zero;
+            w.Apply(thrust.z, keyYawRoll.x, keyYawRoll.y, Time.deltaTime);
         }
 
         void Capture(Transform root)
@@ -92,7 +92,35 @@ namespace DMI.Xenoarch.SpaceFlight
             _rightRest = _right.localRotation;
             _leftAngle = _rightAngle = 0f;
             _lastPos = transform.position;   // no first-frame velocity spike on recall / refuel copies
+            MeasurePitchSign();
             _bound = true;
+        }
+
+        /// <summary>
+        /// Which extra local-X sign tips exhaust (wing local +Z) toward the flight wrapper's aft
+        /// (-_root.forward). The Mark_2 instance is yawed 180° under that wrapper, so the physical
+        /// sign is typically -1. wingPitchSign of -1 then flips the measured result.
+        /// </summary>
+        void MeasurePitchSign()
+        {
+            float user = 1f;
+            var cfg = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.shuttle : null;
+            if (cfg != null && cfg.wingPitchSign < 0f) user = -1f;
+            float phys = -1f;
+            if (_left != null && _left.parent != null && _root != null)
+            {
+                var aft = -_root.forward;
+                var parent = _left.parent.rotation;
+                var dPlus = parent * (_leftRest * Quaternion.Euler(10f, 0f, 0f)) * Vector3.forward;
+                var dMinus = parent * (_leftRest * Quaternion.Euler(-10f, 0f, 0f)) * Vector3.forward;
+                phys = Vector3.Dot(dPlus, aft) >= Vector3.Dot(dMinus, aft) ? 1f : -1f;
+            }
+            _pitchSign = phys * user;
+            if (!_loggedSign)
+            {
+                _loggedSign = true;
+                Debug.Log($"[Shuttle] Wings: pitch sign {_pitchSign:0} (W tips exhaust aft, S tips it forward).");
+            }
         }
 
         void LateUpdate()
@@ -107,17 +135,21 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             // Parked / recall copies tick themselves. The flown model is also ticked from ShuttleFlight so
             // this is a fallback if that call is skipped for a frame.
-            if (_forceVertical) { Apply(Vector3.zero, 0f, Time.deltaTime); return; }
+            if (_forceVertical) { Apply(0f, 0f, 0f, Time.deltaTime); return; }
             var d = SpaceFlightDirector.Instance;
             bool flown = d != null && d.Builder != null && (transform == d.Builder.ShipModel || transform.IsChildOf(d.Builder.ShipModel));
-            if (flown) return;   // ShuttleFlight.TickFlown drives it with the pilot velocity
-            // Recall / refuel flyer: use this root's motion.
+            if (flown) return;   // ShuttleFlight.TickFlown drives it with the pilot commands
+            // Recall / refuel flyer: use this root's motion. Vertical motion does not pitch the pods.
             Vector3 vel = Vector3.zero;
             var rb = GetComponentInParent<Rigidbody>();
             if (rb != null) vel = rb.linearVelocity;
             else vel = (transform.position - _lastPos) / Mathf.Max(0.0001f, Time.deltaTime);
             _lastPos = transform.position;
-            Apply(vel, 0f, Time.deltaTime);
+            var nose = _root != null ? _root.forward : transform.forward;
+            var cfg = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.shuttle : null;
+            float speedRef = cfg != null ? Mathf.Max(0.5f, cfg.wingSpeedRef) : 12f;
+            float fwdCmd = Mathf.Clamp(Vector3.Dot(vel, nose) / speedRef, -1f, 1f);
+            Apply(fwdCmd, 0f, 0f, Time.deltaTime);
         }
 
         Vector3 _lastPos;
@@ -129,7 +161,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (_right != null) _right.localRotation = _rightRest;
         }
 
-        void Apply(Vector3 worldVel, float rollCmd, float dt)
+        void Apply(float fwdCmd, float yawCmd, float rollCmd, float dt)
         {
             if (!_bound || _left == null || _right == null) return;
             var cfg = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.shuttle : null;
@@ -138,27 +170,23 @@ namespace DMI.Xenoarch.SpaceFlight
             float fwdMax = cfg != null ? Mathf.Clamp(cfg.wingForwardMaxDeg, 0f, 90f) : 90f;
             float revMax = cfg != null ? Mathf.Clamp(cfg.wingReverseMaxDeg, 0f, 90f) : 45f;
             float rollMax = cfg != null ? Mathf.Clamp(cfg.wingRollMaxDeg, 0f, 90f) : 30f;
+            float yawMax = cfg != null ? Mathf.Clamp(cfg.wingYawMaxDeg, 0f, 90f) : 20f;
             float rate = cfg != null ? Mathf.Max(0.5f, cfg.wingFollowRate) : 8f;
-            float speedRef = cfg != null ? Mathf.Max(0.5f, cfg.wingSpeedRef) : 12f;
-            float pitchSign = cfg != null ? (cfg.wingPitchSign < 0f ? -1f : 1f) : 1f;
             float rollSign = cfg != null ? (cfg.wingRollSign < 0f ? -1f : 1f) : 1f;
+            float yawSign = cfg != null ? (cfg.wingYawSign < 0f ? -1f : 1f) : 1f;
 
             float targetL = 0f, targetR = 0f;
             if (!_forceVertical)
             {
-                var nose = _root != null ? _root.forward : transform.forward;
-                var up = _root != null ? _root.up : transform.up;
-                float fwd = Vector3.Dot(worldVel, nose);
-                float vert = Vector3.Dot(worldVel, up);
-                float along = Mathf.Abs(fwd) + Mathf.Abs(vert) + 0.05f;
-                float ratio = fwd / along;                         // -1..1, 0 when vertical motion dominates
-                float speedK = Mathf.Clamp01(new Vector2(fwd, vert).magnitude / speedRef);
-                float pitch01 = ratio * speedK;
+                // W/S only. Space (up) and Ctrl (down) stay near the vertical rest — down must not
+                // cock the nacelles upward.
+                float pitch01 = Mathf.Clamp(fwdCmd, -1f, 1f);
                 float pitch = pitch01 >= 0f ? pitch01 * fwdMax : pitch01 * revMax;
-                pitch *= pitchSign;
+                pitch *= _pitchSign;
+                float yaw = Mathf.Clamp(yawCmd, -1f, 1f) * yawMax * yawSign;
                 float roll = Mathf.Clamp(rollCmd, -1f, 1f) * rollMax * rollSign;
-                targetL = pitch + roll;
-                targetR = pitch - roll;
+                targetL = pitch + roll + yaw;
+                targetR = pitch - roll - yaw;
             }
 
             float k = 1f - Mathf.Exp(-rate * Mathf.Max(0f, dt));

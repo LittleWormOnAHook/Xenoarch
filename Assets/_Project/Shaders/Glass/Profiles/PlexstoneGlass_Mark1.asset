@@ -55,6 +55,7 @@ MonoBehaviour:
     heatMeltsFrost: 0.95
     solarColor: {r: 1.5, g: 0.78, b: 0.35, a: 1}
     solarHeatGain: 0.9
+    warpStreaksEnabled: 0
     ionBoostColor: {r: 0.7, g: 0.9, b: 1.3, a: 1}
     sublightColor: {r: 1.3, g: 1, b: 0.45, a: 1}
     ftlColor: {r: 0.5, g: 0.75, b: 2, a: 1}
@@ -87,6 +88,9 @@ MonoBehaviour:
     innerResolution: 128
     outerResolution: 128
     facesPerSecond: 30
+    flightFacesPerSecond: 3
+    maxFacesPerFrame: 1
+    maxBudgetDeltaSeconds: 0.05
     releaseDelaySeconds: 6
     captureShadows: 0
     innerMask:
@@ -102,7 +106,7 @@ MonoBehaviour:
     outerPointOffset: {x: 0, y: 2, z: 4}
     outerFarClip: 3000
   outsideDistanceInShipScene: 40
-  moistureFromTemperature: 0
+  moistureFromTemperature: 1
   cabinTemperatureC: 21
   cabinHumidity: 0.6
   fallbackOutsideC: -20

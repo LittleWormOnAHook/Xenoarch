@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Excavation;
 using DMI.Xenoarch.Exploration;
@@ -131,7 +131,8 @@ namespace DMI.Xenoarch.Valuables
                     var first = loot.Count > 0 ? loot[0] : ("", 0);
                     OverflowPrompt.OfferRoute(new ItemStack(string.IsNullOrEmpty(first.Item1) ? "material.regolith" : first.Item1, Mathf.Max(1, first.Item2)),
                         "Valuable cache found, but the backpack is full. Send the cache to the ship, or stash it in a nearby shuttle or rover.",
-                        dest => AwardTo(v, dig, loot, tier, dest.Inventory, dest.Id));
+                        dest => AwardTo(v, dig, loot, tier, dest.Inventory, dest.Id),
+                        fits: inv => inv != null && inv.FreeSlots >= loot.Count);   // whole cache must fit the vehicle hold to auto-route
                 }
                 return;
             }

@@ -110,3 +110,32 @@ Desktop.ini
 /Assets/Egypt_Ruins_Environment.meta
 /Assets/Ruins Treasure Prop Pack/
 /Assets/Ruins Treasure Prop Pack.meta
+
+# Agent backups (never commit; Unity wipes Temp/ on restart, so backups live here)
+/_AgentBackups/
+
+# Unity crash recovery scenes
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+
+# Local tooling noise
+notify.log
+
+# Vendor / third-party roots imported locally, NOT in git (licence + size)
+/Assets/Ancient Set - Temples/
+/Assets/Ancient Set - Temples.meta
+/Assets/Deadly_Ruins/
+/Assets/Deadly_Ruins.meta
+/Assets/FuturisticTableProps/
+/Assets/FuturisticTableProps.meta
+/Assets/PROPS/
+/Assets/PROPS.meta
+/Assets/Woodland/
+/Assets/Woodland.meta
+/Assets/Plugins/
+/Assets/Plugins.meta
+/Assets/Tools/
+/Assets/Tools.meta
+
+# Generated shader/font scratch
+/Assets/_Project/Art/ShipScreens/Generator~/

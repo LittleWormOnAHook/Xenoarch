@@ -51,6 +51,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public Vector3 Thrust { get; private set; }
         /// <summary>Angular velocity (deg/s): x pitch (+ up), y yaw (+ right), z roll (+ right, clockwise from the cockpit).</summary>
         public Vector3 AngularVelocity { get; private set; }
+        /// <summary>This-frame keyboard-only yaw (A/D) and roll (Q/E), -1..1. Mouse pitch/yaw is not included.</summary>
+        public Vector2 KeyYawRoll { get; private set; }
         /// <summary>Smoothed boost level 0..1 (ion boost).</summary>
         public float Boost { get; private set; }
         /// <summary>Boost energy 0..1 (1 when boost is unlimited).</summary>
@@ -108,6 +110,7 @@ namespace DMI.Xenoarch.SpaceFlight
         float _zoomDistance, _zoomVel, _lastScroll;
         Quaternion _camRot = Quaternion.identity;
         bool _camInit;
+        bool _chaseResetDone;   // one hull-derived 3P snap per time the controls are taken
         float _fov;
         bool _lastThirdPerson;
         DMI.Xenoarch.Player.FirstPersonController _shuttleLook;   // seat look (yaw / pitch within the helm limits) drives the shuttle cockpit camera
@@ -118,7 +121,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public void ResetMotion()
         {
-            Velocity = Vector3.zero; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
+            Velocity = Vector3.zero; Thrust = Vector3.zero; AngularVelocity = Vector3.zero; KeyYawRoll = Vector2.zero;
             _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; _mousePitch = 0f; Boost = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f; SublightEngaged = false; CruiseLocked = false; OffTargetWarningUntil = 0f; _sublightGraceUntil = 0f; _shiftBoostLogged = false; _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
             _subIgnoreIds.Clear(); _subTargetId = null; _subTargetLocal = false; SublightTargetName = null;
         }
@@ -146,6 +149,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 Controlling = true;
                 UIState.FlightInputCaptured = true;
                 D.SetDrive(SpaceDrive.Ion);
+                _chaseResetDone = false;
                 _camInit = false;
                 return;
             }
@@ -159,6 +163,7 @@ namespace DMI.Xenoarch.SpaceFlight
             D.SetDrive(SpaceDrive.Ion);
             if (D.Mode == SpaceFlightMode.Docked && D.Docking != null && D.Docking.BeginUndock()) { }
             else D.SetMode(SpaceFlightMode.Flying);
+            _chaseResetDone = false;
             _camInit = false;
             if (S.general.verboseLog) Debug.Log("[Space] Pilot took the controls");
         }
@@ -227,7 +232,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Takeoff (G) runs under autopilot in Docking mode, so this ends the moment the lift-off starts.
             if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsDescending && !AutopilotActive && d.Mode == SpaceFlightMode.Docked)
             {
-                Velocity = Vector3.zero; ForwardSpeed = 0f; Thrust = Vector3.zero; AngularVelocity = Vector3.zero;
+                Velocity = Vector3.zero; ForwardSpeed = 0f; Thrust = Vector3.zero; AngularVelocity = Vector3.zero; KeyYawRoll = Vector2.zero;
                 Boost = 0f; BoostHeld = false; _mousePitch = 0f; _stick = Vector2.zero; _boostKeyTime = _subKeyTime = 0f;
                 DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
                 return;
@@ -252,6 +257,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 thrustIn = new Vector3(Axis(kb, k.strafeLeft, k.strafeRight), Axis(kb, k.moveDown, k.moveUp), Axis(kb, k.thrustReverse, k.thrustForward));
                 // Q/E roll is swapped (t673u): keep rollLeft=Q and rollRight=E so the HUD still reads "Q/E roll".
                 turnIn = new Vector3(Axis(kb, k.pitchDown, k.pitchUp), Axis(kb, k.turnLeft, k.turnRight), Axis(kb, k.rollRight, k.rollLeft));
+                KeyYawRoll = new Vector2(turnIn.y, turnIn.z);
                 _manualSteer = Mathf.Abs(turnIn.x) > 0.01f || Mathf.Abs(turnIn.y) > 0.01f;
                 // 3P hold free-orbit (default Left Alt): mouse orbits the chase camera. Left Ctrl is move-down (opposite of Space).
                 _ctrlOrbit = third && k.thirdPersonFreeOrbit != Key.None && Held(kb, k.thirdPersonFreeOrbit);
@@ -315,7 +321,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (Pressed(kb, k.toggleView))
                 {
                     if (ShuttleFlight.IsFlownCraft) { ShuttleFlight.FirstPerson = !ShuttleFlight.FirstPerson; _stick = Vector2.zero; _orbit = Vector2.zero; _camInit = false; }
-                    else ThirdPerson = !ThirdPerson;
+                    else { ThirdPerson = !ThirdPerson; _orbit = Vector2.zero; _camInit = false; }
                 }
                 third = ThirdPerson;
 
@@ -361,7 +367,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // ---- boost: smooth ramp up / fade, optional energy
             if (ShuttleFlight.IsFlownCraft && !s.shuttle.allowBoost) boostHeld = false;
-            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; }
+            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; KeyYawRoll = Vector2.zero; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
             float boostTarget = boostHeld && canBoost && Drive == SpaceDrive.Ion ? 1f : 0f;
@@ -598,6 +604,31 @@ namespace DMI.Xenoarch.SpaceFlight
             return pos;
         }
 
+        /// <summary>Clears free-orbit and any saved zoom that would not frame the visible hull, then snaps
+        /// behind the ship at the start step (or the first step that stays outside the hull). No dedicated
+        /// reset key exists; this runs when the controls are taken and 3P is shown for the first time.</summary>
+        void ResetChaseCamera(SpaceFlightSettings.CameraSettings cam)
+        {
+            _orbit = Vector2.zero;
+            _zoomVel = 0f;
+            _camInit = false;
+            var steps = cam != null ? cam.thirdPersonZoomSteps : null;
+            if (steps == null || steps.Length == 0) { _zoomStep = 0; return; }
+            var built = D != null ? D.Builder : null;
+            float minDist = 1.3f * (built != null ? Mathf.Max(1f, built.ShipViewRadius) : 10f);
+            int start = Mathf.Clamp(cam.thirdPersonStartStep, 0, steps.Length - 1);
+            int pick = start;
+            if (steps[start] < minDist)
+            {
+                for (int i = 0; i < steps.Length; i++)
+                    if (steps[i] >= minDist) { pick = i; break; }
+            }
+            _zoomStep = pick;
+            PlayerPrefs.SetInt(ZoomPref, _zoomStep);
+            PlayerPrefs.Save();
+            Debug.Log($"[Space] 3P camera reset: zoom step {_zoomStep} ({steps[_zoomStep]:0} m), hull radius {(built != null ? built.ShipViewRadius : 0f):0.#} m, orbit cleared.");
+        }
+
         void HandleZoom(float scroll, SpaceFlightSettings.CameraSettings cam)
         {
             var steps = cam.thirdPersonZoomSteps;
@@ -634,7 +665,12 @@ namespace DMI.Xenoarch.SpaceFlight
             if (chase != _lastThirdPerson || rig.ThirdPerson != chase)
             {
                 rig.SetThirdPerson(chase);
-                if (chase) { d.Builder.EnsureShipModel(s); _camInit = false; }
+                if (chase)
+                {
+                    d.Builder.EnsureShipModel(s);
+                    if (!_chaseResetDone) { ResetChaseCamera(s.cameras); _chaseResetDone = true; }
+                    else _camInit = false;
+                }
                 d.Builder.ShowShipModel(chase || ShuttleFlight.IsFlownCraft);   // the shuttle model stays up on foot beside it
                 _lastThirdPerson = chase;
             }
@@ -660,11 +696,15 @@ namespace DMI.Xenoarch.SpaceFlight
             var cosmetic = Quaternion.Euler(-Thrust.z * cam.visualPitchDeg, 0f, -yawK * cam.visualBankDeg - Thrust.x * cam.visualBankDeg * 0.5f);
             d.Builder.PoseShipModel(shipPos, shipRot, cosmetic);
 
-            // Zoom: 4 steps, smoothed; never inside the hull.
+            // Zoom: 4 steps, smoothed; never inside the visible hull, never so far the hull becomes a speck.
             var steps = cam.thirdPersonZoomSteps;
             if (_zoomStep < 0) _zoomStep = Mathf.Clamp(PlayerPrefs.GetInt(ZoomPref, cam.thirdPersonStartStep), 0, Mathf.Max(0, steps.Length - 1));
             float zoomMul = ShuttleFlight.IsFlownCraft ? Mathf.Max(0.01f, s.shuttle.chaseZoomScale) : 1f;
-            float wanted = Mathf.Max((steps.Length > 0 ? steps[Mathf.Clamp(_zoomStep, 0, steps.Length - 1)] : 30f) * zoomMul, d.Builder.ShipModelRadius * 1.3f);
+            float viewRadius = Mathf.Max(1f, d.Builder.ShipViewRadius);
+            float minDist = viewRadius * 1.3f;
+            float maxDist = Mathf.Max(viewRadius * 8f, minDist);
+            float stepDist = (steps.Length > 0 ? steps[Mathf.Clamp(_zoomStep, 0, steps.Length - 1)] : 30f) * zoomMul;
+            float wanted = Mathf.Clamp(stepDist, minDist, maxDist);
             if (!_camInit) _zoomDistance = wanted;
             _zoomDistance = Mathf.SmoothDamp(_zoomDistance, wanted, ref _zoomVel, Mathf.Max(0.01f, cam.zoomSmoothing), Mathf.Infinity, dt);
 
@@ -680,12 +720,12 @@ namespace DMI.Xenoarch.SpaceFlight
             var desired = shipRot * Quaternion.Euler(cam.thirdPersonPitch + _orbit.y, _orbit.x, 0f);
             float kLag = cam.thirdPersonLag > 0f ? 1f - Mathf.Exp(-dt / cam.thirdPersonLag) : 1f;
             _camRot = _camInit ? Quaternion.Slerp(_camRot, desired, kLag) : desired;
-            var pivot = shipPos + shipRot * d.Builder.ShipModelCenter;
+            var pivot = shipPos + shipRot * d.Builder.ShipViewCenter;
             var camPos = pivot + _camRot * new Vector3(0f, _zoomDistance * cam.thirdPersonHeight, -_zoomDistance);
-            // Short ship-attached look-ahead keeps the hull steady in lower-center. Do not look at a distant
-            // point or the destination — that swung the ship around a frozen screen-center reticle.
-            var lookAt = pivot + shipRot * Vector3.forward * (_zoomDistance * 2f)
-                + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.2f);
+            // Slight ship-attached look-ahead keeps the hull just below center. A 2x-distance look-at left the
+            // reticle on empty space and, with a bad radius, parked the ship in a distant corner.
+            var lookAt = pivot + shipRot * Vector3.forward * (_zoomDistance * 0.35f)
+                + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.15f);
             var lookRot = Quaternion.LookRotation(lookAt - camPos, shipRot * Vector3.up);
 
             float speedK = ionCam.maxSpeed > 0f ? Mathf.Clamp01(Speed / ionCam.maxSpeed) : 0f;
@@ -725,7 +765,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var o = d != null ? d.Origin : null;
             if (o == null) return false;
             var shipRot = o.FocusRotation;
-            var pivot = o.FocusWorld + shipRot * (d.Builder != null ? d.Builder.ShipModelCenter : Vector3.zero);
+            var pivot = o.FocusWorld + shipRot * (d.Builder != null ? d.Builder.ShipViewCenter : Vector3.zero);
             const float MaxLeadDeg = 22f;
             var lead = Quaternion.Euler(-_stick.y * MaxLeadDeg, _stick.x * MaxLeadDeg, 0f);
             var dir = shipRot * lead * Vector3.forward;
@@ -1233,7 +1273,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void EndAutopilot()
         {
             AutopilotActive = false;
-            Velocity = Vector3.zero; ForwardSpeed = 0f; AngularVelocity = Vector3.zero; Thrust = Vector3.zero;
+            Velocity = Vector3.zero; ForwardSpeed = 0f; AngularVelocity = Vector3.zero; Thrust = Vector3.zero; KeyYawRoll = Vector2.zero;
         }
 
         public void SetExternalMotion(Vector3 velocity, Quaternion rotation)

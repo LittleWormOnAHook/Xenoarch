@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Inventory;
 using DMI.Xenoarch.Player;
@@ -101,12 +101,13 @@ namespace DMI.Xenoarch.Ship
             done?.Invoke();
         }
 
-        public override float GetPriority(in InteractionContext c) => IsOpen || _opening ? -1f : 1f;
+        public override float GetPriority(in InteractionContext c) => (PanelHosted || IsOpen || _opening) ? -1f : 1f;
         public override string GetPrompt(in InteractionContext c) => $"Open {Title}";
         string Title => Role == StorageRole.General ? "General Storage" : $"{Role} Storage";
 
         public override bool TryInteract(in InteractionContext c)
         {
+            if (PanelHosted) return false;
             if (IsOpen || _opening || Session == null) return false;
             _opening = true;
             var arms = c.Rig != null ? c.Rig.Root.GetComponentInChildren<FirstPersonArms>() : null;
@@ -123,6 +124,7 @@ namespace DMI.Xenoarch.Ship
         protected override void OnClosed()
         {
             if (Session != null) { HoldInv.Changed -= Refresh; Session.Inventory.Changed -= Refresh; }
+            if (PanelHosted) return;
             if (!isActiveAndEnabled) { _lidT = 0f; ApplyLid(0f); return; }
             if (_anim != null) StopCoroutine(_anim);
             _anim = StartCoroutine(AnimateLid(0f, null));
@@ -134,13 +136,13 @@ namespace DMI.Xenoarch.Ship
         {
             var inv = Session.Inventory; var hold = HoldInv;
             int used = hold.Capacity - hold.FreeSlots;
-            Status.text = $"HOLD {used}/{hold.Capacity} SLOTS  -  LEVEL {ShipHold.Level + 1}/{ShipHold.MaxLevel + 1}";
-            Hint.text = "LMB: move / drag   |   RMB: Inspect, Move, Split, Drop, Destroy   |   Esc / Tab / B: close";
+            if (Status != null) Status.text = $"HOLD {used}/{hold.Capacity} SLOTS  -  LEVEL {ShipHold.Level + 1}/{ShipHold.MaxLevel + 1}";
+            if (Hint != null) Hint.text = "LMB: move / drag   |   RMB: Inspect, Move, Split, Drop, Destroy   |   Esc / Tab / B: close";
 
             var left = ScrollCol(body, 0, true);
             Text(left, $"BACKPACK  ({inv.Capacity - inv.FreeSlots}/{inv.Capacity})", "xa-term__h");
             Text(left, $"Click or drag a stack to store it here. {Accepts()}", "xa-term__dim");
-            Grid(left, inv, hold, "backpack", "crate", 7);
+            Grid(left, inv, hold, "backpack", "crate", CargoCapacity.PackColumns);
             Btn(left, "Store everything this crate takes (not tools in hand)", () =>
             {
                 foreach (var s in Snapshot(inv))
@@ -150,7 +152,7 @@ namespace DMI.Xenoarch.Ship
             var right = ScrollCol(body, 1, true);
             Text(right, $"{Title.ToUpperInvariant()}  ({used}/{hold.Capacity})", "xa-term__h");
             Text(right, "Click or drag a stack to take it. Right-click any item to inspect.", "xa-term__dim");
-            Grid(right, hold, inv, "crate", "backpack", 10);
+            Grid(right, hold, inv, "crate", "backpack", CargoCapacity.ShipColumns);
             if (ShipHold.Level < ShipHold.MaxLevel) Text(right, $"Hold upgrades: {ShipHold.SlotsFor(Session.Config.starterShip, ShipHold.Level + 1)} slots at the next level (ship upgrades, coming with crafting).", "xa-term__dim");
         }
 

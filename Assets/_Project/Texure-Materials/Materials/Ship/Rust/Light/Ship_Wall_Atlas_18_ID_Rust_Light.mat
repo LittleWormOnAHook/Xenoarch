@@ -20,16 +20,16 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Wall_Atlas_18_ID
+  m_Name: Ship_Wall_Atlas_18_ID_Rust_Light
   m_Shader: {fileID: 4800000, guid: 9ec849e464da4f7fa81d559953ffb9a4, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _XWEAR
   - _EMISSION
   - _METALLICSPECGLOSSMAP
   - _NORMALMAP
   - _OCCLUSIONMAP
+  - _XWEAR
   m_InvalidKeywords:
   - _DETAIL_MAP
   - _DISABLE_SSR_TRANSPARENT
@@ -52,14 +52,6 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _XWearNormalMap:
-        m_Texture: {fileID: 2800000, guid: 8002acc5f31749d49ecc1eefa3bb9195, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _XWearMask:
-        m_Texture: {fileID: 2800000, guid: 2d7760460f43410da6b6a108fdd175d0, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
     - _AnisotropyMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -184,6 +176,22 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _XDetailMaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XHeightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearMask:
+        m_Texture: {fileID: 2800000, guid: 2d7760460f43410da6b6a108fdd175d0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _XWearNormalMap:
+        m_Texture: {fileID: 2800000, guid: 8002acc5f31749d49ecc1eefa3bb9195, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -198,25 +206,6 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _XDetailAOStrength: 1
-    - _XDetailSmoothStrength: 0.5
-    - _XDetailMetalStrength: 0.35
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
-    - _XStainStrength: 1
-    - _XGrimeStrength: 1
-    - _XEdgeWear: 1
-    - _XWearProcedural: 0
-    - _XWearAmount: 1
-    - _XWearBaked: 1
-    - _XWearLevel: 1
-    - _XWearEnable: 1
-    - _XEmissionIntensity: 1
-    - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
-    - _XDetailTiling: 1
     - _AORemapMax: 1
     - _AORemapMin: 0
     - _ATDistance: 1
@@ -234,7 +223,7 @@ Material:
     - _AlphaSrcBlend: 1
     - _AlphaToMask: 0
     - _Anisotropy: 0
-    - _Blend: 0
+    - _Blend: 0.63
     - _BlendMode: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
@@ -312,7 +301,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 1
+    - _Smoothness: 0.836
     - _SmoothnessRemapMax: 0.85
     - _SmoothnessRemapMin: 0
     - _SmoothnessTextureChannel: 0
@@ -332,7 +321,7 @@ Material:
     - _StencilWriteMaskMV: 41
     - _SubsurfaceMask: 1
     - _SupportDecals: 1
-    - _Surface: 0
+    - _Surface: 1.15
     - _SurfaceType: 0
     - _TexWorldScale: 1
     - _TexWorldScaleEmissive: 1
@@ -353,15 +342,38 @@ Material:
     - _UseEmissiveIntensity: 0
     - _UseShadowThreshold: 0
     - _WorkflowMode: 1
+    - _XDetailAOStrength: 0.365
+    - _XDetailMetalStrength: 0.446
+    - _XDetailSmoothStrength: 0.446
+    - _XDetailTiling: 1
+    - _XDisplacement: 0.01
+    - _XDisplacementOffset: -0.5
+    - _XEdgeWear: 0.3
+    - _XEmissionIntensity: 1
+    - _XGrimeStrength: 0.81
+    - _XHeightSource: 0
+    - _XMetalRemapMax: 0.474
+    - _XMetalRemapMin: 0.113
     - _XRMotionVectorsPass: 1
+    - _XScratchDepth: 1.73
+    - _XScratchStrength: 1.44
+    - _XSmoothRemapMax: 0.203
+    - _XSmoothRemapMin: 0.617
+    - _XStainStrength: 1.94
+    - _XTessMaxDist: 25
+    - _XTessMaxFactor: 8
+    - _XTessMinDist: 2
+    - _XTessPhong: 0.5
+    - _XWearAmount: 2
+    - _XWearBaked: 0
+    - _XWearEnable: 1
+    - _XWearLevel: 1.37
+    - _XWearProcedural: 1
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 4
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
-    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XTint: {r: 1, g: 1, b: 1, a: 1}
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
@@ -371,12 +383,15 @@ Material:
     - _EmissiveColorLDR: {r: 0, g: 0, b: 0, a: 1}
     - _InvPrimScale: {r: 1, g: 1, b: 0, a: 0}
     - _IridescenceThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
-    - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _SpecColor: {r: 1, g: 1, b: 1, a: 1}
     - _SpecularColor: {r: 1, g: 1, b: 1, a: 1}
     - _ThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
     - _TransmittanceColor: {r: 1, g: 1, b: 1, a: 1}
     - _UVDetailsMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
+    - _XEdgeColor: {r: 1, g: 0.3834533, b: 0, a: 1}
+    - _XGrimeColor: {r: 0, g: 0, b: 0, a: 1}
+    - _XTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

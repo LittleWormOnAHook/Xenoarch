@@ -278,7 +278,7 @@ Material:
     - _IridescenceThickness: 1
     - _LinkDetailsWithBase: 0
     - _MaterialID: 1
-    - _Metallic: 1
+    - _Metallic: 0.955
     - _MetallicRemapMax: 0.99999994
     - _MetallicRemapMin: 0.38964248
     - _Mode: 0
@@ -301,7 +301,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 0.855
+    - _Smoothness: 0.355
     - _SmoothnessRemapMax: 1
     - _SmoothnessRemapMin: 0.5721331
     - _SmoothnessTextureChannel: 0
@@ -342,56 +342,56 @@ Material:
     - _UseEmissiveIntensity: 0
     - _UseShadowThreshold: 0
     - _WorkflowMode: 1
-    - _XDetailAOStrength: 1
-    - _XDetailMetalStrength: 0.35
-    - _XDetailSmoothStrength: 0.5
-    - _XDetailTiling: 1
+    - _XDetailAOStrength: 0.332
+    - _XDetailMetalStrength: 0.526
+    - _XDetailSmoothStrength: 0.322
+    - _XDetailTiling: 9
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1
-    - _XEmissionIntensity: 1
-    - _XGrimeStrength: 1
+    - _XEdgeWear: 2
+    - _XEmissionIntensity: 0.52
+    - _XGrimeStrength: 2
     - _XHeightSource: 0
-    - _XMetalRemapMax: 1
-    - _XMetalRemapMin: 0
+    - _XMetalRemapMax: 0.222
+    - _XMetalRemapMin: 1
     - _XRMotionVectorsPass: 1
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
+    - _XScratchDepth: 2.61
+    - _XScratchStrength: 1.68
     - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XStainStrength: 1
+    - _XSmoothRemapMin: 0.579
+    - _XStainStrength: 1.43
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2
     - _XTessPhong: 0.5
-    - _XWearAmount: 1
-    - _XWearBaked: 1
+    - _XWearAmount: 1.26
+    - _XWearBaked: 1.01
     - _XWearEnable: 1
-    - _XWearLevel: 1
-    - _XWearProcedural: 0
+    - _XWearLevel: 0.93
+    - _XWearProcedural: 1
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 4
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.7433963, g: 0.7433963, b: 0.7433963, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 0.37398395, g: 0.36903524, b: 0.44150946, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}
-    - _EmissionColor: {r: 15.283, g: 0, b: 0, a: 2}
+    - _EmissionColor: {r: 20.869144, g: 0, b: 0, a: 2}
     - _EmissiveColor: {r: 3.0051527, g: 3.0051527, b: 3.0051527, a: 1}
     - _EmissiveColorLDR: {r: 0, g: 0, b: 0, a: 1}
     - _InvPrimScale: {r: 1, g: 1, b: 0, a: 0}
     - _IridescenceThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
-    - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _SpecColor: {r: 0.4037736, g: 0.4037736, b: 0.4037736, a: 1}
     - _SpecularColor: {r: 1, g: 1, b: 1, a: 1}
     - _ThicknessRemap: {r: 0, g: 1, b: 0, a: 0}
     - _TransmittanceColor: {r: 1, g: 1, b: 1, a: 1}
     - _UVDetailsMappingMask: {r: 0, g: 1, b: 0, a: 0}
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
-    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
+    - _XEdgeColor: {r: 1, g: 0, b: 0.7125982, a: 1}
+    - _XGrimeColor: {r: 1, g: 0.37495887, b: 0, a: 1}
     - _XTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

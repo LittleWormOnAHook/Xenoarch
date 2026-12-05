@@ -968,6 +968,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var go = BuildParkedCopy(SceneManager.GetActiveScene(), pos, rot);
             if (go == null) { why = "the shuttle model isn't available"; return false; }
             _surfaceStandIn = go;
+            var up = TonysMoonLandedFrame.UpWorld;
+            if (up.sqrMagnitude < 0.01f) up = Vector3.up;
+            ShuttleFootSettle.TrySettle(go.transform, up, out _);
             if (TryStandInBounds(out var b))
             {
                 _surfaceBlocker = new GameObject("Landed Shuttle Blocker");
@@ -1489,6 +1492,10 @@ namespace DMI.Xenoarch.SpaceFlight
             inst.transform.localPosition = Vector3.zero;
             inst.transform.localRotation = Quaternion.Euler(0f, PrefabNoseYaw + (s != null && s.shuttle != null ? s.shuttle.modelYawOffset : 0f), 0f);
             inst.transform.localScale = Vector3.one * scale;
+            var names = def != null ? def.shuttleGearNames : null;
+            if (names != null)
+                foreach (var tr in holder.GetComponentsInChildren<Transform>(true))
+                    foreach (var n in names) if (tr.name == n) tr.gameObject.SetActive(true);
             foreach (var bay in holder.GetComponentsInChildren<ShuttleBayShuttle>(true)) Object.Destroy(bay);
             foreach (var si in holder.GetComponentsInChildren<ShuttleInteractable>(true)) Object.Destroy(si);
             foreach (var mb in holder.GetComponentsInChildren<MonoBehaviour>(true))
@@ -1496,16 +1503,15 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var c in holder.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             foreach (var b in holder.GetComponentsInChildren<Rigidbody>(true)) { b.isKinematic = true; b.detectCollisions = false; }
             var rs = inst.GetComponentsInChildren<Renderer>(true);
-            if (rs.Length > 0)
+            Bounds? hull = null;
+            foreach (var r in rs)
             {
-                var b = rs[0].bounds;
-                foreach (var r in rs) b.Encapsulate(r.bounds);
-                inst.transform.localPosition -= holder.transform.InverseTransformPoint(b.center);
+                if (!ShuttleFootSettle.IsHullRenderer(r, requireActive: false)) continue;
+                if (hull == null) hull = r.bounds;
+                else { var bb = hull.Value; bb.Encapsulate(r.bounds); hull = bb; }
             }
-            var names = def != null ? def.shuttleGearNames : null;
-            if (names != null)
-                foreach (var t in holder.GetComponentsInChildren<Transform>(true))
-                    foreach (var n in names) if (t.name == n) t.gameObject.SetActive(true);
+            if (hull != null)
+                inst.transform.localPosition -= holder.transform.InverseTransformPoint(hull.Value.center);
             var frame = PlacedWorldDirector.TryBody(out _, out var col) ? col.Frame : null;
             if (frame != null) holder.transform.SetParent(frame, true);
             holder.transform.SetPositionAndRotation(worldPos, worldRot);

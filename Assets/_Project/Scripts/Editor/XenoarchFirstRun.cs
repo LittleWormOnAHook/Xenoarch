@@ -134,6 +134,26 @@ namespace DMI.Xenoarch.EditorTools
                 File.Delete(XenoarchDepthProbeSetup.Trigger);
                 XenoarchDepthProbeSetup.RunFromTrigger();
             }
+            if (File.Exists(XenoarchCargoUpgradesSetup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                File.Delete(XenoarchCargoUpgradesSetup.Trigger);
+                XenoarchCargoUpgradesSetup.RunFromTrigger();
+            }
+            if (File.Exists(XenoarchHangingSwaySetup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                File.Delete(XenoarchHangingSwaySetup.Trigger);
+                XenoarchHangingSwaySetup.RunFromTrigger();
+            }
+            if (File.Exists(XenoarchHangingSwaySetup.Variant2InspectTrigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                File.Delete(XenoarchHangingSwaySetup.Variant2InspectTrigger);
+                XenoarchHangingSwaySetup.RunVariant2Inspect();
+            }
+            if (File.Exists(XenoarchHangingSwaySetup.Variant2Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                File.Delete(XenoarchHangingSwaySetup.Variant2Trigger);
+                XenoarchHangingSwaySetup.RunVariant2Setup();
+            }
             if (File.Exists(XenoarchHeldToolsSetup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 File.Delete(XenoarchHeldToolsSetup.Trigger);

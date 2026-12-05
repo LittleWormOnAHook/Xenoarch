@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using DMI.Xenoarch.Audio;
 using DMI.Xenoarch.Core;
@@ -11,8 +11,9 @@ using UnityEngine.UIElements;
 namespace DMI.Xenoarch.UI
 {
     /// <summary>
-    /// Full-backpack prompt (t303u): Send to ship (remote) or stash in a nearby shuttle / rover, in the same terminal style.
-    /// While open, further overflow is queued so digging strokes do not stack windows.
+    /// Full-backpack handling (t303u): leftovers AUTO-route into a nearby shuttle / rover that has room (seated vehicle first, then the closer
+    /// one, then the shuttle; toast tells the player; t1125s4923). Only what no vehicle can take reaches the prompt: Send to ship (remote), in the same
+    /// terminal style. While open, further overflow is queued so digging strokes do not stack windows.
     /// </summary>
     public sealed class OverflowPrompt : MonoBehaviour
     {
@@ -42,19 +43,38 @@ namespace DMI.Xenoarch.UI
         public static void Offer(ItemStack leftover, string context, Action<int> onSent, Action onCancel = null)
         {
             if (leftover == null || leftover.IsEmpty) return;
+            var rest = leftover.Clone();
+            int auto = VehicleCargo.AutoRoute(rest, out var where);
+            if (auto > 0)
+            {
+                var s0 = XenoarchRuntime.Session;
+                string nm = s0 != null && s0.Items.TryGetItem(rest.itemId, out var d0) && d0 != null ? d0.DisplayNameOrId : rest.itemId;
+                Toast.Show($"Pack full: sent {nm}{(auto > 1 ? $" x{auto}" : "")} to the {where}.");
+                onSent?.Invoke(auto);
+                rest.count -= auto;
+                if (rest.IsEmpty || !string.IsNullOrEmpty(rest.instanceId)) return;
+            }
             if (_i == null)
             {
                 var go = new GameObject("Xenoarch Overflow Prompt");
                 DontDestroyOnLoad(go);
                 _i = go.AddComponent<OverflowPrompt>();
             }
-            _i.Enqueue(leftover.Clone(), context, onSent, onCancel, null);
+            _i.Enqueue(rest, context, onSent, onCancel, null);
         }
 
         /// <summary>Same prompt, but the caller performs the send (e.g. recover an artifact straight into the dest).</summary>
-        public static void OfferRoute(ItemStack visual, string context, Action<VehicleCargo.CargoDest> onRoute, Action onCancel = null)
+        /// <param name="fits">Optional extra test on a candidate vehicle hold (e.g. a whole loot cache has to fit). Returns true when the offer was auto-routed to a vehicle (no prompt shown).</param>
+        public static bool OfferRoute(ItemStack visual, string context, Action<VehicleCargo.CargoDest> onRoute, Action onCancel = null, Func<InventoryModel, bool> fits = null)
         {
-            if (visual == null || visual.IsEmpty || onRoute == null) return;
+            if (visual == null || visual.IsEmpty || onRoute == null) return false;
+            var auto = VehicleCargo.AutoDest(visual, fits);
+            if (auto != null)
+            {
+                Toast.Show($"Pack full: sending it to the {auto.Id}.");
+                onRoute(auto);
+                return true;
+            }
             if (_i == null)
             {
                 var go = new GameObject("Xenoarch Overflow Prompt");
@@ -62,6 +82,7 @@ namespace DMI.Xenoarch.UI
                 _i = go.AddComponent<OverflowPrompt>();
             }
             _i.Enqueue(visual.Clone(), context, null, onCancel, onRoute);
+            return false;
         }
 
         public static void OfferWorld(string itemId, int count, string originBody, string originSite, string context, Action<int> onSent, Action onCancel = null)
@@ -179,12 +200,12 @@ namespace DMI.Xenoarch.UI
             var dests = VehicleCargo.Destinations(p.Stack);
             if (dests.Count == 0)
             {
-                var w = new Label("Ship storage is full, and no shuttle or rover is nearby. Drop or destroy something first.");
+                var w = new Label("Ship storage is full, and no shuttle or rover with room is nearby. Drop or destroy something first.");
                 w.AddToClassList("xa-term__warn"); w.style.whiteSpace = WhiteSpace.Normal; panel.Add(w);
             }
             else
             {
-                var hint = new Label("Send this find to the ship, or stash it in a nearby vehicle.");
+                var hint = new Label(VehicleCargo.NearbyVehicles(p.Stack).Count > 0 ? "Send this find to the ship, or stash it in a nearby vehicle." : "No nearby vehicle has room. Send this find to the ship.");
                 hint.AddToClassList("xa-term__dim"); hint.style.whiteSpace = WhiteSpace.Normal; panel.Add(hint);
                 foreach (var d in dests)
                 {

@@ -5,7 +5,7 @@ Shader "Xenoarch/Lit Detail Full"
     Properties
     {
         // Specular vs Metallic workflow
-        _WorkflowMode("WorkflowMode", Float) = 1.0
+        [Enum(Specular,0,Metallic,1)] _WorkflowMode("Workflow Mode", Float) = 1.0
 
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
@@ -13,34 +13,34 @@ Shader "Xenoarch/Lit Detail Full"
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 0.5
-        _SmoothnessTextureChannel("Smoothness texture channel", Float) = 0
+        [Enum(Metallic Alpha,0,Albedo Alpha,1)] _SmoothnessTextureChannel("Smoothness Source", Float) = 0
 
         _Metallic("Metallic", Range(0.0, 1.0)) = 0.0
-        _MetallicGlossMap("Metallic", 2D) = "white" {}
+        _MetallicGlossMap("Metallic Map (R metal, A smoothness)", 2D) = "white" {}
 
-        _SpecColor("Specular", Color) = (0.2, 0.2, 0.2)
-        _SpecGlossMap("Specular", 2D) = "white" {}
+        _SpecColor("Specular Color", Color) = (0.2, 0.2, 0.2)
+        _SpecGlossMap("Specular Map", 2D) = "white" {}
 
         [ToggleOff] _SpecularHighlights("Specular Highlights", Float) = 1.0
         [ToggleOff] _EnvironmentReflections("Environment Reflections", Float) = 1.0
 
-        _BumpScale("Scale", Float) = 1.0
+        _BumpScale("Normal Scale", Float) = 1.0
         _BumpMap("Normal Map", 2D) = "bump" {}
 
-        _Parallax("Scale", Range(0.005, 0.08)) = 0.005
+        _Parallax("Height Scale", Range(0.005, 0.08)) = 0.005
         _ParallaxMap("Height Map", 2D) = "black" {}
 
-        _OcclusionStrength("Strength", Range(0.0, 1.0)) = 1.0
-        _OcclusionMap("Occlusion", 2D) = "white" {}
+        _OcclusionStrength("Occlusion Strength", Range(0.0, 1.0)) = 1.0
+        _OcclusionMap("Occlusion Map (G)", 2D) = "white" {}
 
-        [HDR] _EmissionColor("Color", Color) = (0,0,0)
-        _EmissionMap("Emission", 2D) = "white" {}
+        [HDR] _EmissionColor("Emission Color", Color) = (0,0,0)
+        _EmissionMap("Emission Map", 2D) = "white" {}
 
         _DetailMask("Detail Mask", 2D) = "white" {}
-        _DetailAlbedoMapScale("Scale", Range(0.0, 2.0)) = 1.0
+        _DetailAlbedoMapScale("Detail Albedo Scale", Range(0.0, 2.0)) = 1.0
         _DetailAlbedoMap("Detail Albedo x2", 2D) = "linearGrey" {}
-        _DetailNormalMapScale("Scale", Range(0.0, 2.0)) = 1.0
-        [Normal] _DetailNormalMap("Normal Map", 2D) = "bump" {}
+        _DetailNormalMapScale("Detail Normal Scale", Range(0.0, 2.0)) = 1.0
+        [Normal] _DetailNormalMap("Detail Normal Map", 2D) = "bump" {}
 
         [Header(Xenoarch full detail layer)]
         _XDetailMaskMap("Detail Mask Map (R metal, G AO, B mask, A smoothness)", 2D) = "white" {}
@@ -88,10 +88,10 @@ Shader "Xenoarch/Lit Detail Full"
         [HideInInspector] _ClearCoatSmoothness("_ClearCoatSmoothness", Float) = 0.0
 
         // Blending state
-        _Surface("__surface", Float) = 0.0
-        _Blend("__blend", Float) = 0.0
-        _Cull("__cull", Float) = 2.0
-        [ToggleUI] _AlphaClip("__clip", Float) = 0.0
+        [Enum(Opaque,0,Transparent,1)] _Surface("Surface Type", Float) = 0.0
+        [Enum(Alpha,0,Premultiply,1,Additive,2,Multiply,3)] _Blend("Blending Mode (Transparent only)", Float) = 0.0
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Render Face (Cull)", Float) = 2.0
+        [ToggleUI] _AlphaClip("Alpha Clip (uses Alpha Cutoff)", Float) = 0.0
         [HideInInspector] _SrcBlend("__src", Float) = 1.0
         [HideInInspector] _DstBlend("__dst", Float) = 0.0
         [HideInInspector] _SrcBlendAlpha("__srcA", Float) = 1.0
@@ -577,5 +577,6 @@ Shader "Xenoarch/Lit Detail Full"
     }
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
-    // Default inspector (URP Lit GUI would hide the extra detail properties). Set keywords on the material.
+    // Custom inspector: default property list + keyword sync (emission, maps, detail, surface type...) that only runs when a related property is edited.
+    CustomEditor "DMI.Xenoarch.EditorTools.Art.XenoarchLitDetailFullGUI"
 }

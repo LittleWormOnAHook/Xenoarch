@@ -1,0 +1,280 @@
+using System.Collections;
+using System.Collections.Generic;
+using DMI.Xenoarch.Interaction;
+using DMI.Xenoarch.UI;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace DMI.Xenoarch.Ship
+{
+    /// <summary>
+    /// Runtime hookup for Phase 1 console pop-ups. Finds lift consoles, the Communication Terminal,
+    /// and the two bridge side stations by name under the loaded ship — no prefab or scene edits.
+    /// </summary>
+    public sealed class ShipConsoleBootstrap : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (FindAnyObjectByType<ShipConsoleBootstrap>() != null) return;
+            var go = new GameObject("[Xenoarch] Ship consoles");
+            DontDestroyOnLoad(go);
+            go.AddComponent<ShipConsoleBootstrap>();
+            go.AddComponent<ConsolePopup>();
+        }
+
+        void OnEnable() => SceneManager.sceneLoaded += OnLoaded;
+        void OnDisable() => SceneManager.sceneLoaded -= OnLoaded;
+        void Start() => StartCoroutine(Later());
+        void OnLoaded(Scene s, LoadSceneMode m) => StartCoroutine(Later());
+
+        IEnumerator Later()
+        {
+            yield return null; // directors / collider bootstrap first frame
+            yield return null;
+            Hookup();
+            InteractableColliderBootstrap.FixAll();
+        }
+
+        void Hookup()
+        {
+            var lift = FindAnyObjectByType<ShuttleLift>();
+            HookLift("Up Console", "console.lift.up", lift);
+            HookLift("Down Console", "console.lift.down", lift);
+            var down2 = FindNamed("Down Console (2)", true);
+            var down1 = FindNamed("Down Console (1)", true);
+            if (down2 != null)
+            {
+                HookLift(down2, "console.lift.down2", lift);
+                if (down1 != null && (down1.position - down2.position).sqrMagnitude < 0.15f * 0.15f)
+                    Debug.Log("[Xenoarch] Ship consoles: skipped colocated 'Down Console (1)' (same pose as '(2)').");
+                else if (down1 != null)
+                    HookLift(down1, "console.lift.down1", lift);
+            }
+            else if (down1 != null)
+                HookLift(down1, "console.lift.down1", lift);
+
+            HookComms();
+            HookBridgeStations();
+            HookEngineeringHub();
+            DisableOldRefiner();
+            DisableTestRingLab();
+        }
+
+        void HookLift(string name, string panelId, ShuttleLift lift)
+        {
+            var t = FindNamed(name, true);
+            if (t != null) HookLift(t, panelId, lift);
+            else Debug.Log("[Xenoarch] Ship consoles: no '" + name + "' in this scene.");
+        }
+
+        void HookLift(Transform t, string panelId, ShuttleLift lift)
+        {
+            if (t.GetComponent<ShipConsole>() != null) return;
+            var sc = t.gameObject.AddComponent<ShipConsole>();
+            sc.kind = ConsoleKind.LiftSystems;
+            sc.panelId = panelId;
+            sc.title = "Lift  /  Systems";
+            sc.lift = lift != null ? lift : t.GetComponent<ShuttleLiftConsole>()?.lift;
+            Debug.Log($"[Xenoarch] Ship consoles: hooked lift '{t.name}' as {panelId}.");
+        }
+
+        void HookComms()
+        {
+            var t = FindNamed("Communication Terminal", true);
+            if (t == null)
+            {
+                Debug.LogWarning("[Xenoarch] Ship consoles: Communication Terminal was not found; Comms pop-up was not hooked up.");
+                return;
+            }
+            if (!t.gameObject.activeSelf)
+            {
+                t.gameObject.SetActive(true);
+                Debug.Log("[Xenoarch] Ship consoles: enabled Communication Terminal at runtime (the prefab instance is inactive; the prefab/scene was not edited).");
+            }
+            if (t.GetComponent<ShipConsole>() != null) return;
+            var sc = t.gameObject.AddComponent<ShipConsole>();
+            sc.kind = ConsoleKind.Comms;
+            sc.panelId = "console.comms";
+            sc.title = "Comms  /  Traffic";
+            var use = t.gameObject.AddComponent<ShipConsoleUse>();
+            use.console = sc;
+            Debug.Log("[Xenoarch] Ship consoles: hooked Communication Terminal.");
+        }
+
+        void HookBridgeStations()
+        {
+            var found = new List<Transform>();
+            foreach (var t in AllTransforms(true))
+                if (t.name == "P_Cockpit_Tech_03_Rev_B") found.Add(t);
+            if (found.Count == 0)
+            {
+                Debug.Log("[Xenoarch] Ship consoles: no bridge side stations (P_Cockpit_Tech_03_Rev_B) in this scene.");
+                return;
+            }
+            var origin = ShipOrigin(found[0]);
+            found.Sort((a, b) => LocalX(a, origin).CompareTo(LocalX(b, origin)));
+            // Negative / smaller local X is port on Mark_1 (x ≈ −6 / +6).
+            if (found.Count == 1)
+            {
+                bool port = LocalX(found[0], origin) < 0f;
+                HookBridge(found[0], port);
+                return;
+            }
+            HookBridge(found[0], true);
+            HookBridge(found[found.Count - 1], false);
+            if (found.Count > 2)
+                Debug.LogWarning($"[Xenoarch] Ship consoles: found {found.Count} P_Cockpit_Tech_03_Rev_B objects; hooked the leftmost as port and the rightmost as starboard.");
+        }
+
+        void HookBridge(Transform t, bool port)
+        {
+            if (t.GetComponent<ShipConsole>() != null) return;
+            var sc = t.gameObject.AddComponent<ShipConsole>();
+            sc.kind = ConsoleKind.BridgeStation;
+            sc.panelId = port ? "console.bridge.port" : "console.bridge.starboard";
+            sc.title = "Bridge Station";
+            sc.port = port;
+            var use = t.gameObject.AddComponent<ShipConsoleUse>();
+            use.console = sc;
+            Debug.Log($"[Xenoarch] Ship consoles: hooked bridge {(port ? "port" : "starboard")} station '{t.name}' as {sc.panelId}.");
+        }
+
+        void HookEngineeringHub()
+        {
+            RestoreNavTable();
+            var table = FindEngineeringTable();
+            if (table == null)
+            {
+                Debug.Log("[Xenoarch] Engineering Hub: no P_Holo_Table_02 in this scene.");
+                return;
+            }
+            if (table.GetComponent<EngineeringHubWindow>() == null)
+            {
+                table.gameObject.AddComponent<EngineeringHubWindow>();
+                Debug.Log($"[Xenoarch] Engineering Hub: hooked '{PathOf(table)}' (prompt: Use Engineering Hub). P_Holo_Table_04 remains the Navigation table.");
+            }
+        }
+
+        /// <summary>
+        /// P_Holo_Table_04 is the Navigation table. If an earlier hook added a hub volume
+        /// there or shrank the globe collider, undo it at runtime (prefab/scene untouched).
+        /// </summary>
+        void RestoreNavTable()
+        {
+            foreach (var hub in Object.FindObjectsByType<EngineeringHubWindow>(FindObjectsInactive.Include))
+            {
+                if (hub == null) continue;
+                if (InNamed(hub.transform, "P_Holo_Table_02") && !InNamed(hub.transform, "Mark_1_Fake")) continue;
+                Debug.Log($"[Xenoarch] Engineering Hub: removed hub volume from '{PathOf(hub.transform)}' so Navigation on P_Holo_Table_04 is unchanged.");
+                Object.Destroy(hub);
+            }
+        }
+
+
+        /// <summary>
+        /// The engineering table is the walkable ship's <c>P_Holo_Table_02</c>
+        /// (Mark_1_StandMode / _Props / P_Holo_Table_02). Skip the inactive Mark_1_Fake
+        /// look-alike (t776 / t1117) and never hook the Navigation table P_Holo_Table_04.
+        /// </summary>
+        static Transform FindEngineeringTable()
+        {
+            Transform stand = null, any = null;
+            foreach (var t in AllTransforms(true))
+            {
+                if (t.name != "P_Holo_Table_02") continue;
+                if (InNamed(t, "Mark_1_Fake")) continue;
+                if (InNamed(t, "P_Holo_Table_04")) continue;
+                if (InNamed(t, "Mark_1_StandMode")) { stand = t; break; }
+                any ??= t;
+            }
+            return stand != null ? stand : any;
+        }
+
+        void DisableOldRefiner()
+        {
+            int n = 0;
+            foreach (var r in Object.FindObjectsByType<RefinerTerminal>(FindObjectsInactive.Include))
+            {
+                if (r == null || r.PanelHosted) continue;
+                if (r.GetComponentInParent<EngineeringHubWindow>() != null) continue;
+                if (r.gameObject.name != "Refiner" && !InNamed(r.transform, "P_Interior_Room_01")) continue;
+                if (r.gameObject.activeSelf)
+                {
+                    r.gameObject.SetActive(false);
+                    n++;
+                    Debug.Log($"[Xenoarch] Engineering Hub: disabled old Refiner at '{PathOf(r.transform)}' (runtime only).");
+                }
+                else if (r.enabled)
+                {
+                    r.enabled = false;
+                    n++;
+                }
+            }
+            if (n == 0) Debug.Log("[Xenoarch] Engineering Hub: no active reactor-room Refiner to disable.");
+        }
+
+        void DisableTestRingLab()
+        {
+            int n = 0;
+            foreach (var lab in Object.FindObjectsByType<ResearchTerminal>(FindObjectsInactive.Include))
+            {
+                if (lab == null || lab.PanelHosted) continue;
+                if (lab.GetComponentInParent<EngineeringHubWindow>() != null) continue;
+                if (!InNamed(lab.transform, "InteractionTestRing") && lab.gameObject.name != "Research Laboratory") continue;
+                if (!lab.gameObject.activeSelf) continue;
+                lab.gameObject.SetActive(false);
+                n++;
+                Debug.Log($"[Xenoarch] Engineering Hub: disabled '{PathOf(lab.transform)}' (runtime only; scene was not edited).");
+            }
+            if (n == 0) Debug.Log("[Xenoarch] Engineering Hub: no active test-ring Research Laboratory to disable.");
+        }
+
+        static bool InNamed(Transform t, string namePart)
+        {
+            for (var p = t; p != null; p = p.parent)
+                if (p.name != null && p.name.IndexOf(namePart, System.StringComparison.Ordinal) >= 0)
+                    return true;
+            return false;
+        }
+
+        static string PathOf(Transform t)
+        {
+            var s = t.name;
+            for (var p = t.parent; p != null; p = p.parent) s = p.name + "/" + s;
+            return s;
+        }
+
+                static float LocalX(Transform t, Transform origin)
+        {
+            if (origin == null) return t.position.x;
+            return origin.InverseTransformPoint(t.position).x;
+        }
+
+        static Transform ShipOrigin(Transform hint)
+        {
+            var named = FindNamed("Mark_1_StandMode", true) ?? FindNamed("Spaceship_Constellation_Body_1", true);
+            if (named != null) return named;
+            return hint != null ? hint.root : null;
+        }
+
+        static Transform FindNamed(string name, bool inactive)
+        {
+            foreach (var t in AllTransforms(inactive))
+                if (t.name == name) return t;
+            return null;
+        }
+
+        static IEnumerable<Transform> AllTransforms(bool inactive)
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var s = SceneManager.GetSceneAt(i);
+                if (!s.isLoaded) continue;
+                foreach (var root in s.GetRootGameObjects())
+                    foreach (var t in root.GetComponentsInChildren<Transform>(inactive))
+                        yield return t;
+            }
+        }
+    }
+}

@@ -21,8 +21,9 @@ namespace DMI.Xenoarch.Ship
     /// lets go of the helm (before the player can stand or walk).
     /// <list type="bullet">
     /// <item><b>3P chase camera</b> (the interior camera draws nothing in 3P, but the cabin's renderers, shadow casters, lights
-    /// and prop scripts still sit in the culling / shadow / light lists): every ship renderer, light, reflection probe and
-    /// listed prop script is switched off (<c>Renderer.forceRenderingOff</c>, <c>Light.enabled</c>, <c>Behaviour.enabled</c>).</item>
+    /// and prop scripts still sit in the culling / shadow / light lists): every ship renderer, light and
+    /// listed prop script is switched off (<c>Renderer.forceRenderingOff</c>, <c>Light.enabled</c>, <c>Behaviour.enabled</c>).
+    /// Baked reflection probes on the live ship are left alone (toggling them from the render loop crashed Unity after the Ship_Starter bake).</item>
     /// <item><b>1P cockpit</b>: exterior renderers stay. Interior renderers are kept only when the seat camera can see them: a
     /// one-off line-of-sight pass from the seat eye (bounds sample points, <c>Physics.RaycastNonAlloc</c>, spread over frames)
     /// plus a view-angle test, with manual keep / hide lists. Lights that cannot touch a kept renderer are switched off.</item>
@@ -55,7 +56,9 @@ namespace DMI.Xenoarch.Ship
         public bool thirdPersonHideAll = true;
         [Tooltip("3P: also switch off every light under the ship.")]
         public bool thirdPersonDisableLights = true;
-        [Tooltip("3P: switch off reflection probes under the ship (none on Mark_1 today).")]
+        // Kept for Studio, but ignored at runtime. Mark_1 has a baked probe after the Ship_Starter bake;
+        // disabling it from OnBeginContext (inside TickRealtimeProbes) crashed Unity. The 3P copy is made probe-free at clone time.
+        [Tooltip("Ignored at runtime. Never toggle the live ship's baked reflection probes (Mark_1 has one after the Ship_Starter bake; disabling it from the render loop crashed Unity). The 3P exterior copy strips its cloned probe at spawn.")]
         public bool thirdPersonDisableProbes = true;
 
         [Header("Renderers: 1P cockpit view")]
@@ -495,7 +498,7 @@ namespace DMI.Xenoarch.Ship
                         DisableLight(l);
                     }
                 }
-                if (thirdPersonDisableProbes) for (int i = 0; i < c.probes.Count; i++) { var p = c.probes[i]; if (p != null && p.enabled) { p.enabled = false; _offP.Add(p); } }
+                // Do not toggle live-ship reflection probes (thirdPersonDisableProbes is ignored). See the field comment.
                 if (disableInteriorBehaviours) for (int i = 0; i < c.behaviours.Count; i++) DisableBehaviour(c.behaviours[i]);
             }
             else
@@ -594,6 +597,7 @@ namespace DMI.Xenoarch.Ship
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < _hiddenR.Count; i++) if (_hiddenR[i] != null) _hiddenR[i].forceRenderingOff = false;
             for (int i = 0; i < _offL.Count; i++) if (_offL[i] != null) _offL[i].enabled = true;
+            // Safety only: ApplyRender no longer disables probes, so _offP stays empty.
             for (int i = 0; i < _offP.Count; i++) if (_offP[i] != null) _offP[i].enabled = true;
             for (int i = 0; i < _offB.Count; i++) if (_offB[i] != null) _offB[i].enabled = true;
             int r = _hiddenR.Count, l = _offL.Count;

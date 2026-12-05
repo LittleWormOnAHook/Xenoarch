@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using DMI.Xenoarch.Artifacts;
 using DMI.Xenoarch.Inventory;
@@ -116,7 +116,7 @@ namespace DMI.Xenoarch.Economy
             if (Session.Inventory.Add(s.itemId, 1) > 0)
             {
                 var stock = s; var def = d;
-                OverflowPrompt.OfferRoute(new ItemStack(stock.itemId, 1),
+                bool routed = OverflowPrompt.OfferRoute(new ItemStack(stock.itemId, 1),
                     "Backpack is full. Send this purchase to the ship, or stash it in a nearby shuttle or rover.",
                     dest =>
                     {
@@ -127,7 +127,7 @@ namespace DMI.Xenoarch.Economy
                         Toast.Show($"Bought {def.DisplayNameOrId} for {stock.price} cr. Sent to the {(dest.Id == "ship" ? "ship" : dest.Id)}.");
                         Refresh();
                     });
-                _message = "Backpack full.";
+                _message = routed ? "Backpack full: sent to a nearby vehicle." : "Backpack full.";
                 Refresh();
                 return;
             }

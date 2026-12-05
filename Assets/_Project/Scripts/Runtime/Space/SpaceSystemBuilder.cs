@@ -420,6 +420,10 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Bounds centre of the ship model in its root's local space, and its radius (m).</summary>
         public Vector3 ShipModelCenter { get; private set; }
         public float ShipModelRadius { get; private set; } = 10f;
+        /// <summary>Visible exterior-hull centre / radius (m), measured after cabin strip. The chase camera uses these
+        /// so a stale or inflated full-prefab bounds cannot park the ship in a distant corner of the frame.</summary>
+        public Vector3 ShipViewCenter { get; private set; }
+        public float ShipViewRadius { get; private set; } = 10f;
         /// <summary>Distance (m) from the ship root down to the model's belly, and its half width (F3).</summary>
         public float ShipModelBottom { get; private set; } = 5f;
         public float ShipModelHalfWidth { get; private set; } = 10f;
@@ -450,12 +454,12 @@ namespace DMI.Xenoarch.SpaceFlight
             var inst = SpawnPrefab(prefab, visual.transform, Vector3.zero, Quaternion.Euler(0f, modelYaw, 0f),
                 modelScale, StripScripts.All, stripColliders: true);
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var b = MeasureBounds(inst);
+            var b = MeasureBounds(inst, meshOnly: true);
             if (prefab != s.cameras.thirdPersonShipPrefab && inst != null)
             {
                 // Shuttle: the Mark_2 mesh sits off its root (about -0.1, -5, -32 m); centre it so the craft turns about its middle.
                 inst.transform.localPosition -= root.transform.InverseTransformPoint(b.center);
-                b = MeasureBounds(inst);
+                b = MeasureBounds(inst, meshOnly: true);
             }
             ShipModelCenter = root.transform.InverseTransformPoint(b.center);
             ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
@@ -473,6 +477,9 @@ namespace DMI.Xenoarch.SpaceFlight
             // t1062u: AimNozzlesAft set Afterburner world rotations and left one pod tipped with FX firing straight up. Exhaust stays parented to each nozzle; ShuttleWings will drive the pods.
             if (shuttleCopy && s.shuttle.thrusterFx && s.shuttle.aimNozzlesAft) { /* neutralized: do not rotate nozzles independently */ }
             if (StripThirdPersonInterior) StripCabin(inst, fxName ?? (s.thrusters != null ? s.thrusters.nameContains : null), s.general.verboseLog);
+            // Always, including when StripCabin is skipped: the 3P copy must never carry a cloned baked probe.
+            StripReflectionProbes(inst, s.general.verboseLog);
+            ApplyVisibleHullBounds(inst, root.transform);
             // Leftover hull lights (Point Light 17/18 on the body, etc.) must not fill the additional-light shadow atlas; the sun is the shadow caster in space.
             if (inst != null)
             {
@@ -487,7 +494,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 ShuttleDashDisplays.Bind(root.transform);
             }
             root.SetActive(false);
-            if (s.general.verboseLog) Debug.Log($"[Space] 3P ship model {prefab.name}: radius {ShipModelRadius:0.#} m, centre {ShipModelCenter}");
+            Debug.Log($"[Space] 3P ship model {prefab.name}: landing radius {ShipModelRadius:0.#} m, view radius {ShipViewRadius:0.#} m, view centre {ShipViewCenter}, chase {ShipViewRadius * 1.3f:0.#}–{Mathf.Max(ShipViewRadius * 8f, 1f):0.#} m");
             return ShipModel;
         }
 
@@ -526,6 +533,29 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) if (r.gameObject.activeInHierarchy) keptR++;
             foreach (var l in inst.GetComponentsInChildren<Light>(true)) if (l.gameObject.activeInHierarchy) keptL++;
             if (log || roots > 0) Debug.Log($"[Space] 3P ship copy: stripped {roots} cabin root(s), {renderers} renderer(s), {lights} light(s); exterior keeps {keptR} renderer(s), {keptL} light(s).");
+            StripReflectionProbes(inst, log);
+        }
+
+        /// <summary>
+        /// The 3P / mothership copies are exterior views. A cloned baked <see cref="ReflectionProbe"/> can crash
+        /// Unity when <c>TickRealtimeProbes</c> runs against a probe list that just changed. Strip at clone time
+        /// (LateUpdate / spawn), never from a render callback, and use DestroyImmediate so the probe is gone
+        /// before this frame renders.
+        /// </summary>
+        public static void StripReflectionProbes(GameObject inst, bool log)
+        {
+            if (inst == null) return;
+            var probes = inst.GetComponentsInChildren<ReflectionProbe>(true);
+            int n = 0;
+            for (int i = 0; i < probes.Length; i++)
+            {
+                var p = probes[i];
+                if (p == null) continue;
+                p.enabled = false;
+                Object.DestroyImmediate(p);
+                n++;
+            }
+            if (n > 0) Debug.Log($"[Space] 3P ship copy: removed {n} reflection probe(s).");
         }
 
         static bool HasDescendantNamed(Transform root, string part)
@@ -540,6 +570,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (ShipModel != null) Destroy(ShipModel.gameObject);
             ShipModel = null; _shipVisual = null; _shipInst = null;
             ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
+            ShipViewCenter = Vector3.zero; ShipViewRadius = 10f;
         }
 
         public void ShowShipModel(bool show) { if (ShipModel != null && ShipModel.gameObject.activeSelf != show) ShipModel.gameObject.SetActive(show); }
@@ -679,13 +710,58 @@ namespace DMI.Xenoarch.SpaceFlight
         static Quaternion RandomRotation(System.Random rng) =>
             Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f);
 
-        static Bounds MeasureBounds(GameObject go)
+        static Bounds MeasureBounds(GameObject go, bool meshOnly = false, bool activeOnly = false)
         {
             var b = new Bounds(go != null ? go.transform.position : Vector3.zero, Vector3.zero);
             if (go == null) return b;
             bool any = false;
-            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) { if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (activeOnly && (!r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy)) continue;
+                if (meshOnly && r is not MeshRenderer && r is not SkinnedMeshRenderer) continue;
+                var wb = WorldBoundsFromLocal(r);
+                if (!any) { b = wb; any = true; }
+                else b.Encapsulate(wb);
+            }
             return b;
+        }
+
+        /// <summary>World AABB from <see cref="Renderer.localBounds"/>, so a stale world <c>bounds</c> cache
+        /// (inactive particles, unflushed transforms) cannot stretch the box to the origin and throw the chase camera far away.</summary>
+        static Bounds WorldBoundsFromLocal(Renderer r)
+        {
+            var lb = r.localBounds;
+            var t = r.transform;
+            var c = t.TransformPoint(lb.center);
+            var e = lb.extents;
+            var ax = t.TransformVector(e.x, 0f, 0f);
+            var ay = t.TransformVector(0f, e.y, 0f);
+            var az = t.TransformVector(0f, 0f, e.z);
+            var we = new Vector3(
+                Mathf.Abs(ax.x) + Mathf.Abs(ay.x) + Mathf.Abs(az.x),
+                Mathf.Abs(ax.y) + Mathf.Abs(ay.y) + Mathf.Abs(az.y),
+                Mathf.Abs(ax.z) + Mathf.Abs(ay.z) + Mathf.Abs(az.z));
+            return new Bounds(c, we * 2f);
+        }
+
+        void ApplyVisibleHullBounds(GameObject inst, Transform root)
+        {
+            if (inst == null || root == null)
+            {
+                ShipViewCenter = ShipModelCenter;
+                ShipViewRadius = ShipModelRadius;
+                return;
+            }
+            var b = MeasureBounds(inst, meshOnly: true, activeOnly: true);
+            if (b.size.sqrMagnitude < 0.01f)
+            {
+                ShipViewCenter = ShipModelCenter;
+                ShipViewRadius = ShipModelRadius;
+                return;
+            }
+            ShipViewCenter = root.InverseTransformPoint(b.center);
+            ShipViewRadius = Mathf.Max(1f, b.extents.magnitude);
         }
 
         static Material BodyMaterial(Color c)

@@ -80,6 +80,7 @@ namespace DMI.Xenoarch.Ship
             public int originalLayer;
             public Material instance;
             public RenderTexture rt;
+            public ScreenMatte.State matte = new ScreenMatte.State();
             public PanelSettings panelSettings;
             public UIDocument doc;
             public VisualElement root;
@@ -111,7 +112,11 @@ namespace DMI.Xenoarch.Ship
         [Tooltip("Seconds between screen updates while an FTL jump is running (the progress bar and clock need to feel live).")]
         [Range(0.05f, 10f)] public float liveRefreshSeconds = 0.25f;
 
+        [Tooltip("Live screens are pure emissive displays: no gloss, no probe reflection, no shadows. Stops lighting changes from shimmering across the picture. Untick to A/B test.")]
+        public bool matteScreens = true;
+
         ScreenFace _left, _right;
+        bool _matteSeen = true;
         ScreenViewWindow _view;
         float _nextIdleRepaint;
         bool _bound, _wasActive;
@@ -172,6 +177,12 @@ namespace DMI.Xenoarch.Ship
         void Update()
         {
             if (!_bound) return;
+            if (_matteSeen != matteScreens)
+            {
+                _matteSeen = matteScreens;
+                if (_left != null) ScreenMatte.Set(_left.matte, _left.instance, _left.renderer, matteScreens);
+                if (_right != null) ScreenMatte.Set(_right.matte, _right.instance, _right.renderer, matteScreens);
+            }
             bool ftl = ShipFtlSequence.Active != null && ShipFtlSequence.Active.Running;
             // Someone is at the helm (or the screen window is open) and the interior is rendered: only then do the screens matter.
             bool culled = ShipPocketInterior.IsCulled;
@@ -327,6 +338,7 @@ namespace DMI.Xenoarch.Ship
             ApplyScreenMapping(face);
             r.sharedMaterial = face.instance;
             AtlasScreenRegion.YieldToLive(r);
+            ScreenMatte.Set(face.matte, face.instance, r, matteScreens);
             return face;
         }
 
@@ -510,6 +522,7 @@ namespace DMI.Xenoarch.Ship
             if (face == null) return;
             if (face.renderer != null)
             {
+                ScreenMatte.Set(face.matte, null, face.renderer, false);
                 if (face.original != null) face.renderer.sharedMaterial = face.original;
                 AtlasScreenRegion.RestoreFromLive(face.renderer);
                 face.renderer.gameObject.layer = face.originalLayer;

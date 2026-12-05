@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -524,10 +524,12 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Max extra local-X tilt (deg) when flying forward. 90 tips the exhaust aft of the real nose. Landed / hover is 0 (vertical).")] [Range(0f, 90f)] public float wingForwardMaxDeg = 90f;
             [Tooltip("Max extra local-X tilt (deg) the other way when going backward (lower than forward, because reverse is slower).")] [Range(0f, 90f)] public float wingReverseMaxDeg = 45f;
             [Tooltip("Max opposite-pod tilt (deg) added while rolling with Q/E, as if the pods are helping the roll.")] [Range(0f, 90f)] public float wingRollMaxDeg = 30f;
+            [Tooltip("Max opposite-pod twist (deg) added while yawing with A/D. Smaller than the roll split so a turn just twists them a little.")] [Range(0f, 90f)] public float wingYawMaxDeg = 20f;
             [Tooltip("How quickly the pods follow the target angle (higher is snappier).")] [Range(0.5f, 30f)] public float wingFollowRate = 8f;
-            [Tooltip("Forward/vertical speed (m/s) at which the pods reach their max tilt. Below this they ease toward vertical.")] [Range(0.5f, 80f)] public float wingSpeedRef = 12f;
-            [Tooltip("+1 = positive local X tips exhaust aft of the real nose when going forward. Flip if the 180 yaw makes them go the wrong way.")] [Range(-1f, 1f)] public float wingPitchSign = 1f;
-            [Tooltip("+1 = left pod +tilt / right pod -tilt for a positive roll. Flip if Q/E looks backwards.")] [Range(-1f, 1f)] public float wingRollSign = 1f;
+            [Tooltip("Forward speed (m/s) at which recall / refuel copies reach their max tilt. The flown shuttle uses W/S thrust instead. Vertical motion does not pitch the pods.")] [Range(0.5f, 80f)] public float wingSpeedRef = 12f;
+            [Tooltip("+1 keeps the bind-time measured sign (W tips exhaust aft, S tips it forward). -1 flips that measurement.")] [Range(-1f, 1f)] public float wingPitchSign = 1f;
+            [Tooltip("+1 = left pod +tilt / right pod -tilt for a positive Q/E roll. Flip if Q/E looks backwards.")] [Range(-1f, 1f)] public float wingRollSign = 1f;
+            [Tooltip("+1 = left pod +tilt / right pod -tilt for a positive A/D yaw (D = turn right). Flip if A/D looks backwards.")] [Range(-1f, 1f)] public float wingYawSign = 1f;
 
             [Header("Shuttle ion drive (the ship's ion section is untouched)")]
             [Tooltip("Shuttle ion profile (starts equal to the ship's code defaults; fuel per minute 0 = the shuttle never burns the mothership's fuel).")]

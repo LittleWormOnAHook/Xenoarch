@@ -30,7 +30,9 @@ namespace DMI.Xenoarch.UI
 
         VisualElement _root, _crosshair, _prompt, _holdTrack, _holdFill, _strip, _bottom;
         VisualElement _helmetLeft, _helmetRight, _helmetLeftStrip, _helmetRightStrip;
-        Label _promptText, _hints, _helmetHints;
+        VisualElement _keyWrap;
+        HoldRing _holdRing;
+        Label _promptText, _hints, _helmetHints, _holdHint;
         InventoryModel _boundInventory; Hotbar _boundHotbar;
         bool _stripDirty = true;
         bool _helmetLayout;
@@ -48,6 +50,7 @@ namespace DMI.Xenoarch.UI
             _promptText = r.Q<Label>("prompt-text");
             _holdTrack = r.Q("hold-track");
             _holdFill = r.Q("hold-fill");
+            EnsureHoldPrompt(r);
             _strip = r.Q("inventory-strip");
             _bottom = r.Q("bottom");
             _hints = r.Q<Label>("hints");
@@ -123,7 +126,20 @@ namespace DMI.Xenoarch.UI
             XenoarchUI.Show(_crosshair, !Piloting);
             if (hasPrompt && _promptText != null) _promptText.text = prompt;
             float hold = targeted ? interactor.HoldProgress01 : 0f;
-            XenoarchUI.Show(_holdTrack, hold > 0f);
+            bool tapHold = targeted && interactor.Target is ITapHoldInteractable;
+            if (_holdRing != null)
+            {
+                _holdRing.style.display = tapHold ? DisplayStyle.Flex : DisplayStyle.None;
+                _holdRing.Progress = tapHold ? hold : 0f;
+            }
+            if (_holdHint != null)
+            {
+                var hint = tapHold && interactor.Target is ITapHoldInteractable th ? th.HoldHint : null;
+                _holdHint.text = hint ?? "";
+                XenoarchUI.Show(_holdHint, tapHold && !string.IsNullOrEmpty(hint));
+            }
+            // Linear bar is the fallback for other holds; lift consoles use the radial around E.
+            XenoarchUI.Show(_holdTrack, hold > 0f && !tapHold);
             if (_holdFill != null) _holdFill.style.width = Length.Percent(hold * 100f);
 
             bool helmet = HelmetHud.Visible;
@@ -307,6 +323,90 @@ namespace DMI.Xenoarch.UI
             }
             wrap.Add(cell);
             return wrap;
+        }
+
+        void EnsureHoldPrompt(VisualElement root)
+        {
+            var key = root.Q<Label>("prompt-key");
+            if (key == null || _holdRing != null) return;
+            var parent = key.parent;
+            if (parent == null) return;
+            int i = parent.IndexOf(key);
+            _keyWrap = new VisualElement { name = "prompt-key-wrap", pickingMode = PickingMode.Ignore };
+            _keyWrap.style.width = 52;
+            _keyWrap.style.height = 52;
+            _keyWrap.style.justifyContent = Justify.Center;
+            _keyWrap.style.alignItems = Align.Center;
+            _keyWrap.style.marginRight = 8;
+            _keyWrap.style.flexShrink = 0;
+            _holdRing = new HoldRing { name = "hold-ring", pickingMode = PickingMode.Ignore };
+            _holdRing.style.position = Position.Absolute;
+            _holdRing.style.left = 0;
+            _holdRing.style.top = 0;
+            _holdRing.style.right = 0;
+            _holdRing.style.bottom = 0;
+            _holdRing.style.display = DisplayStyle.None;
+            _keyWrap.Add(_holdRing);
+            parent.Insert(i, _keyWrap);
+            key.style.marginRight = 0;
+            _keyWrap.Add(key);
+
+            if (_promptText != null && _promptText.parent != null)
+            {
+                var textParent = _promptText.parent;
+                int ti = textParent.IndexOf(_promptText);
+                var col = new VisualElement { name = "prompt-text-col", pickingMode = PickingMode.Ignore };
+                col.style.flexDirection = FlexDirection.Column;
+                col.style.justifyContent = Justify.Center;
+                col.style.flexGrow = 1;
+                textParent.Insert(ti, col);
+                col.Add(_promptText);
+                _holdHint = new Label("") { name = "prompt-hold-hint", pickingMode = PickingMode.Ignore };
+                _holdHint.style.fontSize = 13;
+                _holdHint.style.color = new Color(255 / 255f, 209 / 255f, 69 / 255f);
+                _holdHint.style.marginTop = 2;
+                _holdHint.style.display = DisplayStyle.None;
+                col.Add(_holdHint);
+            }
+        }
+
+        /// <summary>Radial hold track drawn around the E key chip (lift consoles, 0.4 s).</summary>
+        sealed class HoldRing : VisualElement
+        {
+            float _p;
+            public float Progress
+            {
+                get => _p;
+                set { if (!Mathf.Approximately(_p, value)) { _p = value; MarkDirtyRepaint(); } }
+            }
+
+            public HoldRing()
+            {
+                generateVisualContent += OnGenerate;
+                pickingMode = PickingMode.Ignore;
+            }
+
+            void OnGenerate(MeshGenerationContext ctx)
+            {
+                var r = contentRect;
+                if (r.width < 4f || r.height < 4f) return;
+                var painter = ctx.painter2D;
+                var c = r.center;
+                float radius = Mathf.Min(r.width, r.height) * 0.5f - 3f;
+                painter.lineCap = LineCap.Butt;
+                painter.lineWidth = 4f;
+                painter.strokeColor = new Color(89 / 255f, 219 / 255f, 255 / 255f, 0.28f);
+                painter.BeginPath();
+                painter.Arc(c, radius, 0f, 360f);
+                painter.Stroke();
+                if (_p > 0.001f)
+                {
+                    painter.strokeColor = new Color(89 / 255f, 219 / 255f, 255 / 255f, 1f);
+                    painter.BeginPath();
+                    painter.Arc(c, radius, -90f, -90f + 360f * Mathf.Clamp01(_p));
+                    painter.Stroke();
+                }
+            }
         }
     }
 }

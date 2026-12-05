@@ -100,6 +100,7 @@ namespace DMI.Xenoarch.Ship
             public MeshFilter filter;
             public Material original, instance;
             public RenderTexture rt;
+            public ScreenMatte.State matte = new ScreenMatte.State();
             public PanelSettings panelSettings;
             public UIDocument doc;
             public VisualElement root;
@@ -111,6 +112,10 @@ namespace DMI.Xenoarch.Ship
         [Range(0.05f, 60f)] public float speedRefreshSeconds = 1f;
         [Tooltip("Seconds between galaxy-map updates (the map rotation steps at this rate). 5 s = calm, almost free.")]
         [Range(0.05f, 60f)] public float galaxyRefreshSeconds = 5f;
+
+        [Tooltip("Live screens are pure emissive displays: no gloss, no probe reflection, no shadows. Stops lighting changes from shimmering across the picture. Untick to A/B test.")]
+        public bool matteScreens = true;
+        bool _matteSeen = true;
 
         Face _speed, _gal;
         bool _speedBuilt, _galBuilt, _speedSeen, _galSeen;
@@ -143,6 +148,12 @@ namespace DMI.Xenoarch.Ship
                 }
             }
             float t = Time.unscaledTime;
+            if (_matteSeen != matteScreens)
+            {
+                _matteSeen = matteScreens;
+                if (_speed != null) ScreenMatte.Set(_speed.matte, _speed.instance, _speed.renderer, matteScreens);
+                if (_gal != null) ScreenMatte.Set(_gal.matte, _gal.instance, _gal.renderer, matteScreens);
+            }
             if (_speed != null && !_speedBuilt) TryBuildSpeed();
             if (_gal != null && !_galBuilt) TryBuildGalaxy();
             if (ShipPocketInterior.IsCulled) { _speedSeen = _galSeen = false; return; }
@@ -201,6 +212,7 @@ namespace DMI.Xenoarch.Ship
             if (f.instance.HasProperty(EmissionMapId)) ApplySt(f.instance, EmissionMapId, f.flipU, f.flipV);
             r.sharedMaterial = f.instance;
             AtlasScreenRegion.YieldToLive(r);
+            ScreenMatte.Set(f.matte, f.instance, r, matteScreens);
             Debug.Log($"[HelmScreen] {r.name} bound flipU={f.flipU} flipV={f.flipV}");
             return f;
         }
@@ -292,6 +304,7 @@ namespace DMI.Xenoarch.Ship
         static void Restore(Face f)
         {
             if (f == null) return;
+            if (f.renderer != null) ScreenMatte.Set(f.matte, null, f.renderer, false);
             if (f.renderer != null && f.original != null) f.renderer.sharedMaterial = f.original;
             if (f.renderer != null) AtlasScreenRegion.RestoreFromLive(f.renderer);
             if (f.instance != null) Destroy(f.instance);
