@@ -1,26 +1,37 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.Ship
 {
     /// <summary>
-    /// Keeps the ship's realtime spot / point shadows inside URP's 2048x2048 additional-light shadow atlas. Mark_1 ships with 7 Mixed
-    /// soft-shadow spots plus 1 Mixed shadowed point light (6 atlas slots), and URP answered by shrinking every shadow map
-    /// ("Reduced additional punctual light shadows resolution...", thousands of times per session). At runtime (no prefab / scene
-    /// edit) this keeps shadows on the strongest <see cref="MaxShadowedSpots"/> ship spot lights (the roof lights that define the
-    /// cabin look) and turns them off on the minor spots and on every shadowed ship point light. The sun / exterior shadows
-    /// (directional, not in the atlas) and the player's torch are untouched. Runtime instances only; nothing is saved.
+    /// Caps how many additional (spot / point) lights may cast realtime shadows at once, so URP does not shrink the
+    /// additional-light shadow atlas. The PC pipeline asset holds a 4096x4096 16-bit atlas (32 MB) with a High tier of
+    /// 512, which fits 64 slices — enough for the Mark_1 interior's worst case of 28 slices (10 soft spots + 3 soft
+    /// points x 6) even in the editor, before this budget runs. At play time this still turns shadows off on every
+    /// shadowed point light (6 atlas slots each) and keeps them only on the nearest / most important
+    /// <see cref="MaxShadowedSpots"/> spots (cabin roof lights, rover headlights, the player's helmet lamp). Directional
+    /// lights (the sun) are untouched. Runtime instances only; originals are restored when a light becomes a winner
+    /// again; nothing is saved to a prefab or scene.
     /// </summary>
     public sealed class ShipShadowBudget : MonoBehaviour
     {
-        /// <summary>Shadowed ship spot lights allowed to keep their shadows (one atlas slot each).</summary>
-        public const int MaxShadowedSpots = 4;
+        /// <summary>Shadowed spot lights allowed to keep their shadows (one atlas slot each).</summary>
+        public const int MaxShadowedSpots = 8;
 
         const string HostName = "[Xenoarch Ship Shadow Budget]";
+        const float RefreshInterval = 0.25f;
         static ShipShadowBudget s_instance;
+        static readonly Dictionary<int, LightShadows> s_original = new Dictionary<int, LightShadows>(64);
+        static readonly List<Cand> s_spots = new List<Cand>(64);
+        static int s_lastKeepHash;
+        static float s_next;
+
+        struct Cand
+        {
+            public Light light;
+            public float score;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -32,7 +43,14 @@ namespace DMI.Xenoarch.Ship
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_instance = null;
+        static void ResetStatics()
+        {
+            s_instance = null;
+            s_original.Clear();
+            s_spots.Clear();
+            s_lastKeepHash = 0;
+            s_next = 0f;
+        }
 
         void Awake()
         {
@@ -47,70 +65,104 @@ namespace DMI.Xenoarch.Ship
             if (s_instance == this) s_instance = null;
         }
 
-        void Start() => StartCoroutine(ApplyLater());
-        void OnLoaded(Scene s, LoadSceneMode m) => StartCoroutine(ApplyLater());
+        void Start() => Apply();
+        void OnLoaded(Scene s, LoadSceneMode m) { s_next = 0f; Apply(); }
 
-        // The ship may be placed by a director a moment after the scene loads: apply once next frame and again a few seconds later (idempotent).
-        IEnumerator ApplyLater()
+        void LateUpdate()
         {
-            yield return null;
-            Apply();
-            yield return new WaitForSecondsRealtime(3f);
+            if (Time.unscaledTime < s_next) return;
+            s_next = Time.unscaledTime + RefreshInterval;
             Apply();
         }
 
-        struct Cand { public Light light; public string path; }
-
+        /// <summary>Re-evaluate every shadowed punctual light against the camera. Safe to call often; idempotent.</summary>
         public static void Apply()
         {
-            var switchers = FindObjectsByType<ShipSkinSwitcher>(FindObjectsInactive.Exclude);
-            if (switchers.Length == 0) return;
-            var spots = new List<Cand>();
-            var disabled = new StringBuilder();
-            var kept = new StringBuilder();
-            int off = 0, keep = 0;
-            foreach (var sw in switchers)
+            var cam = Camera.main;
+            if (cam == null)
             {
-                spots.Clear();
-                foreach (var l in sw.GetComponentsInChildren<Light>(false))
+                var cams = Camera.allCameras;
+                if (cams != null && cams.Length > 0) cam = cams[0];
+            }
+            Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
+            bool haveEye = cam != null;
+
+            var found = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude);
+            s_spots.Clear();
+            int offPoints = 0;
+
+            for (int i = 0; i < found.Length; i++)
+            {
+                var l = found[i];
+                if (l == null || !l.isActiveAndEnabled) continue;
+                if (l.type != LightType.Spot && l.type != LightType.Point) continue;
+                if (l.bakingOutput.lightmapBakeType == LightmapBakeType.Baked) continue;
+
+                int id = l.GetInstanceID();
+                if (!s_original.ContainsKey(id))
+                    s_original[id] = l.shadows;   // remember the authored mode, including already-None so we never invent shadows
+                var authored = s_original[id];
+                if (authored == LightShadows.None) continue;
+
+                if (l.type == LightType.Point)
                 {
-                    if (l == null || !l.enabled || l.shadows == LightShadows.None) continue;
-                    if (l.type != LightType.Spot && l.type != LightType.Point) continue;       // directional / area never use the atlas slots
-                    if (l.bakingOutput.lightmapBakeType == LightmapBakeType.Baked) continue;   // baked lights draw no realtime shadows
-                    if (l.type == LightType.Point)
-                    {
-                        l.shadows = LightShadows.None;   // a shadowed point light burns 6 atlas slots
-                        off++; Append(disabled, l, sw.transform, "point");
-                    }
-                    else spots.Add(new Cand { light = l, path = PathOf(l.transform, sw.transform) });
+                    if (l.shadows != LightShadows.None) l.shadows = LightShadows.None;
+                    offPoints++;
+                    continue;
                 }
-                spots.Sort((a, b) =>
+
+                s_spots.Add(new Cand { light = l, score = Score(l, eye, haveEye) });
+            }
+
+            // Highest score first. Insertion sort stays allocation-free for the usual handful of spots.
+            for (int i = 1; i < s_spots.Count; i++)
+            {
+                var v = s_spots[i];
+                int j = i - 1;
+                while (j >= 0 && s_spots[j].score < v.score) { s_spots[j + 1] = s_spots[j]; j--; }
+                s_spots[j + 1] = v;
+            }
+
+            int keepHash = 17;
+            int keep = 0;
+            for (int i = 0; i < s_spots.Count; i++)
+            {
+                var l = s_spots[i].light;
+                if (i < MaxShadowedSpots)
                 {
-                    int c = b.light.intensity.CompareTo(a.light.intensity);
-                    return c != 0 ? c : string.CompareOrdinal(a.path, b.path);
-                });
-                for (int i = 0; i < spots.Count; i++)
+                    var want = s_original[l.GetInstanceID()];
+                    if (l.shadows != want) l.shadows = want;
+                    keep++;
+                    keepHash = keepHash * 31 + l.GetInstanceID();
+                }
+                else if (l.shadows != LightShadows.None)
                 {
-                    if (i < MaxShadowedSpots) { keep++; if (kept.Length > 0) kept.Append(", "); kept.Append(spots[i].path); continue; }
-                    spots[i].light.shadows = LightShadows.None;
-                    off++; Append(disabled, spots[i].light, sw.transform, "spot");
+                    l.shadows = LightShadows.None;
                 }
             }
-            if (off > 0)
-                Debug.Log($"[Xenoarch] Ship shadow budget: kept shadows on {keep} hero spot(s) [{kept}]; disabled shadows on {off} minor light(s): {disabled}");
+
+            if (keepHash != s_lastKeepHash)
+            {
+                s_lastKeepHash = keepHash;
+                int offSpots = s_spots.Count > MaxShadowedSpots ? s_spots.Count - MaxShadowedSpots : 0;
+                Debug.Log($"[Xenoarch] Ship shadow budget: kept shadows on {keep} spot(s); shadows off on {offSpots} lesser spot(s) and {offPoints} point light(s).");
+            }
         }
 
-        static void Append(StringBuilder sb, Light l, Transform root, string kind)
+        static float Score(Light l, Vector3 eye, bool haveEye)
         {
-            if (sb.Length > 0) sb.Append("; ");
-            sb.Append(kind).Append(' ').Append(PathOf(l.transform, root)).Append(" (I=").Append(l.intensity.ToString("0.##")).Append(')');
-        }
-
-        static string PathOf(Transform t, Transform root)
-        {
-            var sb = new StringBuilder(t.name);
-            for (var p = t.parent; p != null && p != root.parent; p = p.parent) sb.Insert(0, p.name + "/");
-            return sb.ToString();
+            // Helmet / handheld (PlayerLighting) should never lose to a distant fixture.
+            var n = l.name;
+            float bonus = 0f;
+            if (n.IndexOf("HelmetLamp", System.StringComparison.Ordinal) >= 0) bonus = 1e6f;
+            else if (n.IndexOf("Handheld", System.StringComparison.Ordinal) >= 0) bonus = 5e5f;
+            float intensity = Mathf.Max(0f, l.intensity);
+            if (!haveEye) return bonus + intensity;
+            float dist = (l.transform.position - eye).magnitude;
+            // Lights whose range no longer reaches the camera drop quickly, so a nearby rover headlight beats a far roof lamp.
+            float reach = Mathf.Max(0.25f, l.range);
+            float prox = dist <= reach ? 1f : reach / dist;
+            return bonus + intensity * prox / (1f + dist * 0.05f);
         }
     }
 }

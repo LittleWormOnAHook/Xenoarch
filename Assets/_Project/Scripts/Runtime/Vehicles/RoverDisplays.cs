@@ -16,8 +16,8 @@ namespace DMI.Xenoarch.Vehicles
 {
     /// <summary>
     /// Live console screens for the Grasshopper. Bound by renderer name on the rover prefab (Screen_A..Screen_D), same
-    /// technique as <c>HelmAuxDisplays</c>: a UITK panel renders to a RenderTexture that is put on a runtime copy of
-    /// each screen's (ship) material, and the authored material is restored on destroy.
+    /// technique as <c>HelmAuxDisplays</c>: a UITK panel renders to a RenderTexture; the four screens share ONE atlas RenderTexture
+    /// and ONE material asset (RoverDisplays_Atlas.mat), each screen showing its own region through a per-renderer _BaseMap_ST (MaterialPropertyBlock).
     ///   A = SCAN / SURFACE   scope + readings (feeds from the shared <see cref="SurfaceScannerTool"/> pulse path; LMB pulses from the seat)
     ///   B = SPEED / DRIVE    speed, heading, attitude, throttle, fuel and boost
     ///   C = MAP / LOCAL      near field, heading up: a tilted 3D wire terrain (dedicated camera + procedural line mesh -> RT) with floating POI markers
@@ -26,12 +26,25 @@ namespace DMI.Xenoarch.Vehicles
     /// skipped while its renderer is not visible to any camera or the console is unpowered.
     /// </summary>
     [DisallowMultipleComponent]
+    [ExecuteAlways]   // edit mode only runs OnEnable/OnDisable/OnValidate: it puts each screen's atlas region on the screen mesh (a MaterialPropertyBlock, never saved)
     public sealed class RoverDisplays : MonoBehaviour
     {
         public const string NameA = "Screen_A", NameB = "Screen_B", NameC = "Screen_C", NameD = "Screen_D";
         const int TexH = 960;
         const int TexWAD = 1065;   // A and D (aspect 1.109 after the cockpit's Y scale)
         const int TexWBC = 1051;   // B and C (aspect 1.095)
+        // ---- one shared atlas RenderTexture + ONE material (RoverDisplays_Atlas.mat) for all four screens.
+        // Each screen keeps its own panel RT (UITK always renders a whole target), then only the screen that updated is copied
+        // into its region of the atlas (Graphics.CopyTexture, GPU only, never a whole-atlas clear). Regions are origin bottom-left (UV space), 16 px gutters.
+        public const int AtlasW = 2132, AtlasH = 1936, AtlasGutter = 16;
+        public static readonly RectInt RegionA = new RectInt(0, 976, TexWAD, TexH);       // top-left
+        public static readonly RectInt RegionB = new RectInt(1081, 976, TexWBC, TexH);    // top-right
+        public static readonly RectInt RegionC = new RectInt(1081, 0, TexWBC, TexH);      // bottom-right
+        public static readonly RectInt RegionD = new RectInt(0, 0, TexWAD, TexH);         // bottom-left
+        public const string AtlasMaterialName = "RoverDisplays_Atlas";
+        static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
+        static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
+        static readonly int EmissionIntensityId = Shader.PropertyToID("_XEmissionIntensity");
         const float S = 1.6f;      // layout authored at 800x600 (approved mockups), scaled to the 960 px texture
 
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
@@ -54,6 +67,10 @@ namespace DMI.Xenoarch.Vehicles
         [Range(0.05f, 60f)] public float localMapLiveSeconds = 0.5f;
         [Tooltip("Region map (D) while driving.")]
         [Range(0.05f, 60f)] public float regionMapLiveSeconds = 1f;
+
+        [Header("Atlas material (RoverDisplays_Atlas.mat)")]
+        [Tooltip("Per-screen brightness on top of the material's Emission Intensity (1 = as the material). Applied live through a per-renderer property block.")]
+        [Range(0f, 3f)] public float brightnessA = 1f, brightnessB = 1f, brightnessC = 1f, brightnessD = 1f;
 
         [Header("Pause")]
         [Tooltip("Third person: the screens cannot be seen, so every screen texture update, the map camera and the map rebuilds pause (the seated scanner keeps working). Resumes with a fresh frame on switching back to first person.")]
@@ -108,8 +125,14 @@ namespace DMI.Xenoarch.Vehicles
         {
             public MeshRenderer renderer;
             public MeshFilter filter;
-            public Material original, instance;
-            public RenderTexture rt;
+            public Material original;
+            public char id;                 // 'A'..'D'
+            public RectInt region;          // pixels in the atlas (bottom-left origin)
+            public Vector4 st;              // _BaseMap_ST that maps the screen mesh UVs onto the region
+            public int matIndex;            // material slot that holds the atlas material
+            public int copyFrames;          // panel RT -> atlas copies still to do (UITK repaints a frame or two after a change)
+            public float lastBrightness = -1f;
+            public RenderTexture rt;        // this screen's UITK target (staging); the atlas is what the material shows
             public PanelSettings panelSettings;
             public UIDocument doc;
             public bool built, seen;
@@ -118,6 +141,11 @@ namespace DMI.Xenoarch.Vehicles
 
         RoverVehicle _rover;
         Face _a, _b, _c, _d;
+        RenderTexture _atlas;
+        Material _atlasMat;             // the shared asset when the prefab has it, else a runtime fallback (destroyed on OnDestroy)
+        bool _atlasMatIsFallback, _warnedCopy;
+        MaterialPropertyBlock _mpb;
+        float _nextSync, _lastMatIntensity = -1f;
         float _nextBind;
         int _bindTries;
         bool _subscribed;
@@ -152,12 +180,18 @@ namespace DMI.Xenoarch.Vehicles
         void OnDestroy()
         {
             if (_subscribed) SurfaceScannerTool.PulseFired -= OnPulse;
+            if (!Application.isPlaying) return;      // edit mode: OnDisable already cleaned the preview blocks
             Restore(_a); Restore(_b); Restore(_c); Restore(_d);
+            _a = _b = _c = _d = null;
             if (_wire != null) { _wire.Dispose(); _wire = null; }
+            if (_atlas != null) { _atlas.Release(); Destroy(_atlas); _atlas = null; }
+            if (_atlasMat != null && _atlasMatIsFallback) Destroy(_atlasMat);
+            _atlasMat = null;
         }
 
         void Update()
         {
+            if (!Application.isPlaying) return;
             if (_rover == null || !_rover.Live) return;       // scene copies of the prefab stay inert
             if (!_subscribed) { SurfaceScannerTool.PulseFired += OnPulse; _subscribed = true; }
 
@@ -167,6 +201,7 @@ namespace DMI.Xenoarch.Vehicles
                 if (now >= _nextBind && _bindTries < 40) { _nextBind = now + 1.5f; _bindTries++; TryBind(); }
             }
             BuildReady(_a, BuildA); BuildReady(_b, BuildB); BuildReady(_c, BuildC); BuildReady(_d, BuildD);
+            SyncBlocks();
 
             TickScanInput();
 
@@ -186,6 +221,7 @@ namespace DMI.Xenoarch.Vehicles
                 _forceA = true;
                 if (_wire != null) { _wire.SetActive(true); _wire.Invalidate(); }
             }
+            CopyToAtlas();
             bool live = _rover.IsDriving;
             float t = Time.unscaledTime;
             float idle = Mathf.Max(0.05f, idleRefreshSeconds);
@@ -195,28 +231,28 @@ namespace DMI.Xenoarch.Vehicles
                 var sc = SurfaceScannerTool.Active;
                 bool cooling = sc != null && sc.CooldownRemaining > 0.02f;
                 float iv = cooling ? 0.25f : (live ? Mathf.Max(0.05f, scannerLiveSeconds) : idle);
-                if (_forceA || !_a.seen || t >= _a.next) { _a.next = t + iv; _forceA = false; UpdateA(sc); }
+                if (_forceA || !_a.seen || t >= _a.next) { _a.next = t + iv; _forceA = false; UpdateA(sc); _a.copyFrames = CopyFrames; }
                 _a.seen = true;
             }
             else if (_a != null) _a.seen = false;
 
             if (Visible(_b))
             {
-                if (!_b.seen || t >= _b.next) { _b.next = t + (live ? Mathf.Max(0.05f, speedLiveSeconds) : idle); UpdateB(); }
+                if (!_b.seen || t >= _b.next) { _b.next = t + (live ? Mathf.Max(0.05f, speedLiveSeconds) : idle); UpdateB(); _b.copyFrames = CopyFrames; }
                 _b.seen = true;
             }
             else if (_b != null) _b.seen = false;
 
             if (Visible(_c))
             {
-                if (!_c.seen || t >= _c.next) { _c.next = t + (live ? Mathf.Max(0.05f, localMapLiveSeconds) : idle); UpdateC(); }
+                if (!_c.seen || t >= _c.next) { _c.next = t + (live ? Mathf.Max(0.05f, localMapLiveSeconds) : idle); UpdateC(); _c.copyFrames = CopyFrames; }
                 _c.seen = true;
             }
             else if (_c != null) _c.seen = false;
 
             if (Visible(_d))
             {
-                if (!_d.seen || t >= _d.next) { _d.next = t + (live ? Mathf.Max(0.05f, regionMapLiveSeconds) : idle); UpdateD(); }
+                if (!_d.seen || t >= _d.next) { _d.next = t + (live ? Mathf.Max(0.05f, regionMapLiveSeconds) : idle); UpdateD(); _d.copyFrames = CopyFrames; }
                 _d.seen = true;
             }
             else if (_d != null) _d.seen = false;
@@ -290,19 +326,21 @@ namespace DMI.Xenoarch.Vehicles
             {
                 if (r == null) continue;
                 string n = r.name;
-                if (_a == null && n == NameA) _a = BindFace(r, "Rover Scan Panel", "Rover_ScanRT", TexWAD);
-                else if (_b == null && n == NameB) _b = BindFace(r, "Rover Speed Panel", "Rover_SpeedRT", TexWBC);
-                else if (_c == null && n == NameC) _c = BindFace(r, "Rover Local Map Panel", "Rover_LocalMapRT", TexWBC);
-                else if (_d == null && n == NameD) _d = BindFace(r, "Rover Region Map Panel", "Rover_RegionMapRT", TexWAD);
+                if (_a == null && n == NameA) _a = BindFace(r, 'A', "Rover Scan Panel", "Rover_ScanRT", RegionA);
+                else if (_b == null && n == NameB) _b = BindFace(r, 'B', "Rover Speed Panel", "Rover_SpeedRT", RegionB);
+                else if (_c == null && n == NameC) _c = BindFace(r, 'C', "Rover Local Map Panel", "Rover_LocalMapRT", RegionC);
+                else if (_d == null && n == NameD) _d = BindFace(r, 'D', "Rover Region Map Panel", "Rover_RegionMapRT", RegionD);
             }
         }
 
-        Face BindFace(MeshRenderer r, string panelName, string rtName, int texW)
+        Face BindFace(MeshRenderer r, char id, string panelName, string rtName, RectInt region)
         {
-            var f = new Face { renderer = r, filter = r.GetComponent<MeshFilter>(), original = r.sharedMaterial };
+            var f = new Face { renderer = r, filter = r.GetComponent<MeshFilter>(), original = r.sharedMaterial, id = id, region = region };
             if (f.filter == null || f.filter.sharedMesh == null) return null;
 
-            f.rt = new RenderTexture(texW, TexH, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4 };
+            EnsureAtlas();
+            // This screen's own UITK target (staging). No mips: only the atlas is sampled by the material.
+            f.rt = new RenderTexture(region.width, region.height, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false };
             f.rt.Create();
 
             var src = XenoarchUI.LoadPanelSettings();
@@ -321,34 +359,179 @@ namespace DMI.Xenoarch.Vehicles
             // Draw to texture only: do not let this panel map the Game view onto itself and steal clicks / hover.
             f.panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
 
-            f.instance = f.original != null ? new Material(f.original) { name = f.original.name + " (Rover RT)" } : new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture"));
-            AssignTex(f.instance, f.rt);
-            if (f.instance.HasProperty(EmissionColorId))
+            // One shared material: the prefab's RoverDisplays_Atlas asset when present (Inspector tweaks apply live), else one runtime fallback.
+            if (_atlasMat == null)
             {
-                f.instance.EnableKeyword("_EMISSION");
-                f.instance.SetColor(EmissionColorId, new Color(1.4f, 1.6f, 1.8f));
-                if (f.instance.HasProperty(EmissionMapId)) f.instance.SetTexture(EmissionMapId, f.rt);
+                if (IsAtlasAsset(f.original)) { _atlasMat = f.original; _atlasMatIsFallback = false; }
+                else
+                {
+                    _atlasMat = CreateFallbackMaterial(); _atlasMatIsFallback = true;
+                    Debug.LogWarning("[RoverDisplays] " + AtlasMaterialName + ".mat is not on the screen renderers; using a runtime fallback material.");
+                }
             }
+            if (r.sharedMaterial != _atlasMat) r.sharedMaterial = _atlasMat;
+            f.matIndex = 0;
+
             DeriveUvOrientation(f.filter.sharedMesh, r.transform, ViewerHint(r.transform), out bool flipU, out bool flipV);
-            ApplySt(f.instance, BaseMapId, flipU, flipV);
-            if (f.instance.HasProperty(MainTexId)) ApplySt(f.instance, MainTexId, flipU, flipV);
-            if (f.instance.HasProperty(EmissionMapId)) ApplySt(f.instance, EmissionMapId, flipU, flipV);
-            r.sharedMaterial = f.instance;
-            Debug.Log($"[RoverDisplays] {r.name} bound flipU={flipU} flipV={flipV}");
+            f.st = RegionSt(region, f.filter.sharedMesh, flipU, flipV);
+            ApplyBlock(f);
+            Debug.Log($"[RoverDisplays] {r.name} -> atlas region {region} flipU={flipU} flipV={flipV}");
             return f;
         }
 
-        static void AssignTex(Material m, Texture tex)
+        static bool IsAtlasAsset(Material m) => m != null && m.name == AtlasMaterialName;
+
+        void EnsureAtlas()
         {
-            if (m.HasProperty(BaseMapId)) m.SetTexture(BaseMapId, tex);
-            if (m.HasProperty(MainTexId)) m.SetTexture(MainTexId, tex);
+            _mpb ??= new MaterialPropertyBlock();
+            if (_atlas != null) return;
+            _atlas = new RenderTexture(AtlasW, AtlasH, 0, RenderTextureFormat.ARGB32) { name = "Rover_DisplaysAtlasRT", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = false, anisoLevel = 4 };
+            _atlas.Create();
+            // The only whole-atlas write, once: the panel background colour, so no region (or gutter) ever shows garbage.
+            var prev = RenderTexture.active;
+            RenderTexture.active = _atlas;
+            GL.Clear(false, true, K.Bg);
+            RenderTexture.active = prev;
+            _atlas.GenerateMips();
         }
 
-        static void ApplySt(Material m, int id, bool flipU, bool flipV)
+        static Material CreateFallbackMaterial()
         {
-            m.SetTextureScale(id, new Vector2(flipU ? -1f : 1f, flipV ? -1f : 1f));
-            m.SetTextureOffset(id, new Vector2(flipU ? 1f : 0f, flipV ? 1f : 0f));
+            var sh = Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+            var m = new Material(sh) { name = AtlasMaterialName + " (runtime fallback)", hideFlags = HideFlags.HideAndDontSave };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.5f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            if (m.HasProperty(EmissionColorId)) { m.EnableKeyword("_EMISSION"); m.SetColor(EmissionColorId, new Color(1.4f, 1.6f, 1.8f)); }
+            return m;
         }
+
+        /// <summary>_BaseMap_ST (x = scale u, y = scale v, z = offset u, w = offset v) that maps the screen mesh's UV box onto <paramref name="px"/> of the atlas, with the same flips the old per-screen textures used.</summary>
+        static Vector4 RegionSt(RectInt px, Mesh mesh, bool flipU, bool flipV)
+        {
+            float u0 = 0f, u1 = 1f, v0 = 0f, v1 = 1f;
+            if (mesh != null && mesh.isReadable && mesh.vertexCount >= 3)
+            {
+                var uvs = mesh.uv;
+                if (uvs != null && uvs.Length > 0)
+                {
+                    u0 = v0 = float.MaxValue; u1 = v1 = float.MinValue;
+                    for (int i = 0; i < uvs.Length; i++)
+                    {
+                        if (uvs[i].x < u0) u0 = uvs[i].x; if (uvs[i].x > u1) u1 = uvs[i].x;
+                        if (uvs[i].y < v0) v0 = uvs[i].y; if (uvs[i].y > v1) v1 = uvs[i].y;
+                    }
+                    if (u1 - u0 < 1e-4f) { u0 = 0f; u1 = 1f; }
+                    if (v1 - v0 < 1e-4f) { v0 = 0f; v1 = 1f; }
+                }
+            }
+            float rw = px.width / (float)AtlasW, rh = px.height / (float)AtlasH;
+            float sx = rw / (u1 - u0) * (flipU ? -1f : 1f), sy = rh / (v1 - v0) * (flipV ? -1f : 1f);
+            float ox = (flipU ? (px.x + px.width) / (float)AtlasW : px.x / (float)AtlasW) - sx * u0;
+            float oy = (flipV ? (px.y + px.height) / (float)AtlasH : px.y / (float)AtlasH) - sy * v0;
+            return new Vector4(sx, sy, ox, oy);
+        }
+
+        float Brightness(Face f) => Mathf.Max(0f, f.id == 'A' ? brightnessA : f.id == 'B' ? brightnessB : f.id == 'C' ? brightnessC : brightnessD);
+
+        /// <summary>Per-renderer block: the atlas RT as base + emission map, this screen's region, and the brightness. Reads the block first, so ConsolePower's emission / base-colour dimming (same slot) is kept.</summary>
+        void ApplyBlock(Face f)
+        {
+            if (f == null || f.renderer == null || _atlasMat == null || _atlas == null) return;
+            _mpb ??= new MaterialPropertyBlock();
+            f.renderer.GetPropertyBlock(_mpb, f.matIndex);
+            _mpb.SetTexture(BaseMapId, _atlas);
+            _mpb.SetTexture(EmissionMapId, _atlas);
+            _mpb.SetTexture(MainTexId, _atlas);
+            _mpb.SetVector(BaseMapStId, f.st);
+            _mpb.SetVector(MainTexStId, f.st);
+            f.lastBrightness = Brightness(f);
+            if (_atlasMat.HasProperty(EmissionIntensityId)) _mpb.SetFloat(EmissionIntensityId, _atlasMat.GetFloat(EmissionIntensityId) * f.lastBrightness);
+            f.renderer.SetPropertyBlock(_mpb, f.matIndex);
+        }
+
+        void SyncFace(Face f, float matIntensity)
+        {
+            if (f == null || f.renderer == null) return;
+            bool need = !Mathf.Approximately(f.lastBrightness, Brightness(f)) || !Mathf.Approximately(matIntensity, _lastMatIntensity);
+            if (!need)
+            {
+                // Something (a ConsolePower re-attach) may have cleared the block: put it back.
+                f.renderer.GetPropertyBlock(_mpb, f.matIndex);
+                need = !_mpb.HasVector(BaseMapStId);
+            }
+            if (need) ApplyBlock(f);
+        }
+
+        /// <summary>A few times a second: follow live Inspector tweaks of the material's Emission Intensity and the per-screen brightness, and restore a cleared block.</summary>
+        void SyncBlocks()
+        {
+            if (_atlasMat == null || _atlas == null || Time.unscaledTime < _nextSync) return;
+            _nextSync = Time.unscaledTime + 0.25f;
+            float mi = _atlasMat.HasProperty(EmissionIntensityId) ? _atlasMat.GetFloat(EmissionIntensityId) : 1f;
+            SyncFace(_a, mi); SyncFace(_b, mi); SyncFace(_c, mi); SyncFace(_d, mi);
+            _lastMatIntensity = mi;
+        }
+
+        const int CopyFrames = 3;   // UITK repaints the panel a frame or two after we change it: copy for a few frames after every update
+
+        /// <summary>Copies only the screens that just updated into their atlas regions (GPU copy), then rebuilds the atlas mips once.</summary>
+        void CopyToAtlas()
+        {
+            if (_atlas == null) return;
+            bool any = CopyFace(_a);
+            any |= CopyFace(_b); any |= CopyFace(_c); any |= CopyFace(_d);
+            if (any) _atlas.GenerateMips();
+        }
+
+        bool CopyFace(Face f)
+        {
+            if (f == null || f.copyFrames <= 0 || f.rt == null || !f.rt.IsCreated()) return false;
+            f.copyFrames--;
+            if (SystemInfo.copyTextureSupport == CopyTextureSupport.None)
+            {
+                if (!_warnedCopy) { _warnedCopy = true; Debug.LogWarning("[RoverDisplays] Graphics.CopyTexture is not supported on this device: the rover screens cannot update."); }
+                return false;
+            }
+            Graphics.CopyTexture(f.rt, 0, 0, 0, 0, f.region.width, f.region.height, _atlas, 0, 0, f.region.x, f.region.y);
+            return true;
+        }
+
+#if UNITY_EDITOR
+        // Edit mode: show each screen's own atlas region on its mesh (the material's preview PNG is the whole atlas). Property blocks are never saved.
+        void OnEnable() { if (!Application.isPlaying) EditorPreview(true); }
+        void OnDisable() { if (!Application.isPlaying) EditorPreview(false); }
+        void OnValidate() { if (!Application.isPlaying && isActiveAndEnabled) EditorPreview(true); }
+
+        void EditorPreview(bool on)
+        {
+            var mpb = new MaterialPropertyBlock();
+            var rs = GetComponentsInChildren<MeshRenderer>(true);
+            foreach (var r in rs)
+            {
+                if (r == null) continue;
+                RectInt region;
+                if (r.name == NameA) region = RegionA;
+                else if (r.name == NameB) region = RegionB;
+                else if (r.name == NameC) region = RegionC;
+                else if (r.name == NameD) region = RegionD;
+                else continue;
+                var mats = r.sharedMaterials;
+                int idx = -1;
+                for (int i = 0; i < mats.Length; i++) if (IsAtlasAsset(mats[i])) { idx = i; break; }
+                if (idx < 0) continue;
+                if (!on) { r.SetPropertyBlock(null, idx); continue; }
+                var mf = r.GetComponent<MeshFilter>();
+                var mesh = mf != null ? mf.sharedMesh : null;
+                DeriveUvOrientation(mesh, r.transform, r.transform.position + r.transform.TransformDirection(Vector3.back), out bool fu, out bool fv);
+                r.GetPropertyBlock(mpb, idx);
+                var st = RegionSt(region, mesh, fu, fv);
+                mpb.SetVector(BaseMapStId, st);
+                mpb.SetVector(MainTexStId, st);
+                r.SetPropertyBlock(mpb, idx);
+            }
+        }
+#endif
 
         Vector3 ViewerHint(Transform screen)
         {
@@ -416,8 +599,11 @@ namespace DMI.Xenoarch.Vehicles
         static void Restore(Face f)
         {
             if (f == null) return;
-            if (f.renderer != null && f.original != null) f.renderer.sharedMaterial = f.original;
-            if (f.instance != null) Destroy(f.instance);
+            if (f.renderer != null)
+            {
+                f.renderer.SetPropertyBlock(null, f.matIndex);          // our block (the rover is going away, so ConsolePower's goes with it)
+                if (f.original != null) f.renderer.sharedMaterial = f.original;
+            }
             if (f.rt != null) { f.rt.Release(); Destroy(f.rt); }
             if (f.panelSettings != null) Destroy(f.panelSettings);
         }

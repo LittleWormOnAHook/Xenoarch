@@ -473,6 +473,12 @@ namespace DMI.Xenoarch.SpaceFlight
             // t1062u: AimNozzlesAft set Afterburner world rotations and left one pod tipped with FX firing straight up. Exhaust stays parented to each nozzle; ShuttleWings will drive the pods.
             if (shuttleCopy && s.shuttle.thrusterFx && s.shuttle.aimNozzlesAft) { /* neutralized: do not rotate nozzles independently */ }
             if (StripThirdPersonInterior) StripCabin(inst, fxName ?? (s.thrusters != null ? s.thrusters.nameContains : null), s.general.verboseLog);
+            // Leftover hull lights (Point Light 17/18 on the body, etc.) must not fill the additional-light shadow atlas; the sun is the shadow caster in space.
+            if (inst != null)
+            {
+                foreach (var l in inst.GetComponentsInChildren<Light>(true))
+                    if (l != null && l.type != LightType.Directional) l.shadows = LightShadows.None;
+            }
             if (!shuttleCopy || s.shuttle.thrusterFx)
                 root.AddComponent<SpaceThrusterFx>().Bind(inst, s.thrusters, fxName, shuttleCopy ? Mathf.Max(0.05f, s.shuttle.thrusterSizeScale) : 1f);   // on the wrapper, so the copy itself stays script-free
             if (shuttleCopy)

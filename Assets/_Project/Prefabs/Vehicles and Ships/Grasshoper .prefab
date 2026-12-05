@@ -523,6 +523,10 @@ MonoBehaviour:
   speedLiveSeconds: 0.25
   localMapLiveSeconds: 0.15
   regionMapLiveSeconds: 1
+  brightnessA: 1
+  brightnessB: 1
+  brightnessC: 1
+  brightnessD: 1
   pauseInThirdPerson: 1
   wireMaxWidth: 768
   wireRebuildMsLast: 0
@@ -3849,7 +3853,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 17351895d4c24185a2c34c7d4804bdd8, type: 2}
+  - {fileID: 2100000, guid: 73b70dfb2df3bfc4bbaac7bb7e7b05c8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -7565,7 +7569,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 17351895d4c24185a2c34c7d4804bdd8, type: 2}
+  - {fileID: 2100000, guid: 73b70dfb2df3bfc4bbaac7bb7e7b05c8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -15091,7 +15095,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 8eb24e72d8fb4eb4a763631d3763d9e4, type: 2}
+  - {fileID: 2100000, guid: 73b70dfb2df3bfc4bbaac7bb7e7b05c8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -18629,7 +18633,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 8eb24e72d8fb4eb4a763631d3763d9e4, type: 2}
+  - {fileID: 2100000, guid: 73b70dfb2df3bfc4bbaac7bb7e7b05c8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

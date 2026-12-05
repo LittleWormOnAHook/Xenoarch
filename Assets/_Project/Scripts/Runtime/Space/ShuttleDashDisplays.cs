@@ -1,5 +1,6 @@
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.UI;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -9,22 +10,29 @@ namespace DMI.Xenoarch.SpaceFlight
     /// Mark_2 shuttle dash. Live UITK readout on the glass named Screen_Main (Anthony saved it as
     /// Screen_main under P_Panel_Screen_04, the upper-center panel). Bound by that name, case-insensitive.
     /// Static plates: PROCEDURES lower-left (P_Panel_Screen_03), IDENT lower-right (P_Panel_Screen_02),
-    /// TETHER / SYS lower-center (P_Panel_Screen_01). Applied at runtime on the flown copy, the parked
-    /// stand-in, the recall flyer, and the bay shuttle (found by ShuttleBayShuttle). Prefabs and
-    /// Ship_Starter are never edited.
+    /// TETHER / SYS lower-center (P_Panel_Screen_01).
     ///
-    /// Glass aspects (prefab BoxCollider * parent scale; kit UVs are landscape):
-    ///   P_Panel_Screen_04 / Screen_main  upper center  1.6413  →  1576×960  live (DOCKED variant in the bay)
-    ///   P_Panel_Screen_01 / Screen       lower center  1.5589  →  1497×960  TETHER / SYS
-    ///   P_Panel_Screen_03 / Screen       lower left    1.4916  →  1432×960  PROCEDURES
-    ///   P_Panel_Screen_02 / Screen       lower right   1.4916  →  1432×960  IDENT / BAY
-    /// Left and right share Computer_04.mat, so statics use runtime material instances.
+    /// All four glasses share Assets/_Project/Materials/ShuttleDash/ShuttleDash_Atlas.mat (Xenoarch/Lit
+    /// Detail Full). A per-instance atlas RenderTexture holds the four regions; only the live region is
+    /// redrawn. Per-renderer MaterialPropertyBlock sets _BaseMap_ST (and _EmissionMap_ST, which this
+    /// shader samples with the same UV as the base map) plus an optional brightness multiplier.
+    /// Inspector tweaks on the shared material apply live. If the material asset is missing, falls back
+    /// to runtime material copies. Applied on the flown copy, the parked stand-in, the recall flyer,
+    /// and the bay shuttle (found by ShuttleBayShuttle).
+    ///
+    /// Atlas 3072×1920, Unity UV origin bottom-left:
+    ///   live (Screen_main, 1576×960)        at (0, 960)
+    ///   IDENT (P_Panel_Screen_02, 1432×960) at (1576, 960)
+    ///   SYS (P_Panel_Screen_01, 1497×960)   at (0, 0)
+    ///   PROCEDURES (P_Panel_Screen_03, 1432×960) at (1576, 0)
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ShuttleDashDisplays : MonoBehaviour
     {
         const int TexH = 960;
         const int TexWMain = 1576;          // upper-center Screen_Main, aspect 1.6413
+        const int AtlasW = 3072;
+        const int AtlasH = 1920;
         const float S = 1.6f;
         const float DefaultRefresh = 0.22f;   // ~4.5 Hz in flight
         const float BayRefresh = 1f;         // docked / idle in the bay
@@ -33,11 +41,24 @@ namespace DMI.Xenoarch.SpaceFlight
         const string ResIdent = "ShuttleDash/ident";
         const string ResProcedures = "ShuttleDash/procedures";
         const string ResSystems = "ShuttleDash/systems";
+        const string AtlasMatPath = "Assets/_Project/Materials/ShuttleDash/ShuttleDash_Atlas.mat";
+        const string AtlasMatName = "ShuttleDash_Atlas";
+
+        // Pixel rects, y = 0 at the bottom (Unity / RenderTexture).
+        static readonly RectInt LiveRect = new RectInt(0, 960, TexWMain, TexH);
+        static readonly RectInt IdentRect = new RectInt(1576, 960, 1432, TexH);
+        static readonly RectInt SystemsRect = new RectInt(0, 0, 1497, TexH);
+        static readonly RectInt ProceduresRect = new RectInt(1576, 0, 1432, TexH);
 
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
         static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        static readonly int EmissionMapStId = Shader.PropertyToID("_EmissionMap_ST");
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int EmissionIntensityId = Shader.PropertyToID("_XEmissionIntensity");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
         static readonly Color Emission = new Color(1.4f, 1.6f, 1.8f);
 
         static class K
@@ -67,18 +88,29 @@ namespace DMI.Xenoarch.SpaceFlight
             public PanelSettings panelSettings;
             public UIDocument doc;
             public bool built, seen, live;
+            public bool flipU, flipV;
+            public bool atlas;
         }
 
         sealed class StaticFace
         {
             public MeshRenderer renderer;
             public Material original, instance;
+            public bool flipU, flipV;
+            public bool atlas;
+            public RectInt rect;
+            public float brightness;
         }
 
         [Tooltip("Seconds between live Screen_Main updates while the glass is visible in first person.")]
         [Range(0.05f, 2f)] public float refreshSeconds = DefaultRefresh;
         [Tooltip("Pause the live readout in third person (the screens cannot be seen).")]
         public bool pauseInThirdPerson = true;
+        [Tooltip("Per-screen brightness multiplier on top of the shared atlas material (emission and base colour).")]
+        [Range(0f, 3f)] public float liveBrightness = 1f;
+        [Range(0f, 3f)] public float identBrightness = 1f;
+        [Range(0f, 3f)] public float proceduresBrightness = 1f;
+        [Range(0f, 3f)] public float systemsBrightness = 1f;
 
         Face _main;
         readonly StaticFace[] _statics = new StaticFace[3];
@@ -86,6 +118,13 @@ namespace DMI.Xenoarch.SpaceFlight
         int _bindTries;
         bool _paused, _force;
         bool _bayIdle;   // visual-only bay copy: docked readout, 1 Hz, only when the interior camera can see it
+
+        Material _atlasMat;
+        Texture _atlasBaked;
+        RenderTexture _atlasRt;
+        bool _usingAtlas;
+        bool _copyLive;
+        Coroutine _copyCo;
 
         // live labels (dirty-checked)
         Label _status, _warn;
@@ -128,6 +167,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             RestoreMain();
             for (int i = 0; i < _statics.Length; i++) RestoreStatic(_statics[i]);
+            ReleaseAtlas();
         }
 
         void Update()
@@ -162,7 +202,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 _nextUpdate = t + Mathf.Max(0.05f, refreshSeconds);
                 _force = false;
                 RefreshMain();
+                QueueLiveCopy();
             }
+            if (_usingAtlas) ApplyAllBlocks();
             _main.seen = true;
         }
 
@@ -195,7 +237,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 _nextUpdate = t + Mathf.Max(0.5f, refreshSeconds);
                 _force = false;
                 RefreshDocked();
+                QueueLiveCopy();
             }
+            if (_usingAtlas) ApplyAllBlocks();
             _main.seen = true;
         }
 
@@ -224,16 +268,19 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (IsScreen(r.transform, "P_Panel_Screen_01")) lower = r;
             }
 
+            EnsureAtlas(main ?? left ?? right ?? lower);
+
             if (main != null && _main == null)
             {
                 _main = BindLive(main);
                 if (_main != null)
-                    Debug.Log($"[ShuttleDash] live readout bound to {PathOf(main.transform)} ({TexWMain}x{TexH}, name={main.name}).");
+                    Debug.Log($"[ShuttleDash] live readout bound to {PathOf(main.transform)} ({TexWMain}x{TexH}, name={main.name}, atlas={_usingAtlas}).");
             }
 
-            BindStatic(ref _statics[0], left, ResProcedures, "procedures (lower left)");
-            BindStatic(ref _statics[1], right, ResIdent, "ident (lower right)");
-            BindStatic(ref _statics[2], lower, ResSystems, "tether/sys (lower center)");
+            BindStatic(ref _statics[0], left, ResProcedures, "procedures (lower left)", ProceduresRect, proceduresBrightness);
+            BindStatic(ref _statics[1], right, ResIdent, "ident (lower right)", IdentRect, identBrightness);
+            BindStatic(ref _statics[2], lower, ResSystems, "tether/sys (lower center)", SystemsRect, systemsBrightness);
+            if (_usingAtlas) ApplyAllBlocks();
         }
 
         static bool IsNamedMain(string name) =>
@@ -256,13 +303,71 @@ namespace DMI.Xenoarch.SpaceFlight
             return s;
         }
 
+        static Material FindAtlasMaterial(Renderer hint)
+        {
+            if (hint != null && hint.sharedMaterial != null && hint.sharedMaterial.name.StartsWith(AtlasMatName))
+                return hint.sharedMaterial;
+            return null;
+        }
+
+        void EnsureAtlas(Renderer hint)
+        {
+            if (_atlasRt != null) return;
+            _atlasMat = FindAtlasMaterial(hint);
+            if (_atlasMat == null)
+            {
+                _usingAtlas = false;
+                return;
+            }
+            _atlasBaked = _atlasMat.HasProperty(BaseMapId) ? _atlasMat.GetTexture(BaseMapId) : null;
+            _atlasRt = new RenderTexture(AtlasW, AtlasH, 0, RenderTextureFormat.ARGB32)
+            {
+                name = "Shuttle_DashAtlasRT",
+                filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                useMipMap = false,
+                anisoLevel = 4
+            };
+            _atlasRt.Create();
+            if (_atlasBaked != null) Graphics.Blit(_atlasBaked, _atlasRt);
+            else
+            {
+                var prev = RenderTexture.active;
+                RenderTexture.active = _atlasRt;
+                GL.Clear(true, true, K.Bg);
+                RenderTexture.active = prev;
+            }
+            BlitResource(ResIdent, IdentRect);
+            BlitResource(ResProcedures, ProceduresRect);
+            BlitResource(ResSystems, SystemsRect);
+            _usingAtlas = true;
+        }
+
+        void BlitResource(string resource, RectInt dest)
+        {
+            var tex = Resources.Load<Texture2D>(resource);
+            if (tex == null || _atlasRt == null) return;
+            if (tex.width == dest.width && tex.height == dest.height)
+                Graphics.CopyTexture(tex, 0, 0, 0, 0, dest.width, dest.height, _atlasRt, 0, 0, dest.x, dest.y);
+            else
+                BlitToRect(tex, _atlasRt, dest);
+        }
+
+        static void BlitToRect(Texture src, RenderTexture dst, RectInt dest)
+        {
+            var tmp = RenderTexture.GetTemporary(dest.width, dest.height, 0, dst.format);
+            Graphics.Blit(src, tmp);
+            Graphics.CopyTexture(tmp, 0, 0, 0, 0, dest.width, dest.height, dst, 0, 0, dest.x, dest.y);
+            RenderTexture.ReleaseTemporary(tmp);
+        }
+
         Face BindLive(MeshRenderer r)
         {
             var f = new Face { renderer = r, filter = r.GetComponent<MeshFilter>(), original = r.sharedMaterial, live = true };
             f.rt = new RenderTexture(TexWMain, TexH, 0, RenderTextureFormat.ARGB32)
             {
                 name = "Shuttle_DashMainRT", filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4
+                wrapMode = TextureWrapMode.Clamp, useMipMap = false, anisoLevel = 4
             };
             f.rt.Create();
 
@@ -281,28 +386,34 @@ namespace DMI.Xenoarch.SpaceFlight
             f.doc.sortingOrder = 0;
             f.panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
 
-            f.instance = f.original != null
-                ? new Material(f.original) { name = f.original.name + " (Shuttle Dash RT)" }
-                : new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture"));
-            AssignTex(f.instance, f.rt);
-            if (f.instance.HasProperty(EmissionColorId))
-            {
-                f.instance.EnableKeyword("_EMISSION");
-                f.instance.SetColor(EmissionColorId, Emission);
-                if (f.instance.HasProperty(EmissionMapId)) f.instance.SetTexture(EmissionMapId, f.rt);
-            }
             if (f.filter != null && f.filter.sharedMesh != null)
+                DeriveUvOrientation(f.filter.sharedMesh, r.transform, ViewerHint(r.transform), out f.flipU, out f.flipV);
+
+            if (_usingAtlas)
             {
-                DeriveUvOrientation(f.filter.sharedMesh, r.transform, ViewerHint(r.transform), out bool flipU, out bool flipV);
-                ApplySt(f.instance, BaseMapId, flipU, flipV);
-                if (f.instance.HasProperty(MainTexId)) ApplySt(f.instance, MainTexId, flipU, flipV);
-                if (f.instance.HasProperty(EmissionMapId)) ApplySt(f.instance, EmissionMapId, flipU, flipV);
+                f.atlas = true;
             }
-            r.sharedMaterial = f.instance;
+            else
+            {
+                f.instance = f.original != null
+                    ? new Material(f.original) { name = f.original.name + " (Shuttle Dash RT)" }
+                    : new Material(Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Texture"));
+                AssignTex(f.instance, f.rt);
+                if (f.instance.HasProperty(EmissionColorId))
+                {
+                    f.instance.EnableKeyword("_EMISSION");
+                    f.instance.SetColor(EmissionColorId, Emission);
+                    if (f.instance.HasProperty(EmissionMapId)) f.instance.SetTexture(EmissionMapId, f.rt);
+                }
+                ApplySt(f.instance, BaseMapId, f.flipU, f.flipV);
+                if (f.instance.HasProperty(MainTexId)) ApplySt(f.instance, MainTexId, f.flipU, f.flipV);
+                if (f.instance.HasProperty(EmissionMapId)) ApplySt(f.instance, EmissionMapId, f.flipU, f.flipV);
+                r.sharedMaterial = f.instance;
+            }
             return f;
         }
 
-        void BindStatic(ref StaticFace slot, MeshRenderer r, string resource, string tag)
+        void BindStatic(ref StaticFace slot, MeshRenderer r, string resource, string tag, RectInt rect, float brightness)
         {
             if (r == null || slot != null) return;
             var tex = Resources.Load<Texture2D>(resource);
@@ -311,45 +422,140 @@ namespace DMI.Xenoarch.SpaceFlight
                 Debug.LogWarning($"[ShuttleDash] missing Resources/{resource} for {tag}.");
                 return;
             }
-            var s = new StaticFace { renderer = r, original = r.sharedMaterial };
-            s.instance = s.original != null
-                ? new Material(s.original) { name = s.original.name + " (Shuttle Dash static)" }
-                : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit"));
-            AssignTex(s.instance, tex);
-            if (s.instance.HasProperty(EmissionColorId))
-            {
-                s.instance.EnableKeyword("_EMISSION");
-                s.instance.SetColor(EmissionColorId, Emission);
-                if (s.instance.HasProperty(EmissionMapId)) s.instance.SetTexture(EmissionMapId, tex);
-            }
+            var s = new StaticFace { renderer = r, original = r.sharedMaterial, rect = rect, brightness = brightness };
             var filter = r.GetComponent<MeshFilter>();
             if (filter != null && filter.sharedMesh != null)
+                DeriveUvOrientation(filter.sharedMesh, r.transform, ViewerHint(r.transform), out s.flipU, out s.flipV);
+
+            if (_usingAtlas)
             {
-                DeriveUvOrientation(filter.sharedMesh, r.transform, ViewerHint(r.transform), out bool flipU, out bool flipV);
-                ApplySt(s.instance, BaseMapId, flipU, flipV);
-                if (s.instance.HasProperty(MainTexId)) ApplySt(s.instance, MainTexId, flipU, flipV);
-                if (s.instance.HasProperty(EmissionMapId)) ApplySt(s.instance, EmissionMapId, flipU, flipV);
+                s.atlas = true;
             }
-            r.sharedMaterial = s.instance;
+            else
+            {
+                s.instance = s.original != null
+                    ? new Material(s.original) { name = s.original.name + " (Shuttle Dash static)" }
+                    : new Material(Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Texture"));
+                AssignTex(s.instance, tex);
+                if (s.instance.HasProperty(EmissionColorId))
+                {
+                    s.instance.EnableKeyword("_EMISSION");
+                    s.instance.SetColor(EmissionColorId, Emission);
+                    if (s.instance.HasProperty(EmissionMapId)) s.instance.SetTexture(EmissionMapId, tex);
+                }
+                ApplySt(s.instance, BaseMapId, s.flipU, s.flipV);
+                if (s.instance.HasProperty(MainTexId)) ApplySt(s.instance, MainTexId, s.flipU, s.flipV);
+                if (s.instance.HasProperty(EmissionMapId)) ApplySt(s.instance, EmissionMapId, s.flipU, s.flipV);
+                r.sharedMaterial = s.instance;
+            }
             slot = s;
-            Debug.Log($"[ShuttleDash] static {tag} bound to {PathOf(r.transform)} ({tex.width}x{tex.height}).");
+            Debug.Log($"[ShuttleDash] static {tag} bound to {PathOf(r.transform)} ({tex.width}x{tex.height}, atlas={_usingAtlas}).");
+        }
+
+        void ApplyAllBlocks()
+        {
+            if (!_usingAtlas || _atlasRt == null || _atlasMat == null) return;
+            if (_main != null && _main.atlas && _main.renderer != null)
+                ApplyBlock(_main.renderer, _atlasMat, _atlasRt, LiveRect, _main.flipU, _main.flipV, liveBrightness);
+            if (_statics[0] != null && _statics[0].atlas)
+                ApplyBlock(_statics[0].renderer, _atlasMat, _atlasRt, ProceduresRect, _statics[0].flipU, _statics[0].flipV, proceduresBrightness);
+            if (_statics[1] != null && _statics[1].atlas)
+                ApplyBlock(_statics[1].renderer, _atlasMat, _atlasRt, IdentRect, _statics[1].flipU, _statics[1].flipV, identBrightness);
+            if (_statics[2] != null && _statics[2].atlas)
+                ApplyBlock(_statics[2].renderer, _atlasMat, _atlasRt, SystemsRect, _statics[2].flipU, _statics[2].flipV, systemsBrightness);
+        }
+
+        static void ApplyBlock(MeshRenderer r, Material mat, Texture atlas, RectInt rect, bool flipU, bool flipV, float brightness)
+        {
+            if (r == null || mat == null || atlas == null) return;
+            brightness = Mathf.Max(0f, brightness);
+            float sx = rect.width / (float)AtlasW;
+            float sy = rect.height / (float)AtlasH;
+            float ox = rect.x / (float)AtlasW;
+            float oy = rect.y / (float)AtlasH;
+            if (flipU) { ox += sx; sx = -sx; }
+            if (flipV) { oy += sy; sy = -sy; }
+            var st = new Vector4(sx, sy, ox, oy);
+            var block = new MaterialPropertyBlock();
+            r.GetPropertyBlock(block, 0);
+            block.SetTexture(BaseMapId, atlas);
+            block.SetVector(BaseMapStId, st);
+            if (mat.HasProperty(MainTexId))
+            {
+                block.SetTexture(MainTexId, atlas);
+                block.SetVector(MainTexStId, st);
+            }
+            if (mat.HasProperty(EmissionMapId))
+            {
+                block.SetTexture(EmissionMapId, atlas);
+                block.SetVector(EmissionMapStId, st);
+            }
+            if (mat.HasProperty(BaseColorId))
+            {
+                Color c = mat.GetColor(BaseColorId);
+                c.r *= brightness; c.g *= brightness; c.b *= brightness;
+                block.SetColor(BaseColorId, c);
+            }
+            if (mat.HasProperty(EmissionColorId))
+            {
+                Color c = mat.GetColor(EmissionColorId);
+                c.r *= brightness; c.g *= brightness; c.b *= brightness;
+                block.SetColor(EmissionColorId, c);
+            }
+            if (mat.HasProperty(EmissionIntensityId))
+                block.SetFloat(EmissionIntensityId, mat.GetFloat(EmissionIntensityId) * brightness);
+            r.SetPropertyBlock(block, 0);
+        }
+
+        void QueueLiveCopy()
+        {
+            if (!_usingAtlas || _main == null || _main.rt == null || _atlasRt == null) return;
+            if (_copyCo != null) return;
+            _copyCo = StartCoroutine(CopyLiveEndOfFrame());
+        }
+
+        IEnumerator CopyLiveEndOfFrame()
+        {
+            yield return new WaitForEndOfFrame();
+            _copyCo = null;
+            if (_main == null || _main.rt == null || _atlasRt == null) yield break;
+            if (_main.rt.IsCreated() && _atlasRt.IsCreated())
+                Graphics.CopyTexture(_main.rt, 0, 0, 0, 0, TexWMain, TexH, _atlasRt, 0, 0, LiveRect.x, LiveRect.y);
         }
 
         void RestoreMain()
         {
             if (_main == null) return;
-            if (_main.renderer != null && _main.original != null) _main.renderer.sharedMaterial = _main.original;
+            if (_copyCo != null) { StopCoroutine(_copyCo); _copyCo = null; }
+            if (_main.renderer != null)
+            {
+                if (_main.atlas) _main.renderer.SetPropertyBlock(null, 0);
+                else if (_main.original != null) _main.renderer.sharedMaterial = _main.original;
+            }
             if (_main.instance != null) Destroy(_main.instance);
             if (_main.rt != null) { _main.rt.Release(); Destroy(_main.rt); }
             if (_main.panelSettings != null) Destroy(_main.panelSettings);
+            if (_main.doc != null) Destroy(_main.doc.gameObject);
             _main = null;
         }
 
         static void RestoreStatic(StaticFace s)
         {
             if (s == null) return;
-            if (s.renderer != null && s.original != null) s.renderer.sharedMaterial = s.original;
+            if (s.renderer != null)
+            {
+                if (s.atlas) s.renderer.SetPropertyBlock(null, 0);
+                else if (s.original != null) s.renderer.sharedMaterial = s.original;
+            }
             if (s.instance != null) Destroy(s.instance);
+        }
+
+        void ReleaseAtlas()
+        {
+            if (_atlasRt != null) { _atlasRt.Release(); Destroy(_atlasRt); _atlasRt = null; }
+            _atlasMat = null;
+            _atlasBaked = null;
+            _usingAtlas = false;
         }
 
         static void AssignTex(Material m, Texture tex)
@@ -427,7 +633,6 @@ namespace DMI.Xenoarch.SpaceFlight
             flipU = (sumSU * inv - (sumS * inv) * (sumU * inv)) < 0f;
             flipV = (sumTV * inv - (sumT * inv) * (sumV * inv)) < 0f;
         }
-
         // ------------------------------------------------------------------ UITK
         static float P(float v) => v * S;
 

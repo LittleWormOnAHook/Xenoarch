@@ -79,7 +79,11 @@ namespace DMI.Xenoarch.SpaceFlight
                         r.receiveShadows = false;
                     }
                     foreach (var li in t.GetComponentsInChildren<Light>(true))
-                        if (li != null && !_lights.Contains(li)) _lights.Add(li);
+                    {
+                        if (li == null || _lights.Contains(li)) continue;
+                        li.shadows = LightShadows.None;   // exhaust glows must not eat atlas slices
+                        _lights.Add(li);
+                    }
                     _burners.Add(new Burner
                     {
                         ps = ps, r = r,

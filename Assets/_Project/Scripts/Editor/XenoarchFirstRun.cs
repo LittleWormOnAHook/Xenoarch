@@ -139,6 +139,10 @@ namespace DMI.Xenoarch.EditorTools
                 File.Delete(XenoarchHeldToolsSetup.Trigger);
                 XenoarchHeldToolsSetup.RunFromTrigger();
             }
+            if (File.Exists(XenoarchShuttleDashAtlasAssign.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                XenoarchShuttleDashAtlasAssign.TryRun();
+            }
             if (File.Exists(XenoarchShaderWarmup.Trigger) && !EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 File.Delete(XenoarchShaderWarmup.Trigger);
