@@ -303,7 +303,7 @@ namespace DMI.Xenoarch.EditorTools.Art
                 if (idx < 0) continue;
                 switch (m.shader.GetPropertyType(idx))
                 {
-                    case ShaderPropertyType.Texture: { var t = m.GetTexture(n); d[n] = t ? t.GetInstanceID().ToString() : "0"; break; }
+                    case ShaderPropertyType.Texture: { var t = m.GetTexture(n); d[n] = t ? t.GetEntityId().ToString() : "0"; break; }
                     case ShaderPropertyType.Color: d[n] = m.GetColor(n).ToString("F4"); break;
                     default: d[n] = m.GetFloat(n).ToString("R"); break;
                 }

@@ -121,7 +121,13 @@ namespace DMI.Xenoarch.Studio
 
             // ---- 8. Vehicles ---------------------------------------------------------------------------------
             const string vehicles = "Vehicles";
-            Assets(vehicles, "Rover Physics", "DMI.Xenoarch.Vehicles.RoverPhysicsProfile");
+            Add(vehicles, "Rover Physics", StudioTargets.Assets("DMI.Xenoarch.Vehicles.RoverPhysicsProfile"), "", null,
+                "Rover physics profile; changes apply to the live rover in Play mode.", o =>
+                {
+#if UNITY_EDITOR
+                    if (o is DMI.Xenoarch.Vehicles.RoverPhysicsProfile p) p.NotifyStudioChanged();
+#endif
+                });
             Scene(vehicles, "Rover (live)", "DMI.Xenoarch.Vehicles.RoverVehicle", null);
             Scene(vehicles, "Rover Displays", "DMI.Xenoarch.Vehicles.RoverDisplays", "Console screens: scan / speed / maps. Refresh intervals, map ranges, relief brightness, marker size, LMB scan. Turn on Wide ranges for the extended limits.");
 

@@ -52,7 +52,7 @@ namespace DMI.Xenoarch.UI
             if (!_hooked)
             {
                 _hooked = true;
-                s.Crafting.Crafted += r => { Toast.Show(r.IsUpgrade ? $"Installed: {r.Title}" : $"Crafted {r.outputAmount}x {s.Crafting.Name(r.outputItemId)}"); _message = null; Refresh(); };
+                s.Crafting.Crafted += r => { _message = null; Refresh(); };
                 s.Crafting.Failed += (r, why) => { _message = $"{r?.Title}: {why}"; Refresh(); };
                 s.Journals.Changed += Refresh; // NEW tags clear as notes are read
             }

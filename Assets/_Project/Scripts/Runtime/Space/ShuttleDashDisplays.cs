@@ -611,7 +611,9 @@ namespace DMI.Xenoarch.SpaceFlight
         static Vector3 ViewerHint(Transform screen)
         {
             // Prefer the cockpit: slightly behind the glass, toward the seats (parent chain up).
-            return screen.position + screen.TransformDirection(Vector3.back) + Vector3.up * 0.2f;
+            var displays = screen.GetComponentInParent<ShuttleDashDisplays>();
+            var frame = displays != null ? displays.transform : screen.root;
+            return screen.position + screen.TransformDirection(Vector3.back) + frame.up * 0.2f;
         }
 
         // Same UV orientation derivation as RoverDisplays / HelmAuxDisplays.
@@ -644,9 +646,11 @@ namespace DMI.Xenoarch.SpaceFlight
             n.Normalize();
             if (Vector3.Dot(n, viewFrom - c) < 0f) n = -n;
 
-            Vector3 upHint = t.root != null ? t.root.up : Vector3.up;
+            var displays = t.GetComponentInParent<ShuttleDashDisplays>();
+            var frame = displays != null ? displays.transform : t.root;
+            Vector3 upHint = frame.up;
             Vector3 up = Vector3.ProjectOnPlane(upHint, n);
-            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(Vector3.up, n);
+            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(frame.forward, n);
             if (up.sqrMagnitude < 1e-6f) return;
             up.Normalize();
             Vector3 right = Vector3.Cross(n, up);

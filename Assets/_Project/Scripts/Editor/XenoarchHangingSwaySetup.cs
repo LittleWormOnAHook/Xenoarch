@@ -780,7 +780,6 @@ namespace DMI.Xenoarch.EditorTools
             }
             log.AppendLine("  guid references: " + targets.Count);
             // Also harvest propertyPath values in the instance block by scanning nearby
-            bool inBlock = false;
             int addedGo = 0, addedCo = 0, removed = 0;
             var overrideList = new List<string>();
             for (int i = 0; i < lines.Length; i++)

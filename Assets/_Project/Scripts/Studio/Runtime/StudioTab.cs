@@ -173,6 +173,7 @@ namespace DMI.Xenoarch.Studio
                 string path = StudioHooks.AssetPath(target);
                 if (!string.IsNullOrEmpty(path))
                 {
+                    if (tab.Id == "Vehicles/RoverPhysics" && path.Replace('\\', '/').Equals("Assets/_Project/Resources/Vehicles/RoverPhysics_Grasshopper.asset", StringComparison.OrdinalIgnoreCase)) return null;
                     if (IsProtectedPath(path)) return "Protected asset (" + path + ")";
                     if (!path.StartsWith("Assets/_Project/", StringComparison.OrdinalIgnoreCase)) return "Vendor / outside Assets/_Project (" + path + ")";
                     return null;

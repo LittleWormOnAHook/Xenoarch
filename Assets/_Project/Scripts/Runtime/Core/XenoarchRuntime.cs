@@ -94,10 +94,19 @@ namespace DMI.Xenoarch.Core
             gameObject.AddComponent<DMI.Xenoarch.Galaxy.BeltFieldDirector>();
             _session.Artifacts.ResearchCompleted += (a, op, result) =>
                 _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Research,
-                    "research:" + (a != null ? a.instanceId : "") + ":" + op,
+                    null,
                     $"Lab: {DMI.Xenoarch.Artifacts.ResearchRules.Label(op)} done. {result}");
+            _session.Crafting.Crafted += r =>
+                _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.System, null,
+                    r.IsUpgrade ? $"Installed: {r.Title}" : $"Crafted {r.outputAmount}x {_session.Crafting.Name(r.outputItemId)}");
+            _session.Crafting.Failed += (r, why) =>
+                _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.System, null,
+                    $"Crafting failed: {r?.Title} — {why}");
             _session.Discovery.JournalAdded += e =>
-                _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Discovery, "discovery:" + e.chainId + ":" + e.nodeId, "Journal: " + e.text, 8f);
+                _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Discovery, "discovery:" + e.chainId + ":" + e.nodeId,
+                    e.chainId == DMI.Xenoarch.Objectives.ObjectiveService.WaystationsChain && e.nodeId == "tablet"
+                        ? "Objective found: The Waystations. Identify the tablet's origin in the ship's research lab."
+                        : "Journal: " + e.text, 8f);
             _session.Recovery.Notice += msg =>
                 _session.Notifications.Post(DMI.Xenoarch.Objectives.NoticeKind.Recovery, "recovery:" + msg, msg, 6f);
             Debug.Log($"[Xenoarch] Runtime ready (save folder: {storage.Folder})");

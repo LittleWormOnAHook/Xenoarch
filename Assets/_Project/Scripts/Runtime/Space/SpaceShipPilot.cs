@@ -103,6 +103,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         Vector2 _stick;           // 3P lead-reticle / virtual stick, -1..1 (mouse moves it, ship follows)
         float _mousePitch;        // 1P mouse Y pitch command, -1..1 (eases back to 0)
+        float _mouseYaw;
         Vector2 _orbit;           // 3P free-look offsets (deg): x yaw, y pitch
         bool _ctrlOrbit;          // 3P: hold thirdPersonFreeOrbit (default Left Alt) to mouse-orbit the camera without steering
         float _lastOrbitInput;
@@ -174,7 +175,8 @@ namespace DMI.Xenoarch.SpaceFlight
             Controlling = false;
             UIState.FlightInputCaptured = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
-            _mousePitch = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
+            DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false;
+            _mousePitch = _mouseYaw = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
             if (SublightEngaged) DropSublight(null);
             _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
             if (D != null)
@@ -222,7 +224,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (o == null || d.Builder == null) return;
             var x = XenoarchRuntime.Session?.Exploration;
             bool free = x != null && x.Ship.hasSpacePose;
-            if (!Controlling && !free && Velocity.sqrMagnitude < 1e-4f) { DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false; return; }   // parked at a body: nothing to simulate
+            if (!Controlling && !free && Velocity.sqrMagnitude < 1e-4f) { DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false; DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false; return; }   // parked at a body: nothing to simulate
 
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
@@ -235,6 +237,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 Velocity = Vector3.zero; ForwardSpeed = 0f; Thrust = Vector3.zero; AngularVelocity = Vector3.zero; KeyYawRoll = Vector2.zero;
                 Boost = 0f; BoostHeld = false; _mousePitch = 0f; _stick = Vector2.zero; _boostKeyTime = _subKeyTime = 0f;
                 DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
+                DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false;
+                _mouseYaw = 0f;
                 return;
             }
             LandingHeightZone.Tick(dt);
@@ -248,6 +252,7 @@ namespace DMI.Xenoarch.SpaceFlight
             Vector3 thrustIn = Vector3.zero, turnIn = Vector3.zero;
             bool input = Controlling && kb != null && !blocked && !AutopilotActive;
             bool mousePitch = false;
+            bool mouseYaw = false;
             bool boostHeld = false;
             bool third = Controlling && ThirdPerson;
             var mouse = Mouse.current;
@@ -332,6 +337,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 // 1P: mouse Y may pitch the nose (unless cockpit free-look). Shuttle 1P: mouse Y looks up/down within helm limits (t1067u), like sitting at the helm.
                 // 3P: mouse moves the lead reticle and the ship follows, unless free-orbit is held for camera-only orbit.
                 mousePitch = !third && !shuttleFp && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
+                mouseYaw = !third && !shuttleFp && !freeLook;
+                if (mouseYaw && Mathf.Abs(md.x) > 0.1f) _manualSteer = true;
                 if (mousePitch && Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                 if (third && _ctrlOrbit)
                 {
@@ -352,16 +359,21 @@ namespace DMI.Xenoarch.SpaceFlight
                     turnIn.x = Mathf.Clamp(turnIn.x + eff.y, -1f, 1f);
                 }
                 if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv * landTurn, -1f, 1f);
+                if (mouseYaw) _mouseYaw = Mathf.Clamp(_mouseYaw + md.x * cam.mousePitchSensitivity * landTurn, -1f, 1f);
                 if (third && mouse != null) HandleZoom(mouse.scroll.ReadValue().y, cam);
             }
 
             // Mouse pitch command eases back to zero when the mouse stops, then rides the same turn spool as the keys.
             if (cam.mousePitchReturn > 0f) _mousePitch = Mathf.Lerp(_mousePitch, 0f, 1f - Mathf.Exp(-dt * cam.mousePitchReturn));
+            if (cam.mousePitchReturn > 0f) _mouseYaw = Mathf.Lerp(_mouseYaw, 0f, 1f - Mathf.Exp(-dt * cam.mousePitchReturn));
+            if (!input || !mouseYaw) _mouseYaw = 0f;
             if (!input) _mousePitch = 0f;
             turnIn.x = Mathf.Clamp(turnIn.x + _mousePitch, -1f, 1f);
+            turnIn.y = Mathf.Clamp(turnIn.y + _mouseYaw, -1f, 1f);
             // Cockpit: while the mouse pitches the ship, the seat camera keeps its vertical angle (horizontal look stays).
             // Shuttle 1P keeps seat pitch unlocked so mouse Y looks up and down (ShuttleCockpitCamera reads Pitch).
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = input && !third && mousePitch;
+            DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = input && !third && mouseYaw;
             DMI.Xenoarch.Player.FirstPersonController.SeatRestPitch = cam.cockpitRestPitch;
             DMI.Xenoarch.Player.FirstPersonController.SeatLevelRate = cam.cockpitLevelRate;
 

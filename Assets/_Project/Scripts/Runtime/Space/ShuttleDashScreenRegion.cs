@@ -163,8 +163,14 @@ namespace DMI.Xenoarch.SpaceFlight
             return Kind.Live;
         }
 
+        static Transform CockpitFrame(Transform screen)
+        {
+            var displays = screen.GetComponentInParent<ShuttleDashDisplays>();
+            return displays != null ? displays.transform : screen.root;
+        }
+
         static Vector3 ViewerHint(Transform screen) =>
-            screen.position + screen.TransformDirection(Vector3.back) + Vector3.up * 0.2f;
+            screen.position + screen.TransformDirection(Vector3.back) + CockpitFrame(screen).up * 0.2f;
 
         // Same derivation as ShuttleDashDisplays / RoverDisplays.
         static void DeriveUvOrientation(Mesh mesh, Transform t, Vector3 viewFrom, out bool flipU, out bool flipV)
@@ -196,9 +202,9 @@ namespace DMI.Xenoarch.SpaceFlight
             n.Normalize();
             if (Vector3.Dot(n, viewFrom - c) < 0f) n = -n;
 
-            Vector3 upHint = t.root != null ? t.root.up : Vector3.up;
+            Vector3 upHint = CockpitFrame(t).up;
             Vector3 up = Vector3.ProjectOnPlane(upHint, n);
-            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(Vector3.up, n);
+            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(CockpitFrame(t).forward, n);
             if (up.sqrMagnitude < 1e-6f) return;
             up.Normalize();
             Vector3 right = Vector3.Cross(n, up);

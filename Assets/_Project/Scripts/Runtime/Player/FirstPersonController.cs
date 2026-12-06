@@ -46,6 +46,7 @@ namespace DMI.Xenoarch.Player
         public bool Seated { get; private set; }
         /// <summary>Space flight: while the mouse pitches the ship from the cockpit, the seat camera keeps its vertical angle.</summary>
         public static bool SeatPitchLocked;
+        public static bool SeatYawLocked;
         /// <summary>Space flight: resting seat pitch (deg, + = down) and the rate (1/s) the view eases to it while pitch-locked. 0 rate = hold.</summary>
         public static float SeatRestPitch, SeatLevelRate;
         public Vector3 SeatExitPosition { get; private set; }
@@ -323,7 +324,8 @@ namespace DMI.Xenoarch.Player
         void SeatedLook(float dt)
         {
             var delta = LookDelta(dt);
-            _yawOffset = Mathf.Clamp(_yawOffset + delta.x, -_seatYawRange, _seatYawRange);
+            if (!SeatYawLocked) _yawOffset = Mathf.Clamp(_yawOffset + delta.x, -_seatYawRange, _seatYawRange);
+            else if (SeatLevelRate > 0f) _yawOffset = Mathf.Lerp(_yawOffset, 0f, 1f - Mathf.Exp(-dt * SeatLevelRate));
             transform.rotation = Quaternion.Euler(0f, _seatYaw + _yawOffset, 0f);
             if (!SeatPitchLocked) _pitch = Mathf.Clamp(_pitch - delta.y, -_seatPitchUp, _seatPitchDown);
             else if (SeatLevelRate > 0f) _pitch = Mathf.Lerp(_pitch, Mathf.Clamp(SeatRestPitch, -_seatPitchUp, _seatPitchDown), 1f - Mathf.Exp(-dt * SeatLevelRate));   // ease back to the resting angle (level)

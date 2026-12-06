@@ -251,6 +251,11 @@ namespace DMI.Xenoarch.Vehicles
         /// <summary>Editor Play only: raised from OnValidate so a live rover can reapply every field immediately.</summary>
         public static event System.Action<RoverPhysicsProfile> Changed;
 
+        public void NotifyStudioChanged()
+        {
+            if (Application.isPlaying) Changed?.Invoke(this);
+        }
+
         void OnValidate()
         {
             if (!Application.isPlaying) return;
