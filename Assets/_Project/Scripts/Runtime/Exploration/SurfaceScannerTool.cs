@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 namespace DMI.Xenoarch.Exploration
 {
     /// <summary>
-    /// Handheld surface scanner (on the player). Tap 1 / D-pad up to pulse (equips first if holstered); hold 1
+    /// Handheld surface scanner (on the player). Tap 1 / D-pad up to equip, then tap again to pulse; hold 1
     /// to toggle refined scan at a fenced dig site. LMB / RT also pulses. A pulse reads the strongest archaeological signal within range and depth (stats from
     /// <see cref="SurfaceScannerDefinition"/>): strength, approx. distance and bearing, depth; accuracy adds error.
     /// Detected sites reach "surface signal"; within the pinpoint radius they are pinpointed and marked (persisted).
@@ -131,7 +131,7 @@ namespace DMI.Xenoarch.Exploration
             if (DMI.Xenoarch.Vehicles.RoverVehicle.AnyOccupied) { if (Equipped) SetEquipped(false); _keyDownAt = -1f; return; }
             if (UIState.BlocksGameplay) { _keyDownAt = -1f; return; }
             var kb = Keyboard.current; var gp = Gamepad.current; var mouse = Mouse.current;
-            // Tap 1 = pulse (equips first if holstered). Hold 1 = toggle refined scan at a fenced dig site.
+            // Tap 1 equips the scanner, then pulses on subsequent taps. Hold 1 toggles refined scan.
             // Switching to another tool holsters it. LMB / RT still pulse while equipped.
             if ((kb != null && kb.digit1Key.wasPressedThisFrame) || (gp != null && gp.dpad.up.wasPressedThisFrame)) { _keyDownAt = Time.time; _holdHandled = false; }
             bool keyHeld = (kb != null && kb.digit1Key.isPressed) || (gp != null && gp.dpad.up.isPressed);
@@ -147,8 +147,9 @@ namespace DMI.Xenoarch.Exploration
                     }
                     else
                     {
-                        if (!Equipped) SetEquipped(true);
-                        if (Equipped)
+                        bool wasEquipped = Equipped;
+                        if (!wasEquipped) SetEquipped(true);
+                        if (wasEquipped && Equipped)
                         {
                             if (Time.time >= _cooldownUntil) Pulse();
                             else { SetText($"Scanner recharging: tap again in {Mathf.Max(0.1f, _cooldownUntil - Time.time):0.0} s."); Beep(0.6f, 1); }
@@ -466,6 +467,7 @@ namespace DMI.Xenoarch.Exploration
             bool close = bestDist <= d.pinpointRadius + best.radius * 0.25f;
             bool triangulated = fix.quality >= ScanTriangulation.PinpointFix;
             bool pin = close || triangulated;
+            x.Site(best.Id).surfaceScanned = true;
             x.Reveal(best.Id, pin ? (int)SiteRevealLevel.Pinpointed : (int)SiteRevealLevel.SurfaceSignal);
             if (pin) { SiteMarkerDirector.Instance?.Refresh(); SiteMarkerDirector.Instance?.Ping(best.Id); }
 
@@ -553,7 +555,7 @@ namespace DMI.Xenoarch.Exploration
             _panel = new VisualElement(); _panel.AddToClassList("xa-scan"); _panel.pickingMode = PickingMode.Ignore; fill.Add(_panel);
             var title = new Label("SURFACE SCANNER"); title.AddToClassList("xa-scan__title"); _panel.Add(title);
             _text = new Label(); _text.AddToClassList("xa-scan__text"); _panel.Add(_text);
-            var hint = new Label("LMB/RT pulse   scan from different spots to triangulate   1/D-pad up holster"); hint.AddToClassList("xa-hint"); _panel.Add(hint);
+            var hint = new Label("LMB/RT or 1/D-pad up: pulse   scan from different spots to triangulate"); hint.AddToClassList("xa-hint"); _panel.Add(hint);
             XenoarchUI.Show(_panel, false);
         }
 

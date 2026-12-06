@@ -17,9 +17,20 @@ namespace DMI.Xenoarch.UI
         string _scene;
         float _next;
         ObjectiveService _bound;
+        static ObjectiveHud _instance;
+
+        public static float Bottom
+        {
+            get
+            {
+                var panel = _instance != null ? _instance._panel : null;
+                return panel != null && panel.resolvedStyle.display != DisplayStyle.None ? panel.worldBound.yMax : HudLayout.Margin;
+            }
+        }
 
         void OnEnable()
         {
+            _instance = this;
             if (_doc == null)
             {
                 var host = new GameObject("[Objective HUD]");
@@ -44,6 +55,7 @@ namespace DMI.Xenoarch.UI
 
         void OnDisable()
         {
+            if (_instance == this) _instance = null;
             Bind(null);
             _panel = null;
         }

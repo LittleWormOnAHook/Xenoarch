@@ -17,7 +17,7 @@ namespace DMI.Xenoarch.UI
         const float StripW = 820f, FovDeg = 140f;
         static float StripH => HudLayout.CompassHeight;
         static float StripTop => HudLayout.CompassTop;
-        const float TickBase = 34f, MarkY = 45f, EndPad = 14f, OffArcAlpha = 0.6f;
+        const float TickBase = 23f, MarkY = 25f, EndPad = 14f, OffArcAlpha = 0.6f;
         const int MaxViews = 24;
         const float InnerW = StripW - 4f;   // minus the 2 px frame border each side
         const float Cx = InnerW * 0.5f;
@@ -29,7 +29,7 @@ namespace DMI.Xenoarch.UI
 
         UIDocument _doc;
         VisualElement _root, _strip, _labelHost;
-        Label _heading, _objLabel, _nearLabel;
+        Label _heading, _objLabel, _nearLabel, _alignedLabel;
         readonly VisualElement[] _ticks = new VisualElement[24];
         readonly Label[] _cards = new Label[8];
         readonly MarkView[] _views = new MarkView[MaxViews];
@@ -88,10 +88,8 @@ namespace DMI.Xenoarch.UI
             _strip.style.position = Position.Absolute;
             _strip.style.left = Length.Percent(50); _strip.style.marginLeft = -StripW * 0.5f;
             _strip.style.top = StripTop; _strip.style.width = StripW; _strip.style.height = StripH;
-            _strip.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDark, 0.55f);
-            Border(_strip, 2f, XenoarchPalette.Frame);
-            _strip.style.borderTopWidth = 3f; _strip.style.borderTopColor = XenoarchPalette.Heading;
-            Round(_strip, 4f);
+            _strip.style.backgroundColor = Color.clear;
+            _strip.style.borderBottomWidth = 1f; _strip.style.borderBottomColor = XenoarchPalette.A(XenoarchPalette.Frame, 0.55f);
             _strip.style.overflow = Overflow.Hidden;
             _root.Add(_strip);
 
@@ -152,6 +150,10 @@ namespace DMI.Xenoarch.UI
             _heading.style.unityTextAlign = TextAnchor.UpperCenter;
             _labelHost.Add(_heading);
             _objLabel = NewDistLabel(); _nearLabel = NewDistLabel();
+            _alignedLabel = L("", 13f, XenoarchPalette.Text, FontStyle.Bold);
+            _alignedLabel.style.position = Position.Absolute; _alignedLabel.style.left = Length.Percent(50); _alignedLabel.style.marginLeft = -150f;
+            _alignedLabel.style.width = 300f; _alignedLabel.style.top = StripTop + StripH + 48f; _alignedLabel.style.unityTextAlign = TextAnchor.UpperCenter;
+            _root.Add(_alignedLabel);
 
             // legend
             var legend = E();
@@ -260,6 +262,20 @@ namespace DMI.Xenoarch.UI
 
             SetDist(_objLabel, obj >= 0 ? _items[obj] : (Item?)null, obj >= 0 ? _items[obj].off : false, halfFov, halfW);
             SetDist(_nearLabel, nearest >= 0 ? _items[nearest] : (Item?)null, false, halfFov, halfW);
+            int aligned = -1; float bestAngle = 5f;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                float angle = Mathf.Abs(_items[i].delta);
+                if (!_items[i].off && angle < bestAngle) { aligned = i; bestAngle = angle; }
+            }
+            _alignedLabel.style.display = aligned >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            if (aligned >= 0)
+            {
+                var item = _items[aligned];
+                string name = item.m.id == "mothership" ? "SHIP" : CompassConfig.NameOf(item.m.kind);
+                _alignedLabel.text = $"{name}  {Mathf.RoundToInt(item.dist)} m";
+                _alignedLabel.style.color = CompassConfig.ColorOf(item.m.kind);
+            }
         }
 
         void SetDist(Label l, Item? it, bool off, float halfFov, float halfW)

@@ -41,6 +41,15 @@ namespace DMI.Xenoarch.UI
         public readonly List<Line> Lines = new List<Line>();
         public float Extent = 1f;
         public ViewState State;
+        /// <summary>Decorative 3D galaxy; star-system positions and interactions remain independent.</summary>
+        public bool GalaxyBackdrop;
+        public Vector3 GalaxyCenter;
+        public float GalaxyRadius = 30f;
+        struct GalaxyParticle { public Vector3 position; public float brightness; public bool cloud; }
+        static GalaxyParticle[] _galaxyParticles;
+        static Texture2D _galaxyCloud;
+        float _lastInteraction, _lastAnimation;
+        bool _pointerInside;
         /// <summary>Player ship marker. When AtLocation, a compact chevron/arc is drawn beside the body instead of the full icon.</summary>
         public bool HasShip, ShipAtLocation;
         public Vector3 ShipPos, ShipAnchor;
@@ -88,7 +97,8 @@ namespace DMI.Xenoarch.UI
             RegisterCallback<PointerDownEvent>(OnDown);
             RegisterCallback<PointerMoveEvent>(OnMove);
             RegisterCallback<PointerUpEvent>(OnUp);
-            RegisterCallback<PointerLeaveEvent>(_ => SetHover(-1));
+            RegisterCallback<PointerEnterEvent>(_ => { _pointerInside = true; _lastInteraction = Time.realtimeSinceStartup; });
+            RegisterCallback<PointerLeaveEvent>(_ => { _pointerInside = false; _lastInteraction = Time.realtimeSinceStartup; SetHover(-1); });
             RegisterCallback<WheelEvent>(OnWheel);
             RegisterCallback<KeyDownEvent>(OnKey);
             RegisterCallback<ContextClickEvent>(e => e.StopPropagation());
@@ -143,7 +153,7 @@ namespace DMI.Xenoarch.UI
                 }
                 var lbl = _labels[li++];
                 var p = ToScreen(it.pos, out float depth);
-                bool onScreen = contentRect.Contains(p) && !float.IsNaN(p.x) && depth >= -0.001f;
+                bool onScreen = contentRect.Contains(p) && !float.IsNaN(p.x) && (GalaxyBackdrop || depth >= -0.001f);
                 lbl.text = (it.here ? "> " : "") + it.label;
                 lbl.style.position = Position.Absolute;
                 lbl.style.fontSize = 10f;
@@ -179,7 +189,7 @@ namespace DMI.Xenoarch.UI
             if (!HasShip) { _youLab.style.display = DisplayStyle.None; return; }
             var src = ShipAtLocation ? ShipAnchor : ShipPos;
             var s = ToScreen(src, out float depth);
-            if (!contentRect.Contains(s) || depth < -0.001f) { _youLab.style.display = DisplayStyle.None; return; }
+            if (!contentRect.Contains(s) || (!GalaxyBackdrop && depth < -0.001f)) { _youLab.style.display = DisplayStyle.None; return; }
             _youLab.text = string.IsNullOrEmpty(ShipLabel) ? "SHIP" : ShipLabel;
             _youLab.style.color = ShipColor.a > 0.01f ? ShipColor : XenoarchPalette.Primary;
             _youLab.style.display = DisplayStyle.Flex;
@@ -219,8 +229,71 @@ namespace DMI.Xenoarch.UI
             }
         }
 
+        static void EnsureGalaxyParticles()
+        {
+            if (_galaxyParticles != null) return;
+            const int count = 760;
+            var particles = new GalaxyParticle[count];
+            var random = new System.Random(73219);
+            float R() => (float)random.NextDouble();
+            float Bell() => (R() + R() + R() + R() - 2f) * 1.1f;
+            for (int i = 0; i < count; i++)
+            {
+                bool bulge = i < 140;
+                float radius = bulge ? Mathf.Pow(R(), 0.65f) * 0.2f : Mathf.Lerp(0.12f, 1f, Mathf.Sqrt(R()));
+                int arm = i % 4;
+                float angle = arm * Mathf.PI * 0.5f + radius * 5.2f + Bell() * (bulge ? 2f : 0.32f);
+                float height = Bell() * (bulge ? 0.12f * (1f - radius * 2f) : 0.035f + 0.035f * (1f - radius));
+                particles[i] = new GalaxyParticle { position = new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius), brightness = 0.35f + R() * 0.65f, cloud = i >= count - 90 };
+            }
+            _galaxyParticles = particles;
+        }
+
+        void DrawGalaxy(MeshGenerationContext ctx)
+        {
+            EnsureGalaxyParticles();
+            if (_galaxyCloud == null) _galaxyCloud = Resources.Load<Texture2D>("UI/GalaxyCloud");
+            // Both the particles and the system markers use the same 3D projection. The galaxy is illustrative,
+            // not a claim that the local light-year coordinates describe the entire Milky Way.
+            if (_galaxyCloud != null)
+            {
+                var mesh = ctx.Allocate(90 * 4, 90 * 6, _galaxyCloud);
+                ushort offset = 0;
+                foreach (var star in _galaxyParticles)
+                {
+                    if (!star.cloud) continue;
+                    Vector2 pos = ToScreen(GalaxyCenter + star.position * GalaxyRadius, out _);
+                    float radius = Mathf.Clamp(Scale * GalaxyRadius * 0.085f, 3f, 180f);
+                    bool dark = offset % 12 == 0;
+                    Color32 tint = dark ? new Color(0.10f, 0.09f, 0.12f, 0.12f * star.brightness) : new Color(0.72f, 0.78f, 0.85f, 0.08f * star.brightness);
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(pos.x - radius, pos.y - radius, Vertex.nearZ), uv = new Vector2(0f, 1f), tint = tint });
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(pos.x + radius, pos.y - radius, Vertex.nearZ), uv = new Vector2(1f, 1f), tint = tint });
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(pos.x + radius, pos.y + radius, Vertex.nearZ), uv = new Vector2(1f, 0f), tint = tint });
+                    mesh.SetNextVertex(new Vertex { position = new Vector3(pos.x - radius, pos.y + radius, Vertex.nearZ), uv = new Vector2(0f, 0f), tint = tint });
+                    mesh.SetNextIndex(offset); mesh.SetNextIndex((ushort)(offset + 1)); mesh.SetNextIndex((ushort)(offset + 2));
+                    mesh.SetNextIndex(offset); mesh.SetNextIndex((ushort)(offset + 2)); mesh.SetNextIndex((ushort)(offset + 3));
+                    offset += 4;
+                }
+            }
+            var painter = ctx.painter2D;
+            var core = ToScreen(GalaxyCenter, out _);
+            float coreRadius = Mathf.Clamp(Scale * GalaxyRadius * 0.025f, 2f, 16f);
+            painter.fillColor = new Color(0.02f, 0.02f, 0.03f, 0.75f);
+            painter.BeginPath(); painter.Arc(core, coreRadius, 0f, 360f); painter.Fill();
+            foreach (var star in _galaxyParticles)
+            {
+                if (star.cloud) continue;
+                Vector2 pos = ToScreen(GalaxyCenter + star.position * GalaxyRadius, out _);
+                float radius = Mathf.Clamp(Scale * GalaxyRadius * 0.0025f * (0.65f + star.brightness), 0.5f, 3.2f);
+                if (pos.x < -radius || pos.y < -radius || pos.x > contentRect.width + radius || pos.y > contentRect.height + radius) continue;
+                painter.fillColor = Color.Lerp(new Color(0.62f, 0.70f, 0.84f, 0.12f), new Color(1f, 0.91f, 0.76f, 0.48f), star.brightness);
+                painter.BeginPath(); painter.Arc(pos, radius, 0f, 360f); painter.Fill();
+            }
+        }
+
         void Draw(MeshGenerationContext ctx)
         {
+            if (GalaxyBackdrop) DrawGalaxy(ctx);
             var p2 = ctx.painter2D;
             p2.lineWidth = 1f;
             foreach (var r in Rings)
@@ -298,6 +371,7 @@ namespace DMI.Xenoarch.UI
 
         void OnDown(PointerDownEvent e)
         {
+            _lastInteraction = Time.realtimeSinceStartup;
             _button = e.button; _downPos = _lastPos = (Vector2)e.localPosition; _dragged = false;
             _shift = e.shiftKey; _ctrl = e.ctrlKey || e.commandKey;
             this.CapturePointer(e.pointerId);
@@ -307,6 +381,7 @@ namespace DMI.Xenoarch.UI
 
         void OnMove(PointerMoveEvent e)
         {
+            if (_button >= 0) _lastInteraction = Time.realtimeSinceStartup;
             if (_button < 0) { SetHover(HitIndex((Vector2)e.localPosition)); return; }
             if (!this.HasPointerCapture(e.pointerId)) return;
             var pos = (Vector2)e.localPosition; var d = pos - _lastPos; _lastPos = pos;
@@ -378,6 +453,7 @@ namespace DMI.Xenoarch.UI
 
         void OnWheel(WheelEvent e)
         {
+            _lastInteraction = Time.realtimeSinceStartup;
             float from = State.targetZoom > 0f ? State.targetZoom : State.zoom;
             if (Mathf.Abs(e.delta.y) < 1e-4f) return;
             float step = e.delta.y > 0f ? 1f / 1.2f : 1.2f;
@@ -388,6 +464,7 @@ namespace DMI.Xenoarch.UI
 
         void OnKey(KeyDownEvent e)
         {
+            _lastInteraction = Time.realtimeSinceStartup;
             if (e.keyCode == KeyCode.Q || e.keyCode == KeyCode.E)
             {
                 State.Cam = State.Cam * Quaternion.AngleAxis(e.keyCode == KeyCode.Q ? 5f : -5f, Vector3.forward);
@@ -400,6 +477,14 @@ namespace DMI.Xenoarch.UI
         void Animate()
         {
             bool dirty = false;
+            float now = Time.realtimeSinceStartup;
+            float elapsed = _lastAnimation > 0f ? Mathf.Min(0.05f, now - _lastAnimation) : 0f;
+            _lastAnimation = now;
+            if (GalaxyBackdrop && !_pointerInside && _button < 0 && !State.focusAnim && State.targetZoom <= 0f && now - _lastInteraction > 5f)
+            {
+                State.Cam = Quaternion.AngleAxis(1.5f * elapsed, Vector3.up) * State.Cam;
+                dirty = true;
+            }
             if (State.targetZoom > 0f)
             {
                 float z = State.zoom;
@@ -440,7 +525,7 @@ namespace DMI.Xenoarch.UI
             if (ShipAtLocation)
             {
                 var a = ToScreen(ShipAnchor, out float depth);
-                if (!contentRect.Contains(a) || depth < -0.001f) return;
+                if (!contentRect.Contains(a) || (!GalaxyBackdrop && depth < -0.001f)) return;
                 float rad = Mathf.Max(3f, ShipAnchorRadius);
                 p2.lineWidth = 1.2f;
                 p2.strokeColor = XenoarchPalette.A(gold, 0.35f + 0.55f * pulse);

@@ -365,11 +365,10 @@ namespace DMI.Xenoarch.Excavation
             root.style.position = Position.Absolute; root.style.left = 0; root.style.right = 0; root.style.top = 0; root.style.bottom = 0;
             root.style.justifyContent = Justify.FlexStart; root.style.alignItems = Align.Center;
             _panel = new VisualElement { pickingMode = PickingMode.Ignore };
-            _panel.style.position = Position.Absolute; _panel.style.top = DMI.Xenoarch.UI.HudLayout.ToolPanelTop; _panel.style.marginTop = 0; _panel.style.paddingLeft = 14; _panel.style.paddingRight = 14; _panel.style.paddingTop = 6; _panel.style.paddingBottom = 6;
+            _panel.style.position = Position.Absolute; _panel.style.top = Length.Percent(31); _panel.style.right = 250; _panel.style.width = 390; _panel.style.marginTop = 0; _panel.style.paddingLeft = 10; _panel.style.paddingRight = 10; _panel.style.paddingTop = 6; _panel.style.paddingBottom = 6;
             _panel.style.backgroundColor = XenoarchPalette.A(XenoarchPalette.PanelDark, 0.85f);
-            _line1 = new Label { pickingMode = PickingMode.Ignore }; _line1.style.color = XenoarchPalette.Primary; _line1.style.fontSize = 17;
-            _line2 = new Label { pickingMode = PickingMode.Ignore }; _line2.style.color = XenoarchPalette.Text; _line2.style.fontSize = 17;
-            _panel.style.maxWidth = Length.Percent(72);   // long hints wrap instead of running under the side HUD
+            _line1 = new Label { pickingMode = PickingMode.Ignore }; _line1.style.color = XenoarchPalette.Primary; _line1.style.fontSize = 14; _line1.style.whiteSpace = WhiteSpace.Normal;
+            _line2 = new Label { pickingMode = PickingMode.Ignore }; _line2.style.color = XenoarchPalette.Text; _line2.style.fontSize = 14;
             _line2.style.whiteSpace = WhiteSpace.Normal;
             _panel.Add(_line1); _panel.Add(_line2);
             _hud = SonicHud.Build(_panel, root);

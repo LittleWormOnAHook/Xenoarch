@@ -32,7 +32,7 @@ namespace DMI.Xenoarch.SpaceFlight
         UIDocument _doc;
         VisualElement _root, _veil, _left, _right, _mapHost, _chip, _hintBar, _wave;
         Label _modeStamp, _chipLab, _leftKicker, _leftTitle, _leftSub, _leftGrade, _leftCat, _leftGlyphCap, _leftWaveCap, _leftSummary;
-        Label _rightKicker, _rightTitle, _fuelLab, _burnLab, _spoolLab, _spoolState, _rightNote, _watermark, _hintLab, _mapCap;
+        Label _rightKicker, _rightTitle, _fuelLab, _burnLab, _spoolLab, _spoolState, _rightNote, _watermark, _hintLab, _mapCap, _courseKey;
         readonly List<Label> _leftStats = new List<Label>();
         readonly List<Label> _rightNodes = new List<Label>();
         readonly List<Label> _rightStats = new List<Label>();
@@ -330,6 +330,9 @@ namespace DMI.Xenoarch.SpaceFlight
             _cta.style.color = XenoarchPalette.OnButton;
             Round(_cta, 6);
             _right.Add(_cta);
+            _courseKey = L(11f, XenoarchPalette.Secondary, false, TextAnchor.MiddleCenter);
+            _courseKey.style.position = Position.Absolute;
+            _right.Add(_courseKey);
             _clear = new Button(DoClearCourse) { text = "CLEAR ROUTE  [ C ]" };
             _clear.style.position = Position.Absolute;
             _clear.style.fontSize = 11;
@@ -498,7 +501,8 @@ namespace DMI.Xenoarch.SpaceFlight
             Place(_spoolLab, 22f, fy + 40f, w - 44f, 16f);
             Place(_spoolState, 22f, fy + 58f, w - 44f, 16f);
             Place(_cta, 22f, h - 110f, w - 44f, 52f);
-            Place(_clear, 22f, h - 54f, w - 44f, 18f);
+            Place(_courseKey, 22f, h - 54f, (w - 44f) * 0.5f, 18f);
+            Place(_clear, w * 0.5f, h - 54f, (w - 44f) * 0.5f, 18f);
             Place(_rightNote, 16f, h - 36f, w - 32f, 28f);
         }
 
@@ -604,6 +608,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (_map == null) return;
             _map.Items.Clear(); _map.Rings.Clear(); _map.Lines.Clear(); _map.ClearCourse();
+            _map.GalaxyBackdrop = false;
             var x = X;
             if (x == null || x.Galaxy == null) { _map.Rebuild(); return; }
             if (_galaxy) FillGalaxy(x); else FillSystem(x, ViewedSystem(x));
@@ -618,12 +623,11 @@ namespace DMI.Xenoarch.SpaceFlight
             _selectedSystemId ??= here.Id;
             float ext = 2f;
             foreach (var s in known) ext = Mathf.Max(ext, (s.galacticPosition - here.galacticPosition).magnitude);
-            _map.Extent = ext * 1.1f;
+            _map.GalaxyBackdrop = true;
+            _map.GalaxyRadius = Mathf.Max(25f, ext * 1.6f);
+            _map.GalaxyCenter = new Vector3(-_map.GalaxyRadius * 0.4f, 0f, 0f) - here.galacticPosition;
+            _map.Extent = Mathf.Max(ext * 1.1f, _map.GalaxyRadius * 1.4f);
             var sCol = S != null ? S.hud.routeGreen : XenoarchPalette.Highlight;
-            for (float r = 5f; r <= ext + 0.01f; r += 5f)
-                _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.24f) });
-            if (x.FtlRangeLy > 0f)
-                _map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = x.FtlRangeLy, color = XenoarchPalette.A(XenoarchPalette.Highlight, 0.45f) });
 
             // t783 (ZEN-91): selection preview only when it differs from the plotted destination (the course itself is
             // drawn by PlaceCourseOnGalaxyMap below, from the ship).
@@ -638,7 +642,6 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var s in known)
             {
                 var p = s.galacticPosition - here.galacticPosition;
-                _map.Lines.Add(new MapView3D.Line { a = p, b = new Vector3(p.x, 0f, p.z), color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.28f) });
                 bool signal = !string.IsNullOrEmpty(s.revealFact);
                 _map.Items.Add(new MapView3D.Item
                 {
@@ -652,7 +655,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     dim = !x.IsNavSystemUnlocked(s.Id) && s != here
                 });
             }
-            _mapCap.text = $"GALACTIC PLANE  ·  FTL RANGE {(x.FtlRangeLy > 0f ? x.FtlRangeLy.ToString("0.#") + " ly" : "—")}";
+            _mapCap.text = $"MILKY WAY (ILLUSTRATIVE)  ·  FTL RANGE {(x.FtlRangeLy > 0f ? x.FtlRangeLy.ToString("0.#") + " ly" : "—")}";
             SpaceMapShipMarker.PlaceOnGalaxyMap(_map, x, S);
             SpaceMapShipMarker.PlaceCourseOnGalaxyMap(_map, x, S);
         }
@@ -1006,7 +1009,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (body == null || body == hereBody) note = "Select a destination in this system.";
                 else if (!CanSetCourse()) { x.CanTravel(body, out var why); note = why ?? "Can't set course."; }
                 else note = body.HasLanding ? "Sublight hop. Landing zone is surveyed." : "Sublight hop. Orbit only.";
-                SetCta(CanSetCourse() || locked, locked ? "COURSE LOCKED    [ G ] CANCEL" : "SET COURSE    [ G ]", note);
+                SetCta(CanSetCourse() || locked, locked ? "COURSE LOCKED" : "SET COURSE", note);
             }
         }
 
@@ -1026,6 +1029,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             _cta.SetEnabled(enabled);
             _cta.text = label;
+            _courseKey.text = label == "COURSE LOCKED" ? "[ G ] CANCEL" : label == "SET COURSE" ? "[ G ] SET COURSE" : "";
             _cta.style.backgroundColor = enabled ? XenoarchPalette.Button : XenoarchPalette.A(XenoarchPalette.Frame, 0.55f);
             _cta.style.color = enabled ? XenoarchPalette.OnButton : XenoarchPalette.SecondaryText;
             _ctaShown = label;

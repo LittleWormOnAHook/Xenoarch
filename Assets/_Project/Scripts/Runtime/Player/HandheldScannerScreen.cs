@@ -10,6 +10,7 @@ namespace DMI.Xenoarch.Player
     /// UITK draws into a RenderTexture, which is applied as an unlit/emissive material on the Screen mesh
     /// Anthony added. Runtime only; the prefab asset is not edited. Does not sample font textures.
     /// </summary>
+    [DefaultExecutionOrder(1000)]
     public sealed class HandheldScannerScreen : MonoBehaviour
     {
         const int RtWidth = 512;
@@ -27,15 +28,24 @@ namespace DMI.Xenoarch.Player
         Material _mat;
         Material _original;
         Renderer _screen;
-        bool _flipped;
+        Transform _heldRoot;
+        Transform _gripBone;
+        Quaternion _gripRotation;
+        Vector3 _gripOffset;
+        bool _gripRotationReady;
+        float _gripReadyAt;
         Label _mode, _sigPct, _rng, _brg, _dep, _status;
         VisualElement _sigFill;
         float _nextDraw;
 
         public void Attach(GameObject heldRoot)
         {
+            _heldRoot = heldRoot != null ? heldRoot.transform : transform;
             _screen = FindScreen(heldRoot != null ? heldRoot.transform : transform);
             if (_screen == null) return;
+            var animator = _heldRoot.GetComponentInParent<Animator>();
+            _gripBone = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightIndexProximal) : null;
+            _gripReadyAt = Time.unscaledTime + 0.4f;
             foreach (var col in _screen.GetComponentsInChildren<Collider>(true))
                 col.enabled = false;
             Build();
@@ -61,7 +71,7 @@ namespace DMI.Xenoarch.Player
                 _nextDraw = Time.unscaledTime + 1f / RefreshHz;
                 Refresh();
             }
-            FaceViewer();
+            AlignHeldScanner();
         }
 
         void Build()
@@ -110,8 +120,7 @@ namespace DMI.Xenoarch.Player
                 if (_mat.HasProperty(EmissionMapId)) _mat.SetTexture(EmissionMapId, _rt);
             }
             if (_mat.HasProperty("_Cull")) _mat.SetFloat("_Cull", 0f);
-            // UITK's top maps to V=1; Unity textures have V=0 at the bottom, so flip V to sit upright on the plane.
-            FlipV(_mat);
+            // The device is rotated in its own plane; leave V unflipped so the readout remains upright.
             _screen.sharedMaterial = _mat;
             _screen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _screen.receiveShadows = false;
@@ -124,33 +133,38 @@ namespace DMI.Xenoarch.Player
             if (m.HasProperty(MainTexId)) m.SetTexture(MainTexId, tex);
         }
 
-        static void FlipV(Material m)
+        /// <summary>Keep the complete scanner level to the view, with the hand at the screen's lower-right corner.</summary>
+        void AlignHeldScanner()
         {
-            var scale = new Vector2(1f, -1f);
-            var off = new Vector2(0f, 1f);
-            if (m.HasProperty(BaseMapId)) { m.SetTextureScale(BaseMapId, scale); m.SetTextureOffset(BaseMapId, off); }
-            if (m.HasProperty(MainTexId)) { m.SetTextureScale(MainTexId, scale); m.SetTextureOffset(MainTexId, off); }
-            if (m.HasProperty(EmissionMapId)) { m.SetTextureScale(EmissionMapId, scale); m.SetTextureOffset(EmissionMapId, off); }
-        }
-
-        /// <summary>Unity Plane faces +Y. If that points away from the view camera, flip the instance 180 so the RT is visible.</summary>
-        void FaceViewer()
-        {
-            if (_screen == null || _flipped) return;
-            var cam = Camera.main;
-            if (cam == null)
-            {
-                var rig = PlayerRigLocator.Find();
-                cam = rig != null ? rig.ViewCamera : null;
-            }
+            if (_screen == null || _heldRoot == null || _heldRoot.parent == null) return;
+            var rig = PlayerRigLocator.Find();
+            var cam = rig != null && rig.ViewCamera != null && rig.ViewCamera.isActiveAndEnabled ? rig.ViewCamera : Camera.main;
             if (cam == null) return;
-            var toCam = cam.transform.position - _screen.transform.position;
-            if (toCam.sqrMagnitude < 1e-8f) return;
-            if (Vector3.Dot(_screen.transform.up, toCam) < 0f)
+            var screenTransform = _screen.transform;
+            var current = Quaternion.LookRotation(screenTransform.up, screenTransform.forward);
+            if (_gripBone != null && _gripRotationReady)
+                _heldRoot.rotation = _gripBone.rotation * _gripRotation;
+            else
             {
-                _screen.transform.localRotation *= Quaternion.Euler(180f, 0f, 0f);
-                _flipped = true;
+                var desired = Quaternion.LookRotation(-cam.transform.forward, -cam.transform.up);
+                _heldRoot.rotation = desired * Quaternion.Inverse(current) * _heldRoot.rotation;
+                if (_gripBone != null && Time.unscaledTime >= _gripReadyAt)
+                {
+                    _gripRotation = Quaternion.Inverse(_gripBone.rotation) * _heldRoot.rotation;
+                    _gripOffset = Quaternion.Inverse(_gripBone.rotation) * (cam.transform.forward * 0.08f - cam.transform.right * 0.13f + cam.transform.up * 0.06f);
+                    _gripRotationReady = true;
+                }
             }
+            var filter = _screen.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return;
+            var bounds = filter.sharedMesh.bounds;
+            // After the in-plane rotation, local -X is the viewer's right and +Z is down.
+            var corner = screenTransform.TransformPoint(new Vector3(bounds.min.x, bounds.center.y, bounds.max.z));
+            var gripTarget = _gripBone != null && _gripRotationReady
+                ? _gripBone.position + _gripBone.rotation * _gripOffset
+                : (_gripBone != null ? _gripBone.position : _heldRoot.parent.position)
+                  + cam.transform.forward * 0.08f - cam.transform.right * 0.13f + cam.transform.up * 0.06f;
+            _heldRoot.position += gripTarget - corner;
         }
 
         void BuildUi(VisualElement root)

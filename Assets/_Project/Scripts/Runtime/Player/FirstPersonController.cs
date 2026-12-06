@@ -47,12 +47,17 @@ namespace DMI.Xenoarch.Player
         /// <summary>Space flight: while the mouse pitches the ship from the cockpit, the seat camera keeps its vertical angle.</summary>
         public static bool SeatPitchLocked;
         public static bool SeatYawLocked;
+        public static float SeatFlightForwardYaw;
+        public static float SeatFlightBank;
+        float _seatFlightBank;
         /// <summary>Space flight: resting seat pitch (deg, + = down) and the rate (1/s) the view eases to it while pitch-locked. 0 rate = hold.</summary>
         public static float SeatRestPitch, SeatLevelRate;
         public Vector3 SeatExitPosition { get; private set; }
         public float Pitch => _pitch;
         /// <summary>Yaw from the seat facing, degrees (negative = left). 0 when not seated.</summary>
         public float SeatYawOffset => _yawOffset;
+        public float SeatFacingYaw => _seatYaw;
+        public float SeatBank => _seatFlightBank;
         /// <summary>Camera height above the root while standing (prefab value).</summary>
         public float StandingEyeHeight => _standEyeY;
 
@@ -325,11 +330,22 @@ namespace DMI.Xenoarch.Player
         {
             var delta = LookDelta(dt);
             if (!SeatYawLocked) _yawOffset = Mathf.Clamp(_yawOffset + delta.x, -_seatYawRange, _seatYawRange);
-            else if (SeatLevelRate > 0f) _yawOffset = Mathf.Lerp(_yawOffset, 0f, 1f - Mathf.Exp(-dt * SeatLevelRate));
+            else
+            {
+                float forward = Mathf.DeltaAngle(_seatYaw, SeatFlightForwardYaw);
+                float relative = Mathf.Clamp(Mathf.DeltaAngle(forward, _yawOffset) + delta.x * 0.5f, -15f, 15f);
+                _yawOffset = forward + Mathf.Lerp(relative, 0f, 1f - Mathf.Exp(-dt * 2f));
+            }
             transform.rotation = Quaternion.Euler(0f, _seatYaw + _yawOffset, 0f);
             if (!SeatPitchLocked) _pitch = Mathf.Clamp(_pitch - delta.y, -_seatPitchUp, _seatPitchDown);
-            else if (SeatLevelRate > 0f) _pitch = Mathf.Lerp(_pitch, Mathf.Clamp(SeatRestPitch, -_seatPitchUp, _seatPitchDown), 1f - Mathf.Exp(-dt * SeatLevelRate));   // ease back to the resting angle (level)
-            if (head != null) head.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            else
+            {
+                float rest = Mathf.Clamp(SeatRestPitch, -_seatPitchUp, _seatPitchDown);
+                _pitch = Mathf.Clamp(_pitch - delta.y * 0.5f, Mathf.Max(-_seatPitchUp, rest - 10f), Mathf.Min(_seatPitchDown, rest + 10f));
+                _pitch = Mathf.Lerp(_pitch, rest, 1f - Mathf.Exp(-dt * 2f));
+            }
+            _seatFlightBank = Mathf.Lerp(_seatFlightBank, SeatFlightBank, 1f - Mathf.Exp(-dt * 4f));
+            if (head != null) head.localRotation = Quaternion.Euler(_pitch, 0f, _seatFlightBank);
         }
 
         Vector2 LookDelta(float dt)

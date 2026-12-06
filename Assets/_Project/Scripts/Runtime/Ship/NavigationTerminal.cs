@@ -295,6 +295,7 @@ namespace DMI.Xenoarch.Ship
             if (Session.Survey != null) { var sv = Btn(row, "Resource survey", () => { _survey = true; _galaxy = false; Refresh(); }); sv.style.minWidth = 150; sv.style.marginRight = 6; }
             var reset = Btn(row, "Reset view", () => { (galaxy ? _galView : _sysView).Reset(); if (galaxy) _galView.pitch = 50f; Refresh(); }); reset.style.minWidth = 120;
             Text(col, "LMB drag: rotate (all axes; near the edge rolls)   Q E / Shift+LMB: roll   RMB / MMB drag: pan   Ctrl+RMB: depth   Wheel: zoom at cursor   Click: select   Double-click: focus   R: reset", "xa-term__dim");
+            if (galaxy) Text(col, "Milky Way backdrop is illustrative; system distances use navigation data.", "xa-term__dim");
         }
 
         /// <summary>Map units: star at the origin, planets on log-scaled orbits (radius 0..1), moons around their parent.</summary>
@@ -412,13 +413,13 @@ namespace DMI.Xenoarch.Ship
             _liveMap = map; _liveGalaxy = true;
             float ext = 2f;
             foreach (var s in known) ext = Mathf.Max(ext, (s.galacticPosition - here.galacticPosition).magnitude);
-            map.Extent = ext * 1.1f;
-            for (float r = 5f; r <= ext + 0.01f; r += 5f) map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = r, color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.12f*2f) });
-            if (x.FtlRangeLy > 0f) map.Rings.Add(new MapView3D.Ring { centre = Vector3.zero, radius = x.FtlRangeLy, color = XenoarchPalette.A(XenoarchPalette.Highlight, 0.45f) });
+            map.GalaxyBackdrop = true;
+            map.GalaxyRadius = Mathf.Max(25f, ext * 1.6f);
+            map.GalaxyCenter = new Vector3(-map.GalaxyRadius * 0.4f, 0f, 0f) - here.galacticPosition;
+            map.Extent = Mathf.Max(ext * 1.1f, map.GalaxyRadius * 1.4f);
             foreach (var s in known)
             {
                 var p = s.galacticPosition - here.galacticPosition;
-                map.Lines.Add(new MapView3D.Line { a = p, b = new Vector3(p.x, 0f, p.z), color = XenoarchPalette.A(XenoarchPalette.Secondary, 0.18f*2f) });
                 bool signal = !string.IsNullOrEmpty(s.revealFact);
                 map.Items.Add(new MapView3D.Item
                 {

@@ -215,11 +215,11 @@ namespace DMI.Xenoarch.Player
                 _catalogPos = entry.slotPosition;
                 _catalogEuler = entry.slotEuler;
                 _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
-                FitHeldVisual(inst);
+                FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
                 return;
             }
             if (align != null) align.ApplyTo(inst.transform);
-            FitHeldVisual(inst);
+            FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
         }
 
         static void ApplyHeldLayer(GameObject inst, Transform slot)
@@ -233,7 +233,7 @@ namespace DMI.Xenoarch.Player
         /// <summary>Copy the hand-slot layer, and if a prefab's pivot/pose leaves the mesh far from the hand or behind
         /// the view, pull it back into a typical held position and shrink oversized models. Catalog pose still wins when
         /// it already sits in the hand (so a captured grip is kept).</summary>
-        void FitHeldVisual(GameObject inst)
+        void FitHeldVisual(GameObject inst, bool scanner)
         {
             var slot = _arms != null ? _arms.RightSlot : null;
             if (inst == null || slot == null) return;
@@ -266,6 +266,7 @@ namespace DMI.Xenoarch.Player
             var desired = slot.TransformPoint(new Vector3(0.03f, -0.01f, 0.06f));
             var delta = desired - b.center;
             if (delta.sqrMagnitude > 0.25f * 0.25f) inst.transform.position += delta;
+            if (scanner) inst.transform.localScale *= 2f;
             var t = inst.transform;
             _appliedPos = t.localPosition;
             _appliedEuler = t.localEulerAngles;
@@ -340,12 +341,12 @@ namespace DMI.Xenoarch.Player
                 _catalogPos = entry.slotPosition;
                 _catalogEuler = entry.slotEuler;
                 _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
-                FitHeldVisual(inst);
+                FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
             }
             else
             {
                 align.ApplyTo(inst.transform);
-                FitHeldVisual(inst);
+                FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
             }
             if (SonicTools.KindOf(itemId) != SonicToolKind.None)
                 SonicHeldModel.EnsureMuzzle(inst);

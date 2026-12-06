@@ -350,11 +350,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             _dockBanner.style.display = DisplayStyle.Flex;
-            float bw = _dockBanner.resolvedStyle.width, bh = _dockBanner.resolvedStyle.height;
-            if (!(bw > 10f)) bw = 560f;
+            float bh = _dockBanner.resolvedStyle.height;
             if (!(bh > 8f)) bh = 52f;
-            _dockBanner.style.left = (W - bw) * 0.5f;
-            _dockBanner.style.top = H * 0.62f - bh * 0.5f;
+            _dockBanner.style.left = HudLayout.Margin;
+            _dockBanner.style.top = Mathf.Clamp(ObjectiveHud.Bottom + HudLayout.Gap, HudLayout.Margin, Mathf.Max(HudLayout.Margin, H - bh - HudLayout.Margin));
         }
 
         string TagLabel(SpaceTargeting tg, SpaceTarget c, SpaceFlightSettings s)

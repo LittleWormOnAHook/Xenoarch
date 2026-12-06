@@ -433,7 +433,7 @@ MonoBehaviour:
     shuttlePrefabOverride: {fileID: 0}
     modelScale: 0
     modelYawOffset: 0
-    chaseZoomScale: 0.3
+    chaseZoomScale: 0.2
     ion:
       maxSpeed: 2000
       acceleration: 480

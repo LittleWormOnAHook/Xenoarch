@@ -9,6 +9,20 @@ using UnityEngine.UIElements;
 
 namespace DMI.Xenoarch.UI
 {
+    [System.Serializable]
+    public sealed class HelmetHudSettings
+    {
+        public bool breathingFog = true;
+        [Range(0f, 1f)] public float fogOpacity = 0.13f;
+        [Range(0.1f, 1f)] public float fogSize = 0.48f;
+        public bool visorDroplets = true;
+        [Range(0f, 1f)] public float dropletOpacity = 0.24f;
+        [Range(0, 100)] public int dropletCount = 30;
+        [Range(0.5f, 4f)] public float dropletSize = 1.4f;
+        public bool breathingAudio = true;
+        [Range(0f, 1f)] public float breathingVolume = 0.08f;
+        [Range(0.5f, 2f)] public float breathingRate = 1f;
+    }
     /// <summary>
     /// Space-helmet visor overlay (t108u). Base art: Resources/UI/Helmet_Visor.png (from the reference image Anthony
     /// supplied; its baked bars were removed so live bars sit in the same places). Edges only: the centre is clear.
@@ -20,11 +34,13 @@ namespace DMI.Xenoarch.UI
     /// </summary>
     public sealed class HelmetHud : MonoBehaviour
     {
-        public const string TextureResource = "UI/Helmet_Visor";
+        public const string TextureResource = "UI/Helmet Mask";
         const float W = 1672f, H = 941f; // texture size: pod rectangles below are in its pixels
 
         [Tooltip("Minutes of suit O2 outdoors at a walk (display only).")] public float o2Minutes = 45f;
         [Tooltip("Helmet visor on when outdoors on airless/hostile bodies (toggle [H]).")] public bool helmetOn = true;
+        readonly HelmetHudSettings _fallbackSettings = new HelmetHudSettings();
+        HelmetHudSettings Settings => XenoarchRuntime.Session?.Config?.helmetHud ?? _fallbackSettings;
 
         public static float O2 { get; private set; } = 1f;
         public static float N2 { get; private set; } = 1f;
@@ -37,6 +53,11 @@ namespace DMI.Xenoarch.UI
 
         UIDocument _doc;
         VisualElement _root;
+        VisualElement _fog, _drops;
+        Texture2D _fogTexture;
+        AudioSource _breathSource;
+        AudioClip _breathClip;
+        float _breathClock;
         Bar _o2, _n2, _co2, _suit;
         Label _env;
         bool _built;
@@ -62,6 +83,10 @@ namespace DMI.Xenoarch.UI
             _doc = go.AddComponent<UIDocument>();
             _doc.panelSettings = XenoarchUI.LoadPanelSettings();
             _doc.sortingOrder = 5; // under the regular HUD (10) and the minimap (40)
+            _breathSource = gameObject.AddComponent<AudioSource>();
+            _breathSource.playOnAwake = false; _breathSource.loop = true; _breathSource.spatialBlend = 0f;
+            _breathClip = MakeBreathClip(); _breathSource.clip = _breathClip;
+            _fogTexture = MakeFogTexture();
         }
 
         void Build()
@@ -72,9 +97,16 @@ namespace DMI.Xenoarch.UI
             var tex = Resources.Load<Texture2D>(TextureResource);
             _root = new VisualElement { pickingMode = PickingMode.Ignore };
             _root.style.position = Position.Absolute; _root.style.left = 0; _root.style.top = 0; _root.style.right = 0; _root.style.bottom = 0;
-            if (tex != null) { _root.style.backgroundImage = new StyleBackground(tex); _root.style.backgroundSize = new BackgroundSize(Length.Percent(100f), Length.Percent(100f)); } // stretch: pod rects are in texture %
-            else Debug.LogWarning($"[Xenoarch] Helmet: Resources/{TextureResource} not found (overlay readings only)");
             r.Add(_root);
+            _fog = Place(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 0, W, H);
+            _fog.style.backgroundImage = new StyleBackground(_fogTexture);
+            _fog.style.backgroundSize = new BackgroundSize(Length.Percent(100f), Length.Percent(100f));
+            _fog.style.transformOrigin = new TransformOrigin(Length.Percent(50f), Length.Percent(68f));
+            var visor = Place(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 0, W, H);
+            if (tex != null) { visor.style.backgroundImage = new StyleBackground(tex); visor.style.backgroundSize = new BackgroundSize(Length.Percent(100f), Length.Percent(100f)); }
+            else Debug.LogWarning($"[Xenoarch] Helmet: Resources/{TextureResource} not found (overlay readings only)");
+            _drops = Place(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 0, W, H);
+            _drops.generateVisualContent += PaintDroplets;
             _o2 = MakeBar(189, 124, 331, 136, false);
             _n2 = MakeBar(137, 195, 253, 207, false);
             _co2 = MakeBar(1424, 196, 1535, 207, true);
@@ -155,6 +187,7 @@ namespace DMI.Xenoarch.UI
             bool show = outdoors && helmetOn && !RoverVehicle.AnySeated && !UIState.IsOpen(Panels.Loading) && !UIState.BlocksGameplay && !DMI.Xenoarch.Scenes.SceneLoader.Busy;
             Visible = show;
             XenoarchUI.Show(_root, show);
+            UpdateBreathing(show);
             // Keep other HUD out of the pods while the visor is up.
             HudLayout.TopInset = show ? 0.27f : 0f;
             HudLayout.BottomInset = show ? 0.105f : 0f;
@@ -214,6 +247,87 @@ namespace DMI.Xenoarch.UI
             }
         }
 
-        void OnDisable() { HudLayout.TopInset = 0f; HudLayout.BottomInset = 0f; Visible = false; }
+        void UpdateBreathing(bool show)
+        {
+            if (_breathSource == null) return;
+            var s = Settings;
+            bool active = show && Time.timeScale > 0f;
+            if (!active) { if (_breathSource.isPlaying) _breathSource.Pause(); return; }
+            _breathClock = Mathf.Repeat(_breathClock + Time.deltaTime * Mathf.Max(0.5f, s.breathingRate), 3.6f);
+            if (s.breathingAudio && s.breathingVolume > 0f)
+            {
+                _breathSource.volume = s.breathingVolume; _breathSource.pitch = Mathf.Max(0.5f, s.breathingRate);
+                if (!_breathSource.isPlaying) { _breathSource.time = _breathClock; _breathSource.Play(); }
+            }
+            else if (_breathSource.isPlaying) _breathSource.Pause();
+            float phase = _breathClock;
+            float puff = phase < 0.18f ? phase / 0.18f : phase < 1.0f ? 1f - (phase - 0.18f) / 0.82f : 0f;
+            _fog.style.opacity = s.breathingFog ? Mathf.Clamp01(puff * s.fogOpacity) : 0f;
+            float fogScale = Mathf.Clamp(s.fogSize, 0.1f, 1f) / 0.48f;
+            _fog.style.scale = new Scale(new Vector2(fogScale, fogScale));
+            _drops.style.opacity = s.visorDroplets ? 1f : 0f;
+            _drops.MarkDirtyRepaint();
+        }
+
+        static Texture2D MakeFogTexture()
+        {
+            const int width = 512, height = 256;
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+                { name = "Helmet breathing fog", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float u = x / (float)(width - 1), v = y / (float)(height - 1);
+                    float dx = (u - 0.5f) / 0.46f, dy = (v - 0.32f) / 0.53f;
+                    float broad = Mathf.PerlinNoise(u * 5f + 1.2f, v * 5f + 2.1f);
+                    float medium = Mathf.PerlinNoise(u * 12f + 7.4f, v * 12f + 3.6f);
+                    float fine = Mathf.PerlinNoise(u * 28f + 4.1f, v * 28f + 9.3f);
+                    float distance = Mathf.Sqrt(dx * dx + dy * dy) + (broad - 0.5f) * 0.32f + (medium - 0.5f) * 0.12f;
+                    float falloff = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(distance));
+                    float cloud = Mathf.Clamp01(0.32f + broad * 0.58f + medium * 0.32f + (fine - 0.5f) * 0.18f);
+                    pixels[y * width + x] = new Color32(209, 230, 242, (byte)Mathf.RoundToInt(255f * falloff * cloud));
+                }
+            }
+            texture.SetPixels32(pixels); texture.Apply(false, true);
+            return texture;
+        }
+
+        void PaintDroplets(MeshGenerationContext ctx)
+        {
+            var r = ctx.visualElement.contentRect; var p = ctx.painter2D;
+            var s = Settings;
+            int count = Mathf.Clamp(s.dropletCount, 0, 100);
+            for (int i = 0; i < count; i++)
+            {
+                float x = Mathf.Repeat(i * 0.618034f + 0.13f, 1f);
+                float y = Mathf.Repeat(i * 0.414214f + 0.19f, 1f);
+                x = x < 0.5f ? 0.035f + x * 0.42f : 0.965f - (1f - x) * 0.42f;
+                float radius = Mathf.Max(0.3f, s.dropletSize) * (0.55f + Mathf.Repeat(i * 0.37f, 1f));
+                var c = new Vector2(x * r.width, (0.24f + y * 0.48f) * r.height);
+                p.strokeColor = new Color(0.72f, 0.88f, 0.95f, Mathf.Clamp01(s.dropletOpacity)); p.lineWidth = 0.7f;
+                p.BeginPath(); p.Arc(c, radius, 0f, 360f); p.Stroke();
+            }
+        }
+
+        static AudioClip MakeBreathClip()
+        {
+            const int rate = 22050; const float duration = 3.6f;
+            var samples = new float[(int)(rate * duration)]; var rng = new System.Random(6432); float filtered = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = i / (float)rate;
+                float exhale = t < 1.05f ? Mathf.Sin(Mathf.PI * t / 1.05f) : 0f;
+                float inhale = t > 1.65f && t < 2.8f ? Mathf.Sin(Mathf.PI * (t - 1.65f) / 1.15f) * 0.45f : 0f;
+                filtered = Mathf.Lerp(filtered, (float)(rng.NextDouble() * 2.0 - 1.0), 0.16f);
+                samples[i] = filtered * (exhale + inhale) * 0.32f;
+            }
+            var clip = AudioClip.Create("Helmet Breathing (procedural)", samples.Length, 1, rate, false);
+            clip.SetData(samples, 0); return clip;
+        }
+
+        void OnDisable() { HudLayout.TopInset = 0f; HudLayout.BottomInset = 0f; Visible = false; if (_breathSource != null) _breathSource.Stop(); }
+        void OnDestroy() { if (_breathClip != null) Destroy(_breathClip); if (_fogTexture != null) Destroy(_fogTexture); }
     }
 }

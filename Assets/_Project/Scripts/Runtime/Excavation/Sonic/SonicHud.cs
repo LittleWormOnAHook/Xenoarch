@@ -20,6 +20,7 @@ namespace DMI.Xenoarch.Excavation
             var h = new SonicHud();
             h._dials = new Label { pickingMode = PickingMode.Ignore };
             h._dials.style.color = XenoarchPalette.Highlight; h._dials.style.fontSize = 15; h._dials.style.marginTop = 2;
+            h._dials.style.whiteSpace = WhiteSpace.Normal;
             h._bars = new VisualElement { pickingMode = PickingMode.Ignore };
             h._bars.style.marginTop = 3;
             h._bars.Add(Row("ENERGY", XenoarchPalette.Highlight, out h._eFill, out h._ePct));

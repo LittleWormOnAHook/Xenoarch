@@ -64,7 +64,7 @@ namespace DMI.Xenoarch.UI
         /// <summary>Panel reference size (PanelSettings scale-with-screen 1920x1080); fallback if the root has no layout yet.</summary>
         public const float RefW = 1920f, RefH = 1080f;
         /// <summary>Pulse arrows reach scanner range x this (same reach the old chevron used).</summary>
-        public const float PulseRangeMult = 6f;
+        public const float PulseRangeMult = 1f;
 
         public static float SizeAt(float distM, bool objective)
         {
@@ -138,22 +138,23 @@ namespace DMI.Xenoarch.UI
             // Objective: only when its destination site is known (revealed) on this body.
             var dest = s.Objectives != null ? s.Objectives.Destination() : null;
             string objSite = dest != null ? dest.siteId : null;
+            bool hasViewer = View(out var viewer, out _);
+            float scanRange = ScannerStats.HandheldRange();
 
             foreach (var k in KnownSites.OnBody(x, body.Id))
             {
+                if (!x.Site(k.Def.Id).surfaceScanned || !hasViewer || Flat(viewer, k.Def.position) > scanRange + k.Def.radius) continue;
                 var p = k.Estimate;
                 bool isObj = !string.IsNullOrEmpty(objSite) && k.Def.Id == objSite;
                 if (isObj) Marks.Add(new CompassMark { id = "objective", kind = CompassKind.Objective, pos = p });
                 else if (!k.Cleared) Marks.Add(new CompassMark { id = k.Def.Id, kind = k.Def.isSurveyCache ? CompassKind.Cache : CompassKind.Site, pos = p });
-                if (k.Def.hasLandingHint && !k.Cleared)
-                    Marks.Add(new CompassMark { id = "landing:" + k.Def.Id, kind = CompassKind.Poi, pos = k.Def.landingHint });
             }
             if (body.hasBaseLanding) Marks.Add(new CompassMark { id = "landing:", kind = CompassKind.Poi, pos = body.baseLanding });
 
             var vdir = DMI.Xenoarch.Valuables.ValuableSiteDirector.Instance;
             if (vdir != null && s.Valuables != null)
                 foreach (var v in vdir.Sites)
-                    if (s.Valuables.IsRevealed(v.id) && !s.Valuables.IsCollected(v.id))
+                    if (s.Valuables.IsRevealed(v.id) && !s.Valuables.IsCollected(v.id) && hasViewer && Flat(viewer, v.position) <= scanRange)
                         Marks.Add(new CompassMark { id = v.id, kind = CompassKind.Cache, pos = v.position });
 
             if (s.Waypoints != null)

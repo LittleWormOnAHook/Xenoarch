@@ -507,7 +507,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Model scale. 0 = ShipDefinition.shuttleScale (same as the bay shuttle).")] [Range(0f, 10f)] public float modelScale = 0f;
             [Tooltip("Extra yaw (deg) on top of the built-in correction: the Mark_2 prefab's nose is -Z, so 180 deg is always applied and this stays 0.")]
             [Range(-180f, 180f)] public float modelYawOffset = 0f;
-            [Tooltip("3P zoom steps (sized for the mothership) are multiplied by this while flying the shuttle.")] [Range(0.05f, 2f)] public float chaseZoomScale = 0.3f;
+            [Tooltip("3P zoom steps (sized for the mothership) are multiplied by this while flying the shuttle.")] [Range(0.05f, 2f)] public float chaseZoomScale = 0.2f;
 
             [Header("Cockpit view (V toggles chase / cockpit; the last view is remembered)")]
             [Tooltip("Pilot eye in the shuttle prefab's own space (as authored, before the model scale). Mark_2: pilot chair (0, 0.75, -3.5), nose toward -Z, floor at y 0.75.")]

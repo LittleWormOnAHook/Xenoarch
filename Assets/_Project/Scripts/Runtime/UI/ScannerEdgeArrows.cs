@@ -90,7 +90,7 @@ namespace DMI.Xenoarch.UI
             float range = ScannerStats.HandheldRange() * CompassConfig.PulseRangeMult;
             foreach (var m in CompassSource.Marks)
             {
-                if (m.kind != CompassKind.Site && m.kind != CompassKind.Cache && m.kind != CompassKind.Poi) continue;
+                if (m.kind != CompassKind.Site && m.kind != CompassKind.Cache && m.kind != CompassKind.Objective) continue;
                 float d = CompassSource.Flat(pos, m.pos);
                 if (d > range) continue;
                 _contacts.Add(new Contact { kind = m.kind, pos = m.pos, dist0 = d });

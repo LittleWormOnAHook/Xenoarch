@@ -18,6 +18,9 @@ namespace DMI.Xenoarch.Core
     {
         public const string ResourcePath = "XenoarchConfig";
 
+        [Header("Helmet HUD")]
+        public DMI.Xenoarch.UI.HelmetHudSettings helmetHud = new DMI.Xenoarch.UI.HelmetHudSettings();
+
         [Header("Content")]
         public ItemRegistry itemRegistry;
         public DMI.Xenoarch.Galaxy.GalaxyDefinition galaxy;

@@ -213,6 +213,7 @@ namespace DMI.Xenoarch.Ship
             r.sharedMaterial = f.instance;
             AtlasScreenRegion.YieldToLive(r);
             ScreenMatte.Set(f.matte, f.instance, r, matteScreens);
+            r.GetComponentInParent<ConsolePower>()?.BindLiveScreen(r);
             Debug.Log($"[HelmScreen] {r.name} bound flipU={f.flipU} flipV={f.flipV}");
             return f;
         }

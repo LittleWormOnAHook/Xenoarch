@@ -117,15 +117,19 @@ namespace DMI.Xenoarch.UI
             if (session == null || _map == null) return;
             var x = session.Exploration;
             _map.Markers.Clear();
+            var rig = PlayerRigLocator.Find();
+            var viewer = rig != null ? rig.Root.position : Vector3.zero;
+            float scanRange = ScannerStats.HandheldRange();
             var dest = session.Objectives != null ? session.Objectives.Destination() : null;
             string focusSite = dest != null ? dest.siteId : null;
-            foreach (var k in KnownSites.OnBody(x, _body.Id))   // t182u: orbital + handheld reveals, shared with the M map
-                _map.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = k.Map,
-                    uncertainty = k.Uncertainty, label = k.Label(), selected = !string.IsNullOrEmpty(focusSite) && k.Def.Id == focusSite });
+            foreach (var k in KnownSites.OnBody(x, _body.Id))
+                if (rig != null && x.Site(k.Def.Id).surfaceScanned && CompassSource.Flat(viewer, k.Def.position) <= scanRange + k.Def.radius)
+                    _map.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = k.Map,
+                        uncertainty = k.Uncertainty, label = k.Label(), selected = !string.IsNullOrEmpty(focusSite) && k.Def.Id == focusSite });
             var vdir = DMI.Xenoarch.Valuables.ValuableSiteDirector.Instance;
             if (vdir != null)
                 foreach (var v in vdir.Sites)
-                    if (session.Valuables.IsRevealed(v.id) && !session.Valuables.IsCollected(v.id))
+                    if (rig != null && session.Valuables.IsRevealed(v.id) && !session.Valuables.IsCollected(v.id) && CompassSource.Flat(viewer, v.position) <= scanRange)
                         _map.Markers.Add(new SurfaceMapView.Marker { id = v.id, kind = SurfaceMapView.Kind.Cache, world = new Vector2(v.position.x, v.position.z), label = "Cache" });
             if (session.Waypoints != null)
                 foreach (var w in session.Waypoints.OnBody(_body.Id))
@@ -135,7 +139,6 @@ namespace DMI.Xenoarch.UI
                 _map.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(shuttle.transform.position.x, shuttle.transform.position.z), label = "Shuttle" });
             else if (ShuttleFlight.TryGetParkedWorldPose(out var parkedShuttle, out _, out _))
                 _map.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(parkedShuttle.x, parkedShuttle.z), label = "Shuttle" });
-            var rig = PlayerRigLocator.Find();
             if (rig != null)
             {
                 var p = rig.Root.position; var cam = Camera.main;

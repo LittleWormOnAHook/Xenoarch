@@ -107,6 +107,8 @@ namespace DMI.Xenoarch.Studio
             const string hud = "HUD";
             Sfs(hud, "Flight HUD & Star Map", "hud");
             Sfs(hud, "Targeting", "targeting");
+            Add(hud, "Helmet HUD", StudioTargets.Resource("XenoarchConfig"), "helmetHud", null,
+                "Helmet breathing fog, droplets and sound. Edit the saved settings here in Edit or Play mode.");
 
             // ---- 7. Player -----------------------------------------------------------------------------------
             const string player = "Player";

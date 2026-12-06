@@ -339,6 +339,7 @@ namespace DMI.Xenoarch.Ship
             r.sharedMaterial = face.instance;
             AtlasScreenRegion.YieldToLive(r);
             ScreenMatte.Set(face.matte, face.instance, r, matteScreens);
+            r.GetComponentInParent<ConsolePower>()?.BindLiveScreen(r);
             return face;
         }
 

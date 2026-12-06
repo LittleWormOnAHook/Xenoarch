@@ -110,6 +110,7 @@ namespace DMI.Xenoarch.Galaxy
         public string siteId;
         public int revealLevel;
         public bool surveyed;
+        [Tooltip("A surface scanner has detected this site; separate from orbital discoveries.")] public bool surfaceScanned;
         [Tooltip("Phase 1C stub.")] public float excavationProgress;
         [Tooltip("ZEN-26: every find recovered; the scanner no longer pings or points at it.")] public bool cleared;
     }

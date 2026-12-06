@@ -121,6 +121,11 @@ namespace DMI.Xenoarch.UI
             else if (!targeted && !UIState.BlocksGameplay && !UIState.ConsoleCursor && !RoverVehicle.AnySeated) prompt = IdlePrompt; // hidden while Alt is held / a screen is focused / a menu is open
             bool hasPrompt = !string.IsNullOrEmpty(prompt);
             XenoarchUI.Show(_prompt, hasPrompt);
+            if (_prompt != null)
+            {
+                var seat = DMI.Xenoarch.Ship.CockpitSeat.Occupied;
+                _prompt.style.opacity = seat != null && !targeted && prompt != null && prompt.StartsWith(seat.SeatHint) ? seat.SeatHintOpacity : 1f;
+            }
             _crosshair?.EnableInClassList("xa-crosshair--target", targeted);
             // Hide the on-foot white circle+dot crosshair while at the helm so it does not sit on the flight reticle.
             XenoarchUI.Show(_crosshair, !Piloting);
@@ -185,7 +190,7 @@ namespace DMI.Xenoarch.UI
         void ApplyLayout(bool helmet)
         {
             EnsureHelmetBars();
-            bool piloting = Piloting;
+            bool piloting = Piloting || RoverVehicle.AnyOccupied || ShuttleFlight.HoldsSeat || DMI.Xenoarch.Ship.CockpitSeat.Occupied != null;
             if (_bottom != null)
             {
                 // Helmet off: the original full-width bottom bar. Helmet on: hide it so nothing is left

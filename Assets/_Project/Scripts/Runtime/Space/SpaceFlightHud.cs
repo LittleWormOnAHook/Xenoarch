@@ -746,6 +746,12 @@ namespace DMI.Xenoarch.SpaceFlight
                 rx = ui.x; ry = ui.y;
                 hideReticle = !inFront;
             }
+            else if (p != null && p.Controlling && !SpaceShipPilot.ThirdPerson)
+            {
+                var offset = p.CockpitReticleOffset;
+                rx += offset.x * 20f * scale;
+                ry -= offset.y * 20f * scale;
+            }
             _reticleVe.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _markLab.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _reticleVe.style.left = rx - reticle * 0.5f;

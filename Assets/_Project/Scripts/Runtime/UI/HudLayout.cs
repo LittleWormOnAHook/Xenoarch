@@ -30,7 +30,7 @@ namespace DMI.Xenoarch.UI
         /// <summary>Top for the scanner reading panel: just under the minimap, or TopStart if the minimap is hidden.</summary>
         public static float ScannerTop => NextTopRight;
         /// <summary>Right margin of the scanner panel. Extra inset with the helmet on so text stays inside the visor rim.</summary>
-        public static float ScannerRight => HelmetHud.Visible ? 52f : MinimapRight;
+        public static float ScannerRight => HelmetHud.Visible ? 250f : MinimapRight;
         /// <summary>Width of the scanner panel. Narrower with the helmet on so it clears the visor rim.</summary>
         public static float ScannerWidth => HelmetHud.Visible ? 310f : 360f;
         /// <summary>Top of the minimap. Mid-right inside the visor when the helmet is on (t169u/t170u).</summary>
@@ -39,7 +39,7 @@ namespace DMI.Xenoarch.UI
         public static float MinimapRight => HelmetHud.Visible ? 28f : CornerMargin;
         /// <summary>Compass strip (top centre).</summary>
         public const float CompassTop = 6f;
-        public const float CompassHeight = 46f;
+        public const float CompassHeight = 30f;
         public const float CompassHeadingBand = 22f;
         public static float CompassBottom => CompassTop + CompassHeight + CompassHeadingBand;
         /// <summary>Top of the dig / sonic tool panel, just under the compass heading.</summary>

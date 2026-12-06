@@ -43,6 +43,10 @@ namespace DMI.Xenoarch.Ship
         IInteractionInput _input;
         readonly List<(Renderer r, bool on)> _hidden = new List<(Renderer, bool)>();
         float _seatedAt;
+        float _hintUntil;
+        public void ShowSeatHint() => _hintUntil = Time.unscaledTime + 5f;
+        public float SeatHintOpacity => IsOccupied ? Mathf.Clamp01((_hintUntil - Time.unscaledTime) / 0.7f) : 0f;
+        public string SeatHint => LookingAside ? PromptAside : PromptForward;
         ConsolePower _power;
         CockpitHelm _helm;
 
@@ -162,6 +166,7 @@ namespace DMI.Xenoarch.Ship
             p.EnableSeatLook(seatYaw, yawRange, pitchDown, pitchUp);
             Transitioning = false;
             _seatedAt = Time.unscaledTime;
+            ShowSeatHint();
             InteractionPromptHud.IdlePrompt = PromptForward;
             InteractionPromptHud.ForceIdlePrompt = true;
             UIState.ConsoleCursor = false;
@@ -221,9 +226,13 @@ namespace DMI.Xenoarch.Ship
             {
                 // Default: locked cursor and seated mouse look. Hold Alt to click screens; stay free while a panel is open (ZoomBusy is unused, kept for callers).
                 bool alt = Application.isFocused && Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed); // not focused (Alt+Tab): never stay stuck on a free cursor
-                if (alt && FlyingThirdPerson()) alt = false;   // 3P flight: Left Alt is the chase-camera free-orbit key; a free cursor would block the pilot
+                if (alt && FlyingWithAltLook()) alt = false;   // Flight uses Alt for camera look, not screen interaction.
                 UIState.ConsoleCursor = alt || CockpitFtlDisplays.ZoomBusy;
-                InteractionPromptHud.IdlePrompt = LookingAside ? PromptAside : PromptForward;
+                if (!UIState.FlightInputCaptured)
+                {
+                    InteractionPromptHud.IdlePrompt = SeatHintOpacity > 0f ? SeatHint : null;
+                    InteractionPromptHud.ForceIdlePrompt = SeatHintOpacity > 0f;
+                }
             }
             // Flyable shuttle out: the player is "in the shuttle" (this seat is hidden behind the shuttle view); no standing, no console. Landed: ShuttleFlight handles E / Space (exit).
             if (!Transitioning && DMI.Xenoarch.SpaceFlight.ShuttleFlight.HoldsSeat) { InteractionPromptHud.IdlePrompt = DMI.Xenoarch.SpaceFlight.ShuttleFlight.SeatPrompt; return; }
@@ -234,11 +243,11 @@ namespace DMI.Xenoarch.Ship
             else if (e) OpenConsole();
         }
 
-        static bool FlyingThirdPerson()
+        static bool FlyingWithAltLook()
         {
             var d = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
             var p = d != null ? d.Pilot : null;
-            return p != null && p.Controlling && DMI.Xenoarch.SpaceFlight.SpaceShipPilot.ThirdPerson;
+            return p != null && p.Controlling;
         }
 
         const string PromptForward = "E: Ship Console  ·  Hold Alt + click: screens";

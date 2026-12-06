@@ -133,6 +133,23 @@ namespace DMI.Xenoarch.Ship
             foreach (var (l, i) in _lights) if (l != null) l.intensity = i * k; // runtime instance only, never saved
         }
 
+        /// <summary>Reapply power after a live display replaces its material and clears its atlas property block.</summary>
+        public void BindLiveScreen(Renderer renderer)
+        {
+            if (renderer == null || Excluded(renderer.transform)) return;
+            EnsureInit();
+            _slots.RemoveAll(s => s.r == renderer && s.index == 0);
+            var material = renderer.sharedMaterial;
+            if (material == null) return;
+            int baseId = material.HasProperty(BaseId) ? BaseId : material.HasProperty(ColorId) ? ColorId : -1;
+            if (!material.HasProperty(EmissionId) && baseId < 0) return;
+            _slots.Add(new Slot { r = renderer, index = 0, emission = material.HasProperty(EmissionId) ? material.GetColor(EmissionId) : Color.black,
+                hasBase = baseId >= 0, baseId = baseId, baseCol = baseId >= 0 ? material.GetColor(baseId) : Color.white });
+            float level = Level;
+            _level = -1f;
+            SetLevel(level);
+        }
+
         void ClearBlocks()
         {
             foreach (var s in _slots) if (s.r != null) s.r.SetPropertyBlock(null, s.index);
