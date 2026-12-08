@@ -517,7 +517,7 @@ namespace DMI.Xenoarch.UI
 
         static Material PreviewMat(Color tint)
         {
-            var lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("HDRP/Lit") ?? Shader.Find("Standard");
+            var lit = DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("HDRP/Lit") ?? Shader.Find("Standard");
             var m = new Material(lit) { hideFlags = HideFlags.HideAndDontSave, name = "ItemPreviewMat" };
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint); else m.color = tint;
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.25f);

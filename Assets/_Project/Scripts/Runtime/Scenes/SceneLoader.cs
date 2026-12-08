@@ -45,6 +45,7 @@ namespace DMI.Xenoarch.Scenes
         /// <summary>Arrival of the load in progress / last load (directors use it to place the player at runtime spawns).</summary>
         public static Arrival CurrentArrival { get; private set; }
         LoadingScreenView _view;
+        LoadTiming _timing; // shaderfix 2026-12-08: per-load stage timing (diagnostics only)
 
         public bool IsLoading { get; private set; }
         /// <summary>True while any loader is loading or covering the scene.</summary>
@@ -97,9 +98,12 @@ namespace DMI.Xenoarch.Scenes
             UIState.SetOpen(Panels.Loading, true);
             PlayerRigLocator.Find()?.SetInputEnabled(false);
             yield return null;
+            _timing = new LoadTiming(SceneManager.GetActiveScene().name, "cover");
             yield return HoldUntilReady(track, 0f);
+            _timing.Stage("hold");
             UIState.SetOpen(Panels.Loading, false);
             yield return Fade(0f);
+            _timing.Stage("fadeIn"); _timing.Finish(); _timing = null;
             _view?.SetVisible(false);
             PlayerRigLocator.Find()?.SetInputEnabled(true);
             IsLoading = false;
@@ -166,6 +170,7 @@ namespace DMI.Xenoarch.Scenes
             string lastBusy = null;
             while (true)
             {
+                _timing?.BeginHoldIteration();
                 if (!shuttleTracked)
                 {
                     var sh = DMI.Xenoarch.Exploration.ShuttleDirector.Instance != null ? DMI.Xenoarch.Exploration.ShuttleDirector.Instance.Shuttle : null;
@@ -173,7 +178,12 @@ namespace DMI.Xenoarch.Scenes
                 }
                 // hidden warm pass: draw every tracked material once in this scene's real lighting (behind the overlay)
                 var cam = Camera.main;
-                if (warm == null && cam != null) warm = ShaderPrewarm.WarmPass.Begin(track, cam);
+                if (warm == null && cam != null)
+                {
+                    double w0 = _timing != null ? _timing.NowMs : 0;
+                    warm = ShaderPrewarm.WarmPass.Begin(track, cam);
+                    _timing?.WarmBegin(_timing.NowMs - w0);
+                }
                 warm?.Sync(track); warm?.Tick();
                 // shaders (relative to what was left when this load started)
                 float sp = track.Relative;
@@ -183,12 +193,13 @@ namespace DMI.Xenoarch.Scenes
                 bool shaderBusy = sp < 1f || warmPending || (compiling && grace < (warm != null ? warmGraceSeconds : compileGraceSeconds));
                 float shaderStage = sp < 1f ? sp * 0.97f : shaderBusy ? 0.98f : 1f;
                 // gates (only once the shaders are done, so the bar never jumps ahead of real work)
-                float gp = Gates(seen, out string gateStatus);
+                float gp = Gates(seen, out string gateStatus, _timing);
                 string busy = shaderBusy ? "Preparing materials" : gateStatus;
                 if (busy != null) lastBusy = shaderBusy ? $"shaders {track.Done}/{track.Total} compiled, {(compiling ? "compiler busy" : "compiler idle")}" : gateStatus;
                 float gatesStage = shaderBusy ? 0f : gp;
                 // settle
                 if (busy == null) quiet++; else quiet = 0;
+                _timing?.HoldState(shaderBusy, busy != null);
                 float settle = busy == null ? Mathf.Min(quiet / (float)Mathf.Max(1, settleFrames), Mathf.Clamp01(held / Mathf.Max(0.01f, minHoldSeconds))) : 0f;
                 float p = baseP + (1f - baseP) * (WShaders * shaderStage + WGates * gatesStage + WSettle * settle) / (WShaders + WGates + WSettle);
                 ShowProgress(busy ?? "Settling", p);
@@ -209,6 +220,7 @@ namespace DMI.Xenoarch.Scenes
                 yield return null;
             }
             int warmCount = warm != null ? warm.Count : 0;
+            _timing?.HoldEnd(warmCount, warm != null ? warm.Frames : 0, $"held={held:0.0}s gaveUp={gaveUp} shaders={track.Done}/{track.Total}");
             warm?.End();
             if (warmCount > 0) Debug.Log($"[Xenoarch] Shader warm pass: drew {warmCount} materials off-screen before reveal");
             if (gaveUp)
@@ -219,7 +231,7 @@ namespace DMI.Xenoarch.Scenes
         }
 
         /// <summary>Ready-gate stage 0..1 over the gates seen busy during this hold (never-busy gates don't count).</summary>
-        static float Gates(System.Collections.Generic.HashSet<Func<string>> seen, out string status)
+        static float Gates(System.Collections.Generic.HashSet<Func<string>> seen, out string status, LoadTiming timing = null)
         {
             status = null;
             float sum = 0f; int n = 0;
@@ -227,8 +239,10 @@ namespace DMI.Xenoarch.Scenes
             {
                 if (g == null) continue;
                 string s = null;
+                double c0 = timing != null ? timing.NowMs : 0;
                 try { s = g(); } catch (Exception e) { Debug.LogException(e); }
                 bool busy = !string.IsNullOrEmpty(s);
+                timing?.Gate(g, timing.NowMs - c0, busy);
                 if (busy) { seen.Add(g); status ??= s; }
                 if (!seen.Contains(g)) continue;
                 float p = 1f;
@@ -241,6 +255,7 @@ namespace DMI.Xenoarch.Scenes
         IEnumerator LoadRoutine(string sceneName, Arrival arrival, Action onLoaded)
         {
             IsLoading = true;
+            _timing = new LoadTiming(sceneName, "load");
             CurrentArrival = arrival;
             UIState.SetOpen(Panels.Loading, true);
             LoadStarted?.Invoke(sceneName);
@@ -254,25 +269,40 @@ namespace DMI.Xenoarch.Scenes
             }
             _shown = 0f; ShowProgress("Loading scene", 0f);
             yield return Fade(1f);
+            _timing.Stage("fadeOut");
             // Editor: start async-compiling the destination's materials now, while the scene streams in.
             var track = ShaderPrewarm.TrackScene(sceneName);
             var op = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
             // op.progress runs 0..0.9 while loading; activation (Awake of the new scene) completes the last part.
-            while (op != null && !op.isDone) { ShowProgress("Loading scene", WLoad * 0.9f * Mathf.Clamp01(op.progress / 0.9f)); yield return null; }
+            bool streamed = false;
+            while (op != null && !op.isDone)
+            {
+                if (!streamed && op.progress >= 0.9f) { streamed = true; _timing.Stage("stream"); }
+                ShowProgress("Loading scene", WLoad * 0.9f * Mathf.Clamp01(op.progress / 0.9f));
+                double f0 = _timing.NowMs;
+                yield return null;
+                _timing.LoadFrame(_timing.NowMs - f0);
+            }
+            if (!streamed) _timing.Stage("stream");
+            _timing.Stage("activation");
             yield return null; // let Awake/OnEnable/Start of the new scene run
+            _timing.Stage("firstFrame");
             ShowProgress("Placing crew", WLoad * 0.95f);
 
             PlacePlayer(arrival);
             onLoaded?.Invoke();
             Debug.Log($"[Xenoarch] Scene loaded: {sceneName}");
             LoadCompleted?.Invoke(sceneName);
+            _timing.Stage("place");
 
             // Hold the screen until shaders and terrain are ready (the cyan placeholder in the Editor is async shader
             // compilation; the camera keeps rendering behind this overlay, which is what triggers those compiles).
             yield return HoldUntilReady(track, WLoad);
+            _timing.Stage("hold");
 
             UIState.SetOpen(Panels.Loading, false);
             yield return Fade(0f);
+            _timing.Stage("fadeIn"); _timing.Finish(); _timing = null;
             _view?.SetVisible(false);
             PlayerRigLocator.Find()?.SetInputEnabled(true);
             IsLoading = false;

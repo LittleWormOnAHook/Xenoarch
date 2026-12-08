@@ -798,30 +798,60 @@ namespace DMI.Xenoarch.SpaceFlight
 
         /// <summary>3P lead-reticle aim stick, -1..1. Zero is the ship's nose. The ship steers to follow this.</summary>
         public Vector2 AimStick => _stick;
+        /// <summary>Max angle (deg) the 3P lead reticle can sit off the nose (stick at 1).</summary>
+        public const float LeadMaxDeg = 22f;
+        /// <summary>World direction of the 3P lead reticle: the nose plus the mouse lead. Zero stick = the nose.</summary>
+        public Vector3 LeadAimDirection
+        {
+            get
+            {
+                var shipRot = D != null ? D.ShipRotation : Quaternion.identity;
+                var lead = Quaternion.Euler(-_stick.y * LeadMaxDeg, _stick.x * LeadMaxDeg, 0f);
+                return shipRot * lead * Vector3.forward;
+            }
+        }
         public bool CtrlOrbit => _ctrlOrbit;
 
-        /// <summary>Project the 3P lead reticle (nose + mouse offset) into HUD/UI-toolkit screen pixels. inFront is false when the point is behind the camera (Ctrl orbit).</summary>
+        /// <summary>
+        /// Project the aim reticle (MARK ring, ticks, diamond, cross, pitch / bank meters) into HUD / UI-toolkit panel pixels through the
+        /// camera that is actually rendering. The aim is the true aim ray, the same one <see cref="SpaceTargeting"/> locks with: the
+        /// ship's nose in the cockpit (and the shuttle cockpit eye), <see cref="LeadAimDirection"/> in the 3P chase view. The ray starts at
+        /// the ship, so the point drawn is on it at the depth of the target it is aimed at (the lock / hover / tag, whose impostor
+        /// sits at its own render distance). That keeps the ring on the lock brackets (both are projected from the camera) instead of
+        /// drifting by the camera-to-ship parallax. Without a target it uses a fixed depth. inFront is false when the point is behind the
+        /// camera (3P Ctrl orbit); in the cockpit it is clamped inside the panel so looking around never loses the reticle.
+        /// </summary>
         public bool TryGetReticleScreen(Camera cam, float panelW, float panelH, out Vector2 ui, out bool inFront)
         {
             ui = new Vector2(panelW * 0.5f, panelH * 0.5f);
             inFront = true;
-            if (cam == null || !ThirdPerson) return false;
+            if (cam == null) return false;
             var d = D;
             var o = d != null ? d.Origin : null;
             if (o == null) return false;
+            var rig = d.CameraRig;
+            // The view that is really on screen (the rig flips at the blend swap point, not at the key press).
+            bool third = rig != null ? rig.ThirdPerson && !rig.ChaseFirstPerson : ThirdPerson;
             var shipRot = o.FocusRotation;
-            var pivot = o.FocusWorld + shipRot * (d.Builder != null ? d.Builder.ShipViewCenter : Vector3.zero);
-            const float MaxLeadDeg = 22f;
-            var lead = Quaternion.Euler(-_stick.y * MaxLeadDeg, _stick.x * MaxLeadDeg, 0f);
+            var pivot = o.FocusWorld + (third ? shipRot * (d.Builder != null ? d.Builder.ShipViewCenter : Vector3.zero) : Vector3.zero);
+            var lead = third ? Quaternion.Euler(-_stick.y * LeadMaxDeg, _stick.x * LeadMaxDeg, 0f) : Quaternion.identity;
             var dir = shipRot * lead * Vector3.forward;
-            float far = Mathf.Max(400f, _zoomDistance * 12f);
+            float far = third ? Mathf.Max(400f, _zoomDistance * 12f) : 20000f;
+            if (d.Targeting != null) far = d.Targeting.AimDepthMeters(pivot, dir, far);
             var world = pivot + dir * far;
             var sp = cam.WorldToScreenPoint(world);
-            inFront = sp.z > 0.05f;
             var pr = cam.pixelRect;
             if (pr.width < 1f || pr.height < 1f) return false;
+            inFront = sp.z > 0.05f;
             ui.x = (sp.x - pr.x) / pr.width * panelW;
             ui.y = (1f - (sp.y - pr.y) / pr.height) * panelH;
+            if (!third)
+            {
+                // Cockpit: the head can look off the nose (seat yaw / rest pitch), so the nose is not always at screen centre.
+                if (!inFront) { ui = new Vector2(panelW * 0.5f, panelH * 0.5f); inFront = true; }
+                ui.x = Mathf.Clamp(ui.x, panelW * 0.12f, panelW * 0.88f);
+                ui.y = Mathf.Clamp(ui.y, panelH * 0.12f, panelH * 0.88f);
+            }
             return true;
         }
 

@@ -44,7 +44,7 @@ namespace DMI.Xenoarch.Player
         /// <summary>Runtime fallback materials (used only if the baked assets are missing).</summary>
         public static Materials MakeRuntimeMaterials()
         {
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var lit = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (lit == null) lit = Shader.Find("HDRP/Lit") ?? Shader.Find("Standard");
             Material M(Color c, float metallic, float smooth, Color? emit = null)
             {

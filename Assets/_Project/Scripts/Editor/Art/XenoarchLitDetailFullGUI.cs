@@ -27,7 +27,7 @@ namespace DMI.Xenoarch.EditorTools.Art
             "_XDetailMetalStrength", "_XDetailSmoothStrength", "_XDetailAOStrength", "_XDetailTiling"
         };
         static readonly string[] ShadowProps = { "_ReceiveShadows" };
-        static readonly string[] SurfaceProps = { "_Surface", "_Blend", "_AlphaClip", "_QueueOffset" };
+        static readonly string[] SurfaceProps = { "_Surface", "_Blend", "_AlphaClip", "_QueueOffset", "_BlendModePreserveSpecular" };
 
         static readonly List<string> Watched = BuildWatched();
         static List<string> BuildWatched()
@@ -160,7 +160,7 @@ namespace DMI.Xenoarch.EditorTools.Art
             expect("_SURFACE_TYPE_TRANSPARENT", m.GetFloat("_Surface") > 0.5f, "Surface Type");
             bool transparent = m.GetFloat("_Surface") > 0.5f;
             int blend = Mathf.RoundToInt(m.GetFloat("_Blend"));
-            expect("_ALPHAPREMULTIPLY_ON", transparent && blend == 1, "Blending Mode");
+            expect("_ALPHAPREMULTIPLY_ON", PreserveSpecular(m, transparent, blend), "Preserve Specular (Alpha/Additive)");
             expect("_ALPHAMODULATE_ON", transparent && blend == 3, "Blending Mode");
             return list;
         }
@@ -244,7 +244,11 @@ namespace DMI.Xenoarch.EditorTools.Art
 
             SetKw(m, "_ALPHATEST_ON", clip);
             SetKw(m, "_SURFACE_TYPE_TRANSPARENT", transparent);
-            SetKw(m, "_ALPHAPREMULTIPLY_ON", transparent && blend == 1);
+            // Same rule as URP Lit (BaseShaderGUI.SetupMaterialBlendModeInternal): _ALPHAPREMULTIPLY_ON means "Preserve
+            // Specular" (diffuse is multiplied by alpha in the shader, src blend becomes One), only for Alpha/Additive.
+            // Premultiply mode itself uses One/OneMinusSrcAlpha with no keyword (alpha is already in the colour).
+            bool preserveSpec = PreserveSpecular(m, transparent, blend);
+            SetKw(m, "_ALPHAPREMULTIPLY_ON", preserveSpec);
             SetKw(m, "_ALPHAMODULATE_ON", transparent && blend == 3);
 
             BlendMode src = BlendMode.One, dst = BlendMode.Zero, srcA = BlendMode.One, dstA = BlendMode.Zero;
@@ -268,7 +272,10 @@ namespace DMI.Xenoarch.EditorTools.Art
                     case 3: src = BlendMode.DstColor; dst = BlendMode.Zero; srcA = BlendMode.Zero; dstA = BlendMode.One; break;
                     default: src = BlendMode.SrcAlpha; dst = BlendMode.OneMinusSrcAlpha; srcA = BlendMode.One; dstA = BlendMode.OneMinusSrcAlpha; break;
                 }
+                if (preserveSpec) src = BlendMode.One;
             }
+            // URP Lit: alpha-to-coverage for opaque alpha-clipped surfaces only.
+            if (m.HasProperty("_AlphaToMask")) m.SetFloat("_AlphaToMask", !transparent && clip ? 1f : 0f);
             m.SetFloat("_SrcBlend", (float)src);
             m.SetFloat("_DstBlend", (float)dst);
             m.SetFloat("_SrcBlendAlpha", (float)srcA);
@@ -280,6 +287,13 @@ namespace DMI.Xenoarch.EditorTools.Art
             m.SetShaderPassEnabled("DepthOnly", zwrite == 1);
             m.SetShaderPassEnabled("DepthNormals", zwrite == 1);
             SyncSmoothness(m);
+        }
+
+        /// <summary>URP's Preserve Specular: transparent Alpha or Additive with _BlendModePreserveSpecular on (default on).</summary>
+        static bool PreserveSpecular(Material m, bool transparent, int blend)
+        {
+            return transparent && blend != 1 && blend != 3
+                && m.HasProperty("_BlendModePreserveSpecular") && m.GetFloat("_BlendModePreserveSpecular") > 0f;
         }
 
         static bool Touched(HashSet<string> touched, string[] group)

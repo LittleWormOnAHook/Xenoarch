@@ -388,7 +388,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static Material BodyFallbackMaterial()
         {
-            var m = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"));
+            var m = new Material(DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Sprites/Default"));
             m.name = "Tony's Moon Close-Up (fallback)";
             m.hideFlags = HideFlags.HideAndDontSave;
             TonysMoonPlanetForgeHook.ApplyMoonAlbedo?.Invoke(m);

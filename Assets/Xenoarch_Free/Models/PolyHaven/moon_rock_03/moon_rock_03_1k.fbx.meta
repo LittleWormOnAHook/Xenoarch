@@ -3,7 +3,12 @@ guid: 22eb603924d879948903dee846c4fcc4
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: moon_rock_03
+    second: {fileID: 2100000, guid: 7b42b8dadaec0d645ba1943f1f43c60e, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

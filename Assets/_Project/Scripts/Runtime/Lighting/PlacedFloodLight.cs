@@ -172,7 +172,7 @@ namespace DMI.Xenoarch.Lighting
 
         static Mats MakeMaterials()
         {
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var lit = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (lit == null) lit = Shader.Find("HDRP/Lit") ?? Shader.Find("Standard");
             Material M(string name, Color c, float metallic, float smooth, Color? emit = null)
             {

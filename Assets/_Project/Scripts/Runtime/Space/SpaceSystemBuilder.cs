@@ -1101,7 +1101,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static Material BodyMaterial(Color c)
         {
-            if (_lit == null) _lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (_lit == null) _lit = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             var m = new Material(_lit) { name = "SpaceBody (runtime)" };
             m.SetColor("_BaseColor", c.a > 0f ? c : Color.gray);
             m.SetFloat("_Smoothness", 0.15f);

@@ -118,7 +118,9 @@ namespace DMI.Xenoarch.Galaxy
             var session = XenoarchRuntime.Session;
             if (session == null || scene == SceneNames.Bootstrap || scene == SceneNames.MainMenu) return;
             // Handheld scanner rides on the player (added at runtime so the player prefab stays untouched).
-            foreach (var f in FindObjectsByType<FirstPersonController>())
+            // shaderfix 2026-12-08: one FirstPersonController scan per Apply (reused for gravity below).
+            var fpcs = FindObjectsByType<FirstPersonController>();
+            foreach (var f in fpcs)
                 if (f.GetComponent<Exploration.SurfaceScannerTool>() == null) f.gameObject.AddComponent<Exploration.SurfaceScannerTool>();
 
             ApplySky(session, scene);
@@ -135,7 +137,7 @@ namespace DMI.Xenoarch.Galaxy
             Current = env;
             if (env == null) return;
 
-            foreach (var fpc in FindObjectsByType<FirstPersonController>()) fpc.gravity = env.gravity;
+            foreach (var fpc in fpcs) if (fpc != null) fpc.gravity = env.gravity;
 
             if (env.applyLighting)
             {

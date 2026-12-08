@@ -99,7 +99,7 @@ Material:
     - _UVRotate: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _EmissionColor: {r: 1, g: 0.55, b: 0.08, a: 1}
+    - _EmissionColor: {r: 4.2870936, g: 1.720949, b: 0.33624262, a: 1}
     - _RevealEdgeColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

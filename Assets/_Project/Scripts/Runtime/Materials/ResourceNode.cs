@@ -33,7 +33,7 @@ namespace DMI.Xenoarch.Materials
         {
             string key = def != null ? def.Id ?? "" : "";
             if (_nodeMats.TryGetValue(key, out var mat) && mat != null) return mat;
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (sh == null || def == null) return null;
             mat = new Material(sh) { name = $"Node {def.Id}" };
             mat.SetColor("_BaseColor", def.tint);

@@ -96,7 +96,7 @@ namespace DMI.Xenoarch.Excavation
             get
             {
                 if (_chunkMat != null) return _chunkMat;
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Standard");
                 _chunkMat = new Material(sh) { name = "XA_Sonic_Chunk" };
                 if (_chunkMat.HasProperty("_Smoothness")) _chunkMat.SetFloat("_Smoothness", 0.15f);
                 return Warm(_chunkMat);

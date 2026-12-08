@@ -732,22 +732,21 @@ namespace DMI.Xenoarch.SpaceFlight
             _traceLab.style.left = 0; _traceLab.style.right = 0; _traceLab.style.bottom = 4f * scale; _traceLab.style.height = 16f * scale;
             _traceLab.style.fontSize = 11f * scale;
 
-            // 1P: reticle stays at screen centre. 3P: project the lead reticle (nose + mouse offset) so it
-            // moves with the mouse while the chase camera keeps the ship steady in lower-center.
+            // Aim reticle: always the projected true aim (nose in the cockpit, nose + mouse lead in the 3P chase view) through the
+            // rendering camera, so it centres on the lock brackets when the aim is on the target (see TryGetReticleScreen).
             const float reticle = 168f;
             float rx = W * 0.5f, ry = H * 0.5f;
             bool hideReticle = false;
             var d = SpaceFlightDirector.Instance;
             var cam = d != null && d.CameraRig != null ? d.CameraRig.SpaceCamera : null;
             var p = d != null ? d.Pilot : null;
-            if (p != null && SpaceShipPilot.ThirdPerson && p.Controlling && cam != null
+            if (p != null && p.Controlling && cam != null
                 && p.TryGetReticleScreen(cam, W, H, out var ui, out bool inFront))
             {
                 rx = ui.x; ry = ui.y;
                 hideReticle = !inFront;
             }
-            // 1P MARK stays at screen centre with the gauge/lock reticles. The old CockpitReticleOffset nudge
-            // (Codex, bd9fe28: rx += yaw*20*scale, ry -= pitch*20*scale) had shifted MARK off the arcs.
+            // The old CockpitReticleOffset nudge (Codex, bd9fe28: rx += yaw*20*scale, ry -= pitch*20*scale) is not used: the nose is projected.
             _reticleVe.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _markLab.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _reticleVe.style.left = rx - reticle * 0.5f;

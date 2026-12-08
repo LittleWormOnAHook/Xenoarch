@@ -26,17 +26,32 @@ namespace DMI.Xenoarch.Ship
         void OnEnable() => SceneManager.sceneLoaded += OnLoaded;
         void OnDisable() => SceneManager.sceneLoaded -= OnLoaded;
         void Start() => StartCoroutine(Later());
-        void OnLoaded(Scene s, LoadSceneMode m) => StartCoroutine(Later());
+        void OnLoaded(Scene s, LoadSceneMode m) => StartCoroutine(Later(s.name));
 
-        IEnumerator Later()
+        // shaderfix 2026-12-08: the runtime-created "Space_System" scene (SpaceFlightDirector.SpaceSceneName) holds no
+        // ship consoles, so a load of it skips the console hookup (which walks every transform). The collider fix-up
+        // still runs for every load, as before.
+        const string SpaceSceneName = "Space_System";
+
+        IEnumerator Later(string loadedScene = null)
         {
             yield return null; // directors / collider bootstrap first frame
             yield return null;
-            Hookup();
+            if (loadedScene != SpaceSceneName) Hookup();
             InteractableColliderBootstrap.FixAll();
         }
 
         void Hookup()
+        {
+            // shaderfix 2026-12-08: one transform snapshot for the whole hookup instead of a full scene walk per lookup
+            // (FindNamed / AllTransforms were called ~10 times). Hookup only adds components, toggles active state and
+            // defers Destroy, so the set of transforms cannot change while it runs; first-match order is unchanged.
+            BeginSnapshot();
+            try { HookupInner(); }
+            finally { EndSnapshot(); }
+        }
+
+        void HookupInner()
         {
             var lift = FindAnyObjectByType<ShuttleLift>();
             HookLift("Up Console", "console.lift.up", lift);
@@ -294,14 +309,36 @@ namespace DMI.Xenoarch.Ship
             return hint != null ? hint.root : null;
         }
 
+        static List<Transform> _snapshot;
+        static Dictionary<string, Transform> _firstByName;
+
+        static void BeginSnapshot()
+        {
+            _snapshot = new List<Transform>(4096);
+            foreach (var t in WalkTransforms(true)) _snapshot.Add(t);
+            _firstByName = new Dictionary<string, Transform>(_snapshot.Count);
+            foreach (var t in _snapshot)
+                if (t != null && !_firstByName.ContainsKey(t.name)) _firstByName.Add(t.name, t);
+        }
+
+        static void EndSnapshot() { _snapshot = null; _firstByName = null; }
+
         static Transform FindNamed(string name, bool inactive)
         {
+            if (inactive && _firstByName != null)
+                return _firstByName.TryGetValue(name, out var hit) && hit != null ? hit : null;
             foreach (var t in AllTransforms(inactive))
                 if (t.name == name) return t;
             return null;
         }
 
         static IEnumerable<Transform> AllTransforms(bool inactive)
+        {
+            if (inactive && _snapshot != null) return _snapshot;
+            return WalkTransforms(inactive);
+        }
+
+        static IEnumerable<Transform> WalkTransforms(bool inactive)
         {
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {

@@ -124,8 +124,11 @@ namespace DMI.Xenoarch.SpaceFlight
             bool flying = p != null && p.Controlling;
             if (!flying) { Hovered = null; LockProgress = 0f; _dwellTarget = null; StampState(); return; }
 
-            // Aim: nose in the cockpit, view direction in the chase camera.
-            var aim = rig != null && rig.ThirdPerson && !rig.ChaseFirstPerson && cam != null ? cam.transform.forward : d.ShipRotation * Vector3.forward;
+            // Aim: nose in the cockpit (and the shuttle cockpit eye). In the 3P chase view use the lead reticle (nose + mouse
+            // lead), not the chase camera's forward: the chase camera is pitched ~11 deg down to frame the hull, which put
+            // every target ahead of the nose outside the 3 deg lock cone, so nothing could be locked in 3P.
+            var aim = d.ShipRotation * Vector3.forward;
+            if (rig != null && rig.ThirdPerson && !rig.ChaseFirstPerson && p != null) aim = p.LeadAimDirection;
             var t = s.targeting;
             double maxDist = t.maxLockDistanceAU * (double)s.scale.metersPerAU;
             var plotted = x != null ? x.PlottedBody : null;
@@ -162,6 +165,27 @@ namespace DMI.Xenoarch.SpaceFlight
             var kb = Keyboard.current;
             if (kb != null && s.keys.tagTarget != Key.None && kb[s.keys.tagTarget].wasPressedThisFrame && !p.AutopilotActive) ToggleTag(Locked ?? Hovered);
             StampState();
+        }
+
+        /// <summary>
+        /// Render distance (m) from <paramref name="originWorld"/> to the lock / hover / tag the aim ray is pointing at (within 25 deg),
+        /// else <paramref name="fallback"/>. Anchors are drawn at their impostor position, so the HUD needs the aim point at that depth
+        /// to land on the lock brackets (see SpaceShipPilot.TryGetReticleScreen).
+        /// </summary>
+        public float AimDepthMeters(Vector3 originWorld, Vector3 aimDir, float fallback)
+        {
+            float bestAngle = 25f, depth = fallback;
+            void Consider(SpaceTarget c)
+            {
+                if (c == null || c.type == SpaceTarget.Type.System || c.anchor == null) return;
+                var off = c.anchor.transform.position - originWorld;
+                float m = off.magnitude;
+                if (m < 1f) return;
+                float ang = Vector3.Angle(aimDir, off);
+                if (ang < bestAngle) { bestAngle = ang; depth = m; }
+            }
+            Consider(Locked); Consider(Hovered); Consider(TaggedTarget());
+            return depth;
         }
 
         bool Measure(SpaceTarget c, SpaceFlightDirector d, Vector3 aim)

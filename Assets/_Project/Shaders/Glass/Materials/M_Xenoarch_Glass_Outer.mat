@@ -74,7 +74,7 @@ Material:
     - _DirtScale: 4
     - _DirtStreakLength: 5
     - _DirtStreaks: 0.6
-    - _DropTexBlend: 1
+    - _DropTexBlend: 0.92
     - _DropTexNormal: 1
     - _Dust: 0.15
     - _DustEdgeMode: 0
@@ -112,8 +112,8 @@ Material:
     - _InsideReflection: 1
     - _LightClamp: 3.1
     - _MicroDropBlend: 0.7
-    - _MicroDropScale: 1.6
-    - _MicroDropStrength: 0.6
+    - _MicroDropScale: 3.5
+    - _MicroDropStrength: 1.31
     - _Moisture: 0.63
     - _MoistureAnim: 0.84
     - _MoistureBlur: 2.5
@@ -152,7 +152,7 @@ Material:
     - _Scratches: 0.22
     - _Smoothness: 1
     - _Specular: 1.22
-    - _StreakTexTiling: 2
+    - _StreakTexTiling: 7.2
     - _Thickness: 0.035
     - _TintBody: 0.86
     - _TintStrength: 3.4

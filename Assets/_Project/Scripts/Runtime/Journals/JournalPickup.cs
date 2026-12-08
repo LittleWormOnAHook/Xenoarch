@@ -61,7 +61,7 @@ namespace DMI.Xenoarch.Journals
         static Material Mat(ref Material cache, string name, Color baseCol, Color emission)
         {
             if (cache != null) return cache;
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (sh == null) return null;
             cache = new Material(sh) { name = name };
             cache.SetColor("_BaseColor", baseCol);

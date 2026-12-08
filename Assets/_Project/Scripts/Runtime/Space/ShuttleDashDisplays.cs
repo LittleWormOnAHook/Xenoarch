@@ -404,7 +404,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 f.instance = f.original != null
                     ? new Material(f.original) { name = f.original.name + " (Shuttle Dash RT)" }
-                    : new Material(Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Texture"));
+                    : new Material(DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Unlit/Texture"));
                 AssignTex(f.instance, f.rt);
                 if (f.instance.HasProperty(EmissionColorId))
                 {
@@ -442,7 +442,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 s.instance = s.original != null
                     ? new Material(s.original) { name = s.original.name + " (Shuttle Dash static)" }
-                    : new Material(Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Texture"));
+                    : new Material(DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Unlit/Texture"));
                 AssignTex(s.instance, tex);
                 if (s.instance.HasProperty(EmissionColorId))
                 {

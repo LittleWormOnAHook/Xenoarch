@@ -679,7 +679,7 @@ namespace DMI.Xenoarch.Excavation
         static Material[] Materials(string key, ExcavationGrid g)
         {
             if (MatCache.TryGetValue(key, out var m) && m != null && m[0] != null) return m;
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Standard");
             m = new Material[Kinds];
             for (int i = 0; i < Kinds; i++)
             {

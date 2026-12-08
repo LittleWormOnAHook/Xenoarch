@@ -1266,8 +1266,19 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (Time.unscaledTime < _next) return;
                 _next = Time.unscaledTime + 1f;
                 var rs = GetComponentsInChildren<MeshRenderer>(true);
-                if (rs.Length == _lastCount) return;
+                // moonlight fix 2026-12-08: the SGT landscape rebuilds chunk renderers as LODs split/merge, so the count can stay
+                // equal while some renderers are new (default rendering layer = 1 only, i.e. not lit by Sol's StarLight on the
+                // SpaceLit layer). Scan for unmarked renderers every pass instead of trusting the count.
+                bool anyUnmarked = false;
+                for (int i = 0; i < rs.Length; i++)
+                {
+                    var r0 = rs[i];
+                    if (r0 != null && (r0.renderingLayerMask & ((uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u)) != ((uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u)) { anyUnmarked = true; break; }
+                }
+                if (rs.Length == _lastCount && !anyUnmarked) return;
                 _lastCount = rs.Length;
+                const uint litBits = (uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u;
+                int fixedMask = 0;
                 for (int i = 0; i < rs.Length; i++)
                 {
                     var r = rs[i];
@@ -1275,11 +1286,14 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     DMI.Xenoarch.Rendering.GpuDrivenRenderingUtil.Disallow(r);
                     // Sol's StarLight only lights renderers on the SpaceLit rendering layer (URP light layers are on).
                     // Also keep the default bit so the on-foot sun (cabin sun re-aimed at Sol) lights them.
-                    r.renderingLayerMask |= (uint)SpaceSystemBuilder.SpaceLitRenderingLayer | 1u;
+                    if ((r.renderingLayerMask & litBits) != litBits) fixedMask++;
+                    r.renderingLayerMask |= litBits;
                     // Terrain receives (ship / player / rover shadows) but does not cast across the whole planet.
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     r.receiveShadows = true;
                 }
+                if (fixedMask > 0)
+                    Debug.Log($"[Xenoarch] Tony's Moon close-up: put {fixedMask} of {rs.Length} landscape renderer(s) on the SpaceLit+default rendering layers (t={Time.unscaledTime:0.0}s).");
             }
         }
 

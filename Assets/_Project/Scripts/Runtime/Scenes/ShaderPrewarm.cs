@@ -243,9 +243,11 @@ namespace DMI.Xenoarch.Scenes
         {
             if (_samples.Count > 0 && _samples[0] != null) return;
             _samples.Clear();
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var lit = XenoarchLitShader.Find();
             if (lit != null)
             {
+                // shaderfix/litconvert 2026-12-08: code-made "Lit" materials now use Xenoarch/Lit Detail Full (URP Lit only
+                // as a fallback), so these samples warm the LDF plain + emission variants the runtime code creates.
                 _samples.Add(new Material(lit) { name = "Warm Lit (runtime)" });
                 var e = new Material(lit) { name = "Warm Lit Emission (runtime)" };
                 e.EnableKeyword("_EMISSION"); e.SetColor("_EmissionColor", Color.white);

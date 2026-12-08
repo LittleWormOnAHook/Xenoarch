@@ -397,7 +397,7 @@ namespace DMI.Xenoarch.Vehicles
 
         static Material CreateFallbackMaterial()
         {
-            var sh = Shader.Find("Xenoarch/Lit Detail Full") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
             var m = new Material(sh) { name = AtlasMaterialName + " (runtime fallback)", hideFlags = HideFlags.HideAndDontSave };
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.5f);

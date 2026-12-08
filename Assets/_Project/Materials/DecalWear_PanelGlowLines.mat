@@ -87,14 +87,14 @@ Material:
     - _NormalBlend: 1
     - _NormalStrength: 1
     - _OcclusionStrength: 1
-    - _Opacity: 1
+    - _Opacity: 1.26
     - _Reveal: 1
     - _RevealEdgeWidth: 0.05
     - _RevealNoiseScale: 6
     - _RevealSoftness: 0.08
     - _Seed: 0
     - _Smoothness: 0.5
-    - _TintReplace: 0
+    - _TintReplace: 0.254
     - _TintStrength: 1
     - _UVRotate: 0
     m_Colors:

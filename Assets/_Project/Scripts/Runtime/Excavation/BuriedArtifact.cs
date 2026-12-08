@@ -73,7 +73,7 @@ namespace DMI.Xenoarch.Excavation
         {
             string key = def.Id ?? "";
             if (_artifactMats.TryGetValue(key, out var m) && m != null) return m;
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (sh == null) return null;
             m = new Material(sh) { name = $"Artifact {def.Id}" };
             m.SetColor("_BaseColor", def.tint);

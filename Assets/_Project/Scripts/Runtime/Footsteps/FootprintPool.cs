@@ -57,7 +57,7 @@ namespace DMI.Xenoarch.Footsteps
             if (!_decalMode)
             {
                 var quadShader = Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Lit")
+                    ?? DMI.Xenoarch.Scenes.XenoarchLitShader.Find()
                     ?? Shader.Find("Sprites/Default");
                 if (quadShader != null)
                 {

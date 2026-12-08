@@ -205,7 +205,7 @@ namespace DMI.Xenoarch.World
 
         static Material ProceduralIceMat(string name, Color baseCol, float smoothness, int seed)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (sh == null) sh = Shader.Find("Hidden/InternalErrorShader");
             var mat = new Material(sh) { name = name, hideFlags = HideFlags.DontSave, enableInstancing = true };
             const int n = 128;

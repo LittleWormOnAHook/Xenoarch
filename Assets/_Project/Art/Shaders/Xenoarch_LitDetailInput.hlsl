@@ -156,9 +156,9 @@ TEXTURE2D(_OcclusionMap);       SAMPLER(sampler_OcclusionMap);
 TEXTURE2D(_DetailMask);         SAMPLER(sampler_DetailMask);
 TEXTURE2D(_DetailAlbedoMap);    SAMPLER(sampler_DetailAlbedoMap);
 TEXTURE2D(_DetailNormalMap);    SAMPLER(sampler_DetailNormalMap);
-TEXTURE2D(_XDetailMaskMap);     SAMPLER(sampler_XDetailMaskMap);
-TEXTURE2D(_XWearMask);          SAMPLER(sampler_XWearMask);
-TEXTURE2D(_XWearNormalMap);     SAMPLER(sampler_XWearNormalMap);
+TEXTURE2D(_XDetailMaskMap);     // shares sampler_DetailAlbedoMap (D3D11 16-sampler limit)
+TEXTURE2D(_XWearMask);          // shares sampler_BaseMap (D3D11 16-sampler limit)
+TEXTURE2D(_XWearNormalMap);     // shares sampler_BaseMap (D3D11 16-sampler limit)
 TEXTURE2D(_MetallicGlossMap);   SAMPLER(sampler_MetallicGlossMap);
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
 TEXTURE2D(_ClearCoatMap);       SAMPLER(sampler_ClearCoatMap);
@@ -315,7 +315,7 @@ void XApplyWear(float2 uv, inout half3 sAlbedo, inout half sMetallic, inout half
     }
     else
     {
-        wm = SAMPLE_TEXTURE2D(_XWearMask, sampler_XWearMask, uv);
+        wm = SAMPLE_TEXTURE2D(_XWearMask, sampler_BaseMap, uv);
     }
     half E  = saturate(XWearReveal(wm.r, aT) - XWearReveal(wm.r, aB)) * _XEdgeWear;
     half G  = saturate(XWearReveal(wm.g, aT) - XWearReveal(wm.g, aB)) * _XGrimeStrength;
@@ -348,7 +348,7 @@ void XApplyWear(float2 uv, inout half3 sAlbedo, inout half sMetallic, inout half
     if (_XWearProcedural < 0.5)
     {
         // scratch/dent relief: the Heavy normal bake minus the base normal, scaled by added wear
-        half3 nW = UnpackNormalScale(SAMPLE_TEXTURE2D(_XWearNormalMap, sampler_XWearNormalMap, uv), _BumpScale);
+        half3 nW = UnpackNormalScale(SAMPLE_TEXTURE2D(_XWearNormalMap, sampler_BaseMap, uv), _BumpScale);
         half kN = saturate(aT - aB) / max(1.0 - aB, 0.05);
         sNormalTS = normalize(half3(sNormalTS.xy + (nW.xy - sNormalTS.xy) * kN * _XScratchDepth, sNormalTS.z));
     }
@@ -399,7 +399,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
     outSurfaceData.albedo = ApplyDetailAlbedo(detailUv, outSurfaceData.albedo, detailMask);
     outSurfaceData.normalTS = ApplyDetailNormal(detailUv, outSurfaceData.normalTS, detailMask);
     // Xenoarch: detail AO / metal / smoothness from a packed detail mask map
-    half4 xdm = SAMPLE_TEXTURE2D(_XDetailMaskMap, sampler_XDetailMaskMap, detailUv);
+    half4 xdm = SAMPLE_TEXTURE2D(_XDetailMaskMap, sampler_DetailAlbedoMap, detailUv);
     half xw = detailMask * xdm.b;
     outSurfaceData.metallic   = lerp(outSurfaceData.metallic,   xdm.r, xw * _XDetailMetalStrength);
     outSurfaceData.smoothness = lerp(outSurfaceData.smoothness, xdm.a, xw * _XDetailSmoothStrength);

@@ -193,7 +193,7 @@ namespace DMI.Xenoarch.Excavation
         static (Material stone, Material glow) Mats(ChamberDefinition def)
         {
             if (_mats.TryGetValue(def.Id, out var m) && m.stone != null) return m;
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find() ?? Shader.Find("Standard");
             var stone = new Material(sh) { name = $"Chamber Stone ({def.Id})" };
             stone.SetColor("_BaseColor", def.wallColor); stone.color = def.wallColor; stone.SetFloat("_Smoothness", 0.15f);
             var glow = new Material(sh) { name = $"Chamber Glyphs ({def.Id})" };

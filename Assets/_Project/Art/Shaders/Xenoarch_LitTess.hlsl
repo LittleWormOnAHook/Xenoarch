@@ -87,7 +87,7 @@ float XTessSampleHeight(float2 uv0)
     float2 baseUv = uv0 * _BaseMap_ST.xy + _BaseMap_ST.zw;
     float2 detailUv = baseUv * _DetailAlbedoMap_ST.xy * _XDetailTiling + _DetailAlbedoMap_ST.zw;
     float hMap = SAMPLE_TEXTURE2D_LOD(_XHeightMap, sampler_XHeightMap, baseUv, 0).r;
-    float hDet = SAMPLE_TEXTURE2D_LOD(_XDetailMaskMap, sampler_XDetailMaskMap, detailUv, 0).g;
+    float hDet = SAMPLE_TEXTURE2D_LOD(_XDetailMaskMap, sampler_DetailAlbedoMap, detailUv, 0).g;
     return _XHeightSource > 0.5 ? hDet : hMap;
 }
 

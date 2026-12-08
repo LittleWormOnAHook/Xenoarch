@@ -454,7 +454,7 @@ namespace DMI.Xenoarch.Vehicles
             _hose.useWorldSpace = true;
             _hose.numCapVertices = 2;
             _hose.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var sh = DMI.Xenoarch.Scenes.XenoarchLitShader.Find();
             if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
             if (sh == null) sh = Shader.Find("Sprites/Default");
             if (sh != null)

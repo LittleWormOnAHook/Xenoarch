@@ -44,8 +44,9 @@ namespace DMI.Xenoarch.EditorTools
         // nodes, FTL particles, sun disc, dig ring decal) with the keyword sets that code enables.
         static readonly (string shader, string[] kw)[] RuntimeShaders =
         {
-            ("Universal Render Pipeline/Lit", new string[0]),
-            ("Universal Render Pipeline/Lit", new[] { "_EMISSION" }),
+            // litconvert 2026-12-08: code-made lit materials use Lit Detail Full (XenoarchLitShader); URP Lit is fallback only.
+            ("Xenoarch/Lit Detail Full", new string[0]),
+            ("Xenoarch/Lit Detail Full", new[] { "_EMISSION" }),
             ("Universal Render Pipeline/Unlit", new string[0]),
             ("Universal Render Pipeline/Simple Lit", new string[0]),
             ("Universal Render Pipeline/Particles/Unlit", new string[0]),
@@ -53,10 +54,17 @@ namespace DMI.Xenoarch.EditorTools
             ("Xenoarch/SunDisc", new string[0]),
             ("Shader Graphs/Decal", new string[0]),
             ("Space Graphics Toolkit/Landscape", new string[0]),
-            ("Space Graphics Toolkit/LandscapeStaticDual", new string[0]),
-            ("Space Graphics Toolkit/LandscapeStaticSingle", new string[0]),
+            // buildprep 2026-12-08: LandscapeStaticDual/Single dropped (not used by the game; ~3.2k build variants). Close-Up Detail added:
+            // Tony's Moon swaps its SGT Landscape material to this shader at runtime (TonysMoonPlanetForgeBinder.UseDetailShader).
+            ("Xenoarch/Landscape Close-Up Detail", new[] { "_SGT_SHAPE_SPHERE" }),
             ("Hidden/SgtSphereLandscape", new string[0]),
             ("Hidden/SgtSquareLandscape", new string[0]),
+        };
+        // buildprep 2026-12-08: shaders never added to the collection even when a scanned material (e.g. a Planet Forge demo prefab) uses them.
+        // The two SGT static landscape shaders are unused by the game; URP Lit is replaced by Xenoarch/Lit Detail Full (XenoarchLitShader.Find still falls back to it in code, so it is not warmed).
+        static readonly HashSet<string> ExcludedShaders = new HashSet<string>
+        {
+            "Space Graphics Toolkit/LandscapeStaticDual", "Space Graphics Toolkit/LandscapeStaticSingle", "Universal Render Pipeline/Lit",
         };
         const string Folder = "Assets/_Project/Resources/Shaders";
         const string AssetPath = Folder + "/XenoarchVariants.shadervariants";
@@ -96,10 +104,11 @@ namespace DMI.Xenoarch.EditorTools
             var svc = AssetDatabase.LoadAssetAtPath<ShaderVariantCollection>(AssetPath);
             if (svc == null) { svc = new ShaderVariantCollection(); AssetDatabase.CreateAsset(svc, AssetPath); }
             svc.Clear();
-            int added = 0, skipped = 0;
+            int added = 0, skipped = 0, excluded = 0;
             foreach (var m in mats)
             {
                 if (m.shader == null || !m.shader.isSupported) { skipped++; continue; }
+                if (ExcludedShaders.Contains(m.shader.name)) { excluded++; continue; }
                 var declared = new HashSet<string>(m.shader.keywordSpace.keywordNames);
                 var valid = m.shaderKeywords.Where(declared.Contains).ToArray();
                 foreach (var pass in Passes)
@@ -124,8 +133,8 @@ namespace DMI.Xenoarch.EditorTools
             }
             foreach (var t in temp) Object.DestroyImmediate(t);
             EditorUtility.SetDirty(svc);
-            AssetDatabase.SaveAssets();
-            log.AppendLine($"Shader warm-up: {svc.shaderCount} shaders / {svc.variantCount} variants from {mats.Count} materials ({skipped} unsupported skipped) -> {AssetPath}");
+            AssetDatabase.SaveAssetIfDirty(svc); // only the collection (SaveAssets would also save unrelated dirty assets)
+            log.AppendLine($"Shader warm-up: {svc.shaderCount} shaders / {svc.variantCount} variants from {mats.Count} materials ({skipped} unsupported skipped, {excluded} on the exclusion list) -> {AssetPath}");
         }
 
         public static void Validate(System.Action<bool, string> check)
