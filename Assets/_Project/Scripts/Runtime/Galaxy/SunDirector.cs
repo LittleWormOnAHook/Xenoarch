@@ -38,6 +38,13 @@ namespace DMI.Xenoarch.Galaxy
 
         public StarPhysics.SunView View { get; private set; }
         public Light SunLight => _light;
+        /// <summary>True when the cabin sun is the runtime [Sun Light] this director created (aboard the ship), not a scene's own sun.</summary>
+        public bool OwnsLight => _ownsLight;
+        /// <summary>Back to the authored cabin sun direction (the helm window offset). Used when star tracking stops (docked, landed, left flight).</summary>
+        public void ResetCabinSunDirection()
+        {
+            if (_ownsLight && _light != null) _light.transform.rotation = Quaternion.LookRotation(-ShipSunDirection(), Vector3.up);
+        }
 
         GameObject _sun;
         Transform _disc;
@@ -195,7 +202,12 @@ namespace DMI.Xenoarch.Galaxy
         void LateUpdate()
         {
             if (_sun == null || _light == null) return;
-            if (_ownsLight && RenderSettings.sun != _light) RenderSettings.sun = _light;
+            // t1195u/t1196u: while 3P holds the system star as the main light, do not steal RenderSettings.sun
+            // back every LateUpdate. That fight left the Game view dark while play was running (some editor
+            // / URP frames sampled the cabin sun, which excludes the space layer) and fine when paused.
+            if (_ownsLight && RenderSettings.sun != _light
+                && !DMI.Xenoarch.SpaceFlight.SpaceSystemBuilder.ExteriorSunHeld)
+                RenderSettings.sun = _light;
             if (_ownsLight && OrbitViewDirector.HasSunOffset) _light.transform.rotation = Quaternion.LookRotation(-ShipSunDirection(), Vector3.up);
             var cam = Camera.main;
             Vector3 toSun = -_light.transform.forward;

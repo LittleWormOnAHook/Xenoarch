@@ -12,6 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b4c52b265dfd014097ad45c9155b11c, type: 3}
   m_Name: XenoarchConfig
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Core.XenoarchConfig
+  helmetHud:
+    breathingFog: 1
+    fogOpacity: 0.243
+    fogSize: 0.703
+    visorDroplets: 1
+    dropletOpacity: 0.323
+    dropletCount: 14
+    dropletSize: 1.136
+    breathingAudio: 1
+    breathingVolume: 0.061
+    breathingRate: 0.5
   itemRegistry: {fileID: 11400000, guid: 7f25114f002e5c64b8d1ff42bd67fb04, type: 2}
   galaxy: {fileID: 11400000, guid: 5a9fc0fa98f149343975eac0e35504de, type: 2}
   starterShip: {fileID: 11400000, guid: ac0311128b5f4c74988913c0d2a56446, type: 2}

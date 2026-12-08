@@ -29,6 +29,7 @@ Material:
   - _METALLICSPECGLOSSMAP
   - _NORMALMAP
   - _OCCLUSIONMAP
+  - _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
   - _XWEAR
   m_InvalidKeywords:
   - _DETAIL_MAP
@@ -304,7 +305,7 @@ Material:
     - _Smoothness: 1
     - _SmoothnessRemapMax: 1
     - _SmoothnessRemapMin: 0.5721331
-    - _SmoothnessTextureChannel: 0
+    - _SmoothnessTextureChannel: 1
     - _SpecularAAScreenSpaceVariance: 0.1
     - _SpecularAAThreshold: 0.2
     - _SpecularHighlights: 1
@@ -348,27 +349,27 @@ Material:
     - _XDetailTiling: 1
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1
+    - _XEdgeWear: 1.45
     - _XEmissionIntensity: 1
     - _XGrimeStrength: 1
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
     - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
+    - _XScratchDepth: 1.85
+    - _XScratchStrength: 1.46
     - _XSmoothRemapMax: 1
     - _XSmoothRemapMin: 0
-    - _XStainStrength: 1
+    - _XStainStrength: 1.46
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2
     - _XTessPhong: 0.5
     - _XWearAmount: 1
-    - _XWearBaked: 0
+    - _XWearBaked: 0.69
     - _XWearEnable: 1
-    - _XWearLevel: 0
-    - _XWearProcedural: 0
+    - _XWearLevel: 1.11
+    - _XWearProcedural: 1
     - _ZTestDepthEqualForOpaque: 3
     - _ZTestGBuffer: 4
     - _ZTestTransparent: 4
@@ -390,8 +391,8 @@ Material:
     - _UVDetailsMappingMask: {r: 0, g: 1, b: 0, a: 0}
     - _UVMappingMask: {r: 1, g: 0, b: 0, a: 0}
     - _UVMappingMaskEmissive: {r: 1, g: 0, b: 0, a: 0}
-    - _XEdgeColor: {r: 0.6, g: 0.61, b: 0.63, a: 1}
-    - _XGrimeColor: {r: 0.075, g: 0.06, b: 0.045, a: 1}
+    - _XEdgeColor: {r: 1, g: 0.03157247, b: 0, a: 1}
+    - _XGrimeColor: {r: 1, g: 0, b: 0.13298392, a: 1}
     - _XTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

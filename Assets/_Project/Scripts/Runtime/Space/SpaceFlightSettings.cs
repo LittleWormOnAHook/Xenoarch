@@ -136,6 +136,11 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.5f, 120f)] public float approachSeconds = 8f;
             [Tooltip("Seconds docked and pumping before the fuel is added.")] [Range(0f, 120f)] public float pumpSeconds = 5f;
             [Range(0.5f, 120f)] public float departSeconds = 6f;
+            [Header("Fuel ship follow (world space)")]
+            [Tooltip("How quickly the fuel ship eases toward its standoff (1/s). Lower = more lag when the vehicle moves.")] [Range(0.05f, 20f)] public float followSpeed = 1.5f;
+            [Tooltip("If the vehicle pulls farther than this (m), the fuel ship catches up so it cannot be left behind.")] [Range(5f, 2000f)] public float maxLagDistance = 120f;
+            [Tooltip("Hold this far (m) from the vehicle's hull while pumping. 0 = use the Side Gap (dockOffsetMeters).")] [Range(0f, 500f)] public float standoffDistance = 0f;
+            [Tooltip("On arrival, ease into the standoff instead of snapping beside the vehicle.")] public bool approachOnArrival = true;
             [Header("Surface crate drop")]
             [Tooltip("Crate model for the surface drop (existing prop). Null = a plain cube.")] public GameObject cratePrefab;
             [Tooltip("Fuel units in a surface crate (packed as 25 u Fuel Cells, rounded up).")] [Range(25f, 2000f)] public float crateUnits = 50f;
@@ -172,9 +177,15 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Bodies further than this (m) from the camera are drawn as scaled impostors at this distance (same direction and apparent size).")]
             [Range(100f, 1.0e7f)] public float impostorDistance = 50000f;
             [Tooltip("Floating origin: recentre the world when the ship is this far (m) from the origin.")] [Range(10f, 100000f)] public float originShiftDistance = 2000f;
+        [Tooltip("Floating origin: recentre when the ship is this far (km) from the origin. 0 = use the legacy metres value above (2000 m in the saved asset). 20 km stops the 3P copy re-landing on the live ship (a one-frame flash) every 2 km of flight; floats still hold about 2 mm at 20 km.")]
+        [Range(0f, 100f)] public float originShiftKm = 20f;
+        /// <summary>Distance (m) at which the floating origin re-centres.</summary>
+        public float EffectiveOriginShiftMeters => originShiftKm > 0f ? originShiftKm * 1000f : originShiftDistance;
             [Tooltip("Space camera near clip (m).")] [Range(0.01f, 100f)] public float cameraNear = 0.3f;
             [Tooltip("Orbital motion speed-up of the bodies (0 = frozen at their seeded positions).")] [Range(0f, 100000f)] public float orbitTimeScale = 0f;
         }
+
+        public enum ViewTransitionMode { Blend = 0, Fade = 1 }
 
         [Serializable]
         public sealed class CameraSettings
@@ -214,6 +225,49 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Invert the 3P camera free-look orbit (ship pitch has its own Mouse Pitch Invert).")] public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
             [Tooltip("Uniform scale of the 3P ship in the space scene.")] [Range(0.01f, 100f)] public float thirdPersonShipScale = 1f;
+
+            [Header("3P exterior lighting (t1188u)")]
+            [Tooltip("Soft, non-shadowing fill on the 3P copy only (SpaceLit rendering layer). It cannot light the live ship or the cabin. Applied every frame, so Play-mode Inspector edits show immediately.")]
+            public bool exteriorFillEnabled = true;
+            [Tooltip("Fill intensity at the hull (the same scale as the star, which is typically 1.6). Default 0.35. Raise to 1-2 if the outside view is dark; tick Use Extreme for 2.")]
+            [Range(0f, 8f)] public float exteriorFillIntensity = 0.35f;
+            [Tooltip("Extreme fill intensity for a Studio / stress-test pass.")]
+            [Range(0f, 8f)] public float exteriorFillIntensityExtreme = 2f;
+            [Tooltip("Use the extreme fill intensity.")]
+            public bool exteriorFillUseExtreme = false;
+            [Tooltip("Fill colour. Slightly cool white reads as space bounce.")]
+            public Color exteriorFillColor = new Color(0.85f, 0.92f, 1f, 1f);
+            [Tooltip("0 = fill from the opposite side of the star (classic fill). 1 = fill from the chase camera.")]
+            [Range(0f, 1f)] public float exteriorFillAimAtCamera = 0.25f;
+            [Tooltip("Ambient / bounce lift on the 3P copy only (custom SH, not the live ship's baked probes). 0 = none. 0.2 is a soft lift; the extreme is 1.5.")]
+            [Range(0f, 4f)] public float exteriorAmbientBoost = 0.25f;
+            [Tooltip("Extreme ambient lift.")]
+            [Range(0f, 4f)] public float exteriorAmbientBoostExtreme = 1.5f;
+
+            [Header("Sun (main light) shadow range - cabin shadows (t1212u)")]
+            [Tooltip("Cap the URP main-light shadow distance while the space-flight scene runs (the URP asset on disk is never edited; the previous value is restored on exit). Short range = sharper, cheaper cabin shadows. Off = leave the URP asset value (50 m).")]
+            public bool mainShadowRangeEnabled = true;
+            [Tooltip("Shadow distance (m) from the camera. 60 covers the whole cabin with sharp shadows. The old exterior-shadow setting (349 m) is gone: exterior shadows are off.")]
+            [Range(10f, 2000f)] public float mainShadowDistance = 60f;
+            [Tooltip("Extreme shadow distance (m) for a stress-test pass (blurrier and costlier).")]
+            [Range(10f, 2000f)] public float mainShadowDistanceExtreme = 400f;
+            [Tooltip("Use the extreme shadow distance.")]
+            public bool mainShadowUseExtreme = false;
+            [Header("View transitions (1P <-> 3P and leaving the helm)")]
+            [Tooltip("Ease the camera between the 1P eye and the 3P chase pose, and back when leaving the helm. Off = the old instant cut.")]
+            public bool viewBlendEnabled = true;
+            [Tooltip("Duration (s). 0.45 is a short eased pull-out. Tick Use Extreme to try 1.25 s.")]
+            [Range(0.05f, 3f)] public float viewBlendSeconds = 0.45f;
+            [Tooltip("Longer duration for a Studio / stress-test pass.")]
+            [Range(0.05f, 3f)] public float viewBlendSecondsExtreme = 1.25f;
+            [Tooltip("Use the extreme blend duration.")]
+            public bool viewBlendUseExtreme = false;
+            [Tooltip("Blend: fly the camera between the 1P eye and the 3P chase pose. Fade: fade to black, swap the view, fade back in (same duration).")]
+            public ViewTransitionMode viewTransitionMode = ViewTransitionMode.Blend;
+            [Tooltip("When in a Blend (0 = start, 1 = end) to swap the cabin and the exterior. ~0.45 is as the camera passes the hull. Fade always swaps at 0.5.")]
+            [Range(0f, 1f)] public float viewSwapNormalized = 0.45f;
+            /// <summary>Active view-blend duration (s), honouring the extreme toggle.</summary>
+            public float EffectiveViewBlendSeconds => viewBlendUseExtreme ? viewBlendSecondsExtreme : viewBlendSeconds;
         }
 
         [Serializable]
@@ -736,6 +790,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public AlertLightSettings alertLights = new AlertLightSettings();
         public ScaleSettings scale = new ScaleSettings();
         public CameraSettings cameras = new CameraSettings();
+        [Tooltip("Startup warmup for the first 1P to 3P switch (hidden render of the 3P copy, PSO collection playback / recording).")]
+        public SpaceWarmupSettings warmup = new SpaceWarmupSettings();
         public KeySettings keys = new KeySettings();
         public ThrusterFxSettings thrusters = new ThrusterFxSettings();
         public ThrusterAudioSettings thrusterAudio = new ThrusterAudioSettings();
@@ -872,6 +928,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (sublight.timeMultiplierBest > sublight.timeMultiplierBase) sublight.timeMultiplierBest = sublight.timeMultiplierBase;
             if (targeting.lockBreakConeDeg < targeting.lockConeDeg) targeting.lockBreakConeDeg = targeting.lockConeDeg;
             if (cameras.thirdPersonZoomSteps == null || cameras.thirdPersonZoomSteps.Length == 0) cameras.thirdPersonZoomSteps = new[] { 95f, 150f, 230f, 360f };
+            cameras.viewBlendSeconds = Mathf.Clamp(cameras.viewBlendSeconds, 0.05f, 3f);
+            cameras.viewBlendSecondsExtreme = Mathf.Clamp(cameras.viewBlendSecondsExtreme, 0.05f, 3f);
+            cameras.viewSwapNormalized = Mathf.Clamp01(cameras.viewSwapNormalized);
             int hi = Mathf.Clamp(planetMesh.resolution, 8, 256);
             planetMesh.resolution = hi;
             if (planetMesh.lodResolutions == null || planetMesh.lodResolutions.Length == 0)

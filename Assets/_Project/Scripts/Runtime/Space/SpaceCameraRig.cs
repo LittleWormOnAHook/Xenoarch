@@ -11,6 +11,7 @@ namespace DMI.Xenoarch.SpaceFlight
     /// real space. The space camera copies the interior camera's FOV and its pose relative to the cockpit (helm window
     /// direction = ship nose), multiplied by the ship's space rotation, so there is no parallax mismatch. Everything is
     /// restored exactly on <see cref="Unbind"/> (render type, culling mask, its own overlay stack).
+    /// V / leaving the helm can ease or fade between the 1P eye and the 3P chase pose instead of cutting.
     /// </summary>
     [DefaultExecutionOrder(200)]
     public sealed class SpaceCameraRig : MonoBehaviour
@@ -30,9 +31,23 @@ namespace DMI.Xenoarch.SpaceFlight
         Quaternion _chaseRot = Quaternion.identity;
         float _chaseFov = 65f;
 
+        bool _blendActive;
+        bool _blendToThird;
+        bool _blendSwapped;
+        float _blendT, _blendDur, _swapAt;
+        SpaceFlightSettings.ViewTransitionMode _blendMode;
+        Vector3 _blendFromPos;
+        Quaternion _blendFromRot = Quaternion.identity;
+        float _blendFromFov = 65f;
+
         /// <summary>F2: 3P chase view. The interior camera stays in the stack (post-processing, UI overlays) but draws
-        /// nothing; the space camera takes the pose given by <see cref="SetChasePose"/>.</summary>
+        /// nothing; the space camera takes the pose given by <see cref="SetChasePose"/>. During a view blend this
+        /// flips at the swap point (when the camera passes the hull, or at mid-fade), not at the key press.</summary>
         public bool ThirdPerson => _thirdPerson;
+        /// <summary>True while a 1P/3P or exit-helm camera blend or fade is running.</summary>
+        public bool ViewBlending => _blendActive;
+        /// <summary>Destination of the active view blend (true = 3P chase).</summary>
+        public bool BlendToThird => _blendToThird;
         /// <summary>The chase pose is the shuttle's cockpit eye (not an exterior chase camera): aim along the nose, not the camera.</summary>
         public bool ChaseFirstPerson { get; set; }
         /// <summary>Inverse of the helm's interior basis: interior → space rotation is FocusRotation · this.</summary>
@@ -41,8 +56,60 @@ namespace DMI.Xenoarch.SpaceFlight
         public Vector3 InteriorPivot => _interiorPivot;
         public void SetThirdPerson(bool on)
         {
+            CancelBlend();
+            ApplyThirdPerson(on);
+        }
+
+        /// <summary>Ease or fade to the 1P eye or the 3P chase pose. No-ops if already there (and not mid-blend the other way).
+        /// Instant if blending is disabled or the duration is ~0.</summary>
+        public void RequestThirdPerson(bool on, SpaceFlightSettings.CameraSettings cam)
+        {
+            if (cam == null || !cam.viewBlendEnabled || cam.EffectiveViewBlendSeconds < 0.02f)
+            {
+                SetThirdPerson(on);
+                return;
+            }
+            if (_blendActive && _blendToThird == on) return;
+            if (!_blendActive && _thirdPerson == on) return;
+
+            CaptureBlendFrom();
+            _blendToThird = on;
+            _blendDur = Mathf.Max(0.05f, cam.EffectiveViewBlendSeconds);
+            _blendT = 0f;
+            _swapAt = Mathf.Clamp01(cam.viewSwapNormalized);
+            _blendMode = cam.viewTransitionMode;
+            _blendSwapped = false;
+            _blendActive = true;
+            Debug.Log($"[ViewBlend] {(_thirdPerson ? "3P" : "1P")}->{(on ? "3P" : "1P")} in {_blendDur:0.00}s ({_blendMode}, swap at {_swapAt:0.00}).");
+        }
+
+        void ApplyThirdPerson(bool on)
+        {
             _thirdPerson = on;
             if (Interior != null) Interior.cullingMask = on ? 0 : (_prevMask & ~(1 << _layer));
+        }
+
+        void CancelBlend()
+        {
+            if (!_blendActive) return;
+            _blendActive = false;
+            ViewTransitionFade.Set(0f);
+        }
+
+        void CaptureBlendFrom()
+        {
+            if (SpaceCamera == null) return;
+            var t = SpaceCamera.transform;
+            _blendFromPos = t.position;
+            _blendFromRot = t.rotation;
+            _blendFromFov = SpaceCamera.fieldOfView;
+        }
+
+        void FinishBlend()
+        {
+            _blendActive = false;
+            ApplyThirdPerson(_blendToThird);
+            ViewTransitionFade.Set(0f);
         }
         public void SetChasePose(Vector3 position, Quaternion rotation, float fov) { _chasePos = position; _chaseRot = rotation; _chaseFov = fov; }
 
@@ -113,6 +180,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public void Unbind()
         {
+            CancelBlend();
             if (Interior != null && _interiorData != null)
             {
                 _interiorData.renderType = _prevType;
@@ -157,6 +225,23 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void OnDestroy() => Unbind();
 
+        void GetFirstPersonPose(out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            var o = SpaceFloatingOrigin.Instance;
+            var it = Interior != null ? Interior.transform : null;
+            fov = Interior != null ? Interior.fieldOfView : 70f;
+            var shipRot = o != null ? o.FocusRotation : Quaternion.identity;
+            var shipPos = o != null ? o.FocusWorld : Vector3.zero;
+            if (it == null)
+            {
+                pos = shipPos;
+                rot = shipRot;
+                return;
+            }
+            pos = shipPos + shipRot * (_interiorBasisInv * (it.position - _interiorPivot));
+            rot = shipRot * _interiorBasisInv * it.rotation;
+        }
+
         void LateUpdate()
         {
             var main = Camera.main;
@@ -168,7 +253,6 @@ namespace DMI.Xenoarch.SpaceFlight
             int mask = (SpaceArrivalGate.HideSpaceLayer && !_thirdPerson) ? 0 : 1 << _layer;
             if (SpaceCamera.cullingMask != mask) SpaceCamera.cullingMask = mask;
             SyncFromInterior();
-            var o = SpaceFloatingOrigin.Instance;
             var s = SpaceFlightSettings.Active;
             SpaceCamera.nearClipPlane = s.scale.cameraNear;
             float far = SpaceFlightMath.SpaceCameraFar(s.scale.impostorDistance);
@@ -176,19 +260,115 @@ namespace DMI.Xenoarch.SpaceFlight
             far = Mathf.Max(far, TonysMoonApproach.ApproachShellMeters + TonysMoonApproach.CloseUpRadiusMeters + 50000f);
             SpaceCamera.farClipPlane = far;
             ApplyMilkyWaySky();
+            // t1208u: shadows stay off on the space camera in 1P and 3P (exterior star shadows are not wanted). The cabin overlay
+            // camera renders the cabin sun's shadows itself.
+            if (_spaceData != null && _spaceData.renderShadows) _spaceData.renderShadows = false;
+
+            bool targetChase = _blendActive ? _blendToThird : _thirdPerson;
+            Vector3 toPos;
+            Quaternion toRot;
+            float toFov;
+            if (targetChase)
+            {
+                toPos = _chasePos;
+                toRot = _chaseRot;
+                toFov = _chaseFov;
+            }
+            else GetFirstPersonPose(out toPos, out toRot, out toFov);
+
+            if (_blendActive)
+            {
+                _blendT += Time.deltaTime / Mathf.Max(0.05f, _blendDur);
+                float u = Mathf.Clamp01(_blendT);
+                if (_blendMode == SpaceFlightSettings.ViewTransitionMode.Fade)
+                {
+                    float fade = u < 0.5f ? u / 0.5f : 1f - (u - 0.5f) / 0.5f;
+                    ViewTransitionFade.Set(Mathf.SmoothStep(0f, 1f, fade));
+                    if (u >= 0.5f && !_blendSwapped)
+                    {
+                        _blendSwapped = true;
+                        ApplyThirdPerson(_blendToThird);
+                    }
+                    bool after = u >= 0.5f;
+                    SpaceCamera.fieldOfView = after ? toFov : _blendFromFov;
+                    SpaceCamera.transform.SetPositionAndRotation(after ? toPos : _blendFromPos, after ? toRot : _blendFromRot);
+                }
+                else
+                {
+                    float k = u * u * (3f - 2f * u);
+                    SpaceCamera.fieldOfView = Mathf.Lerp(_blendFromFov, toFov, k);
+                    SpaceCamera.transform.SetPositionAndRotation(
+                        Vector3.Lerp(_blendFromPos, toPos, k),
+                        Quaternion.Slerp(_blendFromRot, toRot, k));
+                    if (u >= _swapAt && !_blendSwapped)
+                    {
+                        _blendSwapped = true;
+                        ApplyThirdPerson(_blendToThird);
+                    }
+                }
+                if (u >= 1f) FinishBlend();
+                return;
+            }
+
             if (_thirdPerson)
             {
                 SpaceCamera.fieldOfView = _chaseFov;
                 SpaceCamera.transform.SetPositionAndRotation(_chasePos, _chaseRot);
                 return;
             }
-            SpaceCamera.fieldOfView = Interior.fieldOfView;
-            var shipRot = o != null ? o.FocusRotation : Quaternion.identity;
-            var shipPos = o != null ? o.FocusWorld : Vector3.zero;
-            var it = Interior.transform;
-            SpaceCamera.transform.SetPositionAndRotation(
-                shipPos + shipRot * (_interiorBasisInv * (it.position - _interiorPivot)),
-                shipRot * _interiorBasisInv * it.rotation);
+            SpaceCamera.fieldOfView = toFov;
+            SpaceCamera.transform.SetPositionAndRotation(toPos, toRot);
+        }
+    }
+
+    /// <summary>Tiny full-screen black fade used only by the Fade view-transition mode. No assets, no scene changes.</summary>
+    static class ViewTransitionFade
+    {
+        static FadeHost _host;
+
+        public static void Set(float alpha)
+        {
+            alpha = Mathf.Clamp01(alpha);
+            if (alpha <= 0.001f)
+            {
+                if (_host != null) _host.Alpha = 0f;
+                return;
+            }
+            if (_host == null)
+            {
+                var go = new GameObject("[Xenoarch View Fade]");
+                Object.DontDestroyOnLoad(go);
+                _host = go.AddComponent<FadeHost>();
+            }
+            _host.Alpha = alpha;
+        }
+
+        sealed class FadeHost : MonoBehaviour
+        {
+            public float Alpha;
+            Texture2D _tex;
+
+            void OnGUI()
+            {
+                if (Alpha <= 0.001f) return;
+                if (_tex == null)
+                {
+                    _tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                    _tex.SetPixel(0, 0, Color.white);
+                    _tex.Apply();
+                }
+                var c = Color.black;
+                c.a = Alpha;
+                var prev = GUI.color;
+                GUI.color = c;
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _tex, ScaleMode.StretchToFill);
+                GUI.color = prev;
+            }
+
+            void OnDestroy()
+            {
+                if (_tex != null) Object.Destroy(_tex);
+            }
         }
     }
 }

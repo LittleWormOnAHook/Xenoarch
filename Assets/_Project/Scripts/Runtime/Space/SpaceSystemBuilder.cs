@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.SpaceFlight
@@ -72,11 +74,13 @@ namespace DMI.Xenoarch.SpaceFlight
             StarLight.type = LightType.Directional;
             StarLight.color = StarColor(sys.stellarClass);
             StarLight.intensity = 1.6f;
+            // t1188u/t1208u: the 3P copy is on the SpaceLit layer and is lit by this star (N.L shading changes as the ship turns).
+            // In 3P LateUpdate makes this the main light. Exterior star shadows are not wanted (cost), so none here; the cabin
+            // gets the star's direction and real shadows through the cabin [Sun Light] (SyncCabinSun).
             StarLight.shadows = LightShadows.None;
-            // Space-layer + SpaceLit rendering layer only. URP has one main directional; if this
-            // light wins over the ship's shadowed sun it must still be unable to light cabin meshes.
+            // Space-layer + SpaceLit rendering layer only, so it can never light cabin meshes.
             StarLight.cullingMask = 1 << _layer;
-            StarLight.renderingLayerMask = SpaceLitRenderingLayer;
+            SetLightLayers(StarLight, SpaceLitRenderingLayer);
             if (RenderSettings.sun == StarLight) RenderSettings.sun = null;
 
             // Orbits from the shared layout (same phase + heliocentric radius as the system map).
@@ -172,20 +176,54 @@ namespace DMI.Xenoarch.SpaceFlight
 
         // ---------------------------------------------------------------- per frame
 
+        /// <summary>Moves the bodies to their current orbit positions (per frame; also called before a hidden prebuilt
+        /// system is shown, so Park() uses up-to-date positions).</summary>
+        public void RefreshOrbitPositions()
+        {
+            var s = SpaceFlightSettings.Active;
+            if (s.scale.orbitTimeScale <= 0f) return;
+            var session = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+            UpdateOrbitPositions((session != null ? session.PlaySeconds : Time.time) * (double)s.scale.orbitTimeScale);
+            foreach (var kv in Bodies) if (kv.Value != null && kv.Value != Star && _pos.TryGetValue(kv.Key, out var p)) kv.Value.position = p;
+        }
+
         void LateUpdate()
         {
             var s = SpaceFlightSettings.Active;
-            if (s.scale.orbitTimeScale > 0f)
-            {
-                var session = DMI.Xenoarch.Core.XenoarchRuntime.Session;
-                UpdateOrbitPositions((session != null ? session.PlaySeconds : Time.time) * (double)s.scale.orbitTimeScale);
-                foreach (var kv in Bodies) if (kv.Value != null && kv.Value != Star && _pos.TryGetValue(kv.Key, out var p)) kv.Value.position = p;
-            }
+            RefreshOrbitPositions();
             var o = SpaceFloatingOrigin.Instance;
             if (StarLight != null && o != null && Star != null)
             {
                 var dir = (o.Focus - Star.position).Normalized.ToVector3();
                 if (dir.sqrMagnitude > 0.5f) StarLight.transform.rotation = Quaternion.LookRotation(dir);
+            }
+            SyncCabinSun();
+            TickExteriorLighting(s);
+        }
+
+        /// <summary>t1208u: while flying, the cabin [Sun Light] points where the system star really is relative to the ship
+        /// (space-world star direction mapped into the interior with the camera rig's inverse, same mapping the Tony's Moon landed frame
+        /// uses), so sunlight and its shadows move through the windows as the ship turns, in every system. Direction only: colour and
+        /// intensity already come from SunDirector's per-system physics. Orbit view (art-directed sun offset) and the moon visits keep
+        /// their own sun. Directional light only, so the shadow budget (spots / points) is not involved.</summary>
+        void SyncCabinSun()
+        {
+            var sd = DMI.Xenoarch.Galaxy.SunDirector.Instance;
+            var l = sd != null ? sd.SunLight : null;
+            var d = SpaceFlightDirector.Instance;
+            var o = SpaceFloatingOrigin.Instance;
+            bool can = l != null && sd.OwnsLight && StarLight != null && d != null && d.Builder == this && d.CameraRig != null && d.CameraRig.Bound
+                       && o != null && !DMI.Xenoarch.Galaxy.OrbitViewDirector.HasSunOffset && !TonysMoonVisit.IsActive && !TonysMoonLandedFrame.IsActive;
+            if (can)
+            {
+                var toInterior = Quaternion.Inverse(o.FocusRotation * d.CameraRig.InteriorBasisInverse);
+                l.transform.rotation = toInterior * StarLight.transform.rotation;
+                _cabinSunTracked = true;
+            }
+            else if (_cabinSunTracked)
+            {
+                _cabinSunTracked = false;
+                if (sd != null) sd.ResetCabinSunDirection();
             }
         }
 
@@ -327,7 +365,13 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var c in inst.GetComponentsInChildren<Camera>(true)) c.enabled = false;
             foreach (var l in inst.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
             foreach (var au in inst.GetComponentsInChildren<AudioSource>(true)) { au.playOnAwake = false; au.enabled = false; }
-            foreach (var li in inst.GetComponentsInChildren<Light>(true)) li.cullingMask = 1 << _layer;
+            foreach (var li in inst.GetComponentsInChildren<Light>(true))
+            {
+                li.cullingMask = 1 << _layer;
+                // Station / asteroid / copy lights must reach SpaceLit receivers (the 3P ship). They stay off the cabin
+                // because their culling mask is the space layer only.
+                SetLightLayers(li, SpaceLitRenderingLayer);
+            }
             foreach (var t in inst.GetComponentsInChildren<Transform>(true))
             {
                 t.gameObject.layer = _layer;
@@ -428,6 +472,17 @@ namespace DMI.Xenoarch.SpaceFlight
         public float ShipModelBottom { get; private set; } = 5f;
         public float ShipModelHalfWidth { get; private set; } = 10f;
         Transform _shipVisual, _shipInst;
+        Light _fillLight;
+        Light _sunBefore;
+        bool _sunSwapped;
+        MaterialPropertyBlock _fillBlock;
+        System.Collections.Generic.List<SphericalHarmonicsL2> _shList;
+        bool _diagLogged;
+        int _diagFrames;
+        Renderer[] _fillRenderers;
+        /// <summary>True while 3P has made the system star the URP main light. SunDirector must not overwrite it.</summary>
+        public static bool ExteriorSunHeld { get; private set; }
+        bool _cabinSunTracked;
 
         /// <summary>World position of a point given in the flown prefab's own (authored, unscaled) space, at the model's current pose.
         /// The shuttle cockpit eye uses it.</summary>
@@ -453,7 +508,13 @@ namespace DMI.Xenoarch.SpaceFlight
             visual.transform.SetParent(root.transform, false);
             var inst = SpawnPrefab(prefab, visual.transform, Vector3.zero, Quaternion.Euler(0f, modelYaw, 0f),
                 modelScale, StripScripts.All, stripColliders: true);
-            foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                // t1188u: the copy must both receive the star's shadows and cast them (self-shadow on the hull).
+                // Planets still have shadows off; they are too large for a 50-400 m cascade.
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
             var b = MeasureBounds(inst, meshOnly: true);
             if (prefab != s.cameras.thirdPersonShipPrefab && inst != null)
             {
@@ -479,6 +540,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (StripThirdPersonInterior) StripCabin(inst, fxName ?? (s.thrusters != null ? s.thrusters.nameContains : null), s.general.verboseLog);
             // Always, including when StripCabin is skipped: the 3P copy must never carry a cloned baked probe.
             StripReflectionProbes(inst, s.general.verboseLog);
+            IsolateFromHostLighting(inst, s.general.verboseLog);
+            AttachExteriorFill(root.transform, s);
             ApplyVisibleHullBounds(inst, root.transform);
             // Leftover hull lights (Point Light 17/18 on the body, etc.) must not fill the additional-light shadow atlas; the sun is the shadow caster in space.
             if (inst != null)
@@ -558,6 +621,276 @@ namespace DMI.Xenoarch.SpaceFlight
             if (n > 0) Debug.Log($"[Space] 3P ship copy: removed {n} reflection probe(s).");
         }
 
+        /// <summary>
+        /// Speed-flash fix (t1182u). The 3P copy rides the floating origin, so after every origin shift it sits on world (0,0,0), exactly
+        /// where the live Ship_Starter ship (its remaining hull / alert lights and its 90 baked reflection probes) lives, for a frame.
+        /// That frame was lit and reflected by the real ship: a flash every shift (2.5 Hz at 5 km/s). The copy now receives only the star
+        /// (and its own lights) via the SpaceLit rendering layer and samples no scene reflection probes. The live ship's lights keep
+        /// rendering layer 0 only, so they cannot reach the copy.
+        /// </summary>
+        public static void IsolateFromHostLighting(GameObject inst, bool log)
+        {
+            if (inst == null) return;
+            int nr = 0, nl = 0;
+            foreach (var rd in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (rd == null) continue;
+                rd.renderingLayerMask = (uint)SpaceLitRenderingLayer;
+                rd.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                rd.lightProbeUsage = LightProbeUsage.CustomProvided;   // space has no probe group; BlendProbes was sampling black
+                rd.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // t1208u: no exterior star shadows
+                rd.receiveShadows = false;
+                nr++;
+            }
+            foreach (var li in inst.GetComponentsInChildren<Light>(true))
+            {
+                if (li == null) continue;
+                SetLightLayers(li, SpaceLitRenderingLayer);
+                nl++;
+            }
+            if (log) Debug.Log($"[Space] 3P copy isolated from the live ship's lighting: {nr} renderer(s) on the SpaceLit layer with probes off, {nl} light(s) on the SpaceLit layer.");
+        }
+
+
+        /// <summary>Soft, non-shadowing fill on the 3P copy only (t1188u / t1195u). A point light, not a second
+        /// directional: URP only shades one directional (the main light), so a directional fill never showed and
+        /// Inspector intensity changes did nothing. SpaceLit + space-layer culling, so it cannot reach the live ship
+        /// or the cabin. Parented to the copy root so it follows pose and dies with the copy.</summary>
+        void AttachExteriorFill(Transform root, SpaceFlightSettings s)
+        {
+            if (root == null) return;
+            var go = new GameObject("Exterior Fill Light");
+            go.layer = _layer;
+            go.transform.SetParent(root, false);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.shadows = LightShadows.None;
+            l.cullingMask = 1 << _layer;
+            SetLightLayers(l, SpaceLitRenderingLayer);
+            var cam = s != null ? s.cameras : null;
+            l.color = cam != null ? cam.exteriorFillColor : new Color(0.85f, 0.92f, 1f, 1f);
+            l.enabled = cam == null || cam.exteriorFillEnabled;
+            _fillLight = l;
+            _fillRenderers = null;
+            ApplyFillSettings(cam);
+        }
+
+        /// <summary>Applies fill / ambient every frame from SpaceFlightSettings (Play-mode Inspector edits show immediately).
+        /// In 3P the system star is held as the URP main light so its light and shadows reach the copy; the cabin sun
+        /// excludes the space layer, and SunDirector is told not to steal the sun back mid-frame (t1196u).</summary>
+        void TickExteriorLighting(SpaceFlightSettings s)
+        {
+            var dir = SpaceFlightDirector.Instance;
+            var rig = dir != null ? dir.CameraRig : null;
+            bool third = rig != null && rig.ThirdPerson && ShipModel != null && ShipModel.gameObject.activeInHierarchy;
+            var cam = s != null ? s.cameras : null;
+
+            if (_fillLight != null)
+            {
+                bool on = third && cam != null && cam.exteriorFillEnabled;
+                _fillLight.enabled = on;
+                if (on) ApplyFillSettings(cam, rig);
+            }
+            ApplyExteriorAmbient(third, cam);
+            if (cam != null && cam.mainShadowRangeEnabled) MainShadowRange.Apply(cam.mainShadowUseExtreme ? cam.mainShadowDistanceExtreme : cam.mainShadowDistance);
+            else MainShadowRange.Restore();
+
+            // t1201u: log the lighting facts once per 3P entry (after ~1.5 s) so a dark / shadowless hull has evidence.
+            if (third) { if (!_diagLogged && ++_diagFrames > 90) { _diagLogged = true; LogExteriorLightingFacts(rig, cam); } }
+            else { _diagFrames = 0; _diagLogged = false; }
+
+            if (third && StarLight != null)
+            {
+                if (!_sunSwapped)
+                {
+                    _sunBefore = RenderSettings.sun;
+                    _sunSwapped = true;
+                }
+                ExteriorSunHeld = true;
+                if (RenderSettings.sun != StarLight) RenderSettings.sun = StarLight;
+            }
+            else
+            {
+                RestoreExteriorMainLight();
+            }
+        }
+
+        /// <summary>Point-light intensity is set so the illuminance at the hull matches <paramref name="cam"/>'s
+        /// fill intensity (same scale as the directional star, typically 1.6). Positioned on the shaded side.</summary>
+        void ApplyFillSettings(SpaceFlightSettings.CameraSettings cam, SpaceCameraRig rig = null)
+        {
+            if (_fillLight == null || cam == null || ShipModel == null) return;
+            float intensity = cam.exteriorFillUseExtreme ? cam.exteriorFillIntensityExtreme : cam.exteriorFillIntensity;
+            _fillLight.color = cam.exteriorFillColor;
+            Vector3 fillFrom = StarLight != null ? StarLight.transform.forward : Vector3.forward; // dark side
+            if (cam.exteriorFillAimAtCamera > 0.001f && rig != null && rig.SpaceCamera != null)
+            {
+                var fromCam = ShipModel.position - rig.SpaceCamera.transform.position;
+                if (fromCam.sqrMagnitude > 0.01f)
+                    fillFrom = Vector3.Slerp(fillFrom, fromCam.normalized, cam.exteriorFillAimAtCamera);
+            }
+            float radius = Mathf.Max(20f, ShipViewRadius > 0.1f ? ShipViewRadius : ShipModelRadius);
+            float dist = Mathf.Max(20f, radius * 1.1f);
+            if (fillFrom.sqrMagnitude > 0.01f)
+                _fillLight.transform.position = ShipModel.position + fillFrom.normalized * dist;
+            else
+                _fillLight.transform.position = ShipModel.position + Vector3.up * dist;
+            float range = dist + radius * 2f + 50f;
+            _fillLight.range = range;
+            // Inverse-square: I / dist^2 ~= directional lux. Intensity 0.35 at ~40 m is a soft fill; 2.0 is obvious.
+            _fillLight.intensity = Mathf.Max(0f, intensity) * dist * dist;
+        }
+
+        void ApplyExteriorAmbient(bool third, SpaceFlightSettings.CameraSettings cam)
+        {
+            if (_shipInst == null) return;
+            float boost = 0f;
+            Color color = new Color(0.85f, 0.92f, 1f, 1f);
+            if (third && cam != null)
+            {
+                boost = cam.exteriorFillUseExtreme ? cam.exteriorAmbientBoostExtreme : cam.exteriorAmbientBoost;
+                color = cam.exteriorFillColor;
+            }
+            if (_fillRenderers == null) _fillRenderers = _shipInst.GetComponentsInChildren<Renderer>(true);
+            if (_fillBlock == null) _fillBlock = new MaterialPropertyBlock();
+            var sh = default(SphericalHarmonicsL2);
+            if (boost > 0.001f) sh.AddAmbientLight(color * boost);
+            if (_shList == null) _shList = new System.Collections.Generic.List<SphericalHarmonicsL2>(1) { sh };
+            _shList[0] = sh;
+            var list = _shList;
+            for (int i = 0; i < _fillRenderers.Length; i++)
+            {
+                var r = _fillRenderers[i];
+                if (r == null) continue;
+                r.lightProbeUsage = LightProbeUsage.CustomProvided;
+                r.GetPropertyBlock(_fillBlock);
+                _fillBlock.CopySHCoefficientArraysFrom(list);
+                r.SetPropertyBlock(_fillBlock);
+            }
+        }
+
+
+        /// <summary>Puts a light on exactly these URP rendering layers. URP 17 lights a mesh from <c>UniversalAdditionalLightData.renderingLayers</c>
+        /// (default = layer 0), NOT from <c>Light.renderingLayerMask</c>, so setting only the Light left the star, the fill and the copy's own
+        /// lights on layer 0: none of them reached the SpaceLit 3P copy and only the custom ambient did (t1201u / t1208u root cause).
+        /// Setting the data also writes Light.renderingLayerMask (shadow layers follow when no custom shadow layers are used).</summary>
+        public static void SetLightLayers(Light l, int mask)
+        {
+            if (l == null) return;
+            var ld = l.GetUniversalAdditionalLightData();
+            if (ld != null) ld.renderingLayers = (uint)mask;
+            l.renderingLayerMask = mask;
+        }
+
+        static string RendererModeName(object r)
+        {
+            if (r == null) return "?";
+            foreach (var n in new[] { "renderingModeRequested", "renderingMode", "actualRenderingMode" })
+            {
+                var pi = r.GetType().GetProperty(n);
+                if (pi != null) { try { return n + "=" + pi.GetValue(r); } catch { } }
+            }
+            return "?";
+        }
+
+        static string Lt(Light l)
+        {
+            if (l == null) return "null";
+            var ldata = l.GetUniversalAdditionalLightData();
+            return $"'{l.name}' urpLightLayers=0x{(ldata != null ? (uint)ldata.renderingLayers : 0u):X} type={l.type} enabled={l.enabled} active={l.gameObject.activeInHierarchy} intensity={l.intensity:0.###} color={l.color} shadows={l.shadows} strength={l.shadowStrength:0.##} " +
+                   $"renderingLayerMask=0x{l.renderingLayerMask:X} cullingMask=0x{l.cullingMask:X} goLayer={l.gameObject.layer} bake={l.bakingOutput.lightmapBakeType} euler={l.transform.rotation.eulerAngles}";
+        }
+
+        /// <summary>One-shot read-only dump (t1201u): which light is the URP main light, the space camera and URP asset state, and how the 3P copy's
+        /// renderers / materials are set up for light and shadows. Logged once per 3P entry; look for "[ExteriorLightDiag]" in the Editor log.</summary>
+        void LogExteriorLightingFacts(SpaceCameraRig rig, SpaceFlightSettings.CameraSettings cam)
+        {
+            try
+            {
+                var sb = new System.Text.StringBuilder(4096);
+                sb.AppendLine("[ExteriorLightDiag] 3P lighting facts");
+                var sun = RenderSettings.sun;
+                sb.AppendLine($"  RenderSettings.sun = {Lt(sun)}  isStarLight={sun == StarLight} ExteriorSunHeld={ExteriorSunHeld}");
+                sb.AppendLine($"  StarLight = {Lt(StarLight)}");
+                foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude))
+                    if (l != null && l.type == LightType.Directional && l.isActiveAndEnabled) sb.AppendLine("  active directional: " + Lt(l));
+                var sc = rig != null ? rig.SpaceCamera : null;
+                if (sc != null)
+                {
+                    var d = sc.GetUniversalAdditionalCameraData();
+                    sb.AppendLine($"  SpaceCamera '{sc.name}' enabled={sc.enabled} cullingMask=0x{sc.cullingMask:X} far={sc.farClipPlane:0} renderType={d.renderType} renderShadows={d.renderShadows} stack={d.cameraStack.Count} starLayer={(StarLight != null ? StarLight.gameObject.layer : -1)} spaceLayer={_layer}");
+                }
+                var asset = QualitySettings.renderPipeline as UniversalRenderPipelineAsset ?? GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+                if (asset != null)
+                {
+                    var ur = asset.scriptableRenderer as UniversalRenderer;
+                    sb.AppendLine($"  URP asset '{asset.name}' quality={QualitySettings.GetQualityLevel()} renderer={(asset.scriptableRenderer != null ? asset.scriptableRenderer.GetType().Name : "null")} renderingMode={RendererModeName(ur)} " +
+                                  $"mainShadows={asset.supportsMainLightShadows} res={asset.mainLightShadowmapResolution} cascades={asset.shadowCascadeCount} shadowDistance={asset.shadowDistance:0} softShadows={asset.supportsSoftShadows} addLights={asset.additionalLightsRenderingMode} perObj={asset.maxAdditionalLightsCount}");
+                    foreach (var pn in new[] { "useRenderingLayers", "supportsLightLayers", "lightLayerCount" })
+                    {
+                        var pi = asset.GetType().GetProperty(pn);
+                        if (pi != null) { try { sb.AppendLine($"  URP asset.{pn} = {pi.GetValue(asset)}"); } catch { } }
+                    }
+                }
+                else sb.AppendLine("  URP asset: null (built-in pipeline?)");
+                if (_shipInst != null)
+                {
+                    var rs = _shipInst.GetComponentsInChildren<Renderer>(true);
+                    int on = 0, forceOff = 0, noRecv = 0, noCast = 0, lightmapped = 0, visible = 0, mats = 0, matNoRecv = 0, unlit = 0;
+                    var masks = new System.Collections.Generic.Dictionary<uint, int>();
+                    var shaders = new System.Collections.Generic.Dictionary<string, int>();
+                    foreach (var r in rs)
+                    {
+                        if (r == null) continue;
+                        if (r.enabled && r.gameObject.activeInHierarchy) on++;
+                        if (r.forceRenderingOff) forceOff++;
+                        if (!r.receiveShadows) noRecv++;
+                        if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) noCast++;
+                        if (r.lightmapIndex >= 0 && r.lightmapIndex < 65534) lightmapped++;
+                        if (r.isVisible) visible++;
+                        masks.TryGetValue(r.renderingLayerMask, out int mc); masks[r.renderingLayerMask] = mc + 1;
+                        foreach (var m in r.sharedMaterials)
+                        {
+                            if (m == null || m.shader == null) continue;
+                            mats++;
+                            shaders.TryGetValue(m.shader.name, out int sc2); shaders[m.shader.name] = sc2 + 1;
+                            if (m.IsKeywordEnabled("_RECEIVE_SHADOWS_OFF")) matNoRecv++;
+                            if (m.shader.name.Contains("Unlit")) unlit++;
+                        }
+                    }
+                    sb.AppendLine($"  copy renderers={rs.Length} enabled+active={on} visibleNow={visible} forceRenderingOff={forceOff} receiveShadows=false:{noRecv} castShadows=off:{noCast} lightmapped={lightmapped}");
+                    sb.Append("  copy renderingLayerMask histogram: ");
+                    foreach (var kv in masks) sb.Append($"0x{kv.Key:X}x{kv.Value} ");
+                    sb.AppendLine();
+                    sb.AppendLine($"  copy materials={mats} with _RECEIVE_SHADOWS_OFF={matNoRecv} unlit={unlit}");
+                    sb.Append("  copy shaders: ");
+                    foreach (var kv in shaders) sb.Append($"{kv.Key}x{kv.Value}; ");
+                    sb.AppendLine();
+                    sb.AppendLine($"  copy root world pos={ShipModel.position} scale={_shipInst.lossyScale} bounds radius={ShipViewRadius:0.#}");
+                }
+                else sb.AppendLine("  copy: null");
+                sb.AppendLine($"  fill: {Lt(_fillLight)} range={(_fillLight != null ? _fillLight.range : 0f):0.#} pos={(_fillLight != null ? _fillLight.transform.position : Vector3.zero)}");
+                if (cam != null) sb.AppendLine($"  settings: fillEnabled={cam.exteriorFillEnabled} fill={cam.exteriorFillIntensity} extreme={cam.exteriorFillIntensityExtreme} useExtreme={cam.exteriorFillUseExtreme} ambient={cam.exteriorAmbientBoost}/{cam.exteriorAmbientBoostExtreme}");
+                Debug.Log(sb.ToString());
+            }
+            catch (System.Exception e) { Debug.LogWarning("[ExteriorLightDiag] failed: " + e.Message); }
+        }
+
+        void RestoreExteriorMainLight()
+        {
+            ExteriorSunHeld = false;
+            if (!_sunSwapped) return;
+            if (RenderSettings.sun == StarLight) RenderSettings.sun = _sunBefore;
+            _sunSwapped = false;
+            _sunBefore = null;
+        }
+
+        void OnDestroy()
+        {
+            RestoreExteriorMainLight();
+            MainShadowRange.Restore();
+        }
+
         static bool HasDescendantNamed(Transform root, string part)
         {
             foreach (var x in root.GetComponentsInChildren<Transform>(true)) if (x.name.Contains(part)) return true;
@@ -568,7 +901,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public void DiscardShipModel()
         {
             if (ShipModel != null) Destroy(ShipModel.gameObject);
-            ShipModel = null; _shipVisual = null; _shipInst = null;
+            ShipModel = null; _shipVisual = null; _shipInst = null; _fillLight = null; _fillRenderers = null;
+            ExteriorSunHeld = false;
+            RestoreExteriorMainLight();
             ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
             ShipViewCenter = Vector3.zero; ShipViewRadius = 10f;
         }

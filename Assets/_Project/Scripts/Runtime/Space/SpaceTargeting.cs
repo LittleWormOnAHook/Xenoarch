@@ -30,8 +30,9 @@ namespace DMI.Xenoarch.SpaceFlight
     ///    the sky distance (direction from galactic positions), coloured by stellar class; locked (no nav data) = dim grey.
     ///  - Aim: the candidate with the smallest angle to the ship's nose (cockpit) or the chase camera's view (3P) within
     ///    lockConeDeg, held for lockDwellSeconds, locks; the lock holds inside lockBreakConeDeg.
-    ///  - Tag (T): bodies and systems = ExplorationService.PlotCourse (same state as the Nav terminal / helm), stations
-    ///    and asteroids = a local sublight target. T on the tagged target clears the tag.
+    ///  - Tag (T): toggle. With no lock/tag, T tags the target under the reticle (bodies/systems = PlotCourse,
+    ///    stations/asteroids = local sublight tag). T on the current lock, T-tag, or course clears all three
+    ///    (HUD lock, local tag, and course) so sublight alignment releases. A short window blocks instant re-dwell.
     ///  - The popup is text on the existing prompt line until the HUD mockup is approved (F7 visuals).
     /// </summary>
     [DefaultExecutionOrder(210)]
@@ -66,6 +67,7 @@ namespace DMI.Xenoarch.SpaceFlight
             StateStamp = (StateStamp + 1) & 0xFFFFF;
         }
         SpaceTarget _dwellTarget; float _dwell;
+        float _tagUnlockUntil;   // after a manual T-clear, ignore dwell-lock so the HUD lock cannot snap back
         ParticleSystem _stars; ParticleSystem.Particle[] _starBuf = new ParticleSystem.Particle[0];
         Material _starMat;
 
@@ -138,14 +140,24 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             Hovered = best;
 
-            if (Locked != null && (!_live.Contains(Locked) || Locked.angle > t.lockBreakConeDeg)) Locked = null;
-            if (best != null && best != Locked && (Locked == null || Locked.angle > t.lockConeDeg))
+            if (Time.unscaledTime < _tagUnlockUntil)
             {
-                if (best == _dwellTarget) _dwell += Time.deltaTime; else { _dwellTarget = best; _dwell = 0f; }
-                LockProgress = t.lockDwellSeconds > 0f ? Mathf.Clamp01(_dwell / t.lockDwellSeconds) : 1f;
-                if (LockProgress >= 1f) { Locked = best; _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }
+                Locked = null;
+                _dwellTarget = null;
+                _dwell = 0f;
+                LockProgress = 0f;
             }
-            else { _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }
+            else
+            {
+                if (Locked != null && (!_live.Contains(Locked) || Locked.angle > t.lockBreakConeDeg)) Locked = null;
+                if (best != null && best != Locked && (Locked == null || Locked.angle > t.lockConeDeg))
+                {
+                    if (best == _dwellTarget) _dwell += Time.deltaTime; else { _dwellTarget = best; _dwell = 0f; }
+                    LockProgress = t.lockDwellSeconds > 0f ? Mathf.Clamp01(_dwell / t.lockDwellSeconds) : 1f;
+                    if (LockProgress >= 1f) { Locked = best; _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }
+                }
+                else { _dwellTarget = null; _dwell = 0f; LockProgress = 0f; }
+            }
 
             var kb = Keyboard.current;
             if (kb != null && s.keys.tagTarget != Key.None && kb[s.keys.tagTarget].wasPressedThisFrame && !p.AutopilotActive) ToggleTag(Locked ?? Hovered);
@@ -317,18 +329,67 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ToggleTag(SpaceTarget c)
         {
             var x = X;
-            if (c == null) { Toast.Show("Nothing locked to tag.", 2f); return; }
+            // T on the current HUD lock / T-tag / plotted course (or T with a live lock and nothing under the reticle) clears all of them.
+            if (c == null)
+            {
+                if (HasActiveLockOrTag()) { ClearLockAndTag("T with no reticle target"); return; }
+                Toast.Show("Nothing locked to tag.", 2f);
+                Debug.Log("[Space] T: nothing under the reticle to tag.");
+                return;
+            }
+            if (IsCurrentLockOrTag(c)) { ClearLockAndTag($"T on {c.name}"); return; }
             if (c.IsLocal)
             {
-                if (TaggedLocal == c) { TaggedLocal = null; Toast.Show($"Tag cleared: {c.name}.", 2.5f); return; }
-                TaggedLocal = c; Toast.Show($"Tagged {c.name} (sublight target).", 3f); return;
+                TaggedLocal = c;
+                Toast.Show($"Tagged {c.name} (sublight target).", 3f);
+                Debug.Log($"[Space] T: tagged local {c.name}.");
+                return;
             }
             if (x == null) return;
             var body = c.type == SpaceTarget.Type.System ? ProceduralGalaxy.ArrivalBody(c.system) : c.body;
             if (body == null) { Toast.Show($"{c.name}: no destination data.", 3f); return; }
-            if (x.PlottedBody == body) { x.ClearCourse(); Toast.Show($"Course cleared: {c.name}.", 2.5f); return; }
-            if (x.PlotCourse(body, out var reason)) { TaggedLocal = null; Toast.Show($"Destination tagged: {DestName(c, body)}.", 3f); }
+            if (x.PlotCourse(body, out var reason)) { TaggedLocal = null; Toast.Show($"Destination tagged: {DestName(c, body)}.", 3f); Debug.Log($"[Space] T: tagged destination {DestName(c, body)}."); }
             else Toast.Show($"Can't tag {c.name}: {reason}.", 3.5f);
+        }
+
+        bool HasActiveLockOrTag()
+        {
+            if (TaggedLocal != null || Locked != null) return true;
+            var x = X;
+            return x != null && x.PlottedBody != null;
+        }
+
+        bool IsCurrentLockOrTag(SpaceTarget c)
+        {
+            if (c == null) return false;
+            if (c == Locked || c == TaggedLocal || IsTagged(c)) return true;
+            var pb = X != null ? X.PlottedBody : null;
+            if (pb == null) return false;
+            if (c.body != null && c.body.Id == pb.Id) return true;
+            if (c.type == SpaceTarget.Type.System && c.system != null && X.Galaxy != null)
+                return X.Galaxy.SystemOf(pb.Id) == c.system;
+            return false;
+        }
+
+        void ClearLockAndTag(string why)
+        {
+            var x = X;
+            string name = TaggedLocal != null ? TaggedLocal.name
+                : (Locked != null ? Locked.name
+                : (x != null && x.PlottedBody != null ? x.PlottedBody.displayName : "target"));
+            bool hadCourse = x != null && x.PlottedBody != null;
+            TaggedLocal = null;
+            Locked = null;
+            _dwellTarget = null;
+            _dwell = 0f;
+            LockProgress = 0f;
+            _pendingLockId = null;
+            var s = S;
+            float dwell = s != null ? s.targeting.lockDwellSeconds : 0.6f;
+            _tagUnlockUntil = Time.unscaledTime + Mathf.Max(0.75f, dwell + 0.25f);
+            if (hadCourse) x.ClearCourse();
+            Toast.Show($"Lock cleared: {name}.", 2.5f);
+            Debug.Log($"[Space] T: cleared {name} ({why}).");
         }
 
         static string DestName(SpaceTarget c, CelestialBodyDefinition body) => c.type == SpaceTarget.Type.System ? $"{c.name} ({body.displayName})" : body.displayName;

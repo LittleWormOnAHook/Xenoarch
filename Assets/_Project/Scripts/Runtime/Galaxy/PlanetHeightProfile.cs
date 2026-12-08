@@ -376,32 +376,4 @@ namespace DMI.Xenoarch.Galaxy
             }
         }
     }
-
-    [CreateAssetMenu(menuName = "Xenoarch/World/Planet Height Catalog", fileName = "PlanetHeightCatalog")]
-    public sealed class PlanetHeightCatalog : ScriptableObject
-    {
-        public const string ResourcePath = "Galaxy/PlanetHeightCatalog";
-        public List<PlanetHeightProfile> profiles = new List<PlanetHeightProfile>();
-
-        static PlanetHeightCatalog _loaded;
-        public static void Invalidate() { _loaded = null; }
-        public static PlanetHeightCatalog Load()
-        {
-            if (_loaded == null) _loaded = Resources.Load<PlanetHeightCatalog>(ResourcePath);
-            return _loaded;
-        }
-
-        public static PlanetHeightProfile For(string bodyId)
-        {
-            if (string.IsNullOrEmpty(bodyId)) return null;
-            var cat = Load();
-            if (cat == null || cat.profiles == null) return null;
-            for (int i = 0; i < cat.profiles.Count; i++)
-            {
-                var p = cat.profiles[i];
-                if (p != null && p.bodyId == bodyId) return p;
-            }
-            return null;
-        }
-    }
 }

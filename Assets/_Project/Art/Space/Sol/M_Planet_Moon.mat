@@ -36,7 +36,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Glossiness:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: a40da3db31fa5704b7e70ec6e005ab24, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
@@ -51,16 +51,16 @@ Material:
     m_Floats:
     - _AOintensity: 1.21
     - _Ambient: 0.066
-    - _BumpScale: 0
+    - _BumpScale: 0.222
     - _CloudOpacity: 0
     - _CloudSpeed: 0.0008
     - _Exposure: 3.53
     - _RimIntensity: 0
     - _RimPower: 4
-    - _SmoothnessShift: -0.27
+    - _SmoothnessShift: -1
     m_Colors:
     - _CloudChannel: {r: 0, g: 0, b: 0, a: 0}
-    - _Color: {r: 0.645283, g: 0.5656886, b: 0.48091844, a: 1}
+    - _Color: {r: 0.3584906, g: 0.3584906, b: 0.3584906, a: 1}
     - _RimColor: {r: 0, g: 0, b: 0, a: 1}
     - _WaterChannel: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []

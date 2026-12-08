@@ -151,6 +151,7 @@ namespace DMI.Xenoarch.Ship
             public readonly List<Renderer> exterior = new List<Renderer>(64);
             public readonly List<string> interiorPath = new List<string>(1024);
             public readonly List<Light> lights = new List<Light>(64);
+            public readonly List<bool> lightExterior = new List<bool>(64);
             public readonly List<ReflectionProbe> probes = new List<ReflectionProbe>(4);
             public readonly List<Behaviour> behaviours = new List<Behaviour>(16);
             public readonly List<Collider> colliders = new List<Collider>(512);
@@ -170,6 +171,7 @@ namespace DMI.Xenoarch.Ship
         bool _abOffPhase;
 
         readonly List<Renderer> _hiddenR = new List<Renderer>(1024);
+        readonly List<Bounds> _keepBounds = new List<Bounds>(256);
         readonly List<Light> _offL = new List<Light>(64);
         readonly List<ReflectionProbe> _offP = new List<ReflectionProbe>(4);
         readonly List<Behaviour> _offB = new List<Behaviour>(16);
@@ -262,11 +264,13 @@ namespace DMI.Xenoarch.Ship
                         && (trigger == TrimTrigger.SeatedAtHelm || controlling);
 
             RenderState wantRender = RenderState.None;
-            if (want)
+            var rig = dir != null ? dir.CameraRig : null;
+            bool visualThird = rig != null && rig.ThirdPerson;
+            if (visualThird && thirdPersonHideAll && seatedModeEnabled && !_abOffPhase)
+                wantRender = RenderState.Third;   // hold the cabin hidden until the view blend swaps back to 1P
+            else if (want)
             {
-                bool third = dir != null && dir.CameraRig != null && dir.CameraRig.ThirdPerson;
-                if (third) wantRender = thirdPersonHideAll ? RenderState.Third : RenderState.None;
-                else wantRender = firstPersonCullInterior || firstPersonHideExterior ? RenderState.First : RenderState.None;
+                if (firstPersonCullInterior || firstPersonHideExterior) wantRender = RenderState.First;
             }
 
             bool wantCol = want && trigger == TrimTrigger.ControllingShip && controlling && colliderTrim != ColliderTrim.Off && FreeFlight(dir);
@@ -276,13 +280,15 @@ namespace DMI.Xenoarch.Ship
 
             // restore first (colliders before renderers), then apply
             if (_collidersOff && !colReady) RevertColliders();
-            if (_render != wantRender || (wantRender != RenderState.None && _renderStaleKey != StaleKey())) { RevertRender(); if (wantRender != RenderState.None) ApplyRender(wantRender, seat); }
+            bool pvsJustReady = wantRender == RenderState.First && _render == RenderState.First && _waitingPvs && _cache != null && _cache.pvsReady;
+            if (_render != wantRender || pvsJustReady || (wantRender != RenderState.None && _renderStaleKey != StaleKey())) { RevertRender(); if (wantRender != RenderState.None) ApplyRender(wantRender, seat); }
             if (!_collidersOff && colReady && _cache != null) ApplyColliders();
             else if (!_collidersOff && colReady) { if (EnsureCache(seat)) ApplyColliders(); }
         }
 
         int _renderStaleKey;
         int _pvsKey;
+        bool _waitingPvs;
 
         // Any setting that changes what a render state does: when it changes the state is reverted and applied again with the new values.
         int StaleKey()
@@ -432,7 +438,12 @@ namespace DMI.Xenoarch.Ship
                 if (IsExterior(path)) c.exterior.Add(r);
                 else { c.interior.Add(r); c.interiorPath.Add(path); }
             }
-            foreach (var l in ship.GetComponentsInChildren<Light>(true)) if (l != null && l.enabled && l.gameObject.activeInHierarchy) c.lights.Add(l);
+            foreach (var l in ship.GetComponentsInChildren<Light>(true))
+            {
+                if (l == null || !l.enabled || !l.gameObject.activeInHierarchy) continue;
+                c.lights.Add(l);
+                c.lightExterior.Add(IsExterior(PathOf(l.transform, ship)));
+            }
             foreach (var p in ship.GetComponentsInChildren<ReflectionProbe>(true)) if (p != null && p.enabled && p.gameObject.activeInHierarchy) c.probes.Add(p);
             if (_csvBeh.Length > 0)
                 foreach (var b in ship.GetComponentsInChildren<Behaviour>(true))
@@ -465,6 +476,8 @@ namespace DMI.Xenoarch.Ship
 
         bool IsExterior(string path)
         {
+            // Docked bay shuttle is parented to Spaceship_Constellation_Body_1 (an exterior keyword). Treat it as cabin.
+            if (ShuttleBayShuttle.IsUnderDockedShuttle(path)) return false;
             if (!HasAny(path, _csvExt)) return false;
             return !HasAny(path, _csvInt);
         }
@@ -482,9 +495,12 @@ namespace DMI.Xenoarch.Ship
             if (pk != _pvsKey) { _pvsKey = pk; c.pvsReady = false; c.keep.Clear(); }
             _hiddenR.Clear(); _offL.Clear(); _offP.Clear(); _offB.Clear();
 
+            _waitingPvs = false;
             if (state == RenderState.Third)
             {
-                if (firstPersonCullInterior) EnsurePvs(c, true);   // finish the line-of-sight pass now, while every collider is still on (a later 1P switch needs it)
+                // Never finish the line-of-sight pass synchronously here: up to ~875 renderers x 9 casts hitch the 1P->3P
+                // toggle. Kick it into the background so 3P->1P later can use it if it finishes in time.
+                if (firstPersonCullInterior && !c.pvsReady) EnsurePvs(c, false);
                 HideAll(c.interior, c.interiorPath);
                 // Never hide exterior hull renderers. 3P flight draws a separate stripped copy; hiding the real hull
                 // also fights the glass capture (shared glass materials) and can flash the copy if the two overlap.
@@ -494,23 +510,40 @@ namespace DMI.Xenoarch.Ship
                     {
                         var l = c.lights[i];
                         if (l == null) continue;
-                        if (IsExterior(PathOf(l.transform, c.ship))) continue;   // hull alert lights stay
+                        if (i < c.lightExterior.Count && c.lightExterior[i]) continue;   // hull alert lights stay
                         DisableLight(l);
                     }
                 }
                 // Do not toggle live-ship reflection probes (thirdPersonDisableProbes is ignored). See the field comment.
                 if (disableInteriorBehaviours) for (int i = 0; i < c.behaviours.Count; i++) DisableBehaviour(c.behaviours[i]);
+                var dir = SpaceFlightDirector.Instance;
+                if (dir != null && dir.Builder != null) ShuttleBayShuttle.HideInExteriorCopy(dir.Builder.ShipModel);
             }
             else
             {
-                EnsurePvs(c, true);
-                var keepBounds = new List<Bounds>(256);
+                if (firstPersonCullInterior && !c.pvsReady)
+                {
+                    EnsurePvs(c, false);
+                    if (!c.pvsReady)
+                    {
+                        // Show the whole cabin this frame rather than stall on thousands of linecasts; re-apply when ready.
+                        _waitingPvs = true;
+                        _render = state;
+                        _nHiddenR = 0; _nTotalR = c.interior.Count + c.exterior.Count; _nOffL = 0; _nOffB = 0;
+                        _applyMs = (float)sw.Elapsed.TotalMilliseconds;
+                        if (verboseLog && _lastLoggedState != state)
+                            Debug.Log($"[SeatedFlight] 1P ON: waiting for background line-of-sight ({_applyMs:0.00} ms).");
+                        _lastLoggedState = state;
+                        return;
+                    }
+                }
+                _keepBounds.Clear();
                 for (int i = 0; i < c.exterior.Count; i++)
                 {
                     var r = c.exterior[i];
                     if (r == null) continue;
                     if (firstPersonHideExterior && !HasAny(PathOf(r.transform, c.ship), _csvKeep)) Hide(r);
-                    else keepBounds.Add(r.bounds);
+                    else _keepBounds.Add(r.bounds);
                 }
                 for (int i = 0; i < c.interior.Count; i++)
                 {
@@ -518,7 +551,7 @@ namespace DMI.Xenoarch.Ship
                     if (r == null) continue;
                     bool force = _csvHide.Length > 0 && HasAny(c.interiorPath[i], _csvHide);
                     bool keep = !force && (!firstPersonCullInterior || c.keep.Contains(r));
-                    if (keep) keepBounds.Add(r.bounds); else Hide(r);
+                    if (keep) _keepBounds.Add(r.bounds); else Hide(r);
                 }
                 if (firstPersonDisableUnseenLights)
                 {
@@ -526,7 +559,7 @@ namespace DMI.Xenoarch.Ship
                     {
                         var l = c.lights[i];
                         if (l == null || !l.enabled) continue;
-                        if (l.type == LightType.Directional || LightTouches(l, keepBounds)) continue;
+                        if (l.type == LightType.Directional || LightTouches(l, _keepBounds)) continue;
                         DisableLight(l);
                     }
                 }
@@ -545,7 +578,7 @@ namespace DMI.Xenoarch.Ship
             _render = state;
             _nHiddenR = _hiddenR.Count; _nTotalR = c.interior.Count + c.exterior.Count; _nOffL = _offL.Count; _nOffB = _offB.Count;
             _applyMs = (float)sw.Elapsed.TotalMilliseconds;
-            if (verboseLog && _lastLoggedState != state)
+            if (_lastLoggedState != state)
                 Debug.Log($"[SeatedFlight] {(state == RenderState.Third ? "3P" : "1P")} ON: hid {_nHiddenR}/{_nTotalR} renderers, {_nOffL}/{c.lights.Count} lights, {_offP.Count} probes, {_nOffB} prop scripts in {_applyMs:0.00} ms (line-of-sight pass {c.pvsMs:0.0} ms, {c.pvsCasts} casts).");
             _lastLoggedState = state;
         }
@@ -606,7 +639,7 @@ namespace DMI.Xenoarch.Ship
             _render = RenderState.None;
             _nHiddenR = _nOffL = _nOffB = 0;
             _restoreMs = (float)sw.Elapsed.TotalMilliseconds;
-            if (verboseLog && was) Debug.Log($"[SeatedFlight] renderers restored ({r} renderers, {l} lights) in {_restoreMs:0.00} ms.");
+            if (was) Debug.Log($"[SeatedFlight] renderers restored ({r} renderers, {l} lights) in {_restoreMs:0.00} ms.");
             if (was && _lastLoggedState != RenderState.None) _lastLoggedState = RenderState.None;
         }
 

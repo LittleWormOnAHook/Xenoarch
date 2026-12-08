@@ -43,7 +43,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void LateUpdate()
         {
             var s = SpaceFlightSettings.Active;
-            if (!SpaceFlightMath.NeedsOriginShift(Focus, Origin, s.scale.originShiftDistance)) return;
+            if (!SpaceFlightMath.NeedsOriginShift(Focus, Origin, s.scale.EffectiveOriginShiftMeters)) return;
             var delta = (Origin - Focus).ToVector3();
             Origin = Focus;
             ShiftCount++;

@@ -2250,3 +2250,119 @@ MonoBehaviour:
       value: 1
     - path: ruinsRadius
       value: 90
+  - key: ShipSystems/SolSolarHeat|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-06 18:30
+    values:
+    - path: solarHeat.warningRadiusAU
+      value: 0.4
+    - path: solarHeat.dangerRadiusAU
+      value: 0.12
+    - path: solarHeat.maxTempC
+      value: 1800
+    - path: solarHeat.nominalTempC
+      value: 22
+    - path: solarHeat.shieldDrainPerSecond
+      value: 12
+    - path: solarHeat.vignetteMax
+      value: 0.42
+    - path: solarHeat.vignetteColor
+      value: 1,0.32,0.08,1
+    - path: solarHeat.noseGlowColor
+      value: 1,0.18,0.04,1
+    - path: solarHeat.buzzerEnabled
+      value: 1
+  - key: 'ShipSystems/ConsoleScreens:SPEED+GALAXY|HelmAuxDisplays/[Helm Aux Displays]'
+    preset: Default
+    savedAt: 2026-12-07 09:57
+    values:
+    - path: speedRefreshSeconds
+      value: 1
+    - path: galaxyRefreshSeconds
+      value: 5
+    - path: matteScreens
+      value: 1
+  - key: Ship&Flight/Cameras|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-07 09:57
+    values:
+    - path: cameras.firstPersonMouseSteer
+      value: 0
+    - path: cameras.firstPersonFov
+      value: 70
+    - path: 'cameras.thirdPersonZoomSteps[0]'
+      value: 95
+    - path: 'cameras.thirdPersonZoomSteps[1]'
+      value: 150
+    - path: 'cameras.thirdPersonZoomSteps[2]'
+      value: 230
+    - path: 'cameras.thirdPersonZoomSteps[3]'
+      value: 360
+    - path: cameras.thirdPersonStartStep
+      value: 1
+    - path: cameras.thirdPersonHeight
+      value: 0.14
+    - path: cameras.thirdPersonLag
+      value: 0.15
+    - path: cameras.thirdPersonFov
+      value: 65
+    - path: cameras.sublightFovKick
+      value: 12
+    - path: cameras.rmbSteerSensitivity
+      value: 1
+    - path: cameras.rmbSteerDeadzone
+      value: 0.05
+    - path: cameras.zoomSmoothing
+      value: 0.25
+    - path: cameras.thirdPersonPitch
+      value: 8
+    - path: cameras.orbitSensitivity
+      value: 0.12
+    - path: cameras.orbitRecenterDelay
+      value: 1.5
+    - path: cameras.orbitRecenterSpeed
+      value: 1.5
+    - path: cameras.ionFovKick
+      value: 6
+    - path: cameras.boostFovKick
+      value: 8
+    - path: cameras.visualBankDeg
+      value: 18
+    - path: cameras.visualPitchDeg
+      value: 2.5
+    - path: cameras.thirdPersonShipYawOffset
+      value: 180
+    - path: cameras.rmbStickPerCount
+      value: 0.004
+    - path: cameras.mousePitchShip
+      value: 1
+    - path: cameras.mousePitchInCockpit
+      value: 1
+    - path: cameras.mousePitchSensitivity
+      value: 0.03
+    - path: cameras.mousePitchInvert
+      value: 0
+    - path: cameras.mousePitchReturn
+      value: 3
+    - path: cameras.cockpitRestPitch
+      value: 0
+    - path: cameras.cockpitLevelRate
+      value: 4
+    - path: cameras.invertY
+      value: 0
+    - path: cameras.thirdPersonShipScale
+      value: 1
+    - path: cameras.exteriorFillEnabled
+      value: 1
+    - path: cameras.exteriorFillIntensity
+      value: 0.35
+    - path: cameras.exteriorFillIntensityExtreme
+      value: 2
+    - path: cameras.exteriorFillUseExtreme
+      value: 0
+    - path: cameras.exteriorFillColor
+      value: 0.85,0.92,1,1
+    - path: cameras.exteriorFillAimAtCamera
+      value: 0.25
+    - path: cameras.exteriorShadowDistance
+      value: 400

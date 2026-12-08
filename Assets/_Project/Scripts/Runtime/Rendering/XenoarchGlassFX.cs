@@ -359,18 +359,30 @@ namespace DMI.Xenoarch.Rendering
 
         float _effMoisture;
 
+        bool _legacyCrackBump;
+
+        void ApplyLegacyCrackDefaults()
+        {
+            if (_legacyCrackBump) return;
+            _legacyCrackBump = true;
+            // Existing serialized components still have the old 4-slot cap; raise it in Play without touching the prefab.
+            if (cracks.maxActive == 4) cracks.maxActive = 8;
+        }
+
         void TickCracks(float dt)
         {
+            ApplyLegacyCrackDefaults();
             if (_cracks == null) _cracks = new GlassImpactCracks(cracks);
             _cracks.Tick(dt);
             if (_flightSensor == null) return;
             _impactCooldown -= dt;
             if (_impactCooldown > 0f) return;
             float rate = _flightSensor.ImpactRate(cracks);
-            if (rate > 0f && UnityEngine.Random.value < rate * dt)
+            if (rate <= 0f) return;
+            if (UnityEngine.Random.value < rate * dt && UnityEngine.Random.value <= cracks.spawnChance)
             {
                 ImpactRandom(_flightSensor.RollStrength(cracks));
-                _impactCooldown = 0.7f;
+                _impactCooldown = Mathf.Max(0f, cracks.minInterval);
             }
         }
 
@@ -710,7 +722,7 @@ namespace DMI.Xenoarch.Rendering
         [ContextMenu("Cracks/Test impact (Play mode)")]
         void TestImpact() { if (!ImpactRandom(1f)) Debug.Log("Plexstone Glass: impacts only run in Play mode with cracks enabled."); }
         [ContextMenu("Cracks/Test 4 impacts (Play mode)")]
-        void TestImpacts() { for (int i = 0; i < 4; i++) ImpactRandom(0.6f + 0.3f * i); }
+        void TestImpacts() { for (int i = 0; i < 8; i++) ImpactRandom(0.5f + 0.15f * i); }
         [ContextMenu("Preset/Dirty outer")]
         void PresetDirty() { PresetClear(); driveEffects = true; dirt = 0.6f; dust = 0.5f; scratches = 0.4f; }
 

@@ -33,6 +33,10 @@ namespace DMI.Xenoarch.Ship
         [Range(10f, 80f)] public float pitchUp = 60f;
         [Tooltip("Look this far left or right (degrees from the seat facing) and press E to stand up. Looking more forward, E opens the Ship Console.")]
         [Range(20f, 90f)] public float standYaw = 60f;
+        [Tooltip("Optional: helm yoke/steering wheel the seated look is centered on. Empty = nearest steering wheel in front of this seat.")]
+        public Transform yoke;
+        [Tooltip("How far (m) to search for a steering wheel when Yoke is empty.")]
+        public float yokeSearchRadius = 5f;
 
         public static CockpitSeat Occupied { get; private set; }
         public bool IsOccupied => Occupied == this;
@@ -114,27 +118,32 @@ namespace DMI.Xenoarch.Ship
             StartCoroutine(StandRoutine());
         }
 
-        /// <summary>Seated root position and yaw (world). Computed, never written to the chair.</summary>
+        /// <summary>Seated root position and yaw (world). Computed, never written to the chair.
+        /// Yaw is the direction from the seat to the helm yoke (projected onto the floor plane) so
+        /// mouse-look limits stay even left and right of the wheel. Position is unchanged.</summary>
         public void GetSeatPose(float floorY, out Vector3 pos, out float yaw)
         {
             if (seatAnchor != null)
             {
                 pos = seatAnchor.position; pos.y = floorY;
                 yaw = seatAnchor.eulerAngles.y;
-                return;
             }
-            var b = ChairBounds();
-            Vector3 face = transform.forward;
-            if (console != null)
+            else
             {
-                var cb = Bounds(console.transform);
-                face = cb.center - b.center;
+                var b = ChairBounds();
+                Vector3 face = transform.forward;
+                if (console != null)
+                {
+                    var cb = Bounds(console.transform);
+                    face = cb.center - b.center;
+                }
+                face.y = 0f;
+                if (face.sqrMagnitude < 1e-4f) face = Vector3.forward;
+                face.Normalize();
+                pos = new Vector3(b.center.x, floorY, b.center.z) + face * depthOffset;
+                yaw = Quaternion.LookRotation(face, Vector3.up).eulerAngles.y;
             }
-            face.y = 0f;
-            if (face.sqrMagnitude < 1e-4f) face = Vector3.forward;
-            face.Normalize();
-            pos = new Vector3(b.center.x, floorY, b.center.z) + face * depthOffset;
-            yaw = Quaternion.LookRotation(face, Vector3.up).eulerAngles.y;
+            if (TryYokeYaw(pos, out float yokeYaw)) yaw = yokeYaw;
         }
 
         public Bounds ChairBounds() => Bounds(transform);
@@ -146,6 +155,55 @@ namespace DMI.Xenoarch.Ship
             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
             return b;
         }
+
+        /// <summary>World yaw from the seated root toward the yoke, flattened to the floor plane.</summary>
+        bool TryYokeYaw(Vector3 seatPos, out float yaw)
+        {
+            yaw = 0f;
+            var t = yoke != null ? yoke : FindNearestYoke(seatPos);
+            if (t == null) return false;
+            Vector3 face = Bounds(t).center - seatPos;
+            face.y = 0f;
+            if (face.sqrMagnitude < 1e-4f) return false;
+            yaw = Quaternion.LookRotation(face.normalized, Vector3.up).eulerAngles.y;
+            return true;
+        }
+
+        Transform FindNearestYoke(Vector3 seatPos)
+        {
+            Transform search = transform.root;
+            if (console != null)
+            {
+                var a = console.transform;
+                while (a != null && !transform.IsChildOf(a)) a = a.parent;
+                if (a != null) search = a;
+            }
+            else if (transform.parent != null) search = transform.parent;
+
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            else fwd.Normalize();
+
+            float radius = Mathf.Max(0.5f, yokeSearchRadius);
+            Transform best = null;
+            float bestDist = radius;
+            foreach (var tr in search.GetComponentsInChildren<Transform>(true))
+            {
+                if (tr == null || !IsYokeName(tr.name)) continue;
+                Vector3 d = Bounds(tr).center - seatPos;
+                d.y = 0f;
+                float dist = d.magnitude;
+                if (dist > radius || dist < 1e-4f) continue;
+                if (Vector3.Dot(d / dist, fwd) < 0.05f) continue;
+                if (dist < bestDist) { bestDist = dist; best = tr; }
+            }
+            return best;
+        }
+
+        static bool IsYokeName(string n) =>
+            !string.IsNullOrEmpty(n) && (n.IndexOf("Steering_Wheel", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Yoke", System.StringComparison.OrdinalIgnoreCase) >= 0);
 
         IEnumerator SitRoutine(System.Action onSeated)
         {

@@ -14,6 +14,62 @@ namespace DMI.Xenoarch.Ship
         ShuttleLaunchWindow _window;
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
 
+        /// <summary>Authored name of the docked bay shuttle (nested under Spaceship_Constellation_Body_1 on Mark_1).</summary>
+        public const string ObjectName = "Mark_2 Shuttle";
+
+        /// <summary>True when a ship-relative renderer path is under the docked bay shuttle.
+        /// The shuttle is parented to the exterior hull body, so seated-flight exterior keywords would
+        /// otherwise treat it as hull and leave it visible while flying.</summary>
+        public static bool IsUnderDockedShuttle(string shipPath)
+        {
+            return !string.IsNullOrEmpty(shipPath)
+                && shipPath.IndexOf(ObjectName, System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>True when <paramref name="t"/> is the docked bay shuttle or a child of it.</summary>
+        public static bool IsUnderDockedShuttle(Transform t)
+        {
+            for (var p = t; p != null; p = p.parent)
+            {
+                if (p.GetComponent<ShuttleBayShuttle>() != null) return true;
+                if (p.name.IndexOf(ObjectName, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
+        static bool IsBayShuttleRoot(Transform t)
+        {
+            if (t == null) return false;
+            if (t.GetComponent<ShuttleBayShuttle>() != null) return true;
+            return t.name.IndexOf(ObjectName, System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static bool IsFlownShuttleModel(Transform root)
+        {
+            if (!DMI.Xenoarch.SpaceFlight.ShuttleFlight.IsFlownCraft) return false;
+            var d = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            var model = d != null && d.Builder != null ? d.Builder.ShipModel : null;
+            if (model == null) return false;
+            return root == model || root.IsChildOf(model) || model.IsChildOf(root);
+        }
+
+        /// <summary>The 3P mothership copy is a stripped Mark_1_StandMode. StripCabin only drops _Interior and
+        /// _Props, so the docked shuttle (a child of the hull body) stays on the space layer and shows in the bay.
+        /// Hide it on mothership copies only; never on the flown shuttle model. The live bay shuttle is left alone.</summary>
+        public static void HideInExteriorCopy(Transform root)
+        {
+            if (root == null) return;
+            if (IsFlownShuttleModel(root)) return;
+            var all = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var t = all[i];
+                if (t == null || t == root) continue;
+                if (!IsBayShuttleRoot(t)) continue;
+                if (t.gameObject.activeSelf) t.gameObject.SetActive(false);
+            }
+        }
+
         [Tooltip("Gap (m) between the shuttle's side and the return spawn.")] public float spawnGap = 1.0f;
 
         void Awake()

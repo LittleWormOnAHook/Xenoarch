@@ -21,10 +21,37 @@ namespace DMI.Xenoarch.SpaceFlight
         Color _last;
         float _findAt;
         bool _instanced;
+        bool _scanned;        // t1218u: scan the loaded scenes once, then only after a scene load/unload
+        bool _sceneDirty;
+
+        void OnEnable()
+        {
+            SceneManager.sceneLoaded += OnSceneChanged;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+        }
+
+        void OnDisable()
+        {
+            SceneManager.sceneLoaded -= OnSceneChanged;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        }
+
+        void OnSceneChanged(Scene s, LoadSceneMode m) => _sceneDirty = true;
+        void OnSceneUnloaded(Scene s) => _sceneDirty = true;
+
+        bool AllAlive()
+        {
+            for (int i = 0; i < _renderers.Length; i++) if (_renderers[i] == null) return false;
+            return _renderers.Length > 0;
+        }
 
         void LateUpdate()
         {
-            if (_renderers.Length == 0 || Time.unscaledTime >= _findAt) FindLights();
+            // t1218u: the old code re-walked every transform of every loaded scene every 2 s (t.name allocates per
+            // transform, ~1.9 MB / 37k allocs and ~215 ms per rescan) and reset the instancing, so it also re-instanced
+            // the alert-light materials every 2 s. Now: one scan, rescanned only when a scene loads/unloads or a cached
+            // renderer is gone (and no more often than every 2 s while nothing is found).
+            if (!_scanned || _sceneDirty || (!AllAlive() && Time.unscaledTime >= _findAt)) FindLights();
             if (_renderers.Length == 0) return;
             var s = SpaceFlightSettings.Active;
             var lights = s != null ? s.alertLights : null;
@@ -91,6 +118,9 @@ namespace DMI.Xenoarch.SpaceFlight
         void FindLights()
         {
             _findAt = Time.unscaledTime + 2f;
+            _scanned = true;
+            _sceneDirty = false;
+            var prev = _renderers;
             var found = new System.Collections.Generic.List<Renderer>(2);
             for (int s = 0; s < SceneManager.sceneCount; s++)
             {
@@ -99,7 +129,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 var roots = scene.GetRootGameObjects();
                 for (int i = 0; i < roots.Length; i++) Walk(roots[i].transform, found);
             }
-            _renderers = found.ToArray();
+            var arr = found.ToArray();
+            bool same = arr.Length == prev.Length;
+            if (same) for (int i = 0; i < arr.Length; i++) if (arr[i] != prev[i]) { same = false; break; }
+            _renderers = arr;
+            if (same) return;   // same lights: keep the instanced materials and the last colour (no re-instancing)
             _instanced = false;
             _last = new Color(-1f, -1f, -1f, 0f);
         }

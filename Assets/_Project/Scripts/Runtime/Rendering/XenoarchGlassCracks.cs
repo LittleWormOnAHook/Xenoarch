@@ -8,33 +8,47 @@ namespace DMI.Xenoarch.Rendering
     public sealed class GlassCrackSettings
     {
         public bool enabled = true;
-        [Tooltip("Cracks that can be on the glass at once (shader supports 4). A new impact replaces the oldest when full.")]
-        [Range(1, 4)] public int maxActive = 4;
+        [Tooltip("Cracks that can be on the glass at once (shader supports 8). A new impact recycles the most-healed slot, then the oldest, when full.")]
+        [Range(1, 8)] public int maxActive = 8;
 
         [Header("Impact rate (impacts per minute at full hazard and full speed)")]
         [Tooltip("Storm-class weather: wind, blowing dust, ashfall, hail-like rain; stronger on dense atmospheres.")]
-        [Min(0f)] public float stormImpactsPerMinute = 5f;
+        [Min(0f)] public float stormImpactsPerMinute = 18f;
         [Tooltip("Asteroid belt / belt field (BeltFieldDirector). Needs ship speed.")]
-        [Min(0f)] public float beltImpactsPerMinute = 9f;
+        [Min(0f)] public float beltImpactsPerMinute = 36f;
         [Tooltip("Ring debris (PlanetRingDebris). Needs ship speed.")]
-        [Min(0f)] public float ringImpactsPerMinute = 6f;
+        [Min(0f)] public float ringImpactsPerMinute = 24f;
         [Tooltip("Fast flight through a thick atmosphere.")]
-        [Min(0f)] public float atmosphereFlightImpactsPerMinute = 2f;
+        [Min(0f)] public float atmosphereFlightImpactsPerMinute = 8f;
         [Tooltip("Ship speed (m/s) at which belt / ring / atmosphere impacts reach their full rate.")]
-        [Min(1f)] public float speedForFullRate = 300f;
+        [Min(1f)] public float speedForFullRate = 180f;
+
+        [Header("Spawn (wide ranges; existing ships pick these up as new fields)")]
+        [Tooltip("Scales every hazard rate above. 4 = four times the per-minute numbers.")]
+        [Range(0f, 10f)] public float impactRateScale = 4f;
+        [Tooltip("Shortest time between automatic impacts (seconds).")]
+        [Range(0f, 2f)] public float minInterval = 0.12f;
+        [Tooltip("Chance a due automatic impact actually appears.")]
+        [Range(0f, 1f)] public float spawnChance = 1f;
+        [Tooltip("Minimum share of the full belt/ring/atmosphere rate at low speed. 0 = parked ships get none.")]
+        [Range(0f, 1f)] public float minSpeedFactor = 0.4f;
 
         [Header("Crack look")]
         [Tooltip("Crack radius range in metres (scaled by impact strength).")]
-        public Vector2 sizeMeters = new Vector2(0.45f, 1.5f);
+        public Vector2 sizeMeters = new Vector2(0.55f, 2.0f);
         [Tooltip("Spider-web ring share per crack (min, max). 0 = radial arms only.")]
-        public Vector2 webMix = new Vector2(0.2f, 1f);
+        public Vector2 webMix = new Vector2(0.15f, 0.55f);
         [Tooltip("How visible the cracks are from the cockpit (inner pane). The outer pane always shows them fully.")]
-        [Range(0f, 1f)] public float innerVisibility = 0.75f;
+        [Range(0f, 1f)] public float innerVisibility = 0.9f;
         public Color crackColor = new Color(0.9f, 0.95f, 1f, 1f);
         [ColorUsage(false, true)] public Color shimmerColor = new Color(0.4f, 0.9f, 1f, 1f);
         [Tooltip("Width of the crack lines (metres).")]
-        [Range(0.002f, 0.05f)] public float lineWidth = 0.01f;
+        [Range(0.002f, 0.08f)] public float lineWidth = 0.014f;
         [Range(0f, 4f)] public float shimmerStrength = 1.5f;
+
+        [Header("Star shape")]
+        [Tooltip("Jagged rays per crack (clamped to 5-9).")]
+        public Vector2Int rayCount = new Vector2Int(5, 9);
 
         [Header("Timing (seconds)")]
         [Min(0.02f)] public float growSeconds = 0.18f;
@@ -77,7 +91,7 @@ namespace DMI.Xenoarch.Rendering
             public bool healSounded;
         }
 
-        const int Max = 4;
+        const int Max = 8;
         readonly GlassCrackSettings _s;
         readonly Slot[] _slots = new Slot[Max];
         readonly Vector4[] _a = new Vector4[Max], _b = new Vector4[Max], _c = new Vector4[Max];
@@ -144,12 +158,14 @@ namespace DMI.Xenoarch.Rendering
             {
                 Vector3 travelLocal = _outer.InverseTransformDirection(travelDirWorld).normalized;
                 float bestScore = -1f; int best = 0; Vector3 bestN = Vector3.up;
-                for (int k = 0; k < 6; k++)
+                int tries = Mathf.Max(8, Mathf.Min(16, _cum.Length));
+                for (int k = 0; k < tries; k++)
                 {
                     int t = PickTriangle(UnityEngine.Random.value);
                     TriNormal(t, out var tn);
-                    float face = Mathf.Max(0f, Vector3.Dot(tn, travelLocal)) + 0.15f;
-                    float score = face * face * (0.4f + UnityEngine.Random.value);
+                    float face = Mathf.Max(0f, Vector3.Dot(tn, travelLocal));
+                    // strongly prefer the surfaces facing the way the ship is going (the windshield)
+                    float score = (0.08f + face * face * face) * (0.5f + UnityEngine.Random.value);
                     if (score > bestScore) { bestScore = score; best = t; bestN = tn; }
                 }
                 float u = UnityEngine.Random.value, v = UnityEngine.Random.value;
@@ -197,22 +213,30 @@ namespace DMI.Xenoarch.Rendering
             return true;
         }
 
+        int PickSlot(int max)
+        {
+            int free = -1, best = -1, activeN = 0;
+            float bestHeal = -1f, bestAge = -1f;
+            for (int i = 0; i < Max; i++)
+            {
+                if (!_slots[i].active) { if (free < 0) free = i; continue; }
+                activeN++;
+                float heal = Heal01(_slots[i]);
+                if (heal > bestHeal + 1e-4f || (Mathf.Abs(heal - bestHeal) <= 1e-4f && _slots[i].age > bestAge))
+                { bestHeal = heal; bestAge = _slots[i].age; best = i; }
+            }
+            if (free >= 0 && activeN < max) return free;
+            return best >= 0 ? best : (free >= 0 ? free : 0);
+        }
+
         void Spawn(Vector3 localPoint, Vector3 localNormal, float strength)
         {
             strength = Mathf.Clamp(strength, 0.05f, 2f);
             int max = Mathf.Clamp(_s.maxActive, 1, Max);
-            int idx = -1; float oldest = -1f; int activeN = 0;
-            for (int i = 0; i < Max; i++)
-            {
-                if (!_slots[i].active) { if (idx < 0) idx = i; }
-                else { activeN++; if (_slots[i].age > oldest) oldest = _slots[i].age; }
-            }
-            if (idx < 0 || activeN >= max)
-            {
-                float o = -1f; int oi = 0;
-                for (int i = 0; i < Max; i++) if (_slots[i].active && _slots[i].age > o) { o = _slots[i].age; oi = i; }
-                idx = oi;
-            }
+            int idx = PickSlot(max);
+            int lo = Mathf.Clamp(_s.rayCount.x, 5, 9);
+            int hi = Mathf.Clamp(_s.rayCount.y, 5, 9);
+            if (hi < lo) { int t = lo; lo = hi; hi = t; }
             var sl = new Slot
             {
                 active = true,
@@ -221,14 +245,15 @@ namespace DMI.Xenoarch.Rendering
                 size = Mathf.Lerp(_s.sizeMeters.x, _s.sizeMeters.y, Mathf.Clamp01(strength * 0.6f + UnityEngine.Random.value * 0.4f)),
                 seed = UnityEngine.Random.value,
                 web = Mathf.Lerp(_s.webMix.x, _s.webMix.y, UnityEngine.Random.value),
-                arms = Mathf.Lerp(0.8f, 1.3f, UnityEngine.Random.value),
+                arms = UnityEngine.Random.Range(lo, hi + 1),
                 age = 0f,
                 healDelay = _s.healDelay * Mathf.Lerp(0.8f, 1.2f, UnityEngine.Random.value),
                 healDur = _s.healDuration * Mathf.Lerp(0.85f, 1.15f, UnityEngine.Random.value),
                 strength = strength,
+                healSounded = false,
             };
             _slots[idx] = sl;
-            PlayImpact(_outer.TransformPoint(localPoint), strength);
+            if (_outer != null) PlayImpact(_outer.TransformPoint(localPoint), strength);
         }
 
         // ------------------------------------------------------------------------------------------------ update

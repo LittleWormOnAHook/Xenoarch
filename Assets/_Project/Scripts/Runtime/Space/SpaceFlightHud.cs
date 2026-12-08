@@ -746,12 +746,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 rx = ui.x; ry = ui.y;
                 hideReticle = !inFront;
             }
-            else if (p != null && p.Controlling && !SpaceShipPilot.ThirdPerson)
-            {
-                var offset = p.CockpitReticleOffset;
-                rx += offset.x * 20f * scale;
-                ry -= offset.y * 20f * scale;
-            }
+            // 1P MARK stays at screen centre with the gauge/lock reticles. The old CockpitReticleOffset nudge
+            // (Codex, bd9fe28: rx += yaw*20*scale, ry -= pitch*20*scale) had shifted MARK off the arcs.
             _reticleVe.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _markLab.style.display = hideReticle ? DisplayStyle.None : DisplayStyle.Flex;
             _reticleVe.style.left = rx - reticle * 0.5f;

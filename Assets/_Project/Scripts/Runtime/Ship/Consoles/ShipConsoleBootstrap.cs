@@ -81,25 +81,61 @@ namespace DMI.Xenoarch.Ship
 
         void HookComms()
         {
-            var t = FindNamed("Communication Terminal", true);
-            if (t == null)
+            // Lab_Table_2 is the comms table. The old Communication Terminal
+            // (P_Console_Small_01) stays hidden: it still contains P_Stool_01 /
+            // Stool_01, and that stool's solid BoxCollider sits ~1.24 m beside
+            // the console, in front of the placed table. Never clone the table
+            // onto the terminal pose, and never reactivate the terminal.
+            Transform table = null;
+            foreach (var candidate in AllTransforms(true))
+                if (candidate.name == "Lab_Table_2" && !InNamed(candidate, "Mark_1_Fake")) { table = candidate; break; }
+
+            var leftover = FindNamed("Comms Lab Table", true);
+            if (leftover != null)
             {
-                Debug.LogWarning("[Xenoarch] Ship consoles: Communication Terminal was not found; Comms pop-up was not hooked up.");
+                Debug.Log("[Xenoarch] Ship consoles: removed leftover 'Comms Lab Table' clone (runtime only; scene was not edited).");
+                Object.Destroy(leftover.gameObject);
+            }
+
+            HideOldCommsTerminalAndStool();
+
+            if (table == null)
+            {
+                Debug.LogWarning("[Xenoarch] Ship consoles: Lab_Table_2 was not found; Comms pop-up was not hooked up.");
                 return;
             }
-            if (!t.gameObject.activeSelf)
-            {
-                t.gameObject.SetActive(true);
-                Debug.Log("[Xenoarch] Ship consoles: enabled Communication Terminal at runtime (the prefab instance is inactive; the prefab/scene was not edited).");
-            }
-            if (t.GetComponent<ShipConsole>() != null) return;
-            var sc = t.gameObject.AddComponent<ShipConsole>();
+
+            if (table.GetComponent<ShipConsole>() != null) return;
+            if (!table.gameObject.activeSelf) table.gameObject.SetActive(true);
+            var sc = table.gameObject.AddComponent<ShipConsole>();
             sc.kind = ConsoleKind.Comms;
             sc.panelId = "console.comms";
             sc.title = "Comms  /  Traffic";
-            var use = t.gameObject.AddComponent<ShipConsoleUse>();
+            var use = table.gameObject.AddComponent<ShipConsoleUse>();
             use.console = sc;
-            Debug.Log("[Xenoarch] Ship consoles: hooked Communication Terminal.");
+            Debug.Log("[Xenoarch] Ship consoles: hooked Comms on '" + table.name + "'.");
+        }
+
+        /// <summary>
+        /// The Communication Terminal prefab includes a stool with a solid BoxCollider.
+        /// Anthony removed the chair at this station; keep the terminal hidden and that
+        /// collider disabled at runtime without editing the prefab or scene.
+        /// </summary>
+        static void HideOldCommsTerminalAndStool()
+        {
+            foreach (var terminal in AllTransforms(true))
+            {
+                if (terminal.name != "Communication Terminal") continue;
+                if (InNamed(terminal, "Mark_1_Fake")) continue;
+                if (terminal.gameObject.activeSelf)
+                    terminal.gameObject.SetActive(false);
+                foreach (var child in terminal.GetComponentsInChildren<Transform>(true))
+                {
+                    if (child.name != "P_Stool_01" && child.name != "Stool_01") continue;
+                    foreach (var c in child.GetComponents<Collider>())
+                        if (c.enabled) c.enabled = false;
+                }
+            }
         }
 
         void HookBridgeStations()

@@ -386,9 +386,9 @@ Shader "Xenoarch/Glass"
             TEXTURE2D(_DropAtlas);    SAMPLER(sampler_DropAtlas);
             TEXTURE2D(_StreakTex);    SAMPLER(sampler_StreakTex);
             TEXTURE2D(_MicroDropTex); SAMPLER(sampler_MicroDropTex);
-            float4 _CrackA[4];   // xyz impact point (object axes, metres), w radius
-            float4 _CrackB[4];   // xyz impact normal (object space), w seed
-            float4 _CrackC[4];   // x growth, y heal progress, z web mix, w arm multiplier
+            float4 _CrackA[8];   // xyz impact point (object axes, metres), w radius
+            float4 _CrackB[8];   // xyz impact normal (object space), w seed
+            float4 _CrackC[8];   // x growth, y heal progress, z web mix, w ray count (5-9)
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -705,41 +705,53 @@ Shader "Xenoarch/Glass"
                 float growth = saturate(c.x);
                 float h = saturate(c.y);
                 float seed = b.w;
-                float3 ref = abs(n.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
-                float3 tA = normalize(cross(ref, n));
+                float3 refv = abs(n.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+                float3 tA = normalize(cross(refv, n));
                 float3 tB = cross(n, tA);
-                float ang = atan2(dot(tp, tB), dot(tp, tA));
-                float arms = floor((6.0 + frac(seed * 7.7) * 7.0) * c.w + 0.5);
+                // per-hit spin so two cracks never sit on the same rays
+                float rot = frac(seed * 17.13) * 6.2831853;
+                float ang = atan2(dot(tp, tB), dot(tp, tA)) + rot;
+                // 5-9 jagged rays (c.w holds the count)
+                float arms = clamp(floor(c.w + 0.5), 5.0, 9.0);
 
-                float jag = (XG_VNoise(float2(ang * 2.0 + seed * 40.0, u * 7.0)) - 0.5) * 1.2;
-                float aj = ang / 6.2831853 * arms + jag;
+                float aj = ang / 6.2831853 * arms;
                 float armId = floor(aj);
-                float lat = abs(frac(aj) - 0.5) * (6.2831853 * r / arms);
-                lat += (XG_VNoise(float2(r * 9.0, armId + seed * 11.0)) - 0.5) * 0.02;
-                float w = max(_CrackLineWidth * (1.0 - 0.6 * u), pix * 0.9);
-                float armLen = lerp(0.35, 1.0, XG_H21(float2(armId, seed * 13.7)));
-                float reach = smoothstep(armLen * growth * 0.92, armLen * growth + 1e-3, u);
-                float radial = smoothstep(w, w * 0.25, lat) * (1.0 - reach);
+                float f = frac(aj) - 0.5;
+                float jag = (XG_VNoise(float2(ang * 3.2 + seed * 40.0, u * 11.0)) - 0.5);
+                float jag2 = (XG_VNoise(float2(u * 16.0, armId + seed * 11.0)) - 0.5);
+                // wider near the pit, tapering and slightly irregular toward the tips
+                float w = max(_CrackLineWidth * (1.25 - 0.75 * u) * (1.0 + jag2 * 0.7), pix * 0.9);
+                float lat = abs(f) * (6.2831853 * r / arms) + jag * 0.04 * R;
+                float armLen = lerp(0.58, 1.0, XG_H21(float2(armId, seed * 13.7)));
+                float reach = smoothstep(armLen * growth * 0.9, armLen * growth + 1e-3, u);
+                float radial = smoothstep(w, w * 0.18, lat) * (1.0 - reach);
 
-                float rings = 3.0 + floor(frac(seed * 3.3) * 3.0);
-                float ringU = u * rings + (XG_VNoise(float2(ang * arms * 0.5, seed * 5.0)) - 0.5) * 0.35;
+                // bright impact pit at the star centre
+                float pitR = R * lerp(0.05, 0.11, frac(seed * 5.9));
+                float pit = 1.0 - smoothstep(0.0, pitR + pix, r);
+                float pitRim = smoothstep(pitR * 0.55, pitR, r) * (1.0 - smoothstep(pitR, pitR * 1.7 + pix, r));
+                float chip = (pit * 1.0 + pitRim * 0.4) * smoothstep(0.0, 0.22, growth);
+
+                // optional faint, broken concentric rings
+                float rings = 2.0 + floor(frac(seed * 3.3) * 2.0);
+                float ringU = u * rings + (XG_VNoise(float2(ang * arms, seed * 5.0)) - 0.5) * 0.22;
                 float ringId = floor(ringU);
                 float ringLat = abs(frac(ringU) - 0.5) * (R / rings);
-                float wr = max(_CrackLineWidth * 0.7 * (1.0 - 0.5 * u), pix * 0.8);
-                float seg = step(0.4, XG_H21(float2(ringId + seed * 17.0, armId)));
-                float ringOn = step((ringId + 0.5) / rings, growth * 0.95) * step(0.0, ringId);
-                float web = smoothstep(wr, wr * 0.25, ringLat) * seg * ringOn * c.z;
+                float wr = max(_CrackLineWidth * 0.4 * (1.0 - 0.4 * u), pix * 0.7);
+                float seg = step(0.3, XG_H21(float2(ringId + seed * 17.0, armId)));
+                float ringOn = step((ringId + 0.5) / rings, growth * 0.9) * step(0.0, ringId);
+                float web = smoothstep(wr, wr * 0.2, ringLat) * seg * ringOn * c.z * 0.45;
 
                 float lines = max(radial, web) * step(u, 1.02);
-                float chip = (1.0 - smoothstep(0.0, R * 0.06 + pix, r)) * smoothstep(0.0, 0.3, growth);
-                float cov = saturate(lines + chip * 0.7);
+                float cov = saturate(lines + chip);
 
-                // self-heal: the crack retreats from its tips toward the impact; a glowing band travels with the front
+                // self-heal: retreats from the tips toward the pit; a glowing band travels with the front
                 float front = 1.15 * (1.0 - h);
                 float remain = (1.0 - smoothstep(front - 0.1, front + 0.02, u)) * (1.0 - smoothstep(0.88, 1.0, h));
                 float t = (u - front) / 0.07;
                 float band = exp(-t * t) * step(0.001, h);
                 float glow = (band + 0.3 * sin(h * 3.14159265) * remain) * cov;
+                glow += pit * (0.55 + 0.45 * (1.0 - h)) * growth * remain;
                 return float3(cov * remain, glow, 0.0);
             }
 
@@ -1073,7 +1085,7 @@ Shader "Xenoarch/Glass"
                     }
 
                     // ---------------- impact cracks: up to 4 at once, procedural, self-healing (driven by XenoarchGlassFX)
-                    [unroll] for (int ci = 0; ci < 4; ci++)
+                    [unroll] for (int ci = 0; ci < 8; ci++)
                     {
                         float4 cc = _CrackC[ci];
                         [branch] if (cc.x > 0.001)

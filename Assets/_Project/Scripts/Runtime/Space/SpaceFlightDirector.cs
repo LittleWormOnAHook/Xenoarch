@@ -35,6 +35,10 @@ namespace DMI.Xenoarch.SpaceFlight
         SpaceCameraRig _rig;
         string _builtSystemId, _parkedBodyId;
         GameObject _hiddenOrbitView;
+        // t1225u: the star system is built hidden (inactive, DontDestroyOnLoad) while the boarding load screen is up, so taking
+        // the helm only activates it instead of building it (that build was a ~0.65 s hitch at the helm sit).
+        SpaceSystemBuilder _prebuilt;
+        string _prebuiltSystemId;
 
         static ExplorationService X => XenoarchRuntime.Session?.Exploration;
 
@@ -125,7 +129,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Arrival somewhere else (FTL drop, shuttle, load): the ship is parked at the new body again.
             if (x != null)
             {
-                if (x.Ship != _seenShip) { _seenShip = x.Ship; _seenSystemId = null; _builtSystemId = null; if (Pilot != null) Pilot.ResetMotion(); }   // new game / load: keep the loaded pose
+                if (x.Ship != _seenShip) { _seenShip = x.Ship; _seenSystemId = null; _builtSystemId = null; DiscardPrebuilt(); if (Pilot != null) Pilot.ResetMotion(); }   // new game / load: keep the loaded pose
                 if (_seenSystemId != null && (x.Ship.currentSystemId != _seenSystemId || x.Ship.currentBodyId != _seenBodyId))
                 {
                     x.Ship.hasSpacePose = false;
@@ -147,7 +151,13 @@ namespace DMI.Xenoarch.SpaceFlight
             // t770: from the FTL midpoint the destination system is built (space layer culled, tunnel in front) so its
             // planets / close-ups are loaded by the time the drop-out flash reveals them.
 
-            if (!want) { if (SpaceViewShown) HideSpaceView(); return; }
+            if (!want)
+            {
+                if (SpaceViewShown) HideSpaceView();
+                if (!aboard || x == null || !s.general.enabled) DiscardPrebuilt();
+                else if (_prebuilt == null && DMI.Xenoarch.Scenes.SceneLoader.Busy) Prebuild(x);
+                return;
+            }
             if (!SpaceViewShown || x.Ship.currentSystemId != _builtSystemId) ShowSpaceView();
             else if (!x.Ship.hasSpacePose && x.Ship.currentBodyId != _parkedBodyId) Park();
 
@@ -205,7 +215,19 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             if (_rig == null)
                 _rig = SpaceCameraRig.Create(_origin.transform, s.general.spaceLayer);
-            _builder = SpaceSystemBuilder.Create(_scene, x.CurrentSystem, s);
+            if (_prebuilt != null && _prebuiltSystemId == x.Ship.currentSystemId && _prebuilt.StarSystem == x.CurrentSystem)
+            {
+                _builder = _prebuilt; _prebuilt = null; _prebuiltSystemId = null;
+                SceneManager.MoveGameObjectToScene(_builder.gameObject, _scene);
+                _builder.RefreshOrbitPositions();
+                _builder.gameObject.SetActive(true);
+                if (s.general.verboseLog) Debug.Log($"[Space] Space view: using the system prebuilt during load ({x.Ship.currentSystemId})");
+            }
+            else
+            {
+                DiscardPrebuilt();
+                _builder = SpaceSystemBuilder.Create(_scene, x.CurrentSystem, s);
+            }
             _builtSystemId = x.Ship.currentSystemId;
             if (x.Ship.hasSpacePose)
             {
@@ -236,6 +258,24 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (Mode != SpaceFlightMode.Parked) SetMode(SpaceFlightMode.Parked);
                 SetDrive(SpaceDrive.Ion);
             }
+        }
+
+        void Prebuild(ExplorationService x)
+        {
+            var sys = x.CurrentSystem;
+            if (sys == null) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var b = SpaceSystemBuilder.Create(SceneManager.GetActiveScene(), sys, Settings);
+            b.gameObject.SetActive(false);   // before any LateUpdate / render: nothing of it runs or draws while hidden
+            DontDestroyOnLoad(b.gameObject);
+            _prebuilt = b; _prebuiltSystemId = x.Ship.currentSystemId;
+            Debug.Log($"[Space] star system prebuilt hidden under the load screen ({_prebuiltSystemId}) in {sw.ElapsedMilliseconds} ms");
+        }
+
+        void DiscardPrebuilt()
+        {
+            if (_prebuilt != null) Destroy(_prebuilt.gameObject);
+            _prebuilt = null; _prebuiltSystemId = null;
         }
 
         public void HideSpaceView()

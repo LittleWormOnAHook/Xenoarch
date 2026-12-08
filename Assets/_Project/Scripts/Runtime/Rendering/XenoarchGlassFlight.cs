@@ -294,11 +294,12 @@ namespace DMI.Xenoarch.Rendering
         public float ImpactRate(GlassCrackSettings c)
         {
             float sp = Mathf.Clamp01(Speed / Mathf.Max(1f, c.speedForFullRate));
-            float perMin = Storm * c.stormImpactsPerMinute * (0.3f + 0.7f * sp)
-                         + Belt * c.beltImpactsPerMinute * sp
-                         + Ring * c.ringImpactsPerMinute * sp
+            float spFloor = Mathf.Max(sp, Mathf.Clamp01(c.minSpeedFactor));
+            float perMin = Storm * c.stormImpactsPerMinute * (0.3f + 0.7f * spFloor)
+                         + Belt * c.beltImpactsPerMinute * spFloor
+                         + Ring * c.ringImpactsPerMinute * spFloor
                          + AtmoFlight * c.atmosphereFlightImpactsPerMinute;
-            return perMin / 60f;
+            return perMin * Mathf.Max(0f, c.impactRateScale) / 60f;
         }
 
         /// <summary>0..2 impact strength for a random hazard hit.</summary>

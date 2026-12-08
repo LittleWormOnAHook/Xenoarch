@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -25,6 +25,12 @@ namespace DMI.Xenoarch.Ship
         static readonly Dictionary<EntityId, LightShadows> s_original = new Dictionary<EntityId, LightShadows>(64);
         static readonly List<Cand> s_spots = new List<Cand>(64);
         static int s_lastKeepHash;
+        // Hysteresis (t1182u): a light that already holds a shadow slot keeps it unless a challenger out-scores it by this factor,
+        // and the log / hash only react to the SET of winners, not their order. Without it the 3P flight loop re-ranked and
+        // toggled shadows about 0.4 times a second.
+        const float KeepBonus = 1.35f;
+        static readonly HashSet<EntityId> s_winners = new HashSet<EntityId>();
+        static readonly HashSet<EntityId> s_seen = new HashSet<EntityId>();
         static float s_next;
 
         struct Cand
@@ -49,6 +55,8 @@ namespace DMI.Xenoarch.Ship
             s_original.Clear();
             s_spots.Clear();
             s_lastKeepHash = 0;
+            s_winners.Clear();
+            s_seen.Clear();
             s_next = 0f;
         }
 
@@ -111,7 +119,9 @@ namespace DMI.Xenoarch.Ship
                     continue;
                 }
 
-                s_spots.Add(new Cand { light = l, score = Score(l, eye, haveEye) });
+                float sc = Score(l, eye, haveEye);
+                if (s_winners.Contains(id)) sc *= KeepBonus;   // incumbent bonus
+                s_spots.Add(new Cand { light = l, score = sc });
             }
 
             // Highest score first. Insertion sort stays allocation-free for the usual handful of spots.
@@ -125,6 +135,7 @@ namespace DMI.Xenoarch.Ship
 
             int keepHash = 17;
             int keep = 0;
+            s_seen.Clear();
             for (int i = 0; i < s_spots.Count; i++)
             {
                 var l = s_spots[i].light;
@@ -133,13 +144,17 @@ namespace DMI.Xenoarch.Ship
                     var want = s_original[l.GetEntityId()];
                     if (l.shadows != want) l.shadows = want;
                     keep++;
-                    keepHash = keepHash * 31 + l.GetEntityId().GetHashCode();
+                    s_seen.Add(l.GetEntityId());
+                    unchecked { keepHash += l.GetEntityId().GetHashCode(); }   // order-independent
                 }
                 else if (l.shadows != LightShadows.None)
                 {
                     l.shadows = LightShadows.None;
                 }
             }
+
+            s_winners.Clear();
+            foreach (var w in s_seen) s_winners.Add(w);
 
             if (keepHash != s_lastKeepHash)
             {

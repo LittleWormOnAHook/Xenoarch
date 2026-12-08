@@ -18,7 +18,8 @@ Material:
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: Opaque
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -134,27 +135,27 @@ Material:
     - _XDetailTiling: 1
     - _XDisplacement: 0.01
     - _XDisplacementOffset: -0.5
-    - _XEdgeWear: 1
+    - _XEdgeWear: 1.44
     - _XEmissionIntensity: 1
-    - _XGrimeStrength: 1
+    - _XGrimeStrength: 1.43
     - _XHeightSource: 0
     - _XMetalRemapMax: 1
     - _XMetalRemapMin: 0
     - _XRMotionVectorsPass: 1
-    - _XScratchDepth: 1
-    - _XScratchStrength: 1
+    - _XScratchDepth: 1.14
+    - _XScratchStrength: 1.31
     - _XSmoothRemapMax: 1
-    - _XSmoothRemapMin: 0
-    - _XStainStrength: 1
+    - _XSmoothRemapMin: 0.513
+    - _XStainStrength: 1.41
     - _XTessMaxDist: 25
     - _XTessMaxFactor: 8
     - _XTessMinDist: 2
     - _XTessPhong: 0.5
     - _XWearAmount: 1
-    - _XWearBaked: 0
+    - _XWearBaked: 0.24
     - _XWearEnable: 0
     - _XWearLevel: 0
-    - _XWearProcedural: 0
+    - _XWearProcedural: 1
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}

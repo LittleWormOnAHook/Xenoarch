@@ -15,7 +15,7 @@ MonoBehaviour:
   liftStart: {fileID: 8300000, guid: 45e99b21f16484749b99d567b3d68627, type: 3}
   liftLoop: {fileID: 8300000, guid: 5fc3751831851524cbe0fb03b020de9e, type: 3}
   liftStop: {fileID: 8300000, guid: 45e99b21f16484749b99d567b3d68627, type: 3}
-  consoleClick: {fileID: 0}
-  consolePowerOn: {fileID: 0}
-  consoleHum: {fileID: 8300000, guid: da31aa0e649b84455a9aa70684bf4126, type: 3}
-  consolePowerOff: {fileID: 0}
+  consoleClick: {fileID: 8300000, guid: 9b28fd8fd34bc0d49b080ab6c121c894, type: 3}
+  consolePowerOn: {fileID: 8300000, guid: 39b5d9efd6175114cab765596ea1fda4, type: 3}
+  consoleHum: {fileID: 8300000, guid: 9a277dbb77d85cf4bbbb4737487696b4, type: 3}
+  consolePowerOff: {fileID: 8300000, guid: aca18518bc2babb4e80554185c2c5c2c, type: 3}

@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: DecalWear_ScratchesExisting_Normal
+  m_Shader: {fileID: 4800000, guid: 07ade88787e632042833b98dc4568bf3, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _MATERIAL_AFFECTS_NORMAL
+  m_InvalidKeywords:
+  - _ANIMDESYNC_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2000
+  stringTagMap: {}
+  disabledShaderPasses:
+  - DecalProjectorForwardEmissive
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: ea29be48a02b47f4dbb5009496ed4c02, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 23c80a2bb5d8c4d4fb5ac233ee6709d5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ChannelMask:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AffectAlbedo: 1
+    - _AffectEmission: 0
+    - _AffectMAOS: 0
+    - _AffectNormal: 1
+    - _AlphaBias: 0
+    - _AlphaContrast: 1
+    - _AngleFadeEnd: 80
+    - _AngleFadeOn: 0
+    - _AngleFadeStart: 50
+    - _AnimChaseAxis: 0
+    - _AnimChaseCount: 8
+    - _AnimDepth: 0.5
+    - _AnimDesync: 1
+    - _AnimPhase: 0
+    - _AnimSpeed: 1
+    - _ChannelMaskOn: 0
+    - _ColorBoost: 1
+    - _DecalColorMask0: 15
+    - _DecalColorMask1: 15
+    - _DecalColorMask2: 0
+    - _DecalMeshBiasType: 0
+    - _DecalMeshDepthBias: 0
+    - _DecalMeshViewBias: 0
+    - _DrawOrder: 0
+    - _EdgeFade: 0.03
+    - _EmissionAnim: 0
+    - _EmissionIntensity: 1
+    - _EmissionSource: 0
+    - _HeatAmount: 0
+    - _HeatAngle: 90
+    - _HeatGlow: 0
+    - _HeatLevel: 1
+    - _HeatNoise: 0.3
+    - _HeatSharpness: 1
+    - _MAOSOpacity: 1
+    - _Metallic: 0
+    - _NormalBlend: 1
+    - _NormalStrength: 1.5
+    - _OcclusionStrength: 1
+    - _Opacity: 1
+    - _Reveal: 1
+    - _RevealEdgeWidth: 0.05
+    - _RevealNoiseScale: 6
+    - _RevealSoftness: 0.08
+    - _Seed: 0
+    - _Smoothness: 0.5
+    - _TintReplace: 0
+    - _TintStrength: 1
+    - _UVRotate: 0
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RevealEdgeColor: {r: 0, g: 0, b: 0, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

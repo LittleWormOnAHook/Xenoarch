@@ -110,6 +110,7 @@ namespace DMI.Xenoarch.SpaceFlight
         float _lastOrbitInput;
         int _zoomStep = -1;
         float _zoomDistance, _zoomVel, _lastScroll;
+        float _mainShipCockpitBank, _mainShipVisualBank;
         Quaternion _camRot = Quaternion.identity;
         bool _camInit;
         bool _chaseResetDone;   // one hull-derived 3P snap per time the controls are taken
@@ -144,6 +145,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void TakeControls()
         {
             if (Controlling || !CanFly() || D == null) return;
+            if (D.Builder != null) D.Builder.EnsureShipModel(S);   // pre-build the 3P copy so the first V is not a hitch
             var xs = XenoarchRuntime.Session?.Exploration;
             if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsOnSurface)
             {
@@ -180,14 +182,20 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = 0f;
+            _mainShipCockpitBank = _mainShipVisualBank = 0f;
             _mousePitch = _mouseYaw = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
             if (SublightEngaged) DropSublight(null);
             _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
             if (D != null)
             {
                 if (D.Mode == SpaceFlightMode.Flying || D.Mode == SpaceFlightMode.SublightCruise) { D.SetMode(SpaceFlightMode.Parked); D.SetDrive(SpaceDrive.Ion); }
-                if (D.CameraRig != null) D.CameraRig.SetThirdPerson(false);
-                if (D.Builder != null) D.Builder.ShowShipModel(ShuttleFlight.IsFlownCraft);   // the shuttle model stays up while it is out
+                // Leave the camera and 3P copy alone here: LateUpdate blends back to 1P and hides the copy at the swap.
+                // If this component is disabling there will be no further LateUpdate, so cut immediately.
+                if (!isActiveAndEnabled)
+                {
+                    if (D.CameraRig != null) D.CameraRig.SetThirdPerson(false);
+                    if (D.Builder != null) D.Builder.ShowShipModel(ShuttleFlight.IsFlownCraft);
+                }
             }
             InteractionPromptHud.IdlePrompt = null;
             DMI.Xenoarch.Player.FirstPersonController.RestoreAfterFlight();
@@ -377,8 +385,9 @@ namespace DMI.Xenoarch.SpaceFlight
             // Both cockpits use a restrained seated look while the mouse steers.
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = input && !third && mousePitch;
             DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = input && !third && mouseYaw;
-            DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = input && !third
-                ? KeyYawRoll.x * cam.visualBankDeg * Mathf.Clamp01(ForwardSpeed / 5f) : 0f;
+            float cockpitBank = input && !third ? KeyYawRoll.x * cam.visualBankDeg * Mathf.Clamp01(ForwardSpeed / 5f) : 0f;
+            _mainShipCockpitBank = Mathf.Lerp(_mainShipCockpitBank, cockpitBank, 1f - Mathf.Exp(-dt * 1.2f));
+            DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = ShuttleFlight.IsFlownCraft ? cockpitBank : _mainShipCockpitBank;
             if (mouseYaw)
             {
                 if (ShuttleFlight.IsFlownCraft)
@@ -689,26 +698,32 @@ namespace DMI.Xenoarch.SpaceFlight
             bool shuttleEye = shuttleCam && ShuttleFlight.FirstPerson;
             bool chase = ShuttleFlight.IsFlownCraft ? shuttleCam : Controlling && ThirdPerson;
             var rig = d.CameraRig;
-            if (chase != _lastThirdPerson || rig.ThirdPerson != chase)
+            if (chase != _lastThirdPerson)
             {
-                rig.SetThirdPerson(chase);
                 if (chase)
                 {
                     d.Builder.EnsureShipModel(s);
+                    ShuttleBayShuttle.HideInExteriorCopy(d.Builder.ShipModel);
                     if (!_chaseResetDone) { ResetChaseCamera(s.cameras); _chaseResetDone = true; }
-                    else _camInit = false;
+                    else _camInit = false;   // snap the *target* chase pose; the rig eases the visible camera to it
                 }
-                d.Builder.ShowShipModel(chase || ShuttleFlight.IsFlownCraft);   // the shuttle model stays up on foot beside it
+                rig.RequestThirdPerson(chase, s.cameras);
                 _lastThirdPerson = chase;
             }
             else if (chase && d.Builder.ShipModel == null)
             {
                 // Mid-FTL system rebuild destroys the builder / 3P copy without changing the view flag.
                 d.Builder.EnsureShipModel(s);
-                d.Builder.ShowShipModel(true);
+                ShuttleBayShuttle.HideInExteriorCopy(d.Builder.ShipModel);
             }
+            else if (!rig.ViewBlending && rig.ThirdPerson != chase)
+                rig.SetThirdPerson(chase);   // safety: stay in sync if something else flipped the flag
+            // Keep the copy up for the whole blend so it does not pop out at the start or vanish mid-pull-in.
+            bool showCopy = chase || rig.ThirdPerson || rig.ViewBlending || ShuttleFlight.IsFlownCraft;
+            d.Builder.ShowShipModel(showCopy);
             rig.ChaseFirstPerson = shuttleEye;
-            if (!chase) return;
+            bool needChasePose = chase || (rig.ViewBlending && rig.BlendToThird);
+            if (!needChasePose) return;
             if (shuttleEye) { ShuttleCockpitCamera(d, s, rig); return; }
 
             var o = d.Origin;
@@ -720,7 +735,9 @@ namespace DMI.Xenoarch.SpaceFlight
             // Ship model with cosmetic bank into turns and a slight nose dip / lift under thrust.
             var ionCam = ShuttleFlight.Ion(s);
             float yawK = ionCam.yawRate > 0.01f ? AngularVelocity.y / ionCam.yawRate : 0f;
-            var cosmetic = Quaternion.Euler(-Thrust.z * cam.visualPitchDeg, 0f, -yawK * cam.visualBankDeg - Thrust.x * cam.visualBankDeg * 0.5f);
+            float bankTarget = -yawK * cam.visualBankDeg - Thrust.x * cam.visualBankDeg * 0.5f;
+            _mainShipVisualBank = Mathf.Lerp(_mainShipVisualBank, bankTarget, 1f - Mathf.Exp(-dt * 1.2f));
+            var cosmetic = Quaternion.Euler(-Thrust.z * cam.visualPitchDeg, 0f, ShuttleFlight.IsFlownCraft ? bankTarget : _mainShipVisualBank);
             d.Builder.PoseShipModel(shipPos, shipRot, cosmetic);
 
             // Zoom: 4 steps, smoothed; never inside the visible hull, never so far the hull becomes a speck.

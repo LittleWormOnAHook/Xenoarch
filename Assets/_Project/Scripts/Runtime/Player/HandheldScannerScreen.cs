@@ -45,6 +45,7 @@ namespace DMI.Xenoarch.Player
             if (_screen == null) return;
             var animator = _heldRoot.GetComponentInParent<Animator>();
             _gripBone = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightIndexProximal) : null;
+            if (_gripBone == null) _gripBone = _heldRoot.parent;
             _gripReadyAt = Time.unscaledTime + 0.4f;
             foreach (var col in _screen.GetComponentsInChildren<Collider>(true))
                 col.enabled = false;

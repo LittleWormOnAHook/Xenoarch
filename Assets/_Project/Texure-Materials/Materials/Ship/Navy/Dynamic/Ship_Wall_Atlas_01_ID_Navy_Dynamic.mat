@@ -300,7 +300,7 @@ Material:
     - _ReceivesSSR: 1
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
-    - _Smoothness: 0.914
+    - _Smoothness: 0.261
     - _SmoothnessRemapMax: 1
     - _SmoothnessRemapMin: 0.5721331
     - _SmoothnessTextureChannel: 0
@@ -373,7 +373,7 @@ Material:
     - _ZTestTransparent: 4
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.37398398, g: 0.36903527, b: 0.4415095, a: 1}
+    - _BaseColor: {r: 0.7660377, g: 0.7660377, b: 0.7660377, a: 1}
     - _Color: {r: 0.37398395, g: 0.36903524, b: 0.44150946, a: 1}
     - _DiffusionProfileAsset: {r: 0, g: 0, b: 0, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}

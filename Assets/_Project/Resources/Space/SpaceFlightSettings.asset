@@ -63,6 +63,9 @@ MonoBehaviour:
     reverseDisengages: 1
     stationDropDistance: 6000
     fovKick: 14
+    retargetTurnDegPerSec: 30
+    retargetSpeedBlendSeconds: 3
+    retargetDoneAngleDeg: 2
   ftl:
     fuelName: Deuterium
     deuteriumItemId: 
@@ -85,6 +88,10 @@ MonoBehaviour:
     approachSeconds: 8
     pumpSeconds: 5
     departSeconds: 6
+    followSpeed: 1.5
+    maxLagDistance: 120
+    standoffDistance: 0
+    approachOnArrival: 1
     cratePrefab: {fileID: 1306471657898646, guid: 0219d9ce8850940c6afd4fbfad32c86b, type: 3}
     crateUnits: 50
     crateEtaSeconds: 20
@@ -92,13 +99,13 @@ MonoBehaviour:
     crateDropHeight: 60
     crateFallSpeed: 25
   alertLights:
-    stopped: {r: 1, g: 1, b: 1, a: 1}
-    stoppedIntensity: 1.2
+    stopped: {r: 0.3207547, g: 0.3207547, b: 0.3207547, a: 1}
+    stoppedIntensity: 1.07
     ionAccel: {r: 0.15, g: 0.45, b: 1, a: 1}
     ionIntensity: 2.5
     sublight: {r: 1, g: 0.82, b: 0.15, a: 1}
     sublightIntensity: 3
-    ftl: {r: 1, g: 0.12, b: 0.08, a: 1}
+    ftl: {r: 1, g: 0.07843137, b: 0.8473182, a: 1}
     ftlIntensity: 4
   scale:
     metersPerAU: 2000000
@@ -110,6 +117,7 @@ MonoBehaviour:
     parkOrbitRadii: 1.6
     impostorDistance: 50000
     originShiftDistance: 2000
+    originShiftKm: 20
     cameraNear: 0.3
     orbitTimeScale: 0
   cameras:
@@ -148,6 +156,43 @@ MonoBehaviour:
     invertY: 0
     thirdPersonShipPrefab: {fileID: 5094900991841588366, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
     thirdPersonShipScale: 1
+    exteriorFillEnabled: 1
+    exteriorFillIntensity: 1.14
+    exteriorFillIntensityExtreme: 1.439
+    exteriorFillUseExtreme: 1
+    exteriorFillColor: {r: 0.7936988, g: 0.8556707, b: 0.9245283, a: 1}
+    exteriorFillAimAtCamera: 0.124
+    exteriorAmbientBoost: 0.417
+    exteriorAmbientBoostExtreme: 0.611
+    mainShadowRangeEnabled: 1
+    mainShadowDistance: 60
+    mainShadowDistanceExtreme: 400
+    mainShadowUseExtreme: 0
+    viewBlendEnabled: 0
+    viewBlendSeconds: 0.45
+    viewBlendSecondsExtreme: 1.25
+    viewBlendUseExtreme: 0
+    viewTransitionMode: 0
+    viewSwapNormalized: 0.45
+  warmup:
+    enabled: 1
+    mode: 3
+    warmFrames: 2
+    rendersPerFrame: 1
+    renderTextureWidth: 192
+    warmParticles: 1
+    onlyBehindLoadingScreen: 1
+    maxWaitSeconds: 15
+    logTimings: 1
+    useExtreme: 0
+    extremeWarmFrames: 12
+    extremeRendersPerFrame: 3
+    extremeRenderTextureWidth: 640
+    psoSource: 0
+    collectionName: XenoarchSpaceViews
+    psoWarmAsync: 1
+    psoTrace: 0
+    autoTraceWhenMissing: 1
   keys:
     thrustForward: 37
     thrustReverse: 33
@@ -170,11 +215,13 @@ MonoBehaviour:
     disengage: 65
     takeControls: 32
     cockpitFreeLook: 17
+    thirdPersonFreeOrbit: 53
     starMap: 27
     ftlJump: 20
     emergencyFuel: 22
     emergencyFuelSell: 28
     shuttleReserveTransfer: 25
+    recallShuttle: 0
   thrusters:
     enabled: 1
     nameContains: Particle_Afterburner
@@ -434,6 +481,21 @@ MonoBehaviour:
     modelScale: 0
     modelYawOffset: 0
     chaseZoomScale: 0.2
+    cockpitEyeInPrefab: {x: 0, y: 2.35, z: -3.6}
+    cockpitFov: 0
+    thrusterFx: 1
+    aimNozzlesAft: 1
+    thrusterSizeScale: 0.6
+    wingsEnabled: 1
+    wingForwardMaxDeg: 90
+    wingReverseMaxDeg: 45
+    wingRollMaxDeg: 30
+    wingYawMaxDeg: 20
+    wingFollowRate: 8
+    wingSpeedRef: 12
+    wingPitchSign: 1
+    wingRollSign: 1
+    wingYawSign: 1
     ion:
       maxSpeed: 2000
       acceleration: 480
@@ -459,6 +521,7 @@ MonoBehaviour:
       boostRechargeSeconds: 6
     allowBoost: 1
     dockRangeMeters: 1500
+    instantDockFuelFraction: 0
     tetherAuto: 1
     tetherMarginMeters: 2000
     tetherRadiusMeters: 20000
@@ -481,6 +544,19 @@ MonoBehaviour:
     refillTanksOnDock: 1
     hullCapacity: 100
     shieldCapacity: 100
+    recallEnabled: 1
+    recallClimbSpeed: 40
+    recallCruiseSpeed: 80
+    recallClimbMeters: 400
+    recallDockRange: 25
+    recallFadeSeconds: 0.6
+    landNearMinMeters: 40
+    landNearMaxMeters: 80
+    landNearSearchMeters: 2500
+    exitGroundWaitSeconds: 20
+    surfaceFadeSeconds: 0.5
+    surfaceFrameDropMeters: 800
+    surfaceLostGroundSeconds: 2
   roverRefuel:
     lowFuelFraction: 0.1
     apronEnabled: 1

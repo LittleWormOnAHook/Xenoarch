@@ -1572,6 +1572,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var m = Mission;
             if (m != null) go.transform.rotation = m.motherRotation;
             _motherAnchor.Place();
+            ShuttleBayShuttle.HideInExteriorCopy(go.transform);
         }
 
         void DestroyMother()
