@@ -66,6 +66,179 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             Fuzz();
             BufferRing();
             MoundsAndWalking();
+            DirectionalAdd();
+            HeadShapes();
+            DigRate();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 7. Dig rate: big heads should sink more slowly (Anthony t1345u). Simulates the mirrored shovel stroke: one full-strength
+        //    sphere per stroke centred 0.9 r above the pit floor it makes (ExcavationSite.CarveStroke), 5.6 strokes per second.
+        // ---------------------------------------------------------------------------------------------------------------
+        const float RefRadius = 0.45f, MaxRadius = 0.6f, StrengthAtMax = 0.12f, RateScale = 1f, ShovelRate = 5.6f;
+
+        /// <summary>Depth (m) of the pit floor below the original flat surface at (x, z), from the voxel sign.</summary>
+        static float PitDepth(VoxelPatch p, float x, float z, float ground)
+        {
+            float g = GroundAt(p, x, z);   // collider surface
+            return float.IsNaN(g) ? float.NaN : ground - g;
+        }
+
+        void DigRate()
+        {
+            var cfg = Flat();
+            float ground = cfg.baseHeight;
+            const float gridBite = 0.5f;   // shovel removal 2.0 cell fractions x 0.25 m cell, soft soil, per stroke
+            foreach (float r in new[] { 0.3f, 0.45f, 0.6f, 0.8f })
+            {
+                float before = 0f, after = 0f;
+                for (int mode = 0; mode < 2; mode++)
+                {
+                    var p = Generate(Make, cfg);
+                    try
+                    {
+                        float factor = mode == 0 ? 1f : VoxelPatchDigRate.StrengthFactor(r, RefRadius, MaxRadius, StrengthAtMax, RateScale);
+                        for (int i = 1; i <= 11; i++)   // about 2 s at 5.6 strokes/s; grid floor stays above the solid floor
+                        {
+                            float gridFloor = ground - gridBite * i;
+                            // ExcavationSite.CarveStroke: centre 0.9 r above the grid floor, radius = the head radius
+                            p.Enqueue(new VoxelEdit { center = new Vector3(16f, gridFloor + 0.9f * r, 16f), radius = r, intensity = factor, action = ActionType.Dig, brush = BrushType.Sphere });
+                            Pump(p);
+                        }
+                        float d = PitDepth(p, 16f, 16f, ground) / (11f / ShovelRate);
+                        if (mode == 0) before = d; else after = d;
+                    }
+                    finally { Release(p); }
+                }
+                float f = VoxelPatchDigRate.StrengthFactor(r, RefRadius, MaxRadius, StrengthAtMax, RateScale);
+                Info($"head r {F(r)} m: visible pit depth per second before {F(before)} m/s, after {F(after)} m/s (strength factor {f:0.00}, {ShovelRate} strokes/s, grid bite {gridBite} m per stroke)");
+                if (r <= RefRadius + 0.001f)
+                    Check(Mathf.Abs(after - before) < 0.03f && Mathf.Abs(f - 1f) < 0.001f, $"small head r {F(r)} m unchanged: {F(before)} -> {F(after)} m/s");
+                else
+                    Check(after < before * 0.75f, $"big head r {F(r)} m digs clearly slower: {F(before)} -> {F(after)} m/s");
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 6. Swappable heads: Sphere, Disc, Cube, Cone carve distinctly.
+        // ---------------------------------------------------------------------------------------------------------------
+        /// <summary>Signed voxel value (negative = solid) at patch-local metres, nearest voxel.</summary>
+        static float V(VoxelPatch p, Vector3 local)
+        {
+            float vs = p.Config.voxelSize;
+            return p.VoxelValueAt(new int3((int)math.round(local.x / vs), (int)math.round(local.y / vs), (int)math.round(local.z / vs)));
+        }
+
+        void HeadShapes()
+        {
+            var cfg = Flat();
+            var hashes = new System.Collections.Generic.Dictionary<VoxelHead, ulong>();
+            var depth = new System.Collections.Generic.Dictionary<VoxelHead, float>();
+            var width = new System.Collections.Generic.Dictionary<VoxelHead, float>();
+            float r = 1.5f;
+            foreach (VoxelHead head in System.Enum.GetValues(typeof(VoxelHead)))
+            {
+                var p = Generate(Make, cfg);
+                try
+                {
+                    // Dig with the head centred on the flat ground (surface at y = baseHeight).
+                    var e = new VoxelEdit { center = new Vector3(16f, cfg.baseHeight, 16f), radius = r, intensity = 1f, action = ActionType.Dig };
+                    VoxelHeads.Shape(ref e, head);
+                    p.Enqueue(e);
+                    Pump(p);
+                    hashes[head] = p.ComputeVoxelHash();
+                    // depth of the pit straight below the centre, from the original surface
+                    float d = 0f;
+                    for (float y = cfg.baseHeight; y > 0.2f; y -= 0.05f) { if (V(p, new Vector3(16f, y, 16f)) < 0f) break; d = cfg.baseHeight - y; }
+                    depth[head] = d;
+                    // horizontal width of the pit at 0.15 m below the original surface (along +x)
+                    float w = 0f;
+                    for (float x = 0f; x < 4f; x += 0.05f) { if (V(p, new Vector3(16f + x, cfg.baseHeight - 0.15f, 16f)) < 0f) break; w = x; }
+                    width[head] = w;
+                }
+                finally { Release(p); }
+            }
+            foreach (var h in hashes) Info($"head {h.Key}: pit depth below surface {F(depth[h.Key])} m, half-width at 0.15 m down {F(width[h.Key])} m, hash {h.Value:X16}");
+            var keys = new System.Collections.Generic.List<VoxelHead>(hashes.Keys);
+            int distinct = 0;
+            for (int i = 0; i < keys.Count; i++) { bool dup = false; for (int j = 0; j < i; j++) if (hashes[keys[j]] == hashes[keys[i]]) dup = true; if (!dup) distinct++; }
+            Check(distinct == 4, $"four heads give four different voxel results ({distinct} distinct hashes)");
+            Check(width[VoxelHead.Disc] > depth[VoxelHead.Disc] * 1.8f, $"Disc is flat and wide: half-width {F(width[VoxelHead.Disc])} m vs depth {F(depth[VoxelHead.Disc])} m");
+            Check(Mathf.Abs(depth[VoxelHead.Sphere] - width[VoxelHead.Sphere]) < 0.35f, $"Sphere is round: depth {F(depth[VoxelHead.Sphere])} m vs half-width {F(width[VoxelHead.Sphere])} m");
+            Check(depth[VoxelHead.Cone] > depth[VoxelHead.Sphere] * 0.9f && depth[VoxelHead.Cone] > width[VoxelHead.Cone], $"Cone is a deep narrow bite: depth {F(depth[VoxelHead.Cone])} m vs half-width {F(width[VoxelHead.Cone])} m");
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 5. Directional free add: the stroke tip follows the pointer, not the ray hit (which creeps back toward the player).
+        // ---------------------------------------------------------------------------------------------------------------
+        void DirectionalAdd()
+        {
+            // Player eye at the origin looking along +Z and 30 degrees down onto the ground 6 m ahead (as when building in front of you).
+            var camRot = Quaternion.Euler(0f, 0f, 0f);   // level view: screen up = world up
+            Vector3 fwd = camRot * Vector3.forward, right = camRot * Vector3.right, up = camRot * Vector3.up;
+            Vector3 camPos = Vector3.zero;
+            float radius = 1f, step = 0.5f, still = 1f, dt = 1f / 15f;
+            Vector3 hit = camPos + fwd * 6f;   // first add of the stroke lands here
+            Vector3 normal = Vector3.up;
+
+            // (a) pointer still: grows along the surface normal
+            {
+                var st = new VoxelPatchAddStroke(); st.Begin(hit, normal);
+                for (int i = 0; i < 20; i++) st.Advance(Vector2.zero, right, up, fwd, still, radius, step, dt, 0f);
+                Vector3 d = st.Tip - hit;
+                float tc = -Vector3.Dot(d, fwd);
+                Check(d.y > 5f && tc < 0.05f, $"pointer still on flat ground: 20 adds grow up and away along the surface normal projected off the view ray, tip moved up {F(d.y)} m, toward the camera {F(tc)} m");
+            }
+            // (b) sweeping the pointer UP: tip rises much more than it moves toward the camera
+            {
+                var st = new VoxelPatchAddStroke(); st.Begin(hit, normal);
+                for (int i = 0; i < 20; i++) st.Advance(new Vector2(0f, 12f), right, up, fwd, still, radius, step, dt, 0f);
+                Vector3 d = st.Tip - hit;
+                float towardCam = -Vector3.Dot(d, fwd);
+                Check(d.y > 5f && towardCam < 0.5f && d.y > 5f * Mathf.Max(towardCam, 0.01f),
+                    $"pointer swept up: tip rose {F(d.y)} m, moved toward the camera {F(towardCam)} m (rise should dominate)");
+            }
+            // (c) sweeping sideways
+            {
+                var st = new VoxelPatchAddStroke(); st.Begin(hit, normal);
+                for (int i = 0; i < 20; i++) st.Advance(new Vector2(12f, 0f), right, up, fwd, still, radius, step, dt, 0f);
+                Vector3 d = st.Tip - hit;
+                Check(d.x > 9f && Mathf.Abs(d.y) < 0.1f && Mathf.Abs(Vector3.Dot(d, fwd)) < 0.1f, $"pointer swept right: tip moved +X {F(d.x)} m, up {F(d.y)} m, along the view ray {F(Vector3.Dot(d, fwd))} m");
+            }
+            // (d) a surface normal that points back at the camera (a wall facing the player) must not pull the tip toward him
+            {
+                var st = new VoxelPatchAddStroke(); st.Begin(hit, -fwd);
+                for (int i = 0; i < 10; i++) st.Advance(Vector2.zero, right, up, fwd, still, radius, step, dt, 0f);
+                Vector3 d = st.Tip - hit;
+                Check(-Vector3.Dot(d, fwd) < 0.01f, $"still pointer on a wall facing the player: tip moved toward the camera {F(-Vector3.Dot(d, fwd))} m (must be ~0)");
+            }
+            // (e) physical check: extrude upward and see that the built column is a vertical tower, not a lump toward the camera
+            {
+                var cfg = Flat();
+                var p = Generate(Make, cfg);
+                try
+                {
+                    var st = new VoxelPatchAddStroke();
+                    Vector3 baseP = new Vector3(16f, cfg.baseHeight, 16f);
+                    st.Begin(baseP, Vector3.up);
+                    p.AddAtSurface(baseP, Vector3.up, radius);
+                    for (int i = 0; i < 12; i++) { var t = st.Advance(new Vector2(0f, 12f), right, up, fwd, still, radius, step, dt, 0f); p.Add(t, radius); }
+                    Pump(p);
+                    // Highest solid voxel in the column over the start point, and the horizontal reach of raised material.
+                    float top = float.NaN;
+                    for (float y = cfg.sizeMeters.y - 0.05f; y > cfg.baseHeight - 0.5f; y -= 0.1f)
+                        if (V(p, new Vector3(16f, y, 16f)) < 0f) { top = y; break; }
+                    Check(!float.IsNaN(top) && top - cfg.baseHeight > 4f, $"upward sweep built a tower {F(top - cfg.baseHeight)} m tall over the start point (12 adds, step 0.5 m)");
+                    float toward = 0f, away = 0f;   // camera looks +Z, so the camera side is -Z
+                    for (float dz = 0.25f; dz < 6f; dz += 0.25f)
+                    {
+                        if (V(p, new Vector3(16f, cfg.baseHeight + 1.5f, 16f - dz)) < 0f) toward = dz;
+                        if (V(p, new Vector3(16f, cfg.baseHeight + 1.5f, 16f + dz)) < 0f) away = dz;
+                    }
+                    Check(toward <= 1.5f && away <= 1.5f, $"the tower stays over its base: solid material 1.5 m up reaches {F(toward)} m toward the camera side and {F(away)} m on the far side");
+                }
+                finally { Release(p); }
+            }
         }
 
         // ---------------------------------------------------------------------------------------------------------------

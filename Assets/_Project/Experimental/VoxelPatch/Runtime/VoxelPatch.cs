@@ -23,8 +23,35 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public ActionType action;
         public BrushType brush;
         public long requestTimestamp; // Stopwatch timestamp when the edit was requested
-        /// <summary>Cone height / radius for <see cref="BrushType.Stalagmite"/> (0 = 1). Ignored by other brushes.</summary>
+        /// <summary>Cone height / radius for <see cref="BrushType.Stalagmite"/> (0 = 1); for the Sphere brush it is the vertical
+        /// semi-axis / radius, so below 1 it is a flattened disc (ellipsoid). 0 = 1.</summary>
         public float heightRatio;
+        /// <summary>Stalagmite cone pointing down (tip at the bottom) instead of up.</summary>
+        public bool upsideDown;
+    }
+
+    /// <summary>Tool head shapes offered by the game's swappable heads, mapped onto Digger's brushes.</summary>
+    public enum VoxelHead : byte { Sphere, Disc, Cube, Cone }
+
+    public static class VoxelHeads
+    {
+        /// <summary>Disc: vertical semi-axis as a fraction of the radius (flattened ellipsoid).</summary>
+        public const float DiscFlatten = 0.35f;
+        /// <summary>Cone: height / radius.</summary>
+        public const float ConeHeightRatio = 1.6f;
+
+        /// <summary>Fills brush, heightRatio and upsideDown of an edit for a head. The cone points down (narrow deep bite).</summary>
+        public static void Shape(ref VoxelEdit e, VoxelHead head)
+        {
+            e.upsideDown = false;
+            switch (head)
+            {
+                case VoxelHead.Disc: e.brush = BrushType.Sphere; e.heightRatio = DiscFlatten; break;
+                case VoxelHead.Cube: e.brush = BrushType.RoundedCube; e.heightRatio = 1f; break;
+                case VoxelHead.Cone: e.brush = BrushType.Stalagmite; e.heightRatio = ConeHeightRatio; e.upsideDown = true; break;
+                default: e.brush = BrushType.Sphere; e.heightRatio = 1f; break;
+            }
+        }
     }
 
     /// <summary>What the edit guard did to a stroke.</summary>
@@ -321,8 +348,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public EditResult Guard(ref VoxelEdit e)
         {
             // Reach multiplier: a rounded cube reaches its corners, a cone its height.
-            float k = e.brush == BrushType.RoundedCube ? 1.7321f : 1f;
-            if (e.heightRatio > k) k = e.heightRatio;
+            float k = ReachFactor(e);
             float cap = float.MaxValue;
             if (_zoneActive) cap = math.min(cap, (DistanceToSegment(e.center, _zoneA, _zoneB) - _zoneRadius) / k);
             if (e.action == ActionType.Dig)
@@ -415,12 +441,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         bool Touches(Chunk c, in VoxelEdit e)
         {
             float vs = Config.voxelSize;
-            float reach = e.radius * math.max(1f, e.heightRatio) + 2f * vs;
+            float reach = e.radius * ReachFactor(e) + 2f * vs;
             float3 lo = c.originMeters;
             float3 hi = lo + (SizeVox - 1) * vs;
             return !(e.center.x + reach < lo.x || e.center.x - reach > hi.x ||
                      e.center.y + reach < lo.y || e.center.y - reach > hi.y ||
                      e.center.z + reach < lo.z || e.center.z - reach > hi.z);
+        }
+
+        /// <summary>How far a stroke can reach from its centre, in radii: rounded-cube corners sqrt(3), a cone its height.</summary>
+        static float ReachFactor(in VoxelEdit e)
+        {
+            float k = e.brush == BrushType.RoundedCube ? 1.7321f : 1f;
+            if (e.brush == BrushType.Stalagmite && e.heightRatio > k) k = e.heightRatio;
+            return k;
         }
 
         void StartBatch()
@@ -502,7 +536,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 IsTargetIntensity = false,
                 Center = e.center - c.originMeters,
                 Size = new float3(e.radius, e.radius * (e.heightRatio > 0f ? e.heightRatio : 1f), e.radius),
-                UpsideDown = false,
+                UpsideDown = e.upsideDown,
                 TextureIndex = 1,
                 InputOriginVox = int3.zero,
                 InputSizeVox = int3.zero,

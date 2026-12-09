@@ -60,6 +60,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         [Tooltip("Metres beyond the player's capsule where strokes are clipped. One voxel (0.25 m) keeps it tight.")]
         [Min(0f)] public float bufferRingMeters = 0.25f;
 
+        [Header("Directional free add (RMB)")]
+        [Tooltip("Follow the pointer: while RMB is held, each add after the first is placed at the previous stroke tip plus the direction the pointer moved, not at the ray hit (which creeps back toward the player).")]
+        public bool directionalAdd = true;
+        [Tooltip("Distance between consecutive add spheres, as a fraction of the brush radius.")]
+        [Range(0.1f, 1.5f)] public float addStepFraction = 0.5f;
+        [Tooltip("Smoothing of the growth direction (seconds to catch up with the pointer motion). 0 = no smoothing.")]
+        [Range(0f, 1f)] public float addDirectionSmoothing = 0.15f;
+        [Tooltip("Pointer motion (pixels since the last stroke) below this counts as 'still': the stroke then grows along the surface normal.")]
+        [Min(0f)] public float addStillPixels = 1.0f;
+
         [Header("Safety net")]
         [Tooltip("If the player ends up below the patch floor or outside the patch, put him back on the surface and log a missing-ground event.")]
         public bool recoverPlayer = true;
@@ -93,6 +103,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         Vector3 _lastSafe; bool _haveSafe;
         int _seenBatches;
         float _clipFlashUntil;
+
+        // directional add stroke state (no allocation)
+        VoxelPatchAddStroke _add;
+        Vector2 _mouseAccum;
+        bool _smokeAddOverride; bool _smokeHeld; Vector2 _smokeDelta; int _smokeExtrudeSteps;
         DigTool _digTool;
         DepthProbeTool _probe;
         int _siteSerial;
@@ -283,6 +298,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             bool realToolOut = (_digTool != null && _digTool.Equipped >= 0) || (_probe != null && _probe.Equipped)
                                || (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped);
             AimUpdate(realToolOut || ui);
+            if (mouse != null && !_smokeAddOverride) _mouseAccum += mouse.delta.ReadValue();
 
             // ---- measured region: stroke issue + pipeline tick (the experimental code's per-frame main-thread work) ----
             _gc.FilterToCurrentThread();
@@ -290,18 +306,34 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             if (_resetPending && Patch.Idle) DoReset();
             UpdateProtectZone();
             bool issued = false;
-            if (!ui && !realToolOut && !_resetPending && _aimed && mouse != null && Time.unscaledTime >= _nextStroke)
+            if (!ui && !realToolOut && !_resetPending && _aimed && (mouse != null || _smokeAddOverride) && Time.unscaledTime >= _nextStroke)
             {
-                bool dig = mouse.leftButton.isPressed, add = mouse.rightButton.isPressed;
+                bool dig = !_smokeAddOverride && mouse != null && mouse.leftButton.isPressed, add = _smokeAddOverride ? _smokeHeld : mouse != null && mouse.rightButton.isPressed;
                 if (dig != add)
                 {
                     var n = _aim.normal;
                     var p = (Vector3)_aim.point;
-                    issued = dig
-                        ? Patch.Dig(PatchRoot.InverseTransformPoint(p - n * (brushRadius * 0.35f)), brushRadius)
-                        : Patch.AddAtSurface(PatchRoot.InverseTransformPoint(p), PatchRoot.InverseTransformDirection(n), brushRadius);
+                    if (dig) issued = Patch.Dig(PatchRoot.InverseTransformPoint(p - n * (brushRadius * 0.35f)), brushRadius);
+                    else issued = AddStroke(p, n);
                     if (Patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
                     _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+                }
+                if (!add) _add.End();
+            }
+            else
+            {
+                bool held = _smokeAddOverride ? _smokeHeld : mouse != null && mouse.rightButton.isPressed;
+                if (!held || ui || realToolOut) _add.End();
+                // The ray can miss once the sculpture sticks out past the patch's silhouette: keep extruding from the tip while RMB is held.
+                else if (_add.Active && directionalAdd && !_resetPending && Time.unscaledTime >= _nextStroke)
+                {
+                    var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
+                    if (camT != null && (_add.Tip - camT.position).magnitude < reach + 2f)
+                    {
+                        if (ExtrudeAdd()) issued = true;
+                        if (Patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
+                        _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+                    }
                 }
             }
             if (_demoNext < _demo.Count && Time.unscaledTime >= _nextDemo && !_resetPending)
@@ -342,6 +374,49 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             _aimed = Patch.Raycast(new Ray(cam.position, cam.forward), reach, out _aim);
         }
 
+        // ------------------------------------------------------------------ directional free add (RMB)
+
+        /// <summary>One add stroke tick. The first add of a stroke lands at the ray hit (20% sunk). Later adds continue from the stroke tip
+        /// in the direction the pointer moved (camera right/up x mouse delta), or along the surface normal when the pointer is still.</summary>
+        bool AddStroke(Vector3 hitWorld, Vector3 hitNormal)
+        {
+            if (!_add.Active || !directionalAdd)
+            {
+                _add.Begin(hitWorld, hitNormal);
+                _mouseAccum = Vector2.zero;
+                return Patch.AddAtSurface(PatchRoot.InverseTransformPoint(hitWorld), PatchRoot.InverseTransformDirection(_add.HitNormal), brushRadius);
+            }
+            return ExtrudeAdd();
+        }
+
+        /// <summary>Place the next add sphere at tip + growth direction * step, where the growth direction comes from the pointer motion.</summary>
+        bool ExtrudeAdd()
+        {
+            Vector2 d = _smokeAddOverride ? _smokeDelta : _mouseAccum;
+            _mouseAccum = Vector2.zero;
+            var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
+            if (camT == null) return false;
+            _smokeExtrudeSteps++;
+            _add.Advance(d, camT.right, camT.up, camT.forward, addStillPixels, brushRadius, addStepFraction, 1f / Mathf.Max(1f, strokesPerSecond), addDirectionSmoothing);
+            return Patch.Add(PatchRoot.InverseTransformPoint(_add.Tip), brushRadius);
+        }
+
+        
+
+        /// <summary>Smoke test only: pretend RMB is held and the pointer moved by <paramref name="pointerDelta"/> pixels.</summary>
+        public void SmokeAddInput(bool overrideInput, bool held, Vector2 pointerDelta)
+        {
+            _smokeAddOverride = overrideInput; _smokeHeld = held; _smokeDelta = pointerDelta; _mouseAccum = Vector2.zero;
+        }
+        /// <summary>Smoke test only: run the free-add stroke code directly at a known surface point (no camera aim, no UI state needed), through the
+        /// same AddStroke / ExtrudeAdd path the RMB input uses. pointerDelta is the pointer motion in pixels since the previous stroke.</summary>
+        public bool SmokeAddStrokeAt(Vector3 hitWorld, Vector3 hitNormal) => AddStroke(hitWorld, hitNormal);
+        public bool SmokeExtrudeAdd() => ExtrudeAdd();
+        public int SmokeExtrudeSteps => _smokeExtrudeSteps;
+
+        public bool AddStrokeActive => _add.Active;
+        public Vector3 AddTipWorld => _add.Tip;
+        
         // ------------------------------------------------------------------ reset / demo / scan
 
         public void RequestReset() { _resetPending = true; _demo.Clear(); _demoNext = 0; }
@@ -419,18 +494,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
 
         void UpdatePreview(bool suppressed)
         {
-            bool show = !suppressed && _aimed;
+            bool add = false;
+            var mouse = Mouse.current;
+            if (_smokeAddOverride) add = _smokeHeld; else if (mouse != null) add = mouse.rightButton.isPressed;
+            // While a directional add stroke is running, the preview sits at the stroke tip (where the next sphere goes), not at the ray hit.
+            bool atTip = add && directionalAdd && _add.Active && !suppressed;
+            bool show = !suppressed && (_aimed || atTip);
             if (_preview.activeSelf != show) _preview.SetActive(show);
             if (!show) { AimResult = EditResult.Applied; return; }
-            var mouse = Mouse.current;
-            bool add = mouse != null && mouse.rightButton.isPressed;
+            var n = _aimed ? _aim.normal : _add.HitNormal;
+            var hit = _aimed ? (Vector3)_aim.point : _add.Tip;
+            Vector3 where = atTip ? _add.Tip : hit;
             // What the guard would do to the stroke aimed at (same maths as the real stroke).
-            var n = _aim.normal;
-            var c = add ? (Vector3)_aim.point - n * (brushRadius * VoxelPatch.AddSinkFraction) : (Vector3)_aim.point - n * (brushRadius * 0.35f);
+            // the first add of a stroke is sunk 20%; continuation spheres are centred on the tip
+            Vector3 c = add && !_add.Active ? hit - n * (brushRadius * VoxelPatch.AddSinkFraction)
+                      : add ? where : hit - n * (brushRadius * 0.35f);
             var e = new VoxelEdit { center = PatchRoot.InverseTransformPoint(c), radius = brushRadius, intensity = 1f, action = add ? ActionType.Add : ActionType.Dig, brush = BrushType.Sphere };
             var res = Patch.Guard(ref e);
             AimResult = res; AimRadius = e.radius;
-            _preview.transform.position = _aim.point;
+            _preview.transform.position = where;
             float shown = res == EditResult.Clipped ? e.radius : brushRadius;
             _preview.transform.localScale = Vector3.one * (shown * 2f);
             Color col = res == EditResult.Rejected ? new Color(1f, 0.2f, 0.2f, 0.4f)

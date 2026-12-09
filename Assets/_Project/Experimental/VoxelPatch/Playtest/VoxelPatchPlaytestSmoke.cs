@@ -210,6 +210,43 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 Note($"Guard totals: clipped {patch.ClippedEdits}, refused {patch.RejectedEdits}, missing-ground events {_host.MissingGroundEvents}, push-outs {_host.PushOutEvents}.");
             }
 
+            // 3c. directional free add: pointer swept up builds up, not toward the player.
+            // Drives the host's own stroke code directly (SmokeAddStrokeAt / SmokeExtrudeAdd) so the check does not depend on where the camera happens to look.
+            {
+                var cam = rig.ViewCamera;
+                // open ground about 5 m in front of the player
+                Vector3 addSpot = Vector3.zero; bool addHave = false;
+                for (float dist = 5f; dist >= 3f && !addHave; dist -= 1f)
+                {
+                    var from = root.position + root.forward * dist + Vector3.up * 4f;
+                    if (patch.Raycast(new Ray(from, Vector3.down), 8f, out var g)) { addSpot = g.point; addHave = true; }
+                }
+                if (addHave && cam != null)
+                {
+                    _host.SmokeAddInput(false, false, Vector2.zero);   // the input-driven path is not used here
+                    int steps0 = _host.SmokeExtrudeSteps;
+                    _host.SmokeAddStrokeAt(addSpot, Vector3.up);       // first add of the stroke: at the surface point (20% sunk)
+                    Vector3 tipStart = _host.AddTipWorld;
+                    bool started = _host.AddStrokeActive;
+                    Vector3 camFwd = cam.transform.forward, camUp = cam.transform.up;
+                    float pitch = Mathf.Asin(Mathf.Clamp(-camFwd.y, -1f, 1f)) * Mathf.Rad2Deg;
+                    _host.SmokeAddInput(true, false, new Vector2(0f, 14f));  // pointer swept upward, 14 px per stroke; button reported as released so the input path in Update does not add strokes of its own
+                    for (int i = 0; i < 12; i++) { _host.SmokeExtrudeAdd(); yield return new WaitForSeconds(1f / 15f); }
+                    Vector3 tipEnd = _host.AddTipWorld;
+                    int steps = _host.SmokeExtrudeSteps - steps0;
+                    _host.SmokeAddInput(false, false, Vector2.zero);
+                    float tB = Time.realtimeSinceStartup;
+                    while (!patch.Idle && Time.realtimeSinceStartup - tB < 10f) yield return null;
+                    yield return new WaitForSeconds(0.3f);
+                    Vector3 d = tipEnd - tipStart;
+                    float towardCam = -Vector3.Dot(d, camFwd);
+                    float alongScreenUp = Vector3.Dot(d, camUp);
+                    Check(started && steps == 12 && alongScreenUp > 1.5f && towardCam < 0.3f && alongScreenUp > 3f * Mathf.Max(towardCam, 0f),
+                        $"directional add, 12 continuation adds with the pointer swept up (view pitched {pitch:0} deg down): tip moved {alongScreenUp:0.00} m along screen-up, {towardCam:0.00} m toward the camera, world up {d.y:0.00} m (stroke started={started}, continuation adds={steps})");
+                }
+                else Note("directional add smoke skipped: no open ground or camera");
+            }
+
             // 4. stand-in scan + demo + reset
             _host.StandInScan();
             Note("Stand-in scan (F4) executed without error.");

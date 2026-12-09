@@ -18,6 +18,18 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         /// <summary>Strokes that were applied smaller than requested because they ran into the buffer ring, floor or side wall.</summary>
         public long StrokesClipped { get; private set; }
 
+        [Header("Dig rate (Anthony t1345u: big heads dig too fast)")]
+        [Tooltip("Heads at or below this radius (m) keep today's feel. Default 0.45 = the Sonic Excavator's default size.")]
+        [Min(0.05f)] public float referenceRadius = 0.45f;
+        [Tooltip("Largest head radius (m) the ramp reaches; the Sonic Excavator size tops out around 0.8-0.95 m.")]
+        [Min(0.1f)] public float maxRadius = 0.6f;
+        [Tooltip("Dig strength multiplier at maxRadius (heads between referenceRadius and maxRadius are interpolated). Lower = slower big heads. Strength is a steep dial: below about 0.1-0.3 the visible pit nearly stops.")]
+        [Range(0.01f, 1f)] public float strengthAtMax = 0.12f;
+        [Tooltip("Overall multiplier on the dig strength of every mirrored dig stroke (1 = unchanged).")]
+        [Range(0.05f, 2f)] public float digRateScale = 1f;
+        /// <summary>Strength factor applied to the last mirrored dig stroke (1 = unchanged).</summary>
+        public float LastStrengthFactor { get; private set; } = 1f;
+
         public void Bind(VoxelPatch patch) { _patch = patch; }
 
         public bool IsBusy => _patch == null || _patch.PendingEdits > 24;
@@ -30,13 +42,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             var local = _patch.Root.InverseTransformPoint(edit.position);
             float r = Mathf.Max(MinRadius, edit.radius);
             bool ok;
+            var e = new VoxelEdit { center = local, radius = r, intensity = Mathf.Clamp01(edit.strength) };
+            VoxelHeads.Shape(ref e, Map(edit.brush));
             switch (edit.stroke)
             {
                 case ExcavationStroke.Remove:
-                    ok = _patch.Dig(local, r, Mathf.Clamp01(edit.strength), Map(edit.brush));
+                    e.action = ActionType.Dig;
+                    LastStrengthFactor = VoxelPatchDigRate.StrengthFactor(r, referenceRadius, maxRadius, strengthAtMax, digRateScale);
+                    e.intensity *= LastStrengthFactor;
+                    ok = _patch.Enqueue(e);
                     break;
                 case ExcavationStroke.Fill:
-                    ok = _patch.Add(local, r, Mathf.Clamp01(edit.strength), Map(edit.brush));
+                    e.action = ActionType.Add;
+                    ok = _patch.Enqueue(e);
                     break;
                 default:
                     return true; // Smooth / TerrainHole: not part of Phase 0 (accepted, no change)
@@ -47,12 +65,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
 
         public void Persist(string saveSlot) { /* playtest patch is not saved */ }
 
-        static BrushType Map(ExcavationBrush b)
+        /// <summary>The game's head shapes -> the patch's head shapes (Sphere, flattened Disc, RoundedCube, point-down Cone).</summary>
+        public static VoxelHead Map(ExcavationBrush b)
         {
             switch (b)
             {
-                case ExcavationBrush.Cube: return BrushType.RoundedCube;
-                default: return BrushType.Sphere; // Disc / Cone: sphere stand-ins in Phase 0
+                case ExcavationBrush.Cube: return VoxelHead.Cube;
+                case ExcavationBrush.Disc: return VoxelHead.Disc;
+                case ExcavationBrush.Cone: return VoxelHead.Cone;
+                default: return VoxelHead.Sphere;
             }
         }
     }
