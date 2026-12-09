@@ -221,6 +221,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var fwd = Flat(_rig.Root.forward);
             var right = Vector3.Cross(Vector3.up, fwd);
             Note($"player stands at {p0:0.00}, grounded {_cc.isGrounded}, ground probe {(FirstPersonController.ExternalGround != null ? "installed" : "NOT installed")}");
+            yield return WaitLoadingGone("before digging");
 
             // ---- 2. one pit 4 m ahead
             _step = "2 pit";
@@ -265,95 +266,66 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 $"{Fld<int>(_pit, "markedCells")} dug / {Fld<int>(_pit, "alteredCells")} altered cells, relief {Fld<float>(_pit, "relief"):0.00} m, clamped {Fld<int>(_pit, "clamped")}, {Fld<string>(_pit, "seedNote")}");
             foreach (var k in _keyLogs) if (k.Contains("seeded from the drawn moon") || k.Contains("cutout on")) Note("log: " + k);
 
-            // ---- 3. screenshots
+            // ---- 3. screenshots (quick rim check, Anthony 9 Dec 2026 4:29 PM: walks and far teleport skipped this time)
             _step = "3 screenshots";
-            string dir = Path.GetFullPath("_AgentBackups/diganywhere_playtest_20261209");
+            yield return WaitLoadingGone("before the screenshots");
+            string dir = Path.GetFullPath("_AgentBackups/diganywhere_rimshots_20261209_1635");
             Directory.CreateDirectory(dir);
             _camLocalPos = _cam.transform.localPosition; _camLocalRot = _cam.transform.localRotation;
-            var back = -fwd;
-            yield return Shot(dir, "rim1_overview_3m", _pitC + back * 3.0f, 1.6f, _pitC);
-            yield return Shot(dir, "rim2_close_1.8m_side", _pitC + right * (r + 0.9f + 0.8f), 1.0f, _pitC + right * (r + 0.4f));
-            yield return Shot(dir, "rim3_grazing_low", _pitC - right * 3.0f, 0.55f, _pitC - right * 1.0f);
+
+            // Sun: horizontal direction the sunlight travels. The rim on the side the sun comes from shades the pit (shadowed rim);
+            // the opposite rim is lit.
+            Light sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude)) if (l.type == LightType.Directional && l.shadows != LightShadows.None) { sun = l; break; }
+            Vector3 sunTravel = sun != null ? Flat(sun.transform.forward) : fwd;
+            Vector3 sunSide = -sunTravel;          // rim on this side of the pit is the shadowed one
+            Vector3 litSide = sunTravel;
+            Vector3 sunPerp = Vector3.Cross(Vector3.up, sunSide);
+            Note($"sun {(sun != null ? sun.name : "not found, using player forward")}: light travels horizontally {sunTravel:0.00}, elevation {(sun != null ? -Mathf.Asin(Mathf.Clamp(sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f):0} deg");
+
+            // player-eye view: the player's own camera, aimed at the pit
+            _camPos = _cam.transform.position;
+            _camRot = Quaternion.LookRotation(_pitC - _camPos, Vector3.up);
+            _camOverride = true;
+            yield return Capture(dir, "01_player_eye_pit");
+
+            const float RimDist = 1.4f;      // rim is about 1.0-1.5 m from the pit centre
+            Vector3 shadowRim = _pitC + sunSide * RimDist;
+            Vector3 litRim = _pitC + litSide * RimDist;
+            // close-ups: camera 1.6 m outside the rim, 1.0 m above the ground, looking at the rim
+            yield return Shot(dir, "02_shadowed_rim_close_a", _pitC + sunSide * (RimDist + 1.6f), 1.0f, shadowRim);
+            yield return Shot(dir, "03_lit_rim_close_a", _pitC + litSide * (RimDist + 1.6f), 1.0f, litRim);
+            // grazing: low camera on the shadowed side, 3 m out, looking across the rim
+            yield return Shot(dir, "04_grazing_low_shadowed_side", _pitC + sunSide * 3.0f, 0.45f, _pitC + sunSide * 0.8f);
+
+            // gap debug tint
+            var tintField = typeof(VoxelPatchMoonDigField).GetField("debugGapTint", All);
+            tintField.SetValue(_dig, true);
+            yield return null;
+            yield return Shot(dir, "05_shadowed_rim_close_gap_tint_on", _pitC + sunSide * (RimDist + 1.6f), 1.0f, shadowRim);
+            tintField.SetValue(_dig, false);
+            yield return null;
+            Note($"debug gap tint set back to {(bool)tintField.GetValue(_dig)}");
+
+            // same close-ups from a slightly different angle (camera moved 0.45 m sideways and 0.25 m closer, same look target)
+            yield return Shot(dir, "06_shadowed_rim_close_b_shifted", _pitC + sunSide * (RimDist + 1.35f) + sunPerp * 0.45f, 1.1f, shadowRim);
+            yield return Shot(dir, "07_lit_rim_close_b_shifted", _pitC + litSide * (RimDist + 1.35f) + sunPerp * 0.45f, 1.1f, litRim);
+
             _camOverride = false;
             _cam.transform.localPosition = _camLocalPos; _cam.transform.localRotation = _camLocalRot;
-            yield return null;
+            Step("3 screenshots", _shots.Count >= 7 && !_shots.Exists(s => s.Contains("FAILED") || s.Contains("LOADING SCREEN")), $"{_shots.Count} captured to {dir}");
+            Note("walks and far teleport skipped (quick rim screenshot run)");
+        }
 
-            // ---- 4. walks
-            _step = "4 walks";
-            var dirs = new[] { ("right", right), ("left", -right), ("back", -fwd), ("diagonal fwd-right (passes ~2.8 m from the pit)", (fwd + right).normalized) };
-            foreach (var d in dirs)
-            {
-                var ph = BeginPhase("walk " + d.Item1);
-                float s0 = Time.realtimeSinceStartup;
-                var origin = _rig.Root.position;
-                float along = 0f;
-                while (Time.realtimeSinceStartup - s0 < 14f)
-                {
-                    yield return null;
-                    if (!_cc.enabled) continue;
-                    along = Vector3.Dot(Flat(_rig.Root.position - origin) * (_rig.Root.position - origin).magnitude, d.Item2);
-                    var flat = _rig.Root.position - origin; flat.y = 0f;
-                    along = Vector3.Dot(flat, d.Item2);
-                    if (along >= WalkOut) break;
-                    _cc.Move(d.Item2 * WalkSpeed * Time.deltaTime);
-                }
-                ph.reached = along;
-                float s1 = Time.realtimeSinceStartup;
-                while (Time.realtimeSinceStartup - s1 < 14f)
-                {
-                    yield return null;
-                    if (!_cc.enabled) continue;
-                    var to = origin - _rig.Root.position; to.y = 0f;
-                    if (to.magnitude < 0.8f) break;
-                    _cc.Move(to.normalized * WalkSpeed * Time.deltaTime);
-                }
-                ph.seconds = Time.realtimeSinceStartup - s0;
-                _phase = null;
-                var back2 = _rig.Root.position - origin; back2.y = 0f;
-                bool ok = ph.reached >= WalkOut - 1f && back2.magnitude < 1.5f && ph.falls == 0 && ph.gapFrames == 0;
-                Step("4 walk " + d.Item1, ok, $"reached {ph.reached:0.0} m of {WalkOut:0} (max {ph.maxOut:0.0} m from the pit), back within {back2.magnitude:0.0} m of the start, {ph.seconds:0.0} s, {ph.frames} frames, " +
-                    $"left the 32 m square for {ph.outsideFrames} frames, min feet vs moon surface {ph.minAuth:0.00} m (outside 3 m of the pit), min feet vs collider below {ph.minBelow:0.00} m, " +
-                    $"frames with no collider within 6 m under the feet {ph.gapFrames}, frames more than 0.5 m under the surface {ph.falls}");
-            }
-            int guard = DigProp<int>("GuardRescues"), recov = DigProp<int>("Recoveries"), push = DigProp<int>("PushOuts"), gaps = DigProp<int>("GapBackstops"), corr = DigProp<int>("ProbeCorrections");
-            bool probeOn = FirstPersonController.ExternalGround != null && DigField<bool>("_probeInstalled");
-            Step("4 ground safety counters after the walks", guard == 0 && recov == 0 && probeOn, $"GROUND GUARD rescues {guard}, in-pit recoveries {recov}, push-outs {push}, gap backstops {gaps}, probe corrections {corr}, probe {(probeOn ? "ON" : "OFF")}");
-
-            // ---- 5. far and back
-            _step = "5 far";
-            var pf = BeginPhase("far 260 m + return");
-            var farXZ = p0 + right * FarMeters;
-            float farY = SurfaceY(new Vector3(farXZ.x, p0.y, farXZ.z));
-            _rig.Teleport(new Vector3(farXZ.x, farY + 0.6f, farXZ.z), _rig.Root.rotation);
-            float f0 = Time.realtimeSinceStartup; float hiddenAfter = -1f;
-            while (Time.realtimeSinceStartup - f0 < 12f)
-            {
-                if (hiddenAfter < 0f && Fld<bool>(_pit, "hidden")) hiddenAfter = Time.realtimeSinceStartup - f0;
-                if (hiddenAfter >= 0f && Time.realtimeSinceStartup - f0 > hiddenAfter + 3f) break;
-                yield return null;
-            }
-            bool hidden = Fld<bool>(_pit, "hidden");
-            float farClear = _cc.bounds.min.y - SurfaceY(new Vector3(_cc.bounds.center.x, _cc.bounds.min.y, _cc.bounds.center.z));
-            bool farGrounded = _cc.isGrounded;
-            Step("5 far away: pit hidden", hidden, $"player {(_rig.Root.position - p0).magnitude:0} m from the start, hidden after {hiddenAfter:0.00} s, renderers on {_patch.EnabledRendererCount}, feet vs moon surface {farClear:0.00} m, controller grounded {farGrounded}, min feet vs collider {pf.minBelow:0.00} m, gap frames {pf.gapFrames}");
-            _rig.Teleport(p0 + Vector3.up * 0.3f, _rig.Root.rotation);
-            float r0 = Time.realtimeSinceStartup; float shownAfter = -1f;
-            while (Time.realtimeSinceStartup - r0 < 12f)
-            {
-                if (shownAfter < 0f && !Fld<bool>(_pit, "hidden")) shownAfter = Time.realtimeSinceStartup - r0;
-                if (shownAfter >= 0f && Time.realtimeSinceStartup - r0 > shownAfter + 2.5f) break;
-                yield return null;
-            }
-            _phase = null;
-            bool backHit = _patch.Raycast(new Ray(_pitC + Vector3.up * 4f, Vector3.down), 10f, out var gr);
-            bool owned = backHit && _patch.Owns(gr.collider);
-            float groundBack = backHit ? gr.point.y : float.NaN;
-            Step("5 return: pit present with collision", !Fld<bool>(_pit, "hidden") && owned && Mathf.Abs(groundBack - groundAfter) < 0.05f && _patch.EnabledRendererCount > 0,
-                $"shown again after {shownAfter:0.00} s, pit centre collider owned by the pit patch {owned}, ground there {groundBack:0.00} m (was {groundAfter:0.00} m, undug {groundBefore:0.00} m), renderers on {_patch.EnabledRendererCount}, live sites {DigProp<int>("LiveSites")}, player grounded {_cc.isGrounded}");
-            // Final: stand next to the pit rim and check the collider under the player is solid for a moment.
+        // Waits until the game's loading screen (SceneLoader) is gone, then settles about 1 s. The 4:26 PM run took its screenshots while
+        // the loading screen was still up (ground was confirmed at 17 s, the loading screen ended at 28 s).
+        IEnumerator WaitLoadingGone(string why)
+        {
+            float t = Time.realtimeSinceStartup;
+            while (DMI.Xenoarch.Scenes.SceneLoader.Busy && Time.realtimeSinceStartup - t < 120f) yield return null;
+            bool stillBusy = DMI.Xenoarch.Scenes.SceneLoader.Busy;
             yield return new WaitForSeconds(1f);
-            guard = DigProp<int>("GuardRescues"); recov = DigProp<int>("Recoveries");
-            Step("5 counters at the end", guard == 0 && recov == 0, $"GROUND GUARD rescues {guard}, recoveries {recov}, push-outs {DigProp<int>("PushOuts")}, gap backstops {DigProp<int>("GapBackstops")}, cutout failures {DigProp<int>("CutoutFailures")}");
+            Note($"loading screen {(stillBusy ? "STILL UP after 120 s" : "gone")} {why} (waited {Time.realtimeSinceStartup - t:0.0} s), settled 1 s");
         }
 
         IEnumerator Shot(string dir, string name, Vector3 xz, float eye, Vector3 look)
@@ -363,19 +335,35 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _camPos = new Vector3(xz.x, gy + eye, xz.z);
             _camRot = Quaternion.LookRotation(look - _camPos, Vector3.up);
             _camOverride = true;
+            yield return Capture(dir, name);
+        }
+
+        // Captures the Game view at the end of a frame and records simple content checks: overall brightness, near-black share, and an
+        // "orange loading planet" share (the loading screen is a large orange planet with white streaks on black).
+        IEnumerator Capture(string dir, string name)
+        {
             yield return new WaitForSeconds(0.7f);
             yield return new WaitForEndOfFrame();
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
             string path = Path.Combine(dir, name + ".png");
             if (tex == null) { _shots.Add($"{path} FAILED (null texture)"); yield break; }
             var px = tex.GetPixels32();
-            long sum = 0; int dark = 0, cnt = 0;
-            for (int i = 0; i < px.Length; i += 17) { int l = (px[i].r * 30 + px[i].g * 59 + px[i].b * 11) / 100; sum += l; if (l < 8) dark++; cnt++; }
+            long sum = 0; int dark = 0, orange = 0, magenta = 0, cnt = 0;
+            for (int i = 0; i < px.Length; i += 17)
+            {
+                int rr = px[i].r, gg = px[i].g, bb = px[i].b;
+                int l = (rr * 30 + gg * 59 + bb * 11) / 100; sum += l; if (l < 8) dark++;
+                if (rr > 120 && rr > gg + 30 && gg > bb + 20) orange++;
+                if (rr > 150 && bb > 150 && gg < 80) magenta++;
+                cnt++;
+            }
+            float orangePct = 100f * orange / cnt;
             File.WriteAllBytes(path, tex.EncodeToPNG());
-            _shots.Add($"{path} ({tex.width}x{tex.height}, mean luminance {(sum / (float)cnt):0.0}/255, {100f * dark / cnt:0}% near-black, camera {_camPos:0.00} looking at {look:0.00})");
+            _shots.Add($"{path} ({tex.width}x{tex.height}, mean luminance {(sum / (float)cnt):0.0}/255, {100f * dark / cnt:0}% near-black, {orangePct:0.0}% orange-planet pixels, " +
+                       $"{100f * magenta / cnt:0.00}% magenta pixels, camera {_camPos:0.00}, SceneLoader busy {DMI.Xenoarch.Scenes.SceneLoader.Busy})" +
+                       (orangePct > 8f ? " LOADING SCREEN?" : ""));
             Destroy(tex);
         }
-
         // ---------------------------------------------------------------------------------------------- report
         void Finish()
         {
