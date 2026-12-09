@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Text;
-using DMI.Xenoarch.Experimental.VoxelPatch.Playtest;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Integrations.PlanetForge;
 using DMI.Xenoarch.Planetary;
@@ -14,78 +13,82 @@ using UnityEngine;
 namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 {
     /// <summary>
-    /// Phase 1 (Anthony, 9 Dec 2026): a copy of Tony's Moon as a real SGT body with a voxel dig patch seated at a landing site, in its own
-    /// Experimental scene (VoxelPatch_TonysMoon.unity). The moon is the game's own close-up, built at runtime through the public
-    /// <see cref="TonysMoonPlanetForgeHook.Create"/> (same landscape, height function, textures and rolling collision as the real game).
+    /// Dig-anywhere step 1 (Anthony, 9 Dec 2026): a copy of Tony's Moon as a real SGT body in its own Experimental scene
+    /// (VoxelPatch_TonysMoon.unity), with the player standing on it. The moon is the game's own close-up, built at runtime through the
+    /// public <see cref="TonysMoonPlanetForgeHook.Create"/> (same landscape, height function, textures and rolling collision as the game).
     /// Nothing is written back to Tony's Moon assets or scenes, and no production code is changed:
     /// <list type="bullet">
-    /// <item>the moon is posed so the site's local up is world +Y (like the game's landed frame), site base point at this object's origin;</item>
-    /// <item>the patch ground is sampled from the moon's authoritative height function (<see cref="SgtPlanetHeightSource"/>), the real-tool dig
-    /// site is levelled (the game's cell grid is flat), and the voxel edge is tucked under the moon surface (<see cref="VoxelPatchSiteShaping"/>);</item>
-    /// <item>the moon's own ground is sunk below the patch's solid floor with an SGT flatten feature (a square mask), so it never shows in a
-    /// dug hole and its collision never catches the player; near the sides the moon and patch surfaces cross, so there is no lip or gap;</item>
-    /// <item>the moon's rolling collision follows the player (and is pinned at the site), so walking off the patch is walking on the moon.</item>
+    /// <item>the moon is posed once so the landing anchor's local up is world +Y at this object's origin (gravity stays fixed; it is never
+    /// re-posed while you walk, so digging is capped at 1-2 km from the anchor by <see cref="VoxelPatchMoonDigField"/>);</item>
+    /// <item>the moon is left exactly as it is: no flatten, no sink, no levelled site, no MarkForRebuild. Its material only gets the
+    /// experimental shader copy that can hide dug 0.25 m cells (<c>Xenoarch/Experimental/Landscape Close-Up Detail DigClip</c>), which
+    /// clips nothing until a pit exists;</item>
+    /// <item>the moon's rolling collision follows the player, so he walks on the moon everywhere.</item>
     /// </list>
-    /// Editor play only (the close-up's height map is loaded through the AssetDatabase in the Editor, as in the game's Editor runs).
+    /// Pits come from <see cref="VoxelPatchMoonDigField"/>, which waits for <see cref="Ready"/>. Editor play only (the close-up's height map
+    /// is loaded through the AssetDatabase in the Editor, as in the game's Editor runs).
     /// </summary>
     [DefaultExecutionOrder(-60)]
     public sealed class VoxelPatchMoonSite : MonoBehaviour
     {
-        [Header("Patch host (the experimental voxel patch and the real-tool site)")]
-        public VoxelPatchPlaytestHost host;
-
-        [Header("Landing site on Tony's Moon")]
-        [Tooltip("Latitude (deg) of the site, Tony's Moon frame (same convention as TonysMoonWorld POIs).")]
+        [Header("Landing anchor on Tony's Moon")]
+        [Tooltip("Latitude (deg) of the landing anchor, Tony's Moon frame (same convention as TonysMoonWorld POIs).")]
         [Range(-80f, 80f)] public float latitude = 14f;
-        [Tooltip("Longitude (deg) of the site.")]
+        [Tooltip("Longitude (deg) of the landing anchor.")]
         [Range(-180f, 180f)] public float longitude = 38f;
-        [Tooltip("Search around the lat/lon for the flattest 32 m spot (one batch of height samples at start). Off = use the lat/lon exactly.")]
+        [Tooltip("Search around the lat/lon for the flattest 32 m spot to land on (one batch of height samples at start). Off = use the lat/lon exactly.")]
         public bool pickFlattestNearby = true;
         [Min(0f)] public float searchRadiusMeters = 1500f;
         [Range(1, 64)] public int searchCandidates = 24;
+        [Tooltip("Footprint (m) the flatness search measures.")]
+        public float searchFootprintMeters = 32f;
 
-        [Header("Seating the patch in the moon")]
-        public VoxelPatchSiteShape shape = VoxelPatchSiteShape.Default;
-        [Tooltip("Sink the moon's own ground (visual and collision) under the patch. Off = for comparison only: the moon then shows through dug holes.")]
-        public bool sinkMoonUnderPatch = true;
-        [Tooltip("Sink mask resolution (texels across the patch).")]
-        [Range(64, 1024)] public int maskResolution = 256;
+        [Header("Moon surface clip (experimental shader copy, swapped on at runtime in this scene only)")]
+        [Tooltip("Xenoarch/Experimental/Landscape Close-Up Detail DigClip. Empty = found by name.")]
+        public Shader landscapeClipShader;
 
         [Header("Player")]
-        [Tooltip("Spawn point in site metres (x, z) from the site centre. Default: 5 m off the patch's south edge, so the first steps cross from moon ground onto the patch.")]
-        public Vector2 spawnOffset = new Vector2(0f, -21f);
+        [Tooltip("Spawn point in anchor metres (x east, z north) from the landing anchor.")]
+        public Vector2 spawnOffset = new Vector2(0f, -6f);
         public float spawnYaw = 0f;
         [Tooltip("Use Tony's Moon gravity on foot (as the game's landed frame does: max(0.4, 0.045 g) m/s2). Restored when the scene ends.")]
         public bool moonGravity = true;
         [Tooltip("Raise the player camera's far clip to at least this (m) so the moon's horizon is drawn.")]
         public float minFarClip = 4000f;
 
-        [Header("Ground look")]
-        [Tooltip("Tint the patch's regolith so it matches the moon's colour at the site (Moon_Albedo_8k sampled there).")]
+        [Header("Pit ground look")]
+        [Tooltip("Material for the voxel pit ground (Xenoarch/Experimental/Mega Lit DigClip). A tinted runtime copy is used.")]
+        public Material groundMaterial;
+        [Tooltip("Tint the pit ground so it matches the moon's colour at the anchor (Moon_Albedo_8k sampled there).")]
         public bool tintFromMoon = true;
         [Range(0f, 1.5f)] public float tintStrength = 1f;
-        [Tooltip("Regolith detail texture on the patch material (used for the tint's mean colour).")]
+        [Tooltip("Regolith detail texture on the pit material (used for the tint's mean colour).")]
         public Texture2D regolithAlbedo;
 
-        // ---- state (read by the readout / tests) ----
+        // ---- state (read by the dig field / readout) ----
         public string Status { get; private set; } = "starting";
         public bool Ready { get; private set; }
         public float MoonRadiusMeters { get; private set; }
         public float SiteSpreadMeters { get; private set; }
-        public float SiteHeightMeters { get; private set; }
-        public int ClampedSamples { get; private set; }
-        public bool Sunk { get; private set; }
-        public float SinkTargetMeters { get; private set; }
         public Color GroundTint { get; private set; } = Color.white;
-        public Vector3 SiteDirLocal { get; private set; }
+        public Vector3 AnchorDirLocal { get; private set; }
+        public bool ClipShaderOn { get; private set; }
+        public SgtSphereLandscape Landscape => _landscape;
+        public SgtPlanetHeightSource Heights => _heights;
+        public PlanetaryLocalCollider LocalCollider => _local;
+        public IPlayerRig Rig => _rig;
+        /// <summary>Tinted runtime copy of <see cref="groundMaterial"/> (null until <see cref="Ready"/>).</summary>
+        public Material GroundMaterialInstance => _matInstance;
+        /// <summary>World position of the landing anchor (the moon's base sphere under it; digging is capped by distance from here).</summary>
+        public Vector3 AnchorWorld => transform.position;
+        /// <summary>Landscape world-per-local scale (1 in practice).</summary>
+        public float MoonScale => _landscape != null ? Mathf.Max(1e-4f, _landscape.transform.lossyScale.x) : 1f;
+        public Vector3 MoonCentreWorld => _landscape != null ? _landscape.transform.position : Vector3.zero;
 
-        const string SiteKey = "voxelpatch-site";
         GameObject _moonParent, _root;
         SgtSphereLandscape _landscape;
         SgtPlanetHeightSource _heights;
         PlanetaryLocalCollider _local;
-        SgtLandscapeFlatten _sink;
-        Texture2D _mask;
         Material _matInstance;
         IPlayerRig _rig;
         bool _holding = true;
@@ -93,35 +96,22 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         FirstPersonController _fpc;
         float _gravityBefore; Vector3 _physGravityBefore; bool _gravitySet;
         Camera _cam; float _farBefore = -1f;
-        Vector3 _siteLocalPos; Quaternion _siteLocalRot; bool _follow;
         int _picked = -1;
 
         void Awake()
         {
-            if (host == null) host = FindAnyObjectByType<VoxelPatchPlaytestHost>();
-            if (host != null)
-            {
-                host.externalBuild = true;
-                host.offPatchIsGround = true;
-                host.flatGround = false;
-                host.title = "VOXEL PATCH ON TONY'S MOON (experimental copy)";
-                host.extraReadout = Readout;
-                // The moon is sunk under the side band as well: no dig stroke may open it.
-                host.config.edgeWallMeters = Mathf.Max(host.config.edgeWallMeters, shape.sinkInnerMeters);
-            }
             _holdPos = transform.TransformPoint(new Vector3(spawnOffset.x, 3f, spawnOffset.y));
         }
 
         void Update()
         {
             if (_rig == null) _rig = PlayerRigLocator.Find();
-            // Until the ground exists the player is held in the air at the spawn point (Teleport zeroes his fall speed).
+            // Until the moon exists the player is held in the air at the spawn point (Teleport zeroes his fall speed).
             if (_holding && _rig != null) _rig.Teleport(_holdPos, Quaternion.Euler(0f, spawnYaw, 0f));
         }
 
         IEnumerator Start()
         {
-            if (host == null) { Fail("no VoxelPatchPlaytestHost in the scene"); yield break; }
             if (!TonysMoonPlanetForgeHook.Ready) { Fail("the Planet Forge binder is not bound (Integrations.PlanetForge did not load)"); yield break; }
 
             // 1. The real close-up moon (game code, public hook). Radius = the game's close-up flight radius.
@@ -148,52 +138,23 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             yield return null;
             yield return null;
 
-            // 3. Optionally move to the flattest nearby spot (one batch of samples).
+            // 3. Optionally move the anchor to the flattest nearby spot (one batch of samples), then pose the moon there once.
             if (pickFlattestNearby && searchCandidates > 1) dir = PickFlattest(dir);
             else SiteSpreadMeters = Spread(dir);
             PoseMoon(dir);
-            SiteDirLocal = dir;
+            AnchorDirLocal = dir;
             Physics.SyncTransforms();
 
-            // 4. Ground look (before the patch builds: the host uses its material when it creates the chunk renderers).
+            // 4. The moon material gets the experimental clip shader copy (same properties and keywords; clips nothing until a pit exists).
+            SwapClipShader();
             PrepareMaterial(dir);
 
-            // 5. Sample the moon's surface over the footprint and build the patch on it.
-            var cfg = host.config;
-            float sp = cfg.voxelSize;
-            var res = VoxelPatchSiteShaping.GridRes(cfg.sizeMeters, sp);
-            var natural = SampleFootprint(res, sp, cfg.sizeMeters);
-            if (natural == null) { Fail("height sampling failed"); yield break; }
-            var siteCentre = host.siteCenterLocal;
-            SiteHeightMeters = VoxelPatchSiteShaping.SiteMeanHeight(natural, res, sp, siteCentre, shape);
-            var local = new float[natural.Length];
-            ClampedSamples = VoxelPatchSiteShaping.PatchHeights(natural, res, sp, cfg.sizeMeters, siteCentre, SiteHeightMeters, cfg.baseHeight, shape,
-                cfg.solidFloorMeters + 1f, cfg.sizeMeters.y - 1f, local);
-            // The host's transform is the site frame: centred on the patch, levelled site height at its origin, +Y = the moon's local up.
-            // (siteCentre is patch-local; the patch is centred on the host, so the levelled site lands at the host's height wherever it is.)
-            host.transform.SetPositionAndRotation(transform.position + transform.up * SiteHeightMeters, transform.rotation);
-            if (_matInstance != null) host.material = _matInstance;
-            host.BuildExternal(local, res.x, res.y, sp);
-            if (host.Patch == null || !host.Ready) { Fail("voxel patch did not build: " + host.Status); yield break; }
-            var lt = _landscape.transform;
-            _siteLocalPos = lt.InverseTransformPoint(host.transform.position);
-            _siteLocalRot = Quaternion.Inverse(lt.rotation) * host.transform.rotation;
-            _follow = true;
-
-            // 6. Moon collision: pinned at the site, and a rolling patch under the player. Then stand him on the moon next to the patch.
+            // 5. Moon collision rolls with the player. Stand him on the moon.
             if (_rig == null) _rig = PlayerRigLocator.Find();
-            if (_local != null)
-            {
-                _local.SetPinned(SiteKey, host.transform.position);
-                if (_rig != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _rig.Root);
-            }
+            if (_local != null && _rig != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _rig.Root);
             ApplyPlayerSettings();
             PlacePlayer();
             _holding = false;
-            yield return null;
-
-            // 7. Sink the moon's own ground under the patch (visual + collision come from the same height function).
-            if (sinkMoonUnderPatch) Sink();
             Ready = true;
             Status = "ready";
             Debug.Log("[VoxelPatch Moon] " + Readout());
@@ -204,8 +165,22 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Status = "FAILED: " + why;
             _holding = false;
             Debug.LogWarning("[VoxelPatch Moon] " + Status);
-            // Leave the player somewhere sensible: on the patch if there is one.
-            if (host != null && host.Patch != null) host.PlacePlayer();
+        }
+
+        void SwapClipShader()
+        {
+            var sh = landscapeClipShader != null ? landscapeClipShader : Shader.Find("Xenoarch/Experimental/Landscape Close-Up Detail DigClip");
+            var m = _landscape.Material;
+            if (sh == null || !sh.isSupported || m == null)
+            {
+                Debug.LogWarning("[VoxelPatch Moon] moon clip shader not available: the moon surface will show over dug pits.");
+                return;
+            }
+            var keywords = m.shaderKeywords;
+            m.shader = sh;
+            m.shaderKeywords = keywords;
+            m.EnableKeyword("_SGT_SHAPE_SPHERE");
+            ClipShaderOn = true;
         }
 
         /// <summary>Pose the moon so the base-sphere point along <paramref name="dirLocal"/> sits at this object's origin with the moon's local up on +Y.</summary>
@@ -233,12 +208,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return (dirLocal * _landscape.Radius + e * east + n * north).normalized;
         }
 
-        /// <summary>Height spread (m) over a 5 x 5 grid covering the patch footprint around <paramref name="dirLocal"/>.</summary>
         float Spread(Vector3 dirLocal) => SpreadOf(new[] { dirLocal })[0];
 
+        /// <summary>Height spread (m) over a 5 x 5 grid covering the search footprint around each centre.</summary>
         float[] SpreadOf(Vector3[] centres)
         {
-            float half = host.config.sizeMeters.x * 0.5f;
+            float half = searchFootprintMeters * 0.5f;
             const int k = 5;
             int n = centres.Length * k * k;
             var dirs = new NativeArray<double3>(n, Allocator.TempJob);
@@ -287,91 +262,23 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return c[best];
         }
 
-        /// <summary>Natural moon heights (m above the site's base point, along +Y) over the footprint, row-major iz * res.x + ix.</summary>
-        float[] SampleFootprint(int2 res, float sp, Vector3 size)
-        {
-            var lt = _landscape.transform;
-            Vector3 centre = lt.position;
-            float scale = Mathf.Max(1e-4f, lt.lossyScale.x);
-            int n = res.x * res.y;
-            var dirs = new NativeArray<double3>(n, Allocator.TempJob);
-            var radii = new NativeArray<double>(n, Allocator.TempJob);
-            var worldDirs = new Vector3[n];
-            try
-            {
-                for (int iz = 0; iz < res.y; iz++)
-                for (int ix = 0; ix < res.x; ix++)
-                {
-                    int i = iz * res.x + ix;
-                    var w = transform.TransformPoint(new Vector3(ix * sp - size.x * 0.5f, 0f, iz * sp - size.z * 0.5f));
-                    var wd = (w - centre).normalized;
-                    worldDirs[i] = wd;
-                    var ld = lt.InverseTransformDirection(wd).normalized;
-                    dirs[i] = new double3(ld.x, ld.y, ld.z);
-                }
-                if (!_heights.SampleSurfaceRadii(dirs, radii)) return null;
-                var h = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    var p = centre + worldDirs[i] * (float)(radii[i] * scale);
-                    h[i] = Vector3.Dot(p - transform.position, transform.up);
-                }
-                return h;
-            }
-            finally { dirs.Dispose(); radii.Dispose(); }
-        }
-
-        void Sink()
-        {
-            var cfg = host.config;
-            var lt = _landscape.transform;
-            _mask = new Texture2D(maskResolution, maskResolution, TextureFormat.R8, false, true)
-            {
-                name = "VoxelPatch Moon Sink Mask (runtime)", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave
-            };
-            _mask.SetPixelData(VoxelPatchSiteShaping.SinkMaskPixels(maskResolution, cfg.sizeMeters, shape), 0);
-            _mask.Apply(false, false);
-            // Feature frame: XY = the patch footprint (X = site east, Y = site north), Z = the moon's local up. Centred on the base-sphere
-            // point under the site (SGT's flatten tests the undisplaced sphere points).
-            Vector3 baseLocal = SiteDirLocal * _landscape.Radius;
-            Quaternion rotLocal = Quaternion.Inverse(lt.rotation) * Quaternion.LookRotation(host.transform.up, host.transform.forward);
-            _sink = SgtLandscapeFlatten.Create(_landscape.gameObject.layer, lt, baseLocal, rotLocal, new Vector3(cfg.sizeMeters.x, cfg.sizeMeters.z, 40f));
-            _sink.gameObject.name = "VoxelPatch Sink (runtime)";
-            _sink.Space = SgtLandscapeFlatten.SpaceType.Local;
-            _sink.MaskTexture = _mask;
-            _sink.MaskInvert = false;
-            // Height above the base radius of a point sinkAboveBottom metres over the patch bottom (below the patch's solid floor).
-            var bottom = host.PatchRoot.position + host.transform.up * shape.sinkAboveBottomMeters;
-            SinkTargetMeters = (float)((double)Vector3.Distance(lt.position, bottom) / Mathf.Max(1e-4f, lt.lossyScale.x) - _landscape.Radius);
-            _sink.TargetHeight = SinkTargetMeters;
-            _sink.FlattenHeight = 1f;
-            _sink.TargetStrata = 0f;
-            _sink.FlattenStrata = 0f;
-            _sink.MarkForRebuild();
-            if (_local != null) _local.InvalidateAll();
-            Sunk = true;
-        }
-
         void PlacePlayer()
         {
-            if (_rig == null) { host.PlacePlayer(); return; }
-            var up = host.transform.up;
-            var p = host.transform.TransformPoint(new Vector3(spawnOffset.x, 0f, spawnOffset.y));
+            if (_rig == null) return;
+            var up = transform.up;
+            var p = transform.TransformPoint(new Vector3(spawnOffset.x, 0f, spawnOffset.y));
             if (_local != null) _local.EnsureGroundNow(p, PlanetaryLocalCollider.PlayerAnchor);
             Physics.SyncTransforms();
             if (GroundBelow(p + up * 40f, -up, 120f, out var hit))
                 _rig.Teleport(hit + up * 0.08f, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0f, spawnYaw, 0f) * Vector3.forward, up), up));
             else
-            {
-                Debug.LogWarning("[VoxelPatch Moon] no moon ground under the spawn point yet; starting on the patch instead.");
-                host.PlacePlayer();
-            }
+                Debug.LogWarning("[VoxelPatch Moon] no moon ground under the spawn point yet; the player falls onto it when the rolling collider arrives.");
         }
 
         readonly RaycastHit[] _hits = new RaycastHit[32];
 
         /// <summary>Nearest ground hit along the ray, ignoring the player's own colliders (he is held in the air above the spawn point).</summary>
-        bool GroundBelow(Vector3 from, Vector3 dir, float dist, out Vector3 point)
+        public bool GroundBelow(Vector3 from, Vector3 dir, float dist, out Vector3 point)
         {
             point = default;
             int n = Physics.RaycastNonAlloc(from, dir, _hits, dist, ~0, QueryTriggerInteraction.Ignore);
@@ -394,7 +301,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             {
                 float g = Mathf.Max(0.4f, TonysMoonIds.GravityG * 9.81f);
                 _gravityBefore = _fpc.gravity; _physGravityBefore = Physics.gravity;
-                _fpc.gravity = g; Physics.gravity = -host.transform.up * g;
+                _fpc.gravity = g; Physics.gravity = -transform.up * g;
                 _gravitySet = true;
             }
             _cam = _rig.ViewCamera;
@@ -407,8 +314,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         void PrepareMaterial(Vector3 dirLocal)
         {
-            if (host.material == null) return;
-            _matInstance = new Material(host.material) { name = host.material.name + " (moon tint, runtime)", hideFlags = HideFlags.DontSave };
+            if (groundMaterial == null) return;
+            _matInstance = new Material(groundMaterial) { name = groundMaterial.name + " (moon tint, runtime)", hideFlags = HideFlags.DontSave };
             if (!tintFromMoon) return;
             try
             {
@@ -455,17 +362,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
         }
 
-        void LateUpdate()
-        {
-            // Keep the patch on the moon if the moon is ever re-posed (the game's landed frame moves it; static in this scene).
-            if (!_follow || _landscape == null || host == null) return;
-            var lt = _landscape.transform;
-            var p = lt.TransformPoint(_siteLocalPos);
-            var r = lt.rotation * _siteLocalRot;
-            if ((host.transform.position - p).sqrMagnitude > 1e-6f || Quaternion.Angle(host.transform.rotation, r) > 0.01f)
-                host.transform.SetPositionAndRotation(p, r);
-        }
-
         readonly StringBuilder _sb = new StringBuilder(256);
 
         public string Readout()
@@ -473,17 +369,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _sb.Clear();
             _sb.Append("Tony's Moon copy: ").Append(Status);
             if (MoonRadiusMeters > 0f) _sb.Append("   radius ").Append((MoonRadiusMeters / 1000f).ToString("0.0")).Append(" km");
-            if (Ready || SiteDirLocal != Vector3.zero)
+            if (Ready || AnchorDirLocal != Vector3.zero)
             {
-                _sb.Append("   site lat ").Append(latitude.ToString("0.0")).Append(" lon ").Append(longitude.ToString("0.0"));
+                _sb.Append("   anchor lat ").Append(latitude.ToString("0.0")).Append(" lon ").Append(longitude.ToString("0.0"));
                 if (_picked > 0) _sb.Append(" (flattest of ").Append(searchCandidates).Append(" nearby, #").Append(_picked).Append(')');
                 _sb.Append(", relief over 32 m ").Append(SiteSpreadMeters.ToString("0.0")).Append(" m");
             }
             if (Ready)
             {
-                _sb.Append("   moon ground under patch: ").Append(Sunk ? "sunk " + (-SinkTargetMeters + SiteHeightMeters).ToString("0.0") + " m" : "NOT sunk");
+                _sb.Append("   moon clip shader ").Append(ClipShaderOn ? "on" : "MISSING");
                 if (_gravitySet) _sb.Append("   gravity ").Append((-Physics.gravity.y).ToString("0.00")).Append(" m/s2");
-                if (ClampedSamples > 0) _sb.Append("   WARNING ").Append(ClampedSamples).Append(" ground samples clamped");
             }
             return _sb.ToString();
         }
@@ -497,7 +392,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             if (_cam != null && _farBefore > 0f) _cam.farClipPlane = _farBefore;
             if (_moonParent != null) Destroy(_moonParent);
-            if (_mask != null) Destroy(_mask);
             if (_matInstance != null) Destroy(_matInstance);
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using DMI.Xenoarch.Experimental.VoxelPatch.Playtest;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -9,9 +10,12 @@ using UnityEngine.SceneManagement;
 namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
 {
     /// <summary>
-    /// Phase 1 scene tooling. Trigger file Temp/xenoarch_voxelpatch_moon.trigger containing "scene" creates
-    /// Experimental/VoxelPatch/Scenes/VoxelPatch_TonysMoon.unity and its ground material (new files only; refuses to overwrite).
-    /// The scene holds the voxel patch host, the moon site, an instance of the real XA_Player prefab (never modified) and a sun.
+    /// Moon scene tooling. Trigger file Temp/xenoarch_voxelpatch_moon.trigger containing:
+    ///   "scene"   creates Experimental/VoxelPatch/Scenes/VoxelPatch_TonysMoon.unity and its materials (new files only; refuses to overwrite);
+    ///   "rebuild" (dig-anywhere step 1) re-configures that scene in place: removes the Phase 1 slab host, sets up the moon site (clip shader,
+    ///             pit material) and the dig field, and saves it. Refuses if the scene is open with unsaved changes (it never saves anyone
+    ///             else's edits). Only this experimental scene is ever opened or saved.
+    /// The scene holds the moon site, the dig field, an instance of the real XA_Player prefab (never modified) and a sun.
     /// The moon itself is built at Play time by the game's own Planet Forge binder; nothing of Tony's Moon is copied or saved.
     /// Play starts this scene directly while it is the active scene (handled by VoxelPatchPlaytestTool, same rule as the playtest scene).
     /// </summary>
@@ -22,6 +26,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
         public const string Folder = "Assets/_Project/Experimental/VoxelPatch";
         public const string ScenePath = Folder + "/Scenes/VoxelPatch_TonysMoon.unity";
         public const string MaterialPath = Folder + "/Scenes/VoxelPatch_Moon_Ground.mat";
+        /// <summary>Pit ground for dig-anywhere: the ground material's settings on the experimental Mega Lit copy that draws only dug cells.</summary>
+        public const string DigMaterialPath = Folder + "/Scenes/VoxelPatch_Moon_DigGround.mat";
+        public const string LandscapeClipShaderPath = Folder + "/Moon/Shaders/XA_LandscapeCloseUpDetail_DigClip.shader";
+        public const string MegaClipShaderPath = Folder + "/Moon/Shaders/XenoMegaLit_DigClip.shader";
         public const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/XA_Player.prefab";
         public const string RegolithAlbedoPath = "Assets/_Project/Art/Terrain/SolPBR/Moon_Regolith/Moon_Regolith_Albedo.jpg";
         public const string RegolithNormalPath = "Assets/_Project/Art/Terrain/SolPBR/Moon_Regolith/Moon_Regolith_Normal.png";
@@ -47,10 +55,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
             string what = "";
             try { what = File.ReadAllText(Trigger).Trim().ToLowerInvariant(); File.Delete(Trigger); } catch { return; }
             if (what == "scene") CreateScene();
+            else if (what == "rebuild") RebuildScene();
+            else if (what == "shadercheck") ShaderCheck();
         }
 
         [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Playtest/Create Tony's Moon Scene")]
         static void MenuScene() => CreateScene();
+
+        [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Playtest/Rebuild Tony's Moon Scene (dig anywhere)")]
+        static void MenuRebuild() => RebuildScene();
 
         [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Playtest/Open Tony's Moon Scene")]
         static void MenuOpen()
@@ -96,6 +109,119 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
             return m;
         }
 
+        static Material CreateDigMaterial(out string note)
+        {
+            note = "";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(DigMaterialPath);
+            if (existing != null) { note = "pit material existed"; return existing; }
+            var clip = AssetDatabase.LoadAssetAtPath<Shader>(MegaClipShaderPath);
+            if (clip == null) { note = "pit clip shader missing: " + MegaClipShaderPath; return null; }
+            var src = CreateMaterial(out string baseNote);
+            var m = new Material(src) { name = "VoxelPatch_Moon_DigGround" };
+            var keywords = m.shaderKeywords;
+            m.shader = clip;               // same properties as Mega Lit, so every setting carries over
+            m.shaderKeywords = keywords;
+            AssetDatabase.CreateAsset(m, DigMaterialPath);
+            note = "pit material created on " + clip.name + " (from " + baseNote + ")";
+            return m;
+        }
+
+        /// <summary>Dig-anywhere layout of the scene: no slab host; moon site + dig field; player spawn next to the landing anchor.</summary>
+        static string Configure(Scene scene, Material digMat)
+        {
+            var sb = new StringBuilder();
+            int removed = 0;
+            VoxelPatchMoonSite site = null; VoxelPatchMoonDigField field = null; GameObject player = null;
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                if (go.GetComponentInChildren<VoxelPatchPlaytestHost>(true) != null) { UnityEngine.Object.DestroyImmediate(go); removed++; continue; }
+                if (site == null) site = go.GetComponentInChildren<VoxelPatchMoonSite>(true);
+                if (field == null) field = go.GetComponentInChildren<VoxelPatchMoonDigField>(true);
+                if (player == null && PrefabUtility.GetCorrespondingObjectFromSource(go) != null &&
+                    AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromSource(go)) == PlayerPrefabPath) player = go;
+            }
+            sb.Append("removed ").Append(removed).Append(" slab host object(s)");
+            if (site == null)
+            {
+                var siteGo = new GameObject("Tony's Moon Site (builds the moon at Play)");
+                SceneManager.MoveGameObjectToScene(siteGo, scene);
+                site = siteGo.AddComponent<VoxelPatchMoonSite>();
+                sb.Append(", created moon site");
+            }
+            site.gameObject.name = "Tony's Moon Site (builds the moon at Play)";
+            site.landscapeClipShader = AssetDatabase.LoadAssetAtPath<Shader>(LandscapeClipShaderPath);
+            site.groundMaterial = digMat;
+            site.regolithAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>(RegolithAlbedoPath);
+            site.spawnOffset = new Vector2(0f, -6f);
+            EditorUtility.SetDirty(site);
+            if (field == null)
+            {
+                var fieldGo = new GameObject("Dig Field (free dig anywhere, runtime pits)");
+                SceneManager.MoveGameObjectToScene(fieldGo, scene);
+                field = fieldGo.AddComponent<VoxelPatchMoonDigField>();
+                sb.Append(", created dig field");
+            }
+            field.site = site;
+            EditorUtility.SetDirty(field);
+            if (player != null) { player.transform.position = new Vector3(0f, 3f, -6f); sb.Append(", player kept"); }
+            else sb.Append(", WARNING no XA_Player instance");
+            sb.Append(site.landscapeClipShader != null ? ", moon clip shader set" : ", WARNING moon clip shader missing");
+            sb.Append(digMat != null ? ", pit material set" : ", WARNING pit material missing");
+            EditorSceneManager.MarkSceneDirty(scene);
+            return sb.ToString();
+        }
+
+        /// <summary>Compiles every pass of the two experimental clip shaders (current graphics API) and reports their errors and warnings.</summary>
+        static void ShaderCheck()
+        {
+            if (Busy) { Result("MOON shadercheck SKIPPED: editor busy"); return; }
+            var sb = new StringBuilder("MOON shadercheck:");
+            foreach (var (path, kw) in new[] { (LandscapeClipShaderPath, "_SGT_SHAPE_SPHERE"), (MegaClipShaderPath, "_XM_TRIPLANAR") })
+            {
+                var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if (sh == null) { sb.Append(" [").Append(path).Append(": MISSING]"); continue; }
+                var m = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                m.EnableKeyword(kw);
+                try { for (int i = 0; i < m.passCount; i++) ShaderUtil.CompilePass(m, i, true); }
+                finally { UnityEngine.Object.DestroyImmediate(m); }
+                var msgs = ShaderUtil.GetShaderMessages(sh);
+                int err = 0, warn = 0;
+                foreach (var x in msgs) { if (x.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) err++; else warn++; }
+                sb.Append(" [").Append(sh.name).Append(": passes ").Append(sh.passCount).Append(", errors ").Append(err).Append(", warnings ").Append(warn)
+                  .Append(", supported ").Append(sh.isSupported).Append(", hasError ").Append(ShaderUtil.ShaderHasError(sh)).Append(']');
+                foreach (var x in msgs) if (x.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                    Debug.LogError($"[VoxelPatch shadercheck] {sh.name}: {x.message} ({x.file}:{x.line}, {x.platform})");
+            }
+            Result(sb.ToString());
+        }
+
+        static void RebuildScene()
+        {
+            if (Busy) { Result("MOON rebuild SKIPPED: editor busy"); return; }
+            if (!File.Exists(ScenePath)) { CreateScene(); return; }
+            var loaded = SceneManager.GetSceneByPath(ScenePath);
+            bool wasLoaded = loaded.IsValid() && loaded.isLoaded;
+            if (wasLoaded && loaded.isDirty)
+            {
+                Result("MOON rebuild REFUSED: " + ScenePath + " is open with unsaved changes; nothing was changed or saved");
+                return;
+            }
+            var digMat = CreateDigMaterial(out string matNote);
+            var scene = wasLoaded ? loaded : EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+            string what;
+            try
+            {
+                what = Configure(scene, digMat);
+                EditorSceneManager.SaveScene(scene, ScenePath);
+            }
+            finally
+            {
+                if (!wasLoaded) EditorSceneManager.CloseScene(scene, true);
+            }
+            AssetDatabase.SaveAssets();
+            Result("MOON scene rebuilt: " + ScenePath + " (" + what + "; " + matNote + "; scene was " + (wasLoaded ? "open, clean" : "closed") + ")");
+        }
+
         static void CreateScene()
         {
             if (Busy) { Result("MOON scene SKIPPED: editor busy"); return; }
@@ -108,26 +234,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
             try
             {
                 SceneManager.SetActiveScene(scene);
-                var hostGo = new GameObject("VoxelPatch Host (patch + real-tool site)");
-                var h = hostGo.AddComponent<VoxelPatchPlaytestHost>();
-                h.material = mat;
-                h.externalBuild = true;
-                h.offPatchIsGround = true;
-                h.flatGround = false;
-                h.title = "VOXEL PATCH ON TONY'S MOON (experimental copy)";
-                h.siteCenterLocal = new Vector2(16f, 17f);   // patch centre (the moon site levels this area flat for the game's grid)
-                h.spawnLocal = new Vector2(16f, 4f);         // fallback spawn on the patch (normal spawn is on the moon, see the site)
-                h.config.edgeWallMeters = 3f;                // matches VoxelPatchSiteShape.sinkInnerMeters
-                SceneManager.MoveGameObjectToScene(hostGo, scene);
-
-                var siteGo = new GameObject("Tony's Moon Site (builds the moon at Play)");
-                var site = siteGo.AddComponent<VoxelPatchMoonSite>();
-                site.host = h;
-                site.regolithAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>(RegolithAlbedoPath);
-                SceneManager.MoveGameObjectToScene(siteGo, scene);
-
                 var player = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
-                player.transform.position = new Vector3(0f, 3f, -21f);   // held here until the moon and patch are ready
+                player.transform.position = new Vector3(0f, 3f, -6f);   // held here until the moon is ready
 
                 var sunGo = new GameObject("Sun (Directional Light)");
                 var sun = sunGo.AddComponent<Light>();
@@ -142,6 +250,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
                 RenderSettings.fog = false;
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
                 RenderSettings.ambientLight = new Color(0.2f, 0.2f, 0.22f);
+                Configure(scene, CreateDigMaterial(out _));
                 EditorSceneManager.SaveScene(scene, ScenePath);
             }
             finally

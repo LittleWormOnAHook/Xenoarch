@@ -148,26 +148,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c5f68cf827f026649bedb273e16511a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DMI.Xenoarch.Experimental.VoxelPatch.Moon::DMI.Xenoarch.Experimental.VoxelPatch.Moon.VoxelPatchMoonSite
-  host: {fileID: 974331828}
   latitude: 14
   longitude: 38
   pickFlattestNearby: 1
   searchRadiusMeters: 1500
   searchCandidates: 24
-  shape:
-    edgeTuckMeters: 0.2
-    edgeTuckWidth: 1.25
-    sinkOuterMeters: 1
-    sinkInnerMeters: 3
-    siteFlatRadius: 7
-    siteBlendMeters: 3
-    sinkAboveBottomMeters: 0.5
-  sinkMoonUnderPatch: 1
-  maskResolution: 256
-  spawnOffset: {x: 0, y: -21}
+  searchFootprintMeters: 32
+  landscapeClipShader: {fileID: 4800000, guid: a5328a82c9f96734b87cb5472136ae3b, type: 3}
+  spawnOffset: {x: 0, y: -6}
   spawnYaw: 0
   moonGravity: 1
   minFarClip: 4000
+  groundMaterial: {fileID: 2100000, guid: 49beaf525660010488b4e7280289fee1, type: 2}
   tintFromMoon: 1
   tintStrength: 1
   regolithAlbedo: {fileID: 2800000, guid: 2ad315257f7fede49a2dd05a91b568c5, type: 3}
@@ -186,93 +178,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &974331827
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 974331829}
-  - component: {fileID: 974331828}
-  m_Layer: 0
-  m_Name: VoxelPatch Host (patch + real-tool site)
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &974331828
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 974331827}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 69eabafa582e4524eaea4980277dca67, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: DMI.Xenoarch.Experimental.VoxelPatch.Playtest::DMI.Xenoarch.Experimental.VoxelPatch.Playtest.VoxelPatchPlaytestHost
-  config:
-    voxelSize: 0.25
-    sizeMeters: {x: 32, y: 16, z: 32}
-    chunkCells: 32
-    meshBuffers: 4
-    maxChunksPerBatch: 8
-    baseHeight: 10
-    largeAmplitude: 0.8
-    largeFrequency: 0.045
-    smallAmplitude: 0.12
-    smallFrequency: 0.35
-    noiseOffset:
-      x: 137.2
-      y: 58.9
-    solidFloorMeters: 1.5
-    edgeWallMeters: 3
-    cookingOptions: 30
-  material: {fileID: 2100000, guid: c1ef2f63b8194d743a2104414c51ac6f, type: 2}
-  flatGround: 0
-  spawnLocal: {x: 16, y: 4}
-  spawnYaw: 0
-  createDigSite: 1
-  siteCenterLocal: {x: 16, y: 17}
-  siteRadius: 6
-  siteDepth: 3
-  artifactId: artifact.mars_bead_string
-  artifactCell: {x: 14, y: 6, z: 14}
-  grantAllTools: 1
-  strokesPerSecond: 15
-  brushRadius: 1
-  minBrush: 0.3
-  maxBrush: 3
-  reach: 14
-  bufferRingEnabled: 1
-  bufferRingMeters: 0.25
-  directionalAdd: 1
-  addStepFraction: 0.5
-  addDirectionSmoothing: 0.15
-  addStillPixels: 1
-  recoverPlayer: 1
-  externalBuild: 1
-  offPatchIsGround: 1
-  title: VOXEL PATCH ON TONY'S MOON (experimental copy)
---- !u!4 &974331829
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 974331827}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1027547109
 GameObject:
   m_ObjectHideFlags: 0
@@ -283,6 +188,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1027547111}
   - component: {fileID: 1027547110}
+  - component: {fileID: 1027547112}
   m_Layer: 0
   m_Name: Sun (Directional Light)
   m_TagString: Untagged
@@ -370,6 +276,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1027547112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1027547109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &1555464604
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -392,7 +327,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5622592626030644804, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -21
+      value: -6
       objectReference: {fileID: 0}
     - target: {fileID: 5622592626030644804, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
       propertyPath: m_LocalRotation.w
@@ -427,11 +362,75 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+--- !u!1 &1948260280
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1948260282}
+  - component: {fileID: 1948260281}
+  m_Layer: 0
+  m_Name: Dig Field (free dig anywhere, runtime pits)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1948260281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1948260280}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 790fda8a6edd427438643a31a8692033, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DMI.Xenoarch.Experimental.VoxelPatch.Moon::DMI.Xenoarch.Experimental.VoxelPatch.Moon.VoxelPatchMoonDigField
+  site: {fileID: 668166878}
+  maxSites: 2
+  meshBuffersPerSite: 2
+  surfaceAboveBottomMeters: 9
+  solidFloorMeters: 1.5
+  digCapMeters: 1500
+  revertDistanceMeters: 200
+  cutoutMarginMeters: 0.5
+  cutoutDepthMeters: 12
+  removeHoldSeconds: 1
+  strokesPerSecond: 15
+  brushRadius: 1
+  minBrush: 0.3
+  maxBrush: 3
+  reach: 14
+  bufferRingMeters: 0.25
+  directionalAdd: 1
+  addStepFraction: 0.5
+  addDirectionSmoothing: 0.15
+  addStillPixels: 1
+--- !u!4 &1948260282
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1948260280}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 974331829}
   - {fileID: 668166879}
   - {fileID: 1555464604}
   - {fileID: 1027547111}
+  - {fileID: 1948260282}

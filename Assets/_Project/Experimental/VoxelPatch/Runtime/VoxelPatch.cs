@@ -95,6 +95,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             public JobHandle modHandle;
             public GameObject go;
             public MeshFilter filter;
+            public MeshRenderer renderer;
             public MeshCollider collider;
             public readonly Mesh[] meshes = new Mesh[2];
             public int front;           // index of the mesh currently rendered and collided
@@ -103,6 +104,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             public bool dirty;          // needs remesh
             public bool inBatch;
             public bool overflow;
+            public bool edited;         // a stroke has touched this chunk since generation (dig-anywhere: renderer gate)
+            public bool maskPending;    // edited in the batch in flight: rescan its altered columns when the batch swaps
             public Mesh Back => meshes[1 - front];
             public Mesh Front => meshes[front];
         }
@@ -247,6 +250,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         c.filter.sharedMesh = c.Front;
                         var mr = go.AddComponent<MeshRenderer>();
                         mr.sharedMaterial = material;
+                        c.renderer = mr;
                     }
                     c.collider = go.AddComponent<MeshCollider>();
                     c.collider.cookingOptions = config.cookingOptions;
@@ -294,6 +298,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         {
             if (_state != State.Idle) throw new InvalidOperationException("VoxelPatch.BeginGenerate while busy");
             _pendingCount = 0; _pendingHead = 0;
+            ResetEditTracking();
             int sv = SizeVox, w = sv + 2;
             _generateStart = Stopwatch.GetTimestamp();
             _generating = true;
@@ -560,6 +565,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
 
         void ScheduleEdit(Chunk c, in VoxelEdit e)
         {
+            c.edited = true;
+            c.maskPending = true;
             int sv = SizeVox;
             var job = new VoxelModificationJob
             {
@@ -692,7 +699,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         c.collider.sharedMesh = null;
                     }
                     c.inBatch = false;
+                    if (_renderOnlyEdited && c.renderer != null && !c.renderer.enabled && ShouldRender(c)) c.renderer.enabled = true;
+                    if (ReleaseBackMeshes && c.backVertices > 0) { c.Back.Clear(); c.backVertices = 0; }
                 }
+                if (_alteredColumns.IsCreated) ScanAlteredColumns();
                 for (int i = 0; i < _chunks.Length; i++) meshBytes += (long)(_chunks[i].frontVertices + _chunks[i].backVertices) * VertexStructSize;
                 if (meshBytes > PeakMeshBytes) PeakMeshBytes = meshBytes;
             }
@@ -735,6 +745,149 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         {
             public NativeArray<int> Values;
             public void Execute() { for (int i = 0; i < Values.Length; i++) Values[i] = 0; }
+        }
+
+        // ---- Dig-anywhere support (all off by default: the Phase 0 bench and regression run exactly as before) ----
+
+        bool _renderOnlyEdited;
+        NativeArray<byte> _alteredColumns;
+
+        /// <summary>
+        /// When true a chunk's renderer is switched on only once a stroke has touched it (and off again on the next generation).
+        /// Used by the moon dig field: the full surface is still meshed (it is the walking collider), but untouched chunks never draw.
+        /// </summary>
+        public bool RenderOnlyEditedChunks
+        {
+            get => _renderOnlyEdited;
+            set { _renderOnlyEdited = value; RefreshRenderers(); }
+        }
+
+        bool _renderersHidden;
+        /// <summary>Switches every chunk renderer off (colliders stay). Used when a dig site is far from the player and the moon's own
+        /// surface is shown there instead. Off by default.</summary>
+        public bool RenderersHidden
+        {
+            get => _renderersHidden;
+            set { if (_renderersHidden == value) return; _renderersHidden = value; RefreshRenderers(); }
+        }
+
+        bool ShouldRender(Chunk c) => !_renderersHidden && (!_renderOnlyEdited || c.edited);
+
+        void RefreshRenderers()
+        {
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var r = _chunks[i].renderer;
+                if (r != null) { bool on = ShouldRender(_chunks[i]); if (r.enabled != on) r.enabled = on; }
+            }
+        }
+
+        /// <summary>Chunk renderers currently switched on (0 when the patch has no renderers).</summary>
+        public int EnabledRendererCount { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].renderer != null && _chunks[i].renderer.enabled) n++; return n; } }
+
+        /// <summary>When true the previous mesh of every swapped chunk is cleared right after the swap (about half the mesh memory;
+        /// the next remesh of that chunk allocates it again). Off by default.</summary>
+        public bool ReleaseBackMeshes { get; set; }
+
+        /// <summary>Chunks touched by a stroke since the last generation.</summary>
+        public int EditedChunkCount { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].edited) n++; return n; } }
+
+        /// <summary>
+        /// Starts tracking which voxel columns hold altered voxels (Digger alteration 2 and up: dug, filled, or holes).
+        /// Columns are (cells.x + 1) x (cells.z + 1), row-major iz * (cells.x + 1) + ix, 1 = altered. Rescanned for the chunks a batch
+        /// edited, at the moment that batch swaps in (all its jobs are complete then), so the column flags and the visible meshes change
+        /// on the same frame. Flags only ever turn on until the next generation.
+        /// </summary>
+        public void EnableAlteredColumnTracking()
+        {
+            if (_alteredColumns.IsCreated) return;
+            var cells = Config.CellCount;
+            _alteredColumns = new NativeArray<byte>((cells.x + 1) * (cells.z + 1), Allocator.Persistent);
+            for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].edited) _chunks[i].maskPending = true;
+            if (_state == State.Idle) ScanAlteredColumns();
+        }
+
+        public bool TracksAlteredColumns => _alteredColumns.IsCreated;
+        /// <summary>Column flags (see <see cref="EnableAlteredColumnTracking"/>); read on the main thread between ticks only.</summary>
+        public NativeArray<byte>.ReadOnly AlteredColumns => _alteredColumns.AsReadOnly();
+        /// <summary>Bumped whenever <see cref="AlteredColumns"/> changes.</summary>
+        public int AlteredColumnsVersion { get; private set; }
+        public int AlteredColumnCount { get; private set; }
+
+        void ResetEditTracking()
+        {
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var c = _chunks[i];
+                c.edited = false; c.maskPending = false;
+            }
+            RefreshRenderers();
+            if (_alteredColumns.IsCreated)
+            {
+                for (int i = 0; i < _alteredColumns.Length; i++) _alteredColumns[i] = 0;
+                AlteredColumnCount = 0;
+                AlteredColumnsVersion++;
+            }
+        }
+
+        void ScanAlteredColumns()
+        {
+            var cells = Config.CellCount;
+            int added = 0;
+            using (var count = new NativeArray<int>(1, Allocator.TempJob))
+            {
+                for (int i = 0; i < _chunks.Length; i++)
+                {
+                    var c = _chunks[i];
+                    if (!c.maskPending) continue;
+                    c.maskPending = false;
+                    c.modHandle.Complete();
+                    new AlteredColumnsJob
+                    {
+                        Voxels = c.voxels, SizeVox = SizeVox, Cells = Config.chunkCells, Origin = c.voxelOrigin,
+                        ColumnsX = cells.x + 1, ColumnsZ = cells.z + 1, Columns = _alteredColumns, Added = count
+                    }.Run();
+                }
+                added = count[0];
+            }
+            if (added > 0) { AlteredColumnCount += added; AlteredColumnsVersion++; }
+        }
+
+        [Unity.Burst.BurstCompile]
+        struct AlteredColumnsJob : IJob
+        {
+            [ReadOnly] public NativeArray<Voxel> Voxels;
+            public int SizeVox, Cells, ColumnsX, ColumnsZ;
+            public int3 Origin;
+            public NativeArray<byte> Columns;
+            public NativeArray<int> Added;
+
+            public void Execute()
+            {
+                int sv = SizeVox, sv2 = sv * sv, added = 0;
+                for (int x = 0; x <= Cells; x++)
+                {
+                    int gx = Origin.x + x;
+                    if (gx < 0 || gx >= ColumnsX) continue;
+                    for (int z = 0; z <= Cells; z++)
+                    {
+                        int gz = Origin.z + z;
+                        if (gz < 0 || gz >= ColumnsZ) continue;
+                        int idx = gz * ColumnsX + gx;
+                        if (Columns[idx] != 0) continue;
+                        for (int y = 0; y < sv; y++)
+                        {
+                            if (Voxels[x * sv2 + y * sv + z].Alteration >= Voxel.NearBelowSurface)
+                            {
+                                Columns[idx] = 1;
+                                added++;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Added[0] += added;
+            }
         }
 
         // ---- Queries for tests (off the stroke path) ----
@@ -907,6 +1060,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             _noInput.Dispose();
             _noAlphamaps.Dispose();
             if (_heightGrid.IsCreated) _heightGrid.Dispose();
+            if (_alteredColumns.IsCreated) _alteredColumns.Dispose();
         }
 
         static void DestroyObj(Object o)

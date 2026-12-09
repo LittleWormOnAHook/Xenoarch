@@ -132,6 +132,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 return new VoxelPatch(cfg, go.transform, null, withRenderers: false, objectFlags: HideFlags.HideAndDontSave,
                     createObject: nm => EditorUtility.CreateGameObjectWithHideFlags(nm, HideFlags.HideAndDontSave));
             };
+            reg.MakeRendered = cfg =>
+            {
+                var go = EditorUtility.CreateGameObjectWithHideFlags("[VoxelPatchRegress]", HideFlags.HideAndDontSave);
+                go.transform.position = new Vector3(5000f + 100f * n++, -2000f, 5000f);
+                made.Add(go);
+                return new VoxelPatch(cfg, go.transform, null, withRenderers: true, objectFlags: HideFlags.HideAndDontSave,
+                    createObject: nm => EditorUtility.CreateGameObjectWithHideFlags(nm, HideFlags.HideAndDontSave));
+            };
             reg.Release = pt => { var root = pt.Root.gameObject; pt.Dispose(); if (root != null) Object.DestroyImmediate(root); };
             string err = null;
             var clock = Stopwatch.StartNew();

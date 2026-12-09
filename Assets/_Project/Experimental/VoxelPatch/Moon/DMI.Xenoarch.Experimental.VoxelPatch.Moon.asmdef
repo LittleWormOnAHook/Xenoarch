@@ -3,6 +3,7 @@
     "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.Moon",
     "references": [
         "DMI.Xenoarch.Experimental.VoxelPatch",
+        "Digger.Core",
         "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
         "DMI.Xenoarch.Runtime",
         "DMI.Xenoarch.Planetary",

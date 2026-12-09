@@ -19,6 +19,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
     public sealed class VoxelPatchRegression
     {
         public Func<VoxelPatchConfig, VoxelPatch> Make;
+        /// <summary>Optional: same as <see cref="Make"/> but with chunk renderers (for the dig-anywhere renderer gate). Null = that check is skipped.</summary>
+        public Func<VoxelPatchConfig, VoxelPatch> MakeRendered;
         public Action<VoxelPatch> Release;
 
         public readonly List<string> Lines = new List<string>();
@@ -70,6 +72,111 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             HeadShapes();
             DigRate();
             MoonSeating();
+            DigAnywhere();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 9. Dig-anywhere (step 1). A dig site is a 32 x 32 x 16 m patch whose outer 8 m chunk ring is collider-only (edge wall 8 m).
+        //    Checks: preparation is invisible (no renderer on, no mask cell) yet the whole footprint has collision; a stroke switches on
+        //    only the chunks it touched and marks only the columns it altered; the options never change the voxels (same hash as a plain
+        //    patch); back meshes are released; regenerating clears everything; plus the site-placement, mask-cell and cutout maths.
+        // ---------------------------------------------------------------------------------------------------------------
+        void DigAnywhere()
+        {
+            var cfg = Flat(1.5f, 8f);
+            cfg.meshBuffers = 2;
+            var a = (MakeRendered ?? Make)(cfg);
+            var b = Make(Flat(1.5f, 8f));
+            try
+            {
+                a.RenderOnlyEditedChunks = true;
+                a.ReleaseBackMeshes = true;
+                a.EnableAlteredColumnTracking();
+                a.BeginGenerate(); Pump(a);
+                b.BeginGenerate(); Pump(b);
+                bool rendered = MakeRendered != null;
+                if (!rendered) Info("dig-anywhere: no rendered-patch factory supplied, renderer checks use the collider-only patch");
+                Check(a.EnabledRendererCount == 0 && a.AlteredColumnCount == 0 && a.EditedChunkCount == 0,
+                    $"dig-anywhere: after generation nothing renders and nothing is masked (renderers on {a.EnabledRendererCount}, altered columns {a.AlteredColumnCount}, edited chunks {a.EditedChunkCount})");
+                var rng = new System.Random(91);
+                int missing = 0, ringMissing = 0;
+                for (int i = 0; i < 200; i++)
+                {
+                    float x = 0.3f + (float)rng.NextDouble() * 31.4f, z = 0.3f + (float)rng.NextDouble() * 31.4f;
+                    if (float.IsNaN(GroundAt(a, x, z))) { missing++; if (x < 8f || x > 24f || z < 8f || z > 24f) ringMissing++; }
+                }
+                Check(missing == 0, $"dig-anywhere: the whole footprint has voxel collision before any stroke, including the collider-only ring (200 random columns, {missing} without collider, {ringMissing} of them in the ring)");
+                var m0 = a.Memory();
+                Check(m0.backMeshBytes == 0 && m0.frontMeshBytes > 0, $"dig-anywhere: back meshes released after the swap (back {m0.backMeshBytes} B, front {m0.frontMeshBytes} B)");
+
+                var c = new Vector3(15.1f, cfg.baseHeight + 0.2f, 16.9f);
+                a.Dig(c, 1f); b.Dig(c, 1f);
+                Pump(a); Pump(b);
+                ulong ha = a.ComputeVoxelHash(), hb = b.ComputeVoxelHash();
+                Check(ha == hb, $"dig-anywhere: the options do not change the voxels (hash {ha:X16} vs plain patch {hb:X16})");
+                int edited = a.EditedChunkCount, on = a.EnabledRendererCount;
+                Check(edited >= 1 && edited <= 8 && (!rendered || on == edited),
+                    $"dig-anywhere: one 1 m dig touched {edited} chunk(s); renderers on {(rendered ? on.ToString() : "n/a")} (must equal the touched chunks)");
+                var cells = cfg.CellCount;
+                var cols = a.AlteredColumns;
+                int cx = cells.x + 1;
+                int centreCol = Mathf.RoundToInt(c.z / cfg.voxelSize) * cx + Mathf.RoundToInt(c.x / cfg.voxelSize);
+                int far = 0, flagged = 0;
+                for (int iz = 0; iz <= cells.z; iz++)
+                for (int ix = 0; ix <= cells.x; ix++)
+                {
+                    if (cols[iz * cx + ix] == 0) continue;
+                    flagged++;
+                    float dx = ix * cfg.voxelSize - c.x, dz = iz * cfg.voxelSize - c.z;
+                    if (Mathf.Sqrt(dx * dx + dz * dz) > 1f + 3f * cfg.voxelSize) far++;
+                }
+                Check(cols[centreCol] != 0 && flagged > 20 && far == 0 && flagged == a.AlteredColumnCount,
+                    $"dig-anywhere: altered columns follow the stroke ({flagged} flagged, centre {(cols[centreCol] != 0 ? "flagged" : "NOT flagged")}, {far} more than r + 0.75 m from the centre)");
+                var cellBuf = new byte[cells.x * cells.z];
+                int marked = VoxelPatchDigLayout.ColumnsToCells(cols, cells.x, cells.z, cellBuf);
+                Check(marked >= flagged / 2 && marked <= flagged * 4, $"dig-anywhere: {marked} mask cells from {flagged} altered columns");
+                var m1 = a.Memory();
+                Check(m1.backMeshBytes == 0, $"dig-anywhere: back meshes still released after an edit (back {m1.backMeshBytes} B)");
+                float g = GroundAt(a, c.x, c.z);
+                Check(!float.IsNaN(g) && g < cfg.baseHeight - 0.4f, $"dig-anywhere: the pit is dug (collider at the centre {F(g)} m, ground {F(cfg.baseHeight)} m)");
+
+                var ring = new VoxelEdit { center = new Vector3(7f, cfg.baseHeight, 16f), radius = 1f, intensity = 1f, action = ActionType.Dig };
+                var edge = new VoxelEdit { center = new Vector3(9f, cfg.baseHeight, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Dig };
+                var rr = a.Guard(ref ring); var re = a.Guard(ref edge);
+                Check(rr == EditResult.Rejected && re == EditResult.Clipped && edge.radius <= 1.01f,
+                    $"dig-anywhere: strokes cannot reach the collider-only ring (dig in the ring {rr}; 1 m inside the edge clipped to r {F(edge.radius)} m)");
+
+                a.BeginGenerate(); Pump(a);
+                Check(a.EnabledRendererCount == 0 && a.AlteredColumnCount == 0 && a.EditedChunkCount == 0,
+                    $"dig-anywhere: regenerating clears renderers, mask and edit flags ({a.EnabledRendererCount}, {a.AlteredColumnCount}, {a.EditedChunkCount})");
+                a.RenderersHidden = true;
+                a.Dig(c, 1f); Pump(a);
+                Check(a.EnabledRendererCount == 0 && a.AlteredColumnCount > 0, $"dig-anywhere: a hidden (far) site still edits and masks but draws nothing (renderers on {a.EnabledRendererCount}, altered columns {a.AlteredColumnCount})");
+                a.RenderersHidden = false;
+                Check(!rendered || a.EnabledRendererCount == a.EditedChunkCount, $"dig-anywhere: un-hiding brings back exactly the touched chunks ({a.EnabledRendererCount} of {a.EditedChunkCount})");
+            }
+            finally { Release(a); Release(b); }
+
+            // Site placement next to existing sites (32 m squares, 0.5 m gap, the stroke may move at most 6.5 m off the new centre).
+            var offs = new Vector2[4];
+            offs[0] = new Vector2(60f, 3f);
+            bool ok0 = VoxelPatchDigLayout.ResolveCentre(offs, 1, 32f, 0.5f, 6.5f, out var s0);
+            offs[0] = new Vector2(28f, 5f);
+            bool ok1 = VoxelPatchDigLayout.ResolveCentre(offs, 1, 32f, 0.5f, 6.5f, out var s1);
+            offs[0] = new Vector2(20f, 2f);
+            bool ok2 = VoxelPatchDigLayout.ResolveCentre(offs, 1, 32f, 0.5f, 6.5f, out _);
+            offs[0] = new Vector2(30f, 0f); offs[1] = new Vector2(-40f, 0f);
+            bool ok3 = VoxelPatchDigLayout.ResolveCentre(offs, 2, 32f, 0.5f, 6.5f, out var s3);
+            Check(ok0 && s0 == Vector2.zero && ok1 && Mathf.Abs(s1.x - 4.5f) < 1e-3f && s1.y == 0f && !ok2 && ok3 && Mathf.Abs(30f + s3.x) >= 32.5f - 1e-3f,
+                $"dig-anywhere: site placement (60 m away no shift; 28 m away shifted {F(s1.x)} m; 20 m away refused {!ok2}; squeezed between two sites shift {F(s3.x)}, {F(s3.y)})");
+            var colsT = new byte[5 * 5];
+            colsT[2 * 5 + 2] = 1;
+            var cellsT = new byte[4 * 4];
+            int mk = VoxelPatchDigLayout.ColumnsToCells(colsT, 4, 4, cellsT);
+            Check(mk == 4 && cellsT[1 * 4 + 1] == 255 && cellsT[1 * 4 + 2] == 255 && cellsT[2 * 4 + 1] == 255 && cellsT[2 * 4 + 2] == 255 && cellsT[0] == 0,
+                $"dig-anywhere: one altered column marks the 4 cells around it ({mk})");
+            float cut = VoxelPatchDigLayout.CutoutRadius(8f, 0.5f);
+            Check(cut > 8f * 1.4142f && cut + 1f < 16f, $"dig-anywhere: planet collision cutout r {F(cut)} m covers the 16 m diggable square, and with the 1 m cell drop ({F(cut + 1f)} m) stays inside the 16 m collider ring");
         }
 
         // ---------------------------------------------------------------------------------------------------------------
