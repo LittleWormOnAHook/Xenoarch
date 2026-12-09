@@ -125,6 +125,45 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return st;
         }
 
+        /// <summary>
+        /// LOD hold (9 Dec 2026): depth of the deepest shown SGT triangle over each probe direction (landscape-local unit vectors), for the
+        /// settle test before seeding. <paramref name="hash"/> changes whenever any probe's covering depth changes. Reads SGT's public visual
+        /// list only; nothing in SGT is changed.
+        /// </summary>
+        public static void DepthOver(SgtSphereLandscape land, double3 centreDir, double footprintRadius, double3[] probes,
+            out int minDepth, out int maxDepth, out int uncovered, out int hash, out int shownTriangles)
+        {
+            minDepth = int.MaxValue; maxDepth = int.MinValue; uncovered = 0; hash = 17; shownTriangles = 0;
+            if (land == null || land.visuals == null || probes == null) { uncovered = probes != null ? probes.Length : 0; minDepth = maxDepth = 0; return; }
+            double R = math.max(1.0, land.Radius);
+            double ang = footprintRadius / R * 1.5 + 1e-6;
+            var tris = new List<Tri>(64);
+            foreach (var kv in land.visuals)
+            {
+                var v = kv.Value;
+                if (v == null || v.Batch == null) continue;
+                shownTriangles++;
+                double3 a = math.normalize((double3)v.PositionA), b = math.normalize((double3)v.PositionB), c = math.normalize((double3)v.PositionC);
+                var mid = math.normalize(a + b + c);
+                double cr = math.min(math.dot(mid, a), math.min(math.dot(mid, b), math.dot(mid, c)));
+                double triAng = math.acos(math.clamp(cr, -1.0, 1.0));
+                double d = math.acos(math.clamp(math.dot(mid, centreDir), -1.0, 1.0));
+                if (d > triAng + ang) continue;
+                tris.Add(new Tri { a = (double3)v.PositionA, b = (double3)v.PositionB, c = (double3)v.PositionC, depth = v.Depth });
+            }
+            tris.Sort((x, y) => y.depth.CompareTo(x.depth));
+            for (int i = 0; i < probes.Length; i++)
+            {
+                int dep = -1;
+                for (int t = 0; t < tris.Count; t++)
+                    if (VoxelPatchRenderedSurface.Contains(tris[t].a, tris[t].b, tris[t].c, probes[i])) { dep = tris[t].depth; break; }
+                hash = hash * 31 + dep + 1;
+                if (dep < 0) { uncovered++; continue; }
+                minDepth = math.min(minDepth, dep); maxDepth = math.max(maxDepth, dep);
+            }
+            if (minDepth == int.MaxValue) minDepth = maxDepth = 0;
+        }
+
         static void Sample(Tri t, VoxelPatchRenderedSurface layout, SgtPlanetHeightSource heights, int nv)
         {
             t.sampled = true;

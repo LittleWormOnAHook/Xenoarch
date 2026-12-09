@@ -14,7 +14,9 @@ using UnityEngine;
 namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 {
     /// <summary>
-    /// Short automated Play check of the dig-anywhere ground safety and pit edges (Anthony asked for it, 9 Dec 2026, 3:59 PM).
+    /// Short automated Play check of the dig-anywhere ground safety and pit edges (Anthony asked for it, 9 Dec 2026, 3:59 PM; fix3 shots 5:24 PM:
+    /// before/after-dig pairs from identical poses, a magenta hole-check frame per shot, body-shadow-off grazing shot, shot 01 repeats with the
+    /// pit shader warm-up state).
     /// Editor only, experimental only: nothing here is in a build and no production or feature code is touched (the dig field is driven
     /// through reflection: it creates the pit exactly as a first stroke does). It only runs when Temp/xenoarch_moonplay.flag exists, which
     /// VoxelPatchMoonPlayTestTool writes just before it enters Play on a clean VoxelPatch_TonysMoon scene.
@@ -225,10 +227,41 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Note($"player stands at {p0:0.00}, grounded {_cc.isGrounded}, ground probe {(FirstPersonController.ExternalGround != null ? "installed" : "NOT installed")}");
             yield return WaitLoadingGone("before digging");
 
-            // ---- 2. one pit 4 m ahead
-            _step = "2 pit";
+            // ---- pit spot, sun, fixed camera poses (fix3, 9 Dec 2026 5:24 PM: matched before/after pairs from identical poses)
             if (!GroundHit(p0 + fwd * 4f + Vector3.up * 6f, 14f, out var hit)) { Step("2 free-dig one pit", false, "no ground found 4 m ahead"); yield break; }
             _pitC = hit.point; _havePit = true;
+            string dir = Path.GetFullPath("_AgentBackups/diganywhere_rimshots_fix3_20261209");
+            Directory.CreateDirectory(dir);
+            _camLocalPos = _cam.transform.localPosition; _camLocalRot = _cam.transform.localRotation;
+            // Sun: horizontal direction the sunlight travels. The rim on the side the sun comes from shades the pit (shadowed rim);
+            // the opposite rim is lit.
+            Light sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude)) if (l.type == LightType.Directional && l.shadows != LightShadows.None) { sun = l; break; }
+            Vector3 sunTravel = sun != null ? Flat(sun.transform.forward) : fwd;
+            Vector3 sunSide = -sunTravel;          // rim on this side of the pit is the shadowed one
+            Vector3 litSide = sunTravel;
+            Vector3 sunPerp = Vector3.Cross(Vector3.up, sunSide);
+            Note($"sun {(sun != null ? sun.name : "not found, using player forward")}: light travels horizontally {sunTravel:0.00}, elevation {(sun != null ? -Mathf.Asin(Mathf.Clamp(sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f):0} deg");
+            // Player-eye pose: the player's own head camera where he stands, aimed at the pit (shots 01, 08, 09, 10 and B2 all use it).
+            Vector3 eyePos = _cam.transform.position;
+            Quaternion eyeRot = Quaternion.LookRotation(_pitC - eyePos, Vector3.up);
+            // Grazing pose (like shot 04): low camera on the shadowed side, 3 m out, looking across the rim. Computed once on the plain moon.
+            Vector3 gXZ = _pitC + sunSide * 3.0f; float gy = gXZ.y;
+            if (GroundHit(new Vector3(gXZ.x, gXZ.y + 8f, gXZ.z), 20f, out var gh)) gy = gh.point.y;
+            Vector3 grazePos = new Vector3(gXZ.x, gy + 0.45f, gXZ.z);
+            Quaternion grazeRot = Quaternion.LookRotation(_pitC + sunSide * 0.8f - grazePos, Vector3.up);
+            Note($"poses: player eye {eyePos:0.00}, grazing {grazePos:0.00}; player body at {_rig.Root.position:0.00}");
+
+            // ---- before the dig: the same two views on the plain moon
+            _step = "before-dig shots";
+            yield return CaptureAt(dir, "B1_before_dig_grazing_rim", grazePos, grazeRot);
+            yield return CaptureAt(dir, "B2_before_dig_player_eye", eyePos, eyeRot);
+            _camOverride = false;
+            _cam.transform.localPosition = _camLocalPos; _cam.transform.localRotation = _camLocalRot;
+            yield return null;
+
+            // ---- 2. one pit 4 m ahead
+            _step = "2 pit";
             var create = typeof(VoxelPatchMoonDigField).GetMethod("TryCreateSite", All);
             bool created = (bool)create.Invoke(_dig, new object[] { hit.point });
             if (!created) { Step("2 free-dig one pit", false, "TryCreateSite refused: " + DigField<string>("_msg")); yield break; }
@@ -271,27 +304,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // ---- 3. screenshots (quick rim check, Anthony 9 Dec 2026 4:29 PM: walks and far teleport skipped this time)
             _step = "3 screenshots";
             yield return WaitLoadingGone("before the screenshots");
-            string dir = Path.GetFullPath("_AgentBackups/diganywhere_rimshots_fix2_20261209");
-            Directory.CreateDirectory(dir);
-            _camLocalPos = _cam.transform.localPosition; _camLocalRot = _cam.transform.localRotation;
 
             RingDiagnostics(right, fwd);
 
-            // Sun: horizontal direction the sunlight travels. The rim on the side the sun comes from shades the pit (shadowed rim);
-            // the opposite rim is lit.
-            Light sun = RenderSettings.sun;
-            if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude)) if (l.type == LightType.Directional && l.shadows != LightShadows.None) { sun = l; break; }
-            Vector3 sunTravel = sun != null ? Flat(sun.transform.forward) : fwd;
-            Vector3 sunSide = -sunTravel;          // rim on this side of the pit is the shadowed one
-            Vector3 litSide = sunTravel;
-            Vector3 sunPerp = Vector3.Cross(Vector3.up, sunSide);
-            Note($"sun {(sun != null ? sun.name : "not found, using player forward")}: light travels horizontally {sunTravel:0.00}, elevation {(sun != null ? -Mathf.Asin(Mathf.Clamp(sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f):0} deg");
-
-            // player-eye view: the player's own camera, aimed at the pit
-            _camPos = _cam.transform.position;
-            _camRot = Quaternion.LookRotation(_pitC - _camPos, Vector3.up);
-            _camOverride = true;
-            yield return Capture(dir, "01_player_eye_pit");
+            // after the dig: the same two poses as B1 / B2
+            yield return CaptureAt(dir, "A1_after_dig_grazing_rim", grazePos, grazeRot);
+            yield return CaptureAt(dir, "01_player_eye_pit", eyePos, eyeRot);
+            WashState("right after the dig (shot 01)");
 
             const float RimDist = 1.4f;      // rim is about 1.0-1.5 m from the pit centre
             Vector3 shadowRim = _pitC + sunSide * RimDist;
@@ -299,17 +318,21 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // close-ups: camera 1.6 m outside the rim, 1.0 m above the ground, looking at the rim
             yield return Shot(dir, "02_shadowed_rim_close_a", _pitC + sunSide * (RimDist + 1.6f), 1.0f, shadowRim);
             yield return Shot(dir, "03_lit_rim_close_a", _pitC + litSide * (RimDist + 1.6f), 1.0f, litRim);
-            // grazing: low camera on the shadowed side, 3 m out, looking across the rim
-            yield return Shot(dir, "04_grazing_low_shadowed_side", _pitC + sunSide * 3.0f, 0.45f, _pitC + sunSide * 0.8f);
+            // grazing: low camera on the shadowed side, 3 m out, looking across the rim (same pose as A1), then with the player body's shadow off
+            yield return CaptureAt(dir, "04_grazing_low_shadowed_side", grazePos, grazeRot);
+            var shadowsOff = BodyShadowsOff();
+            yield return null;
+            yield return CaptureAt(dir, "04b_grazing_body_shadow_off", grazePos, grazeRot);
+            RestoreShadows(shadowsOff);
+            Note($"04b: {shadowsOff.Count} player renderers had shadow casting turned off for that shot, restored after");
 
             // gap debug tint
             var tintField = typeof(VoxelPatchMoonDigField).GetField("debugGapTint", All);
             tintField.SetValue(_dig, true);
             yield return null;
             yield return Shot(dir, "05_shadowed_rim_close_gap_tint_on", _pitC + sunSide * (RimDist + 1.6f), 1.0f, shadowRim);
-            // wide gap-tint view from the player eye
-            _camPos = _cam.transform.position; _camRot = Quaternion.LookRotation(_pitC - _camPos, Vector3.up);
-            yield return Capture(dir, "08_player_eye_gap_tint_on");
+            // wide gap-tint view from the player eye (the real player-eye pose; the 4:51 PM run reused shot 02's camera here)
+            yield return CaptureAt(dir, "08_player_eye_gap_tint_on", eyePos, eyeRot);
             tintField.SetValue(_dig, false);
             yield return null;
             Note($"debug gap tint set back to {(bool)tintField.GetValue(_dig)}");
@@ -318,9 +341,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             yield return Shot(dir, "06_shadowed_rim_close_b_shifted", _pitC + sunSide * (RimDist + 1.35f) + sunPerp * 0.45f, 1.1f, shadowRim);
             yield return Shot(dir, "07_lit_rim_close_b_shifted", _pitC + litSide * (RimDist + 1.35f) + sunPerp * 0.45f, 1.1f, litRim);
 
+            // shot 01 repeated at the end of the run and again about 10 s later (wash check)
+            yield return CaptureAt(dir, "09_player_eye_end", eyePos, eyeRot);
+            WashState("end of the run (shot 09)");
+            yield return new WaitForSeconds(10f);
+            yield return CaptureAt(dir, "10_player_eye_end_plus_10s", eyePos, eyeRot);
+            WashState("10 s later (shot 10)");
+
             _camOverride = false;
             _cam.transform.localPosition = _camLocalPos; _cam.transform.localRotation = _camLocalRot;
-            Step("3 screenshots", _shots.Count >= 8 && !_shots.Exists(s => s.Contains("FAILED") || s.Contains("LOADING SCREEN")), $"{_shots.Count} captured to {dir}");
+            Step("3 screenshots", _shots.Count >= 14 && !_shots.Exists(s => s.Contains("FAILED") || s.Contains("LOADING SCREEN")), $"{_shots.Count} captured to {dir}");
             Note("walks and far teleport skipped (quick rim screenshot run)");
         }
 
@@ -420,10 +450,127 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             float orangePct = 100f * orange / cnt;
             File.WriteAllBytes(path, tex.EncodeToPNG());
-            _shots.Add($"{path} ({tex.width}x{tex.height}, mean luminance {(sum / (float)cnt):0.0}/255, {100f * dark / cnt:0}% near-black, {orangePct:0.0}% orange-planet pixels, " +
-                       $"{100f * magenta / cnt:0.00}% magenta pixels, camera {_camPos:0.00}, SceneLoader busy {DMI.Xenoarch.Scenes.SceneLoader.Busy})" +
-                       (orangePct > 8f ? " LOADING SCREEN?" : ""));
+            int w = tex.width, h = tex.height;
             Destroy(tex);
+            yield return null;   // render the hole-check frame outside the end-of-frame capture (same pose, re-applied in LateUpdate)
+            string holes = HoleCheck(dir, name, w, h);
+            _shots.Add($"{path} ({w}x{h}, mean luminance {(sum / (float)cnt):0.0}/255, {100f * dark / cnt:0}% near-black, {orangePct:0.0}% orange-planet pixels, " +
+                       $"{100f * magenta / cnt:0.00}% magenta pixels, camera {_camPos:0.00}, SceneLoader busy {DMI.Xenoarch.Scenes.SceneLoader.Busy}, " +
+                       $"pit shader ready {(_dig != null && _dig.PitShaderReady)}) HOLE CHECK: {holes}" +
+                       (orangePct > 8f ? " LOADING SCREEN?" : ""));
+        }
+
+        IEnumerator CaptureAt(string dir, string name, Vector3 pos, Quaternion rot)
+        {
+            _camPos = pos; _camRot = rot; _camOverride = true;
+            yield return Capture(dir, name);
+        }
+
+        // Hole check (fix3, 9 Dec 2026): the same camera pose rendered again with only the moon and pit layers, no HUD, no shadows, no post,
+        // on a pure magenta clear. Any magenta below the horizon is a pixel where neither the moon nor the voxel ground drew: a real hole.
+        // Saved next to the shot as <name>_holecheck.png. Above-horizon pixels are sky and are not counted.
+        Camera _holeCam; RenderTexture _holeRt; Texture2D _holeTex; int _holeMask = -1; string _holeMaskNote;
+        string HoleCheck(string dir, string name, int w, int h)
+        {
+            try
+            {
+                if (_holeMask < 0)
+                {
+                    int mask = 0; var names = new SortedSet<string>();
+                    foreach (var r in _site.Landscape.GetComponentsInChildren<Renderer>(true)) { mask |= 1 << r.gameObject.layer; names.Add(LayerMask.LayerToName(r.gameObject.layer)); }
+                    mask |= 1 << _dig.gameObject.layer; names.Add(LayerMask.LayerToName(_dig.gameObject.layer));
+                    _holeMask = mask; _holeMaskNote = string.Join("+", names);
+                }
+                if (_holeCam == null)
+                {
+                    var go = new GameObject("VoxelPatch hole-check camera (harness)") { hideFlags = HideFlags.DontSave };
+                    _holeCam = go.AddComponent<Camera>();
+                    _holeCam.enabled = false;
+                }
+                if (_holeRt == null || _holeRt.width != w || _holeRt.height != h)
+                {
+                    if (_holeRt != null) _holeRt.Release();
+                    _holeRt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "hole check", antiAliasing = 1 };
+                    _holeTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                }
+                _holeCam.CopyFrom(_cam);
+                _holeCam.cullingMask = _holeMask;
+                _holeCam.clearFlags = CameraClearFlags.SolidColor;
+                _holeCam.backgroundColor = new Color(1f, 0f, 1f, 1f);
+                _holeCam.allowHDR = false; _holeCam.allowMSAA = false;
+                _holeCam.targetTexture = _holeRt;
+                var urp = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+                if (urp != null)
+                {
+                    var d = _holeCam.GetComponent(urp) ?? _holeCam.gameObject.AddComponent(urp);
+                    urp.GetProperty("renderShadows")?.SetValue(d, false);
+                    urp.GetProperty("renderPostProcessing")?.SetValue(d, false);
+                }
+                _holeCam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = _holeRt;
+                _holeTex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                _holeTex.Apply(false);
+                RenderTexture.active = prev;
+                _holeCam.targetTexture = null;
+                File.WriteAllBytes(Path.Combine(dir, name + "_holecheck.png"), _holeTex.EncodeToPNG());
+                // Analytic view rays (pinhole): below the horizon = pointing below the camera's local horizontal (moon radial up).
+                var px = _holeTex.GetPixels32();
+                var t = _holeCam.transform;
+                Vector3 up = (t.position - _site.Landscape.transform.position).normalized;
+                float tanY = Mathf.Tan(_holeCam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanX = tanY * _holeCam.aspect;
+                int below = 0, holes = 0, minX = w, maxX = -1, minY = h, maxY = -1;
+                for (int y = 0; y < h; y += 2)
+                for (int x = 0; x < w; x += 2)
+                {
+                    var dirv = t.forward + t.right * ((2f * (x + 0.5f) / w - 1f) * tanX) + t.up * ((2f * (y + 0.5f) / h - 1f) * tanY);
+                    if (Vector3.Dot(dirv.normalized, up) > -0.01f) continue;
+                    below++;
+                    var c = px[y * w + x];
+                    if (c.r > 200 && c.b > 200 && c.g < 60)
+                    {
+                        holes++;
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                    }
+                }
+                string where = holes > 0 ? $", hole pixels within x {minX}-{maxX}, y {h - 1 - maxY}-{h - 1 - minY} (top-left origin)" : "";
+                return $"{(below > 0 ? 100.0 * holes / below : 0):0.000}% magenta below the horizon ({holes} of {below} sampled pixels{where}; layers {_holeMaskNote})";
+            }
+            catch (Exception e) { return "hole check failed: " + e.GetType().Name + " " + e.Message; }
+        }
+
+        List<KeyValuePair<Renderer, UnityEngine.Rendering.ShadowCastingMode>> BodyShadowsOff()
+        {
+            var list = new List<KeyValuePair<Renderer, UnityEngine.Rendering.ShadowCastingMode>>();
+            if (_rig == null || _rig.Root == null) return list;
+            foreach (var r in _rig.Root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) continue;
+                list.Add(new KeyValuePair<Renderer, UnityEngine.Rendering.ShadowCastingMode>(r, r.shadowCastingMode));
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            return list;
+        }
+
+        static void RestoreShadows(List<KeyValuePair<Renderer, UnityEngine.Rendering.ShadowCastingMode>> list)
+        {
+            foreach (var kv in list) if (kv.Key != null) kv.Key.shadowCastingMode = kv.Value;
+        }
+
+        // Cyan wash check: pit shader warm-up state, the site's first draw time, the compiler state and the mask, logged with each shot-01 repeat.
+        void WashState(string when)
+        {
+            try
+            {
+                float firstShown = _pit != null ? Fld<float>(_pit, "firstShownAt") : -1f;
+                var bd = _pit != null ? Fld<GameObject>(_pit, "backdrop") : null;
+                Note($"WASH STATE {when}: pit shader {_dig.PitWarmNote} (warm-up started {_dig.PitWarmStartedAt:0.0} s, ready {_dig.PitShaderReady}); " +
+                     $"site first drawn at {(firstShown >= 0f ? firstShown.ToString("0.0", Inv) + " s" : "not yet")}; shader compiler busy {UnityEditor.ShaderUtil.anythingCompiling}; " +
+                     $"mask slots on {Shader.GetGlobalVector("_VX_DigMaskSlotOn")}; gap sheet active {(bd != null && bd.activeSelf)}; " +
+                     $"moon shown triangles {(_site.Landscape.visuals != null ? _site.Landscape.visuals.Count : -1)}, observers {_site.Landscape.Observers.Count}; now {Time.realtimeSinceStartup:0.0} s (realtime since startup)");
+            }
+            catch (Exception e) { Note("wash state unavailable: " + e.Message); }
         }
         // ---------------------------------------------------------------------------------------------- report
         void Finish()

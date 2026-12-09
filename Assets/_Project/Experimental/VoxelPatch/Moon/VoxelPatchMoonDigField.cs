@@ -81,9 +81,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Where the moon still draws, the voxel ground is drawn this far (m) under it (visual only, colliders unchanged).")]
         [Range(0f, 0.2f)] public float rimTuckMeters = 0.04f;
         [Tooltip("Outside the moon's cut the voxel ground sinks this far (m) under the moon over `rimHideRampCells`, so the overlap strip stays hidden even where the drawn moon (an SGT LOD mesh) sits well away from the height the site was seeded from. Visual only.")]
-        [Range(0f, 2f)] public float rimHideMeters = 1.0f;
-        [Tooltip("Cells (0.25 m) over which the hide sink grows, counted from the moon's always-drawn edge.")]
+        [Range(0f, 2f)] public float rimHideMeters = 0.12f;
+        [Tooltip("Cells (0.25 m) over which the hide sink grows, counted from the end of the margin below.")]
         [Range(0.5f, 4f)] public float rimHideRampCells = 1.5f;
+        [Tooltip("Tear fix (9 Dec 2026): the hide sink starts only this many cells past the moon's always-drawn edge; up to there the voxel ground stays at the tuck just under the moon, so no see-through slot can open under the moon's edge.")]
+        [Range(0f, 3f)] public float rimHideMarginCells = 1f;
         [Tooltip("Extra drop (m) over the last drawn cell of the voxel ground: a skirt tucked under the moon.")]
         [Range(0f, 0.5f)] public float rimSkirtMeters = 0.15f;
         [Tooltip("Size (screen pixels) of one dither cell of the moon clip edge: 1 = pixel fine (interleaved gradient noise in screen space). Only the colour passes dither.")]
@@ -94,6 +96,29 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         public bool seedFromRenderedMoon = true;
         [Tooltip("Shade the pit ground with the moon surface's own close-up detail (same textures, frame and fade).")]
         public bool pitMoonDetail = true;
+
+        [Header("LOD hold (lip fix, Anthony 9 Dec 2026 5:24 PM)")]
+        [Tooltip("Keep the moon's drawn mesh at full detail around each live pit (extra SGT observers), and seed a new site only after that mesh has settled.")]
+        public bool holdLodAtPits = true;
+        [Tooltip("Observers per pit: one at the centre and four at (+-spacing, +-spacing) m in the pit's tangent plane.")]
+        [Range(0f, 10f)] public float lodObserverSpacingMeters = 6f;
+        [Tooltip("Observer height above the ground (m).")]
+        [Range(0.2f, 5f)] public float lodObserverHeightMeters = 1f;
+        [Tooltip("Probes within this radius (m) of the dig spot must keep the same drawn LOD depth this long before seeding.")]
+        [Range(1f, 10f)] public float lodSettleProbeRadius = 4f;
+        public float lodSettleHoldSeconds = 0.5f;
+        [Tooltip("If the finest depth is never reached near the spot, seed once nothing changed for this long.")]
+        public float lodSettleFallbackSeconds = 2f;
+        [Tooltip("Seed anyway after this long (with a warning).")]
+        public float lodSettleMaxWaitSeconds = 6f;
+
+        [Header("Pit shader warm-up (cyan wash fix, 9 Dec 2026)")]
+        [Tooltip("From load, draw the pit material once per frame on a tiny hidden quad in front of the camera (scene lighting) until its shader has compiled, and keep pits hidden (moon intact) until then. The Editor draws a flat cyan, unclipped placeholder while a shader variant compiles asynchronously.")]
+        public bool warmPitShader = true;
+        [Tooltip("If the shader compiler is still busy (other shaders) this long after the pit passes report compiled, treat the pit shader as ready.")]
+        public float pitShaderBusyGraceSeconds = 10f;
+        [Tooltip("Hard cap (s): pits show after this even if the compiler is still busy (warning).")]
+        public float pitShaderWaitCapSeconds = 30f;
 
         [Header("Ground safety outside pits (stands in for the game's landed frame)")]
         [Tooltip("Install a per-move ground probe on the moon's rolling collision (FirstPersonController.ExternalGround), as the game's landed frame does.")]
@@ -134,11 +159,38 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public string seedNote = "";
             public bool hidden;
             public GameObject backdrop;   // debug gap tint: magenta unlit sheet under the pit
+            public readonly List<Transform> lodObservers = new List<Transform>();   // LOD hold: SGT observers at this pit
+            public bool renderHidden;
+            public float firstShownAt = -1f;
             public float removeAt, relief;
             public double prepareMs;
         }
 
         readonly List<DigSite> _sites = new List<DigSite>(MaxSlots);
+
+        // LOD hold: a dig spot waits here (observers placed) until the drawn moon over it has settled, then the site is created and seeded.
+        sealed class PendingSite
+        {
+            public Vector3 hit;
+            public readonly List<Transform> observers = new List<Transform>();
+            public VoxelPatchLodSettle settle;
+            public double3[] probes;
+            public double3 centreDir;
+            public int shownBefore, minDepth, maxDepth, uncovered, maxPossible;
+        }
+        PendingSite _pending;
+        VoxelPatchMoonLodHold _lodHold;
+        readonly List<Transform> _holdList = new List<Transform>(16);
+        string _settleNote = "";
+        public string LastSettleNote { get; private set; } = "";
+        public bool SitePending => _pending != null;
+
+        // Pit shader warm-up state.
+        GameObject _warmQuad; float _warmStart = -1f, _passesCompiledAt = -1f; int _warmFrames; bool _pitShaderReady;
+        public bool PitShaderReady => _pitShaderReady;
+        public float PitWarmStartedAt => _warmStart;
+        public float PitShaderReadyAt { get; private set; } = -1f;
+        public string PitWarmNote { get; private set; } = "not started";
         readonly float[] _fieldA = new float[Cells * Cells], _fieldB = new float[Cells * Cells];
         readonly bool[] _fieldMember = new bool[Cells * Cells];
         int _nextId = 1;
@@ -200,6 +252,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (site == null) site = FindAnyObjectByType<VoxelPatchMoonSite>();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);   // nothing clipped until a pit exists
             Shader.SetGlobalVector(IdVxmFade, Vector4.zero);  // no moon detail on the pit shader until the moon material is read
+            Shader.SetGlobalTexture(IdAtlas, Texture2D.blackTexture);   // valid neutral mask from the first frame (black = far outside every pit)
             PushRimGlobals();
         }
 
@@ -207,7 +260,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             Shader.SetGlobalVector(IdRim, new Vector4(rimErodeCells, Mathf.Max(0.1f, rimBandCells), Mathf.Max(1f, rimShowDilateCells), VoxelPatchDigLayout.RimFieldRangeCells));
             Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(1, rimDitherPixels), 0f));
-            Shader.SetGlobalVector(IdRim3, new Vector4(rimHideMeters, Mathf.Max(0.5f, rimHideRampCells), 0f, 0f));
+            Shader.SetGlobalVector(IdRim3, new Vector4(rimHideMeters, Mathf.Max(0.5f, rimHideRampCells), Mathf.Max(0f, rimHideMarginCells), 0f));
         }
 
         void Init()
@@ -237,6 +290,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (site == null || !site.Ready) return;
             if (!_init) Init();
             PushRimGlobals();   // two vectors per frame: lets the rim sliders and the gap tint toggle apply live in the inspector
+            TickPitWarm();
+            TickPending();
             UpdateBackdrops();
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
@@ -289,8 +344,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     if ((ft.position - p).sqrMagnitude > 1e-6f || Quaternion.Angle(ft.rotation, r) > 0.01f) ft.SetPositionAndRotation(p, r);
                 }
                 _matrices[s.slot] = s.root.worldToLocalMatrix;
-                if (s.state == SiteState.Live && !s.hidden) on[s.slot] = 1f;
+                if (s.state == SiteState.Live && !s.hidden && _pitShaderReady)
+                {
+                    on[s.slot] = 1f;
+                    if (s.firstShownAt < 0f)
+                    {
+                        s.firstShownAt = Time.realtimeSinceStartup;
+                        Debug.Log($"[VoxelPatch DigField] site #{s.id} first drawn at {s.firstShownAt:0.0} s (pit shader {PitWarmNote})");
+                    }
+                }
             }
+            ApplyLodHold();
             Shader.SetGlobalMatrixArray(IdMatrices, _matrices);
             Shader.SetGlobalVector(IdSlotOn, on);
             PushRimGlobals();
@@ -396,7 +460,188 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         int ActiveCount() { int n = 0; foreach (var s in _sites) if (s.state != SiteState.Removing) n++; return n; }
 
+        // First stroke at a new spot. With the LOD hold on, the spot first waits (invisible, moon intact) until the drawn moon over it has
+        // settled at full detail (TickPending), then CreateSiteNow seeds the site from that mesh.
         bool TryCreateSite(Vector3 hit)
+        {
+            if (!holdLodAtPits || site.Landscape == null) { _settleNote = "LOD hold off"; return CreateSiteNow(hit); }
+            if (_pending != null) { Say("Settling the moon's ground detail at the new pit..."); return true; }
+            float fromAnchor = Vector3.Distance(hit, site.AnchorWorld);
+            if (fromAnchor > digCapMeters)
+            {
+                Say($"Dig cap: no new pits more than {digCapMeters:0} m from the landing anchor (this spot is {fromAnchor:0} m out). Fixed gravity, the moon is not re-posed.", 4f);
+                return false;
+            }
+            if (_lodHold == null) _lodHold = new VoxelPatchMoonLodHold(site.Landscape);
+            var lt = site.Landscape.transform;
+            Vector3 moonC = lt.position;
+            Vector3 up = (hit - moonC).normalized;
+            Vector3 fwd = Vector3.ProjectOnPlane(site.transform.forward, up);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(site.transform.right, up);
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(up, fwd);
+            var pnd = new PendingSite { hit = hit, maxPossible = _lodHold.MaxDepth };
+            float sp = lodObserverSpacingMeters;
+            var offs = sp > 0.01f ? new[] { Vector2.zero, new Vector2(sp, sp), new Vector2(-sp, sp), new Vector2(sp, -sp), new Vector2(-sp, -sp) } : new[] { Vector2.zero };
+            foreach (var o in offs)
+            {
+                var go = new GameObject("VoxelPatch LOD hold observer (runtime)") { hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(transform, false);
+                go.transform.position = hit + right * o.x + fwd * o.y + up * lodObserverHeightMeters;
+                pnd.observers.Add(go.transform);
+            }
+            // Probes: a disk of radius lodSettleProbeRadius around the spot, every 0.5 m.
+            var probes = new List<double3>();
+            float pr = lodSettleProbeRadius;
+            for (float z = -pr; z <= pr + 1e-3f; z += 0.5f)
+            for (float x = -pr; x <= pr + 1e-3f; x += 0.5f)
+            {
+                if (x * x + z * z > pr * pr) continue;
+                var w = hit + right * x + fwd * z;
+                var ld = lt.InverseTransformDirection((w - moonC).normalized).normalized;
+                probes.Add(new double3(ld.x, ld.y, ld.z));
+            }
+            pnd.probes = probes.ToArray();
+            var cl = lt.InverseTransformDirection(up).normalized;
+            pnd.centreDir = new double3(cl.x, cl.y, cl.z);
+            VoxelPatchMoonRenderedHeights.DepthOver(site.Landscape, pnd.centreDir, pr / Mathf.Max(1e-4f, site.MoonScale), pnd.probes,
+                out pnd.minDepth, out pnd.maxDepth, out pnd.uncovered, out _, out pnd.shownBefore);
+            _pending = pnd;
+            Say("New pit: settling the moon's ground detail (invisible)...", 2f);
+            Debug.Log($"[VoxelPatch DigField] LOD hold: {pnd.observers.Count} observers at the new dig spot; depth there now {pnd.minDepth}-{pnd.maxDepth} " +
+                      $"(finest possible {pnd.maxPossible}), {pnd.uncovered}/{pnd.probes.Length} probes without a shown triangle, {pnd.shownBefore} shown SGT triangles");
+            return true;
+        }
+
+        void TickPending()
+        {
+            var pnd = _pending;
+            if (pnd == null) return;
+            VoxelPatchMoonRenderedHeights.DepthOver(site.Landscape, pnd.centreDir, lodSettleProbeRadius / Mathf.Max(1e-4f, site.MoonScale), pnd.probes,
+                out int mnD, out int mxD, out int unc, out int hash, out int shown);
+            float now = Time.realtimeSinceStartup;
+            var res = pnd.settle.Step(now, hash, unc == 0, mnD >= pnd.maxPossible, lodSettleHoldSeconds, lodSettleFallbackSeconds, lodSettleMaxWaitSeconds);
+            if (res == VoxelPatchLodSettle.Result.Waiting) return;
+            float waited = now - pnd.settle.startedAt;
+            _settleNote = $"LOD {(res == VoxelPatchLodSettle.Result.Settled ? "settled" : "NOT settled (timed out)")} after {waited:0.00} s: depth near the spot " +
+                          $"{mnD}-{mxD} (finest possible {pnd.maxPossible}, before the hold {pnd.minDepth}-{pnd.maxDepth}), stable {pnd.settle.StableFor(now):0.00} s, " +
+                          $"{unc} uncovered probes, shown SGT triangles {pnd.shownBefore} -> {shown}";
+            LastSettleNote = _settleNote;
+            if (res == VoxelPatchLodSettle.Result.TimedOut) Debug.LogWarning("[VoxelPatch DigField] " + _settleNote + " - seeding anyway");
+            else Debug.Log("[VoxelPatch DigField] " + _settleNote);
+            _pending = null;
+            int before = _sites.Count;
+            bool ok = CreateSiteNow(pnd.hit);
+            if (ok && _sites.Count > before)
+            {
+                var s = _sites[_sites.Count - 1];
+                foreach (var t in pnd.observers) { t.SetParent(s.frame.transform, true); s.lodObservers.Add(t); }
+            }
+            else foreach (var t in pnd.observers) if (t != null) Destroy(t.gameObject);
+        }
+
+        void ApplyLodHold()
+        {
+            if (_lodHold == null) return;
+            _holdList.Clear();
+            if (holdLodAtPits)
+            {
+                if (_pending != null) _holdList.AddRange(_pending.observers);
+                foreach (var s in _sites) if (s.state != SiteState.Removing && !s.hidden) _holdList.AddRange(s.lodObservers);
+            }
+            _lodHold.Apply(_holdList);
+        }
+
+        // ------------------------------------------------------------------ pit shader warm-up (cyan wash fix)
+
+        static bool EditorShaderCompiling()
+        {
+#if UNITY_EDITOR
+            return UnityEditor.ShaderUtil.anythingCompiling;
+#else
+            return false;
+#endif
+        }
+
+        // Passes of the material's own variant (Editor). Passes that never compile in this pipeline (built-in-only passes of the copied shader)
+        // are skipped once the compiler has been idle for 2 s with them still pending, as the game's loading screen does.
+        bool[] _passSkip; float _compilerIdleSince = -1f; public int PitPassesSkipped { get; private set; }
+        bool PassesCompiled(Material m, bool busy, float now)
+        {
+#if UNITY_EDITOR
+            if (_passSkip == null || _passSkip.Length != m.passCount) _passSkip = new bool[m.passCount];
+            bool all = true;
+            for (int i = 0; i < m.passCount; i++)
+            {
+                if (_passSkip[i] || UnityEditor.ShaderUtil.IsPassCompiled(m, i)) continue;
+                all = false;
+                UnityEditor.ShaderUtil.CompilePass(m, i, false);
+            }
+            if (all || busy) { _compilerIdleSince = -1f; return all; }
+            if (_compilerIdleSince < 0f) _compilerIdleSince = now;
+            if (now - _compilerIdleSince < 2f) return false;
+            for (int i = 0; i < m.passCount; i++)
+                if (!_passSkip[i] && !UnityEditor.ShaderUtil.IsPassCompiled(m, i)) { _passSkip[i] = true; PitPassesSkipped++; }
+#endif
+            return true;
+        }
+
+        void TickPitWarm()
+        {
+            if (_pitShaderReady) return;
+            float now = Time.realtimeSinceStartup;
+            if (!warmPitShader) { MarkPitReady(now, "warm-up off"); return; }
+            var mat = site.GroundMaterialInstance != null ? site.GroundMaterialInstance : site.groundMaterial;
+            if (mat == null) { MarkPitReady(now, "no pit material"); return; }
+            var cam = Camera.main != null ? Camera.main : (_rig != null ? _rig.ViewCamera : null);
+            if (cam == null) return;
+            if (_warmQuad == null)
+            {
+                _warmQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                _warmQuad.name = "VoxelPatch pit shader warm-up (runtime, hidden)";
+                _warmQuad.hideFlags = HideFlags.DontSave;
+                var col = _warmQuad.GetComponent<Collider>(); if (col != null) Destroy(col);
+                _warmQuad.layer = gameObject.layer;
+                var r = _warmQuad.GetComponent<MeshRenderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                r.receiveShadows = true;
+                _warmStart = now;
+                PitWarmNote = "warming";
+                Debug.Log($"[VoxelPatch DigField] pit shader warm-up started at {now:0.0} s (hidden draw of '{mat.name}' in front of '{cam.name}'; the pit shader discards every pixel while no pit exists)");
+            }
+            var qt = _warmQuad.transform;
+            if (qt.parent != cam.transform)
+            {
+                qt.SetParent(cam.transform, false);
+                qt.localPosition = new Vector3(0f, 0f, cam.nearClipPlane + 0.5f);
+                qt.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                qt.localScale = Vector3.one * 0.05f;
+            }
+            _warmFrames++;
+            bool busy = EditorShaderCompiling();
+            bool passes = PassesCompiled(mat, busy, now);
+            if (passes && _passesCompiledAt < 0f) _passesCompiledAt = now;
+            if (_warmFrames >= 3 && passes && !busy) MarkPitReady(now, $"compiled {now - _warmStart:0.0} s after the warm-up started");
+            else if (_warmFrames >= 3 && passes && now - _passesCompiledAt >= pitShaderBusyGraceSeconds)
+                MarkPitReady(now, $"pit passes compiled; shader compiler still busy (other shaders) after {pitShaderBusyGraceSeconds:0} s grace");
+            else if (now - _warmStart >= pitShaderWaitCapSeconds)
+            {
+                MarkPitReady(now, $"wait cap {pitShaderWaitCapSeconds:0} s reached (passes compiled {passes}, compiler busy {busy})");
+                Debug.LogWarning("[VoxelPatch DigField] pit shader warm-up: " + PitWarmNote);
+            }
+        }
+
+        void MarkPitReady(float now, string note)
+        {
+            _pitShaderReady = true;
+            PitShaderReadyAt = now;
+            PitWarmNote = $"ready at {now:0.0} s ({note}; {PitPassesSkipped} passes never compile in this pipeline, skipped)";
+            if (_warmQuad != null) { Destroy(_warmQuad); _warmQuad = null; }
+            Debug.Log("[VoxelPatch DigField] pit shader " + PitWarmNote);
+        }
+
+        bool CreateSiteNow(Vector3 hit)
         {
             float fromAnchor = Vector3.Distance(hit, site.AnchorWorld);
             if (fromAnchor > digCapMeters)
@@ -470,13 +715,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (h == null) { Destroy(s2.frame); Say("Height sampling failed: no pit here."); return false; }
             if (_lastSeedValid)
             {
-                s2.seedNote = $"ground on the drawn moon {_lastSeed.rendered}/{_lastSeed.samples}, max |drawn - function| {_lastSeed.maxAbs * scale:0.000} m";
+                s2.seedNote = $"ground on the drawn moon {_lastSeed.rendered}/{_lastSeed.samples}, max |drawn - function| {_lastSeed.maxAbs * scale:0.000} m, seed depth {_lastSeed.minDepth}-{_lastSeed.maxDepth}; {_settleNote}";
                 Debug.Log($"[VoxelPatch DigField] site #{s2.id} ground seeded from the drawn moon: {_lastSeed}");
                 if (_lastSeed.fallback > _lastSeed.samples / 10)
                     Debug.LogWarning($"[VoxelPatch DigField] site #{s2.id}: {_lastSeed.fallback} of {_lastSeed.samples} ground samples had no drawn moon triangle over them " +
                                      "and use the raw height function (their pit edges may show a small step).");
             }
-            else s2.seedNote = "ground from the height function (rendered seeding off)";
+            else s2.seedNote = "ground from the height function (rendered seeding off); " + _settleNote;
+            _settleNote = "";
             float mn = float.MaxValue, mx = float.MinValue;
             for (int i = 0; i < h.Length; i++) { if (h[i] < mn) mn = h[i]; if (h[i] > mx) mx = h[i]; }
             s2.relief = mx - mn;
@@ -617,7 +863,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     if (s.patch.CompletedCount > 8000) { s.patch.CompletedCount = 0; s.seenCompleted = 0; }
                     float d = PlayerDistance(s);
                     bool hide = s.hidden ? d > revertDistanceMeters - 10f : d > revertDistanceMeters;
-                    if (hide != s.hidden) { s.hidden = hide; s.patch.RenderersHidden = hide; }
+                    if (hide != s.hidden) s.hidden = hide;
+                    bool rHide = s.hidden || !_pitShaderReady;   // cyan wash fix: no pit pixels until the pit shader has compiled
+                    if (rHide != s.renderHidden) { s.renderHidden = rHide; s.patch.RenderersHidden = rHide; }
                 }
             }
         }
@@ -677,6 +925,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void Dispose(DigSite s)
         {
             RemoveCone(s);
+            foreach (var t in s.lodObservers) if (t != null) Destroy(t.gameObject);
+            s.lodObservers.Clear();
             if (s.patch != null) { s.patch.Dispose(); s.patch = null; }
             if (s.frame != null) Destroy(s.frame);
         }
@@ -1035,7 +1285,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m  (works when no real tool is out; a pit is 16 x 16 m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
-                if (_sites.Count == 0) _sb.Append(" none yet - aim at the ground and dig");
+                if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");
                 foreach (var s in _sites)
                 {
                     var m = s.patch.Memory();

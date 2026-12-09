@@ -28,7 +28,8 @@ float4 _VX_DigMaskHeight;                       // x, y = site-local height rang
 float4 _VX_DigRim;                              // x = erode (cells), y = dither band (cells), z = show dilate (cells), w = field range (cells)
 float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = unused
 
-float4 _VX_DigRim3;                              // x = hide depth (m): how far the voxel ground sinks under the moon outside the cut, y = ramp length (cells)
+float4 _VX_DigRim3;                              // x = hide depth (m): how far the voxel ground sinks under the moon outside the cut, y = ramp length (cells),
+                                                 // z = margin (cells) past the moon's always-drawn edge before the sink starts (no slot at the join)
 
 float2 VX_DigFetch(float2 texel)
 {
@@ -118,10 +119,11 @@ void VX_DigClipVoxel(float3 positionWS)
 }
 
 // Voxel pit ground, vertex stage (visual only, colliders untouched). Inside the moon's cut the voxel ground is the real pit surface and is
-// not moved. Outside it the voxel ground must stay hidden under the moon: a small constant tuck where the moon is drawn, then a steep
-// extra sink (`hide`, default 1 m over `ramp` cells) beyond the moon's always-kept edge, because the drawn moon (an SGT LOD mesh that
-// re-meshes as the camera moves) can sit well away from the height the site was seeded from (9 Dec 2026: up to ~1.4 m), which showed the
-// 3-cell overlap strip as a lighter raised plate around the pit. Plus a short skirt over the last cell of the drawn area.
+// not moved. Outside it the voxel ground must stay hidden under the moon: a small constant tuck where the moon is drawn, then a shallow
+// extra sink (`hide`, default 12 cm over `ramp` cells) that starts only `margin` cells past the moon's always-drawn edge, plus a short skirt
+// over the last cell of the drawn area. History: the 4:4x PM fix sank 1 m right at the moon's edge to hide a plate caused by seeding from an
+// unsettled SGT LOD mesh; a deep sink right at the join can open a see-through slot under the moon's edge at grazing angles, so (5:24 PM) the
+// seeding waits for a settled LOD instead (flush ground) and the sink is shallow and starts past the join.
 float3 VX_DigTuckWS(float3 positionWS)
 {
     if (!VX_DigAnySlot()) return positionWS;
@@ -130,7 +132,7 @@ float3 VX_DigTuckWS(float3 positionWS)
     float erode = _VX_DigRim.x, band = max(_VX_DigRim.y, 1e-3), dilate = _VX_DigRim.z;
     float kept = saturate((sd.x + erode + band) / band);
     float skirt = saturate(sd.y - (dilate - 1.0));
-    float deep = saturate((sd.x + erode) / max(_VX_DigRim3.y, 1e-3));
+    float deep = saturate((sd.x + erode - _VX_DigRim3.z) / max(_VX_DigRim3.y, 1e-3));
     deep = deep * deep * (3.0 - 2.0 * deep);
     return positionWS - up * (_VX_DigRim2.x * kept + _VX_DigRim2.y * skirt + _VX_DigRim3.x * deep);
 }

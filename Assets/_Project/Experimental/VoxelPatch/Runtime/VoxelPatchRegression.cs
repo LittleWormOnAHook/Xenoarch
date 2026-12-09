@@ -188,7 +188,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         //       overlap; far from the stroke the moon is never clipped and the voxel ground never draws;
         //     plus the field encoding and the drawn-moon (LOD mesh) height maths against a brute-force ray cast.
         // ---------------------------------------------------------------------------------------------------------------
-        const float RimErode = 0.25f, RimBand = 0.35f, RimDilate = 3f, RimHide = 1f, RimHideRamp = 1.5f;   // VoxelPatchMoonDigField defaults
+        const float RimErode = 0.25f, RimBand = 0.35f, RimDilate = 3f, RimHide = 0.12f, RimHideRamp = 1.5f, RimHideMargin = 1f;   // VoxelPatchMoonDigField defaults
 
         void DigRims()
         {
@@ -260,7 +260,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         if (VoxelPatchDigLayout.DecodeSd(cut[qz * cells.x + qx] / 255f) > -0.4f) changedNotCut++;
                     }
                 }
-                int clipPts = 0, clipNoVoxel = 0, clipNoChunk = 0, thinOverlap = 0, farClip = 0, farShow = 0, deepCut = 0, hardClipPts = 0, hardNoVoxel = 0, ringPts = 0, ringShallow = 0, ringNearShallow = 0, insideSunk = 0;
+                int clipPts = 0, clipNoVoxel = 0, clipNoChunk = 0, thinOverlap = 0, farClip = 0, farShow = 0, deepCut = 0, hardClipPts = 0, hardNoVoxel = 0, ringPts = 0, ringShallow = 0, ringNearShallow = 0, insideSunk = 0, slotRisk = 0; float maxDrop = 0f;
                 for (int iz = 0; iz < cells.z; iz++)
                 for (int ix = 0; ix < cells.x; ix++)
                 {
@@ -285,13 +285,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                             hardClipPts++;   // the shadow / depth passes clip here: the voxel ground must draw too (and it casts its own shadow)
                             if (!VoxelPatchDigLayout.VoxelShown(sdS, RimDilate) || !a.CellChunkEdited(ix, iz)) hardNoVoxel++;
                         }
-                        float drop = VoxelPatchDigLayout.HideDrop(sdC, RimErode, RimHide, RimHideRamp);
+                        float drop = VoxelPatchDigLayout.HideDrop(sdC, RimErode, RimHide, RimHideRamp, RimHideMargin);
+                        maxDrop = Mathf.Max(maxDrop, drop);
                         if (!VoxelPatchDigLayout.MoonKeptHard(sdC, RimErode, RimBand) && drop > 1e-4f) insideSunk++;   // inside the cut the ground is the pit: never sunk
                         if (VoxelPatchDigLayout.VoxelShown(sdS, RimDilate) && VoxelPatchDigLayout.MoonAlwaysKept(sdC, RimErode))
                         {
                             ringPts++;   // voxel ground drawn under a moon that is drawn there: must be hidden well below it
-                            if (sdC > RimErode + RimHideRamp && drop < RimHide - 1e-3f) ringShallow++;
-                            if (sdC > RimErode + 1f && drop < 0.4f * RimHide) ringNearShallow++;
+                            if (sdC > -RimErode + RimHideMargin + RimHideRamp && drop < RimHide - 1e-3f) ringShallow++;
+                            if (sdC > -RimErode + RimHideMargin + 0.75f && drop < 0.4f * RimHide) ringNearShallow++;
+                            if (sdC < -RimErode + RimHideMargin && drop > 1e-4f) slotRisk++;   // join zone: the ground must stay at the tuck (no slot under the moon edge)
                         }
                         if (dist > r + 1.5f + (RimDilate + 1f) * vs)
                         {
@@ -305,10 +307,39 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     $"rims: rim coverage, wherever the moon may be clipped the voxel ground draws ({clipPts} clipped sample points, {deepCut} always clipped; without voxel {clipNoVoxel}, chunk not rendering {clipNoChunk}, overlap under one cell {thinOverlap})");
                 Check(hardClipPts > 0 && hardNoVoxel == 0, $"rims: the hard shadow/depth cut never leaves a gap ({hardClipPts} hard-clipped sample points, {hardNoVoxel} without voxel ground)");
                 Check(ringPts > 0 && ringShallow == 0 && ringNearShallow == 0 && insideSunk == 0,
-                    $"rims: overlap strip hidden under the moon ({ringPts} ring sample points; not fully sunk beyond the ramp {ringShallow}, under 40 percent sunk one cell out {ringNearShallow}; ground sunk inside the cut {insideSunk})");
+                    $"rims: overlap strip hidden under the moon ({ringPts} ring sample points; not fully sunk beyond margin + ramp {ringShallow}, under 40 percent sunk half a ramp out {ringNearShallow}; ground sunk inside the cut {insideSunk})");
+                Check(ringPts > 0 && slotRisk == 0 && maxDrop <= 0.15f + 1e-4f,
+                    $"rims: no slot at the join (tear fix 9 Dec 2026): the voxel ground is not sunk within {RimHideMargin:0.0} cell of the moon's always-drawn edge ({slotRisk} sunk points there), and the deepest sink is {maxDrop * 100f:0.0} cm (limit 15 cm)");
                 Check(farClip == 0 && farShow == 0, $"rims: away from the pit the moon is never clipped and the voxel ground never draws ({farClip} clipped, {farShow} voxel points)");
             }
             finally { Release(a); }
+
+            // LOD settle (lip fix, 9 Dec 2026): the site is seeded only after the drawn moon near the spot stops changing.
+            {
+                const float Hold = 0.5f, Fallback = 2f, MaxWait = 6f, Dt = 1f / 60f;
+                float SettleTime(System.Func<float, (int hash, bool covered, bool atMax)> feed, out VoxelPatchLodSettle.Result res)
+                {
+                    var st = new VoxelPatchLodSettle(); res = VoxelPatchLodSettle.Result.Waiting;
+                    for (float t = 0f; t < 10f; t += Dt)
+                    {
+                        var f = feed(t);
+                        res = st.Step(t, f.hash, f.covered, f.atMax, Hold, Fallback, MaxWait);
+                        if (res != VoxelPatchLodSettle.Result.Waiting) return t;
+                    }
+                    return -1f;
+                }
+                float tA = SettleTime(t => (7, true, true), out var rA);
+                float tB = SettleTime(t => (t < 0.3f ? 5 : 9, true, true), out var rB);
+                float tC = SettleTime(t => (3, false, false), out var rC);
+                float tD = SettleTime(t => (4, true, false), out var rD);
+                float tE = SettleTime(t => ((int)(t * 10f), true, true), out var rE);
+                Check(rA == VoxelPatchLodSettle.Result.Settled && tA >= Hold - 1e-3f && tA < Hold + 0.05f
+                      && rB == VoxelPatchLodSettle.Result.Settled && tB >= 0.3f + Hold - 1e-3f && tB < 0.3f + Hold + 0.05f
+                      && rC == VoxelPatchLodSettle.Result.TimedOut && tC >= MaxWait - 1e-3f
+                      && rD == VoxelPatchLodSettle.Result.Settled && tD >= Fallback - 1e-3f && tD < Fallback + 0.05f
+                      && rE == VoxelPatchLodSettle.Result.TimedOut,
+                    $"lip: LOD settle waits for a stable drawn moon before seeding (settled at max depth {tA:0.00} s; after a change at 0.30 s {tB:0.00} s; never covered: {rC} at {tC:0.00} s; stable below max {tD:0.00} s; always changing: {rE})");
+            }
 
             // Field encoding: one column flagged in an 8 x 8 grid -> its 4 cells are inside (-0.5), the edge reads 0, far reads outside.
             {

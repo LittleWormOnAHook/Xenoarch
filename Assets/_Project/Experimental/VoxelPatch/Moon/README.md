@@ -31,10 +31,16 @@ at 1 to 2 km from the landing anchor, the moon is not re-posed.
    screen space (1 pixel cells, static, colour passes only: forward and gbuffer); the shadow caster, depth, depth-normals, motion and meta
    passes use one hard cut at the middle of the band, so shadows never show the pattern. The voxel ground never dithers and draws past
    the moon's clip edge in every pass, so the two shaders share that hard edge with no gap and no doubled shadow. Overlap strip
-   (fix, 9 Dec 2026 4:4x PM): the drawn moon is an SGT LOD mesh that can sit up to about 1.4 m from the height the site was seeded from, so a
-   4 cm tuck did not keep the 3-cell strip of voxel ground hidden (it showed as a lighter plate around the pit). Outside the cut the voxel
-   ground now also sinks `rimHideMeters` (1 m) under the moon over 1.5 cells from the moon's always-drawn edge (visual only; inside the cut it
-   is the real pit surface and is not moved). Debug tint (inspector "Debug gap tint", off by default): a flat unlit magenta sheet under
+   and pit lip (fix3, 9 Dec 2026 5:24 PM, approved by Anthony): the drawn moon is an SGT LOD mesh; the 4:51 PM run seeded a pit from LOD depth
+   17 (up to 1.4 m off) while it was still refining to depth 19, leaving a ~28 cm raised lip. Now each new dig spot first gets extra SGT
+   observers (`VoxelPatchMoonLodHold`: centre + 4 at +-6 m, 1 m up; the production binder's observer sync is paused on this landscape copy
+   while a hold is active and its own Sync() still runs first), the site is seeded only after the shown triangle depths over a 4 m disk
+   have not changed for 0.5 s at the finest depth (or 2 s below it; 6 s cap), and the observers stay while the pit is live and shown, so the
+   moon keeps full detail there wherever the camera goes. Outside the cut the voxel ground stays at the 4 cm tuck through
+   `rimHideMarginCells` (1 cell) past the moon's always-drawn edge (no slot can open under the moon's edge), then sinks `rimHideMeters`
+   (12 cm) over 1.5 cells. Cyan wash: the Editor draws an unclipped flat cyan placeholder while a shader variant compiles; the pit material
+   is now drawn on a tiny hidden quad in front of the camera from load (scene lighting, so the real variants compile) and pits stay hidden,
+   moon intact, until it has compiled (`warmPitShader`). The dig mask global is a black (neutral) texture from Awake. Debug tint (inspector "Debug gap tint", off by default): a flat unlit magenta sheet under
    each live pit, below its solid floor, so any magenta on screen is a pixel where neither the moon nor the voxel ground drew (a real gap),
    not shadow; nothing else changes while it is on. The pit material (`Xenoarch/Experimental/Mega Lit DigClip`,
    all 6 passes) draws the voxel ground up to 3 cells past every altered cell, tucked 4 cm under the moon wherever the moon still draws, plus

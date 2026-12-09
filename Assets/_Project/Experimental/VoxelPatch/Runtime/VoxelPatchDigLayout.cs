@@ -204,10 +204,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public static bool MoonKept(float sdCut, float erodeCells, float bandCells, float noise) => sdCut > -(erodeCells + bandCells * noise);
         /// <summary>Shader mirror: the moon is drawn at this point in the shadow, depth and other non-colour passes (one hard cut, mid-band).</summary>
     public static bool MoonKeptHard(float sdCut, float erodeCells, float bandCells) => sdCut > -(erodeCells + 0.5f * bandCells);
-    /// <summary>Shader mirror (VX_DigTuckWS): extra sink (m) of the voxel ground under the moon, 0 up to the moon's always-drawn edge, growing smoothly to `hideMeters` over `rampCells` beyond it.</summary>
-    public static float HideDrop(float sdCut, float erodeCells, float hideMeters, float rampCells)
+    /// <summary>Shader mirror (VX_DigTuckWS): extra sink (m) of the voxel ground under the moon: 0 up to `marginCells` past the moon's always-drawn edge (so no slot can open at the join), then growing smoothly to `hideMeters` over `rampCells`.</summary>
+    public static float HideDrop(float sdCut, float erodeCells, float hideMeters, float rampCells, float marginCells)
     {
-        float t = Mathf.Clamp01((sdCut + erodeCells) / Mathf.Max(rampCells, 1e-3f));
+        float t = Mathf.Clamp01((sdCut + erodeCells - marginCells) / Mathf.Max(rampCells, 1e-3f));
         return hideMeters * t * t * (3f - 2f * t);
     }
     /// <summary>Shader mirror (VX_DigScreenNoise): interleaved gradient noise in [0, 1) for a screen pixel.</summary>
@@ -237,6 +237,32 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             double c = cone.w / math.max(len, 1e-300);
             if (c >= 1.0) return 0.0;
             return math.acos(math.clamp(c, -1.0, 1.0)) * baseRadius;
+        }
+    }
+
+    /// <summary>
+    /// LOD hold (9 Dec 2026, 5:24 PM): decides when the drawn moon near a new dig spot has settled, so the site is seeded from the mesh that
+    /// will stay on screen (the 4:51 PM run seeded from LOD depth 17, up to 1.4 m off, while the moon was still refining to depth 19).
+    /// Feed it every frame with a hash of the shown triangle depths over the spot. Settled = every probe covered, nothing changed for
+    /// <c>holdSeconds</c>, and either the finest LOD depth is reached or nothing changed for <c>fallbackSeconds</c>. Gives up after <c>maxWait</c>.
+    /// </summary>
+    public struct VoxelPatchLodSettle
+    {
+        public enum Result { Waiting, Settled, TimedOut }
+        public bool started;
+        public int lastHash;
+        public float startedAt, stableSince;
+
+        public float StableFor(float now) => started ? now - stableSince : 0f;
+
+        public Result Step(float now, int hash, bool covered, bool atMax, float holdSeconds, float fallbackSeconds, float maxWait)
+        {
+            if (!started) { started = true; startedAt = now; stableSince = now; lastHash = hash; }
+            else if (hash != lastHash || !covered) { lastHash = hash; stableSince = now; }
+            float stable = now - stableSince;
+            if (covered && stable >= holdSeconds && (atMax || stable >= fallbackSeconds)) return Result.Settled;
+            if (now - startedAt >= maxWait) return Result.TimedOut;
+            return Result.Waiting;
         }
     }
 }
