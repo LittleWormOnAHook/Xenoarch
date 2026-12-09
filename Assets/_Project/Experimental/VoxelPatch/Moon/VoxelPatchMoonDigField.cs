@@ -706,7 +706,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             {
                 _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false, wordWrap = false };
                 _style.normal.textColor = Color.white;
-                _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave }; _bg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.55f)); _bg.Apply();
+            }
+            // The backdrop is checked on its own: if it is ever missing (destroyed, or the style outlived it) recreate it instead
+            // of passing null to GUI.DrawTexture, which logs a warning on every OnGUI event (the Dec 9 console spam).
+            if (_bg == null)
+            {
+                _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave, name = "VoxelPatchDigField_ReadoutBg" };
+                _bg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.55f)); _bg.Apply();
             }
             if (Time.unscaledTime - _readoutAt > 0.25f)
             {
@@ -742,7 +748,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readout = _sb.ToString();
             }
             var r = new Rect(10, 10, 1100, 128);
-            GUI.DrawTexture(r, _bg);
+            if (_bg != null) GUI.DrawTexture(r, _bg);
             GUI.Label(new Rect(16, 12, 1090, 126), _readout, _style);
         }
 
