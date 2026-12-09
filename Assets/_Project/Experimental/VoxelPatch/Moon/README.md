@@ -35,6 +35,15 @@ at 1 to 2 km from the landing anchor, the moon is not re-posed.
 6. Limits now: at most 2 sites (a third replaces the one farthest from you, never one within 48 m); sites more than 200 m from you show the
    plain moon (renderers and mask off, pit kept); no new site more than 1500 m (inspector range 1000-2000) from the landing anchor.
 
+## Start of Play: simulated landing (spawn fix, 9 Dec 2026)
+In the game the walking collider is built during the ship's descent, so it is ready when the player steps out. This scene has no ship, so
+`VoxelPatchMoonSite` simulates only the time: the player is held floating at the spawn point (nothing is created) for
+`landingWindowSeconds` (3 s; production's `TouchdownSeconds` default is 2.5 s) while the moon's rolling collider builds around him. It then
+releases him only when a downward ray hits ground within 15 m of the spawn height (after the window it also calls
+`EnsureGroundNow` as a backstop, every 2 s), and puts him on that ground. The screen reads "WAIT ..." until then. The moon is also posed
+so its real surface at the anchor (not the undisplaced base sphere, which can be far above or below it) is at the origin; the readout
+shows that offset.
+
 ## Controls (free dig, active when no real tool is out)
 Hold LMB dig, hold RMB add (directional), wheel or [ ] brush size. Preview sphere: white = a new pit will be prepared, blue = dig,
 green = add, orange = clipped, red = blocked (edge ring, too close to you, or beyond the dig cap). Readout top-left.

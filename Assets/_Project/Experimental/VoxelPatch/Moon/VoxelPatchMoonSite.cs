@@ -47,6 +47,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Xenoarch/Experimental/Landscape Close-Up Detail DigClip. Empty = found by name.")]
         public Shader landscapeClipShader;
 
+        [Header("Simulated landing (the game builds the walking collider while the ship lands; this scene has no ship)")]
+        [Tooltip("The player is held floating at the spawn point at least this long (nothing is created). Production's descent lasts 2.5 s (TonysMoonLanding.TouchdownSeconds default, clamp 1-6 s); the collider is not released to him until it is confirmed under him, even after this window.")]
+        [Min(0f)] public float landingWindowSeconds = 3f;
+        [Tooltip("Ground counts as confirmed when a downward ray from above the spawn point hits a non-player collider within this distance (m) of the spawn height.")]
+        public float groundConfirmToleranceMeters = 15f;
+
         [Header("Player")]
         [Tooltip("Spawn point in anchor metres (x east, z north) from the landing anchor.")]
         public Vector2 spawnOffset = new Vector2(0f, -6f);
@@ -72,6 +78,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         public float SiteSpreadMeters { get; private set; }
         public Color GroundTint { get; private set; } = Color.white;
         public Vector3 AnchorDirLocal { get; private set; }
+        /// <summary>Height (m) of the moon's real surface at the anchor above its undisplaced base sphere; the moon is posed so this surface point is at the origin.</summary>
+        public float SurfaceAboveBaseMeters { get; private set; }
+        public bool Landing { get; private set; }
+        public float LandingWaitedSeconds { get; private set; }
+        public bool GroundConfirmed { get; private set; }
         public bool ClipShaderOn { get; private set; }
         public SgtSphereLandscape Landscape => _landscape;
         public SgtPlanetHeightSource Heights => _heights;
@@ -97,6 +108,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         float _gravityBefore; Vector3 _physGravityBefore; bool _gravitySet;
         Camera _cam; float _farBefore = -1f;
         int _picked = -1;
+        bool _settingsApplied;
 
         void Awake()
         {
@@ -125,7 +137,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _local = _root.GetComponentInChildren<PlanetaryLocalCollider>();
             if (_landscape == null || _heights == null) { Fail("close-up has no SGT landscape / height source"); yield break; }
             var dir = TonysMoonWorld.Dir(latitude, longitude).normalized;
-            PoseMoon(dir);
+            PoseMoon(dir, _landscape.Radius);
             Status = $"building Tony's Moon close-up (radius {MoonRadiusMeters / 1000f:0.0} km)...";
 
             // 2. Wait for SGT to activate (the authoritative height function needs its data).
@@ -141,7 +153,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // 3. Optionally move the anchor to the flattest nearby spot (one batch of samples), then pose the moon there once.
             if (pickFlattestNearby && searchCandidates > 1) dir = PickFlattest(dir);
             else SiteSpreadMeters = Spread(dir);
-            PoseMoon(dir);
+            // Pose the moon so the REAL surface under the anchor (not the undisplaced base sphere) is at the origin, where the player stands.
+            double surfR = _heights.SampleSurfaceRadius(new double3(dir.x, dir.y, dir.z));
+            if (!(surfR > _landscape.Radius * 0.5)) surfR = _landscape.Radius;
+            SurfaceAboveBaseMeters = (float)(surfR - _landscape.Radius);
+            PoseMoon(dir, (float)surfR);
             AnchorDirLocal = dir;
             Physics.SyncTransforms();
 
@@ -149,15 +165,52 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             SwapClipShader();
             PrepareMaterial(dir);
 
-            // 5. Moon collision rolls with the player. Stand him on the moon.
-            if (_rig == null) _rig = PlayerRigLocator.Find();
-            if (_local != null && _rig != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _rig.Root);
-            ApplyPlayerSettings();
-            PlacePlayer();
+            // 5. Simulated landing: nothing is built, the player just hangs in the air (held by Update) while the moon's rolling collider
+            //    builds around him, like it does during the ship's descent in the game. Released only when ground is confirmed under him.
+            Landing = true;
+            Status = "landing: wait, building the walking collider...";
+            float t0 = Time.unscaledTime, nextSync = 0f;
+            bool warned = false;
+            while (true)
+            {
+                LandingWaitedSeconds = Time.unscaledTime - t0;
+                if (_rig == null) _rig = PlayerRigLocator.Find();
+                if (_rig != null && !_settingsApplied)
+                {
+                    if (_local != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _rig.Root);
+                    ApplyPlayerSettings();
+                    _settingsApplied = true;
+                }
+                if (_rig != null && LandingWaitedSeconds >= landingWindowSeconds)
+                {
+                    var spawn = transform.TransformPoint(new Vector3(spawnOffset.x, 0f, spawnOffset.y));
+                    if (_local != null && LandingWaitedSeconds >= nextSync && !_local.Covers(spawn))
+                    {
+                        // Backstop: the window is over and no patch covers the spawn yet: build one synchronously (what the airlock exit does).
+                        nextSync = LandingWaitedSeconds + 2f;
+                        _local.EnsureGroundNow(spawn, PlanetaryLocalCollider.PlayerAnchor);
+                        Physics.SyncTransforms();
+                    }
+                    if (GroundBelow(spawn + transform.up * 20f, -transform.up, 60f, out var hit) && Mathf.Abs(Vector3.Dot(hit - spawn, transform.up)) <= groundConfirmToleranceMeters)
+                    {
+                        _rig.Teleport(hit + transform.up * 0.08f, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0f, spawnYaw, 0f) * Vector3.forward, transform.up), transform.up));
+                        GroundConfirmed = true;
+                        break;
+                    }
+                    if (!warned && LandingWaitedSeconds > landingWindowSeconds + 20f)
+                    {
+                        warned = true;
+                        Status = "landing: STILL WAITING for ground under the spawn point (player stays held)";
+                        Debug.LogWarning("[VoxelPatch Moon] no walking collider under the spawn point " + LandingWaitedSeconds.ToString("0") + " s after Play start; the player stays held. " + (_local != null ? _local.DescribeCoverage(spawn) : "no PlanetaryLocalCollider"));
+                    }
+                }
+                yield return null;
+            }
             _holding = false;
+            Landing = false;
             Ready = true;
             Status = "ready";
-            Debug.Log("[VoxelPatch Moon] " + Readout());
+            Debug.Log("[VoxelPatch Moon] ground confirmed after " + LandingWaitedSeconds.ToString("0.0") + " s. " + Readout());
         }
 
         void Fail(string why)
@@ -183,8 +236,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             ClipShaderOn = true;
         }
 
-        /// <summary>Pose the moon so the base-sphere point along <paramref name="dirLocal"/> sits at this object's origin with the moon's local up on +Y.</summary>
-        void PoseMoon(Vector3 dirLocal)
+        /// <summary>Pose the moon so the point at <paramref name="radiusLocal"/> along <paramref name="dirLocal"/> sits at this object's origin with the moon's local up on +Y.</summary>
+        void PoseMoon(Vector3 dirLocal, float radiusLocal)
         {
             var lt = _landscape.transform;
             var pt = _moonParent.transform;
@@ -195,7 +248,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Quaternion want = transform.rotation * Quaternion.Inverse(Quaternion.LookRotation(north, dirLocal));
             Quaternion rel = Quaternion.Inverse(pt.rotation) * lt.rotation;   // landscape relative to the parent (identity in practice)
             pt.rotation = want * Quaternion.Inverse(rel);
-            Vector3 basePoint = lt.TransformPoint(dirLocal * _landscape.Radius);
+            Vector3 basePoint = lt.TransformPoint(dirLocal * radiusLocal);
             pt.position += transform.position - basePoint;
         }
 
@@ -260,19 +313,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _picked = best;
             SiteSpreadMeters = s[best];
             return c[best];
-        }
-
-        void PlacePlayer()
-        {
-            if (_rig == null) return;
-            var up = transform.up;
-            var p = transform.TransformPoint(new Vector3(spawnOffset.x, 0f, spawnOffset.y));
-            if (_local != null) _local.EnsureGroundNow(p, PlanetaryLocalCollider.PlayerAnchor);
-            Physics.SyncTransforms();
-            if (GroundBelow(p + up * 40f, -up, 120f, out var hit))
-                _rig.Teleport(hit + up * 0.08f, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0f, spawnYaw, 0f) * Vector3.forward, up), up));
-            else
-                Debug.LogWarning("[VoxelPatch Moon] no moon ground under the spawn point yet; the player falls onto it when the rolling collider arrives.");
         }
 
         readonly RaycastHit[] _hits = new RaycastHit[32];
@@ -375,8 +415,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (_picked > 0) _sb.Append(" (flattest of ").Append(searchCandidates).Append(" nearby, #").Append(_picked).Append(')');
                 _sb.Append(", relief over 32 m ").Append(SiteSpreadMeters.ToString("0.0")).Append(" m");
             }
+            if (Landing) _sb.Append("   WAIT ").Append(LandingWaitedSeconds.ToString("0.0")).Append(" s (landing window ").Append(landingWindowSeconds.ToString("0.0")).Append(" s, then ground must be confirmed)");
             if (Ready)
             {
+                _sb.Append("   surface ").Append(SurfaceAboveBaseMeters.ToString("0.0")).Append(" m above base sphere at the anchor");
                 _sb.Append("   moon clip shader ").Append(ClipShaderOn ? "on" : "MISSING");
                 if (_gravitySet) _sb.Append("   gravity ").Append((-Physics.gravity.y).ToString("0.00")).Append(" m/s2");
             }
