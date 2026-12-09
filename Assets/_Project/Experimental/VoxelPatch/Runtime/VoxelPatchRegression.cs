@@ -188,7 +188,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         //       overlap; far from the stroke the moon is never clipped and the voxel ground never draws;
         //     plus the field encoding and the drawn-moon (LOD mesh) height maths against a brute-force ray cast.
         // ---------------------------------------------------------------------------------------------------------------
-        const float RimErode = 0.25f, RimBand = 1f, RimDilate = 3f;   // VoxelPatchMoonDigField defaults
+        const float RimErode = 0.25f, RimBand = 0.35f, RimDilate = 3f;   // VoxelPatchMoonDigField defaults
 
         void DigRims()
         {
@@ -260,7 +260,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         if (VoxelPatchDigLayout.DecodeSd(cut[qz * cells.x + qx] / 255f) > -0.4f) changedNotCut++;
                     }
                 }
-                int clipPts = 0, clipNoVoxel = 0, clipNoChunk = 0, thinOverlap = 0, farClip = 0, farShow = 0, deepCut = 0;
+                int clipPts = 0, clipNoVoxel = 0, clipNoChunk = 0, thinOverlap = 0, farClip = 0, farShow = 0, deepCut = 0, hardClipPts = 0, hardNoVoxel = 0;
                 for (int iz = 0; iz < cells.z; iz++)
                 for (int ix = 0; ix < cells.x; ix++)
                 {
@@ -280,6 +280,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                             if (sdS > RimDilate - 1f) thinOverlap++;
                             if (!VoxelPatchDigLayout.MoonKept(sdC, RimErode, RimBand, 1f)) deepCut++;
                         }
+                        if (!VoxelPatchDigLayout.MoonKeptHard(sdC, RimErode, RimBand))
+                        {
+                            hardClipPts++;   // the shadow / depth passes clip here: the voxel ground must draw too (and it casts its own shadow)
+                            if (!VoxelPatchDigLayout.VoxelShown(sdS, RimDilate) || !a.CellChunkEdited(ix, iz)) hardNoVoxel++;
+                        }
                         if (dist > r + 1.5f + (RimDilate + 1f) * vs)
                         {
                             if (!VoxelPatchDigLayout.MoonAlwaysKept(sdC, RimErode)) farClip++;
@@ -290,6 +295,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 Check(cutCells > 0 && changedNotCut == 0, $"rims: every surface-changed column's cells are inside the moon cut ({cutCells} cut cells, {changedNotCut} missed)");
                 Check(clipPts > 0 && deepCut > 0 && clipNoVoxel == 0 && clipNoChunk == 0 && thinOverlap == 0,
                     $"rims: rim coverage, wherever the moon may be clipped the voxel ground draws ({clipPts} clipped sample points, {deepCut} always clipped; without voxel {clipNoVoxel}, chunk not rendering {clipNoChunk}, overlap under one cell {thinOverlap})");
+                Check(hardClipPts > 0 && hardNoVoxel == 0, $"rims: the hard shadow/depth cut never leaves a gap ({hardClipPts} hard-clipped sample points, {hardNoVoxel} without voxel ground)");
                 Check(farClip == 0 && farShow == 0, $"rims: away from the pit the moon is never clipped and the voxel ground never draws ({farClip} clipped, {farShow} voxel points)");
             }
             finally { Release(a); }
@@ -306,6 +312,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 float outside = VoxelPatchDigLayout.SampleSd(cutT, 8, 8, -5f, 4f);
                 Check(k == 4 && Mathf.Abs(inside + 0.5f) < 0.08f && Mathf.Abs(edge) < 0.08f && Mathf.Abs(near - 0.5f) < 0.08f && far > 3f && outside >= VoxelPatchDigLayout.RimFieldRangeCells - 0.01f,
                     $"rims: field encoding (cells {k}, inside {F(inside)}, edge {F(edge)}, next cell {F(near)}, far {F(far)}, off the slot {F(outside)})");
+            }
+
+            // Screen-pixel dither noise (shader mirror): in [0, 1), roughly uniform, so the clip ramps evenly across the band.
+            {
+                int n = 0, below25 = 0, below50 = 0, below75 = 0; float lo = 1f, hi = 0f; double sum = 0;
+                for (int py = 0; py < 128; py++) for (int px = 0; px < 128; px++)
+                {
+                    float v = VoxelPatchDigLayout.ScreenNoise(px, py);
+                    n++; sum += v; lo = Mathf.Min(lo, v); hi = Mathf.Max(hi, v);
+                    if (v < 0.25f) below25++; if (v < 0.5f) below50++; if (v < 0.75f) below75++;
+                }
+                float f25 = below25 / (float)n, f50 = below50 / (float)n, f75 = below75 / (float)n;
+                Check(lo >= 0f && hi < 1f && Mathf.Abs((float)(sum / n) - 0.5f) < 0.03f && Mathf.Abs(f25 - 0.25f) < 0.04f && Mathf.Abs(f50 - 0.5f) < 0.04f && Mathf.Abs(f75 - 0.75f) < 0.04f,
+                    $"rims: screen-pixel dither noise is evenly spread (mean {F((float)(sum / n))}, below 25/50/75 percent {F(f25)} / {F(f50)} / {F(f75)}, range {F(lo)} .. {F(hi)})");
+                // Hard cut = the dither at noise 0.5, so shadow/depth and the colour passes agree on the middle of the band.
+                bool same = true;
+                for (float sd = -3f; sd <= 1f; sd += 0.0125f)
+                    if (VoxelPatchDigLayout.MoonKeptHard(sd, RimErode, RimBand) != VoxelPatchDigLayout.MoonKept(sd, RimErode, RimBand, 0.5f)) same = false;
+                Check(same, "rims: the hard shadow/depth threshold equals the dither at its middle value");
             }
 
             DrawnSurfaceMaths();

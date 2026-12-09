@@ -7,7 +7,9 @@
 // Pit edges "match and blend" (rim fix, 9 Dec 2026). Atlas: RG8, 256 x 256, read with explicit bilinear (4 texel fetches). Slot s (0..3)
 // owns the 128 x 128 quadrant at ((s & 1) * 128, (s >> 1) * 128); texel (i, j) is the 0.25 m cell [i, i+1] x [j, j+1] of that site's patch
 // (patch-local x, z). Both channels are encoded signed distances in cells (VoxelPatchDigLayout.EncodeSd: v = 0.5 - sd / (2 * range)):
-//   R = cut  : distance to cells whose ground really moved. The moon is kept where sd > -erode, dithered away over `band` cells inside.
+//   R = cut  : distance to cells whose ground really moved. The moon is kept where sd > -erode, dithered away over a short `band` of cells inside
+//              (screen-pixel interleaved-gradient noise in the colour passes only; shadow, depth, depth-normals, motion and meta passes use one
+//              hard threshold at the middle of the band, so shadows never show the pattern and the two shaders agree there).
 //   G = show : distance to every altered cell. The voxel ground draws where sd < dilate (always past the moon's clip edge), and is
 //              tucked a few cm under the moon wherever the moon is still drawn (plus a deeper skirt at its outer edge), so the two
 //              surfaces overlap instead of butting together: no black gap, no visible step.
@@ -24,7 +26,7 @@ float4 _VX_DigMaskSlotOn;                       // 1 = slot active
 float4 _VX_DigMaskParams;                       // x = cells per metre (4), y = cells per slot side (128), z = 1 / atlas size, w = unused
 float4 _VX_DigMaskHeight;                       // x, y = site-local height range the mask applies in (keeps the prism off the far side)
 float4 _VX_DigRim;                              // x = erode (cells), y = dither band (cells), z = show dilate (cells), w = field range (cells)
-float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (m), w = unused
+float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = debug gap tint (1 = on)
 
 float2 VX_DigFetch(float2 texel)
 {
@@ -73,24 +75,45 @@ void VX_DigNearest(float3 positionWS, out float2 sd, out float3 upWS)
     }
 }
 
-float VX_DigNoise(float3 positionWS)
+// Interleaved gradient noise (Jimenez), one value per `dither cell` screen pixels. Static (no time term), so the edge does not crawl.
+float VX_DigScreenNoise(float2 screenUV)
 {
-    float3 q = floor(positionWS / max(_VX_DigRim2.z, 1e-3));
-    q = frac(q * 0.1031);
-    q += dot(q, q.zyx + 31.32);
-    return frac((q.x + q.y) * q.z);
+    float2 pixel = floor(screenUV * _ScreenParams.xy / max(_VX_DigRim2.z, 1.0));
+    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 }
 
-// Moon surface: multiply its alpha by this (0 well inside dug ground, dithered across the rim band, 1 elsewhere).
-float VX_DigKeepLandscape(float3 positionWS)
+// The one hard threshold: the middle of the dither band. Used by every non-colour pass of the moon shader (shadow caster, depth, depth
+// normals, motion, meta, picking), so shadows and the depth texture see a clean, consistent edge. The voxel ground never dithers: it draws
+// wherever sd.y < dilate in every pass, which always covers everything this threshold clips.
+float VX_DigKeepLandscapeHard(float3 positionWS)
 {
     if (!VX_DigAnySlot()) return 1.0;
     float2 sd; float3 up;
     VX_DigNearest(positionWS, sd, up);
-    float threshold = -(_VX_DigRim.x + _VX_DigRim.y * VX_DigNoise(positionWS));
-    return sd.x > threshold ? 1.0 : 0.0;
+    return sd.x > -(_VX_DigRim.x + 0.5 * _VX_DigRim.y) ? 1.0 : 0.0;
 }
 
+// Moon surface, called from SSS_Frag in every pass. Colour passes (forward, gbuffer, built-in forward / deferred) dither the clip with
+// screen-pixel noise across the band; all other passes use the hard threshold above. Debug tint (_VX_DigRim2.w > 0.5, colour passes
+// only): instead of clipping, any pixel the moon would clip draws flat magenta, and the voxel ground is lifted above the moon in that
+// area (VX_DigTuckWS), so magenta that remains on screen is a pixel where neither the moon nor the voxel ground drew.
+void VX_DigLandscapeSurface(inout float alpha, inout float3 albedo, inout float3 emission, float3 positionWS, float2 screenUV)
+{
+    if (!VX_DigAnySlot()) return;
+#if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
+    float2 sd; float3 up;
+    VX_DigNearest(positionWS, sd, up);
+    bool keep = sd.x > -(_VX_DigRim.x + _VX_DigRim.y * VX_DigScreenNoise(screenUV));
+    if (_VX_DigRim2.w > 0.5)
+    {
+        if (!keep) { albedo = 0.0; emission = float3(1.0, 0.0, 1.0); }
+        return;
+    }
+    alpha *= keep ? 1.0 : 0.0;
+#else
+    alpha *= VX_DigKeepLandscapeHard(positionWS);
+#endif
+}
 // Voxel pit ground: discard everywhere except around altered cells (untouched voxels never draw, in any pass).
 void VX_DigClipVoxel(float3 positionWS)
 {
@@ -110,6 +133,7 @@ float3 VX_DigTuckWS(float3 positionWS)
     float erode = _VX_DigRim.x, band = max(_VX_DigRim.y, 1e-3), dilate = _VX_DigRim.z;
     float kept = saturate((sd.x + erode + band) / band);
     float skirt = saturate(sd.y - (dilate - 1.0));
+    if (_VX_DigRim2.w > 0.5) return positionWS - up * lerp(-0.03, _VX_DigRim2.x, kept);   // debug tint: voxel ground 3 cm above the moon where the moon is clipped
     return positionWS - up * (_VX_DigRim2.x * kept + _VX_DigRim2.y * skirt);
 }
 

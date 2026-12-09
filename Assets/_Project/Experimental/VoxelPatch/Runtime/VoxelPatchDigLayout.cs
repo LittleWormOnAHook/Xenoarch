@@ -87,7 +87,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         // ------------------------------------------------------------------------------------------------------------------
         // Rim fields (pit edges "match and blend", Anthony 9 Dec 2026). Two signed-distance fields per site, in 0.25 m cells:
         //   cut  = distance to the cells whose ground really moved (dug or raised more than the patch's threshold). The moon is hidden
-        //          only well inside them: kept where sd > -erode, dithered away over the next `band` cells, gone deeper inside.
+        //          only well inside them: kept where sd > -erode, dithered away (screen-pixel noise in colour passes, one hard cut mid-band elsewhere) over the next `band` cells, gone deeper inside.
         //   show = distance to every cell holding an altered voxel (or a moved surface). The voxel ground draws where sd < dilate, so it
         //          always reaches past the moon's clip edge; outside the cut it is tucked a few cm under the moon (skirt), see VX_DigMask.hlsl.
         // Encoding (shared with the shader): byte = clamp01(0.5 - sd / (2 * range)) * 255, sd in cells (negative inside).
@@ -202,7 +202,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
 
         /// <summary>Shader mirror: the moon is drawn at this point (noise in [0, 1) is the dither value).</summary>
         public static bool MoonKept(float sdCut, float erodeCells, float bandCells, float noise) => sdCut > -(erodeCells + bandCells * noise);
-        /// <summary>Shader mirror: the moon is drawn at this point whatever the dither.</summary>
+        /// <summary>Shader mirror: the moon is drawn at this point in the shadow, depth and other non-colour passes (one hard cut, mid-band).</summary>
+    public static bool MoonKeptHard(float sdCut, float erodeCells, float bandCells) => sdCut > -(erodeCells + 0.5f * bandCells);
+    /// <summary>Shader mirror (VX_DigScreenNoise): interleaved gradient noise in [0, 1) for a screen pixel.</summary>
+    public static float ScreenNoise(int px, int py)
+    {
+        float d = px * 0.06711056f + py * 0.00583715f;
+        float f = d - Mathf.Floor(d);
+        float g = 52.9829189f * f;
+        return g - Mathf.Floor(g);
+    }
+    /// <summary>Shader mirror: the moon is drawn at this point whatever the dither.</summary>
         public static bool MoonAlwaysKept(float sdCut, float erodeCells) => sdCut > -erodeCells;
         /// <summary>Shader mirror: the voxel ground is drawn at this point.</summary>
         public static bool VoxelShown(float sdShow, float dilateCells) => sdShow < dilateCells;

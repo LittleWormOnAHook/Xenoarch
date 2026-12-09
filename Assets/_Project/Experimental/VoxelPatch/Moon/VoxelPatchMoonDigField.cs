@@ -26,7 +26,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     /// <para>Pit edges "match and blend" (9 Dec 2026): the site's ground is seeded from the radii the moon is DRAWN at
     /// (<see cref="VoxelPatchMoonRenderedHeights"/>), not the raw height function, so undug voxel ground lies on the visible moon. The mask is
     /// two signed-distance fields (<see cref="VoxelPatchDigLayout.BuildRimFields(byte[],byte[],int,int,byte[],byte[])"/>): the moon is cut only
-    /// inside surface-changed cells, shrunk by <see cref="rimErodeCells"/> and dithered over <see cref="rimBandCells"/>; the voxel ground draws
+    /// inside surface-changed cells, shrunk by <see cref="rimErodeCells"/> and dithered over the short <see cref="rimBandCells"/> (screen-pixel noise in colour passes, one hard cut in shadow and depth passes); the voxel ground draws
     /// <see cref="rimShowDilateCells"/> past every altered cell and is tucked a few cm under the moon wherever the moon still draws, so the two
     /// surfaces overlap instead of butting (no black gaps, no raised cells). The pit ground also gets the moon's own close-up detail.</para>
     /// <para>Ground safety outside the pits (9 Dec 2026): the game's landed frame gives the player a per-move ground probe and a ground guard on
@@ -74,16 +74,18 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Header("Pit edges (match and blend)")]
         [Tooltip("The moon stays drawn this many 0.25 m cells inside the edge of ground whose surface really moved.")]
         [Range(0f, 2f)] public float rimErodeCells = 0.25f;
-        [Tooltip("Beyond the erode, the moon is dithered away over this many cells (a soft edge that follows the dug shape).")]
-        [Range(0.1f, 3f)] public float rimBandCells = 1f;
+        [Tooltip("Beyond the erode, the moon is dithered away over this many cells (a short soft edge that follows the dug shape). Shadow and depth passes use a hard cut at the middle of this band.")]
+        [Range(0.05f, 3f)] public float rimBandCells = 0.35f;
         [Tooltip("The voxel ground draws this many cells past every altered cell, so it always reaches under the moon's clip edge.")]
         [Range(1f, 6f)] public float rimShowDilateCells = 3f;
         [Tooltip("Where the moon still draws, the voxel ground is drawn this far (m) under it (visual only, colliders unchanged).")]
         [Range(0f, 0.2f)] public float rimTuckMeters = 0.04f;
         [Tooltip("Extra drop (m) over the last drawn cell of the voxel ground: a skirt tucked under the moon.")]
         [Range(0f, 0.5f)] public float rimSkirtMeters = 0.15f;
-        [Tooltip("Dither cell size (m) of the soft moon clip edge.")]
-        [Range(0.005f, 0.1f)] public float rimDitherCellMeters = 0.03f;
+        [Tooltip("Size (screen pixels) of one dither cell of the moon clip edge: 1 = pixel fine (interleaved gradient noise in screen space). Only the colour passes dither.")]
+        [Range(1, 4)] public int rimDitherPixels = 1;
+        [Tooltip("Debug (off by default): paint magenta every pixel where neither the moon nor the voxel ground draws, to tell real see-through gaps from shadow. Raises the pit ground 3 cm above the moon where the moon is clipped while on.")]
+        public bool debugGapTint = false;
         [Tooltip("Seed the site's ground from the radii the moon is drawn at (its LOD mesh) instead of the raw height function.")]
         public bool seedFromRenderedMoon = true;
         [Tooltip("Shade the pit ground with the moon surface's own close-up detail (same textures, frame and fade).")]
@@ -198,7 +200,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void PushRimGlobals()
         {
             Shader.SetGlobalVector(IdRim, new Vector4(rimErodeCells, Mathf.Max(0.1f, rimBandCells), Mathf.Max(1f, rimShowDilateCells), VoxelPatchDigLayout.RimFieldRangeCells));
-            Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(0.005f, rimDitherCellMeters), 0f));
+            Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(1, rimDitherPixels), debugGapTint ? 1f : 0f));
         }
 
         void Init()
@@ -227,6 +229,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             if (site == null || !site.Ready) return;
             if (!_init) Init();
+            PushRimGlobals();   // two vectors per frame: lets the rim sliders and the gap tint toggle apply live in the inspector
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
