@@ -1,0 +1,455 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using Digger.Modules.Core.Sources;
+using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Excavation;
+using DMI.Xenoarch.Exploration;
+using DMI.Xenoarch.Galaxy;
+using DMI.Xenoarch.Player;
+using DMI.Xenoarch.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Profiling;
+using Debug = UnityEngine.Debug;
+
+namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
+{
+    /// <summary>
+    /// Hands-on editor playtest host (Anthony, 9 Dec 2026). Lives only in VoxelPatch_Playtest.unity. It owns one experimental voxel patch
+    /// (flat ground, so the game's cell-grid dig tools line up), stands the game's real on-foot player on it, and plugs the patch into the
+    /// game's own tools through <see cref="VoxelPatchExcavationSurface"/>:
+    ///   scan:  key 1 (handheld scanner). Walk to the orange fence and hold 1 inside it for the refined scan, tap LMB to pinpoint and flag
+    ///          the buried find, or hold LMB for the detector sweep.
+    ///   dig:   keys 2-5 (the real sonic excavator, fine focus, brush, burster), LMB. The site's cell grid decides what is removed and mirrors it
+    ///          into the voxel patch. Limited to the fenced 12 x 12 m site and about 3 m deep.
+    ///   free dig (experimental tool, active when no real tool is out): hold LMB dig, hold RMB add, wheel or [ ] brush size, F2 reset,
+    ///          F3 shaft + tunnel demo, F4 stand-in scan. Works anywhere on the 32 x 32 x 16 m patch.
+    /// No production file is edited; production types are only read or driven through their public API.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public sealed class VoxelPatchPlaytestHost : MonoBehaviour
+    {
+        [Header("Patch")]
+        public VoxelPatchConfig config = new VoxelPatchConfig();
+        public Material material;
+        [Tooltip("Flat ground so the game's dig-site grid (flat by design) matches the surface exactly.")]
+        public bool flatGround = true;
+
+        [Header("Player")]
+        [Tooltip("Spawn point in patch-local metres (x, z).")] public Vector2 spawnLocal = new Vector2(10f, 13f);
+        public float spawnYaw = 0f;
+
+        [Header("Real-tool dig site (the game's own ExcavationSite, driven into the patch)")]
+        public bool createDigSite = true;
+        [Tooltip("Site centre in patch-local metres (x, z).")] public Vector2 siteCenterLocal = new Vector2(8f, 24f);
+        public float siteRadius = 6f;
+        public float siteDepth = 3f;
+        public string artifactId = "artifact.mars_bead_string";
+        [Tooltip("Buried find cell: x, layer down, z (0.25 m cells from the site's min corner).")] public Vector3Int artifactCell = new Vector3Int(14, 6, 14);
+        [Tooltip("Run the game's New Test All loadout once the session starts (every tool, scanner, flashlight).")] public bool grantAllTools = true;
+
+        [Header("Free dig (experimental tool)")]
+        public float strokesPerSecond = 15f;
+        public float brushRadius = 1.0f;
+        public float minBrush = 0.3f, maxBrush = 3.0f;
+        public float reach = 14f;
+
+        // ---- state ----
+        public VoxelPatch Patch { get; private set; }
+        public Transform PatchRoot { get; private set; }
+        public VoxelPatchExcavationSurface Surface { get; private set; }
+        public ExcavationSite Site { get; private set; }
+        public float GroundWorldY => PatchRoot != null ? PatchRoot.position.y + config.baseHeight : 0f;
+        public bool Ready { get; private set; }
+        public string Status { get; private set; } = "starting";
+        public double GenerateMs { get; private set; }
+        public double LastLatencyMs { get; private set; } = -1;
+        public ulong Hash { get; private set; }
+        public bool HashFresh { get; private set; }
+        public int GcFramesAfterWarmup { get; private set; }
+        public int StrokesIssued { get; private set; }
+        public bool GrantedTools { get; private set; }
+        public int Resets { get; private set; }
+
+        IPlayerRig _rig;
+        DigTool _digTool;
+        DepthProbeTool _probe;
+        int _siteSerial;
+        Recorder _gc;
+        int _seenCompleted;
+        float _nextStroke, _lastStrokeAt = -10f;
+        bool _resetPending;
+        readonly List<VoxelEdit> _demo = new List<VoxelEdit>(256);
+        int _demoNext;
+        float _nextDemo;
+        GameObject _preview;
+        Material _previewMat;
+        GameObject _fallbackMarker;
+        readonly StringBuilder _sb = new StringBuilder(512);
+        string _readout = "";
+        float _readoutAt;
+        string _scanText = "";
+        float _scanUntil;
+        GUIStyle _style;
+        Texture2D _bg;
+        RaycastHit _aim; bool _aimed;
+
+        void Awake()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            XenoarchRuntime.SuppressSaves = true; // this scene's throw-away session must never touch real save slots
+#endif
+            if (flatGround) { config.largeAmplitude = 0f; config.smallAmplitude = 0f; }
+            BuildPatch();
+            _gc = Recorder.Get("GC.Alloc");
+            _gc.enabled = false;
+            BuildPreview();
+#if UNITY_EDITOR
+            // Scripted smoke test (editor tool only): present when Temp/xenoarch_voxelpatch_smoke.flag exists. Never active in normal play.
+            if (System.IO.File.Exists("Temp/xenoarch_voxelpatch_smoke.flag")) gameObject.AddComponent<VoxelPatchPlaytestSmoke>();
+#endif
+        }
+
+        void BuildPatch()
+        {
+            var go = new GameObject("VoxelPatch Playtest Ground");
+            go.transform.SetParent(transform, false);
+            // Centre the 32 x 32 m patch on the world origin with its flat surface at world y = 0.
+            go.transform.position = new Vector3(-config.sizeMeters.x * 0.5f, -config.baseHeight, -config.sizeMeters.z * 0.5f);
+            PatchRoot = go.transform;
+            if (material == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Lit");
+                material = new Material(sh) { name = "VoxelPatch Playtest Ground (runtime)", color = new Color(0.55f, 0.5f, 0.45f) };
+            }
+            Patch = new VoxelPatch(config, PatchRoot, material, withRenderers: true);
+            var sw = Stopwatch.StartNew();
+            Patch.BeginGenerate();
+            // One-off load wait (like a loading screen): the player must not spawn over missing collision. Strokes never wait.
+            while (!Patch.Idle && sw.Elapsed.TotalSeconds < 60)
+            {
+                Patch.Tick();
+                System.Threading.Thread.Sleep(1);
+            }
+            Physics.SyncTransforms();
+            GenerateMs = sw.Elapsed.TotalMilliseconds;
+            Ready = Patch.Idle;
+            Status = Ready ? "ready" : "patch generation timed out";
+            Surface = gameObject.AddComponent<VoxelPatchExcavationSurface>();
+            Surface.Bind(Patch);
+            Hash = Patch.ComputeVoxelHash(); HashFresh = true;
+        }
+
+        void Start()
+        {
+            _rig = PlayerRigLocator.Find();
+            PlacePlayer();
+        }
+
+        public Vector3 LocalToWorld(float x, float y, float z) => PatchRoot.TransformPoint(new Vector3(x, y, z));
+
+        public void PlacePlayer()
+        {
+            if (_rig == null || Patch == null) return;
+            var from = LocalToWorld(spawnLocal.x, config.baseHeight + 4f, spawnLocal.y);
+            float y = GroundWorldY;
+            if (Patch.Raycast(new Ray(from, Vector3.down), 12f, out var h)) y = h.point.y;
+            _rig.Teleport(new Vector3(from.x, y + 0.08f, from.z), Quaternion.Euler(0f, spawnYaw, 0f));
+        }
+
+        void SetupRealTools()
+        {
+            var rt = XenoarchRuntime.Instance;
+            var session = XenoarchRuntime.Session;
+            if (rt == null || session == null || !rt.SessionActive) return;
+            _rig = _rig ?? PlayerRigLocator.Find();
+            if (_rig == null) return;
+            if (grantAllTools && !GrantedTools)
+            {
+                session.ApplyTestAllLoadout();
+                GrantedTools = true;
+            }
+            if (createDigSite && Site == null) CreateSite(session);
+            _setupDone = Site != null || !createDigSite;
+        }
+        bool _setupDone;
+        float _setupGiveUpAt = -1f;
+
+        void CreateSite(DMI.Xenoarch.Core.GameSession session)
+        {
+            if (session.Artifacts == null || session.Artifacts.Definition(artifactId) == null)
+            {
+                Status = $"site skipped: artifact '{artifactId}' not found in the item registry";
+                Debug.LogWarning("[VoxelPatch Playtest] " + Status);
+                CreateFallbackMarker();
+                createDigSite = false;
+                return;
+            }
+            var def = ScriptableObject.CreateInstance<ArchaeologicalSiteDefinition>();
+            def.hideFlags = HideFlags.DontSave;
+            def.SetIdForTooling($"site.voxelpatch_playtest.{++_siteSerial}");
+            def.displayName = "Voxel Patch Test Site";
+            def.bodyId = "voxelpatch_playtest";
+            def.sceneName = gameObject.scene.name;
+            var c = LocalToWorld(siteCenterLocal.x, config.baseHeight, siteCenterLocal.y);
+            def.position = new Vector3(c.x, GroundWorldY, c.z);
+            def.radius = siteRadius;
+            def.depth = siteDepth;
+            def.cellSize = 0.25f;
+            def.difficulty = 1;
+            def.artifacts = new List<SiteArtifactSpawn> { new SiteArtifactSpawn { artifactId = artifactId, cell = artifactCell, footprint = 1 } };
+            // Start already fenced (pinpointed) so the refined scan works at once: the normal orbital/surface pulse needs galaxy data this scene doesn't have.
+            var st = session.Exploration.Site(def.Id);
+            st.revealLevel = (int)SiteRevealLevel.Pinpointed;
+            st.surfaceScanned = true;
+            Site = ExcavationSite.Create(def, GroundWorldY, gameObject.scene);
+            Status = $"ready ({(Site.MirrorsToSurface ? "game dig tools mirror into the patch" : "WARNING: site did not bind the patch surface")})";
+        }
+
+        void CreateFallbackMarker()
+        {
+            if (_fallbackMarker != null) return;
+            _fallbackMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _fallbackMarker.name = "Stand-in deposit marker";
+            Destroy(_fallbackMarker.GetComponent<Collider>());
+            _fallbackMarker.transform.localScale = Vector3.one * 0.5f;
+            _fallbackMarker.transform.position = DepositWorld();
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = new Color(1f, 0.8f, 0.2f) };
+            _fallbackMarker.GetComponent<Renderer>().sharedMaterial = m;
+        }
+
+        /// <summary>World position of the buried test deposit (the game's find if the site exists, else the stand-in marker spot).</summary>
+        public Vector3 DepositWorld()
+        {
+            if (Site != null && Site.Grid != null)
+                foreach (var a in Site.Grid.artifacts) return Site.CellCentre(a.x, a.y, a.z);
+            var corner = LocalToWorld(siteCenterLocal.x - siteRadius, config.baseHeight, siteCenterLocal.y - siteRadius);
+            return new Vector3(corner.x + (artifactCell.x + 0.5f) * 0.25f, GroundWorldY - (artifactCell.y + 0.5f) * 0.25f, corner.z + (artifactCell.z + 0.5f) * 0.25f);
+        }
+
+        bool DepositRecovered()
+        {
+            if (Site != null && Site.Grid != null) foreach (var a in Site.Grid.artifacts) return a.recovered;
+            return false;
+        }
+
+        // ------------------------------------------------------------------ frame
+
+        void Update()
+        {
+            if (Patch == null) return;
+            var kb = Keyboard.current; var mouse = Mouse.current;
+            if (!_setupDone) { if (_setupGiveUpAt < 0f) _setupGiveUpAt = Time.unscaledTime + 60f; SetupRealTools(); if (!_setupDone && Time.unscaledTime > _setupGiveUpAt) { _setupDone = true; Status = "game session did not start: free dig + stand-in scan only"; CreateFallbackMarker(); } }
+            if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
+
+            bool ui = UIState.BlocksGameplay;
+            if (!ui && kb != null)
+            {
+                if (kb.f2Key.wasPressedThisFrame) RequestReset();
+                if (kb.f3Key.wasPressedThisFrame) StartDemo();
+                if (kb.f4Key.wasPressedThisFrame) StandInScan();
+                if (kb.leftBracketKey.wasPressedThisFrame) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
+                if (kb.rightBracketKey.wasPressedThisFrame) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
+            }
+            if (!ui && mouse != null)
+            {
+                float sc = mouse.scroll.ReadValue().y;
+                if (sc > 0.01f) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
+                else if (sc < -0.01f) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
+            }
+
+            bool realToolOut = (_digTool != null && _digTool.Equipped >= 0) || (_probe != null && _probe.Equipped)
+                               || (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped);
+            AimUpdate(realToolOut || ui);
+
+            // ---- measured region: stroke issue + pipeline tick (the experimental code's per-frame main-thread work) ----
+            _gc.FilterToCurrentThread();
+            _gc.enabled = true;
+            if (_resetPending && Patch.Idle) DoReset();
+            bool issued = false;
+            if (!ui && !realToolOut && !_resetPending && _aimed && mouse != null && Time.unscaledTime >= _nextStroke)
+            {
+                bool dig = mouse.leftButton.isPressed, add = mouse.rightButton.isPressed;
+                if (dig != add)
+                {
+                    var n = _aim.normal;
+                    var p = (Vector3)_aim.point;
+                    var center = dig ? p - n * (brushRadius * 0.35f) : p + n * (brushRadius * 0.5f);
+                    var local = PatchRoot.InverseTransformPoint(center);
+                    issued = dig ? Patch.Dig(local, brushRadius) : Patch.Add(local, brushRadius);
+                    _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+                }
+            }
+            if (_demoNext < _demo.Count && Time.unscaledTime >= _nextDemo && !_resetPending)
+            {
+                var e = _demo[_demoNext++];
+                e.requestTimestamp = Stopwatch.GetTimestamp();
+                Patch.Enqueue(e);
+                issued = true;
+                _nextDemo = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+            }
+            if (issued) { StrokesIssued++; _lastStrokeAt = Time.unscaledTime; HashFresh = false; }
+            Patch.Tick();
+            _gc.enabled = false;
+            _gc.CollectFromAllThreads();
+            int allocs = _gc.sampleBlockCount;
+            if (allocs > 0 && StrokesIssued > 5) GcFramesAfterWarmup++;
+
+            // Real-tool strokes are counted by the adapter; keep the "dig activity" clock honest for the hash timing.
+            if (Surface != null && Surface.StrokesApplied + Surface.StrokesRefused > _seenSurfaceStrokes) { _seenSurfaceStrokes = Surface.StrokesApplied + Surface.StrokesRefused; _lastStrokeAt = Time.unscaledTime; HashFresh = false; }
+
+            // latency of the most recent finished stroke
+            if (Patch.CompletedCount > _seenCompleted) { LastLatencyMs = Patch.CompletedLatencyMs[Patch.CompletedCount - 1]; _seenCompleted = Patch.CompletedCount; }
+            if (Patch.CompletedCount > 8000) { Patch.CompletedCount = 0; _seenCompleted = 0; }
+
+            // hash once per burst, when the pipeline is idle and no stroke arrived for half a second
+            if (!HashFresh && Patch.Idle && Time.unscaledTime - _lastStrokeAt > 0.5f) { Hash = Patch.ComputeVoxelHash(); HashFresh = true; }
+
+            UpdatePreview(realToolOut || ui);
+        }
+        long _seenSurfaceStrokes;
+
+        void AimUpdate(bool suppressed)
+        {
+            _aimed = false;
+            if (suppressed || _rig == null || _rig.ViewCamera == null) return;
+            var cam = _rig.ViewCamera.transform;
+            _aimed = Patch.Raycast(new Ray(cam.position, cam.forward), reach, out _aim);
+        }
+
+        // ------------------------------------------------------------------ reset / demo / scan
+
+        public void RequestReset() { _resetPending = true; _demo.Clear(); _demoNext = 0; }
+
+        void DoReset()
+        {
+            _resetPending = false;
+            Resets++;
+            PlacePlayer();                       // out of any pit before the ground is rebuilt
+            Patch.BeginGenerate();               // async: old colliders stay until the new ones swap in
+            Hash = 0; HashFresh = false; _lastStrokeAt = Time.unscaledTime;
+            if (Site != null)
+            {
+                Destroy(Site.gameObject);
+                Site = null;
+                if (createDigSite && XenoarchRuntime.Session != null) CreateSite(XenoarchRuntime.Session);
+            }
+            _scanText = "Patch reset. New buried find placed in the fenced site.";
+            _scanUntil = Time.unscaledTime + 4f;
+        }
+
+        public void StartDemo()
+        {
+            if (_resetPending || Patch == null) return;
+            _demo.Clear(); _demoNext = 0;
+            var L = VoxelPatchScenario.MakeLayout(config);
+            AddLine(L.shaftTop, L.shaftBottom, L.shaftRadius, L.step, ActionType.Dig);
+            AddLine(L.tunnelStart, L.tunnelEnd, L.tunnelRadius, L.step, ActionType.Dig);
+            foreach (var f in L.footholds)
+                _demo.Add(new VoxelEdit { center = f, radius = L.footholdRadius, intensity = 1f, action = ActionType.Add, brush = BrushType.Sphere });
+            _nextDemo = Time.unscaledTime;
+            _scanText = $"Demo: digging a 1.5 m radius shaft at patch centre ({_demo.Count} strokes), then a tunnel along +X. Walk to the patch centre.";
+            _scanUntil = Time.unscaledTime + 6f;
+        }
+
+        void AddLine(Vector3 a, Vector3 b, float r, float step, ActionType action)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(a, b) / step));
+            for (int i = 0; i <= n; i++)
+                _demo.Add(new VoxelEdit { center = Vector3.Lerp(a, b, i / (float)n), radius = r, intensity = 1f, action = action, brush = BrushType.Sphere });
+        }
+
+        /// <summary>Stand-in scanner (used when the real handheld scanner isn't available): range, bearing and depth to the buried test deposit.</summary>
+        public void StandInScan()
+        {
+            if (_rig == null) { _scanText = "STAND-IN SCAN: no player."; _scanUntil = Time.unscaledTime + 4f; return; }
+            if (DepositRecovered()) { _scanText = "STAND-IN SCAN: the test deposit is recovered."; _scanUntil = Time.unscaledTime + 4f; return; }
+            var d = DepositWorld();
+            var me = _rig.Root.position;
+            var to = d - me;
+            float horiz = new Vector2(to.x, to.z).magnitude;
+            float depth = Mathf.Max(0f, GroundWorldY - d.y);
+            float yaw = _rig.ViewCamera != null ? _rig.ViewCamera.transform.eulerAngles.y : _rig.Root.eulerAngles.y;
+            float rel = Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+            string dir = Mathf.Abs(rel) < 20f ? "ahead" : Mathf.Abs(rel) > 160f ? "behind" : rel > 0f ? (rel < 70f ? "ahead-right" : rel < 110f ? "right" : "behind-right") : (rel > -70f ? "ahead-left" : rel > -110f ? "left" : "behind-left");
+            float signal = Mathf.Clamp01(1f - to.magnitude / 25f);
+            _scanText = $"STAND-IN SCAN: deposit {horiz:0.0} m {dir}, about {depth:0.0} m down, signal {Mathf.RoundToInt(signal * 100f)}%";
+            _scanUntil = Time.unscaledTime + 6f;
+        }
+
+        // ------------------------------------------------------------------ brush preview + readout
+
+        void BuildPreview()
+        {
+            _preview = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _preview.name = "Free dig brush preview";
+            Destroy(_preview.GetComponent<Collider>());
+            var sh = Shader.Find("Sprites/Default");
+            _previewMat = new Material(sh) { color = new Color(0.25f, 0.9f, 1f, 0.3f) };
+            var r = _preview.GetComponent<Renderer>();
+            r.sharedMaterial = _previewMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            _preview.transform.SetParent(transform, false);
+            _preview.SetActive(false);
+        }
+
+        void UpdatePreview(bool suppressed)
+        {
+            bool show = !suppressed && _aimed;
+            if (_preview.activeSelf != show) _preview.SetActive(show);
+            if (!show) return;
+            _preview.transform.position = _aim.point;
+            _preview.transform.localScale = Vector3.one * (brushRadius * 2f);
+            var mouse = Mouse.current;
+            bool add = mouse != null && mouse.rightButton.isPressed;
+            _previewMat.color = add ? new Color(0.4f, 1f, 0.4f, 0.3f) : new Color(0.25f, 0.9f, 1f, 0.3f);
+        }
+
+        void OnGUI()
+        {
+            if (Patch == null) return;
+            if (_style == null)
+            {
+                _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false, wordWrap = false };
+                _style.normal.textColor = Color.white;
+                _bg = new Texture2D(1, 1); _bg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.55f)); _bg.Apply();
+            }
+            if (Time.unscaledTime - _readoutAt > 0.25f)
+            {
+                _readoutAt = Time.unscaledTime;
+                _sb.Clear();
+                _sb.Append("VOXEL PATCH PLAYTEST   ").Append(Status).Append('\n');
+                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m   F2 reset   F3 shaft+tunnel demo   F4 stand-in scan\n");
+                _sb.Append("Real tools: 1 scanner (hold 1 in the fence = refined), 2-5 dig tools (inside the fence), F lamp. Free dig works when no tool is out.\n");
+                _sb.Append("Last stroke to mesh+collider: ").Append(LastLatencyMs < 0 ? "n/a" : LastLatencyMs.ToString("0.0")).Append(" ms   voxel hash ")
+                   .Append(HashFresh ? Hash.ToString("X16") : "(updating)").Append("   GC frames after warm-up: ").Append(GcFramesAfterWarmup)
+                   .Append("   pending ").Append(Patch.PendingEdits).Append('\n');
+                if (Time.unscaledTime < _scanUntil) _sb.Append(_scanText);
+                _readout = _sb.ToString();
+            }
+            var r = new Rect(10, 10, 980, 90);
+            GUI.DrawTexture(r, _bg);
+            GUI.Label(new Rect(16, 12, 970, 90), _readout, _style);
+        }
+
+        void OnDestroy()
+        {
+            if (_gc != null) _gc.enabled = false;
+            if (Patch != null) { Patch.Dispose(); Patch = null; }
+        }
+
+        // ------------------------------------------------------------------ smoke test API (editor harness)
+
+        public int ReadinessFlags => (Ready ? 1 : 0) | (_setupDone ? 2 : 0) | (Site != null ? 4 : 0) | (GrantedTools ? 8 : 0);
+        public bool SetupDone => _setupDone;
+        public IPlayerRig Rig => _rig;
+        public bool FreeDigStrokeAt(Vector3 worldPoint, Vector3 normal, float radius, bool add)
+        {
+            var center = add ? worldPoint + normal * (radius * 0.5f) : worldPoint - normal * (radius * 0.35f);
+            var local = PatchRoot.InverseTransformPoint(center);
+            bool ok = add ? Patch.Add(local, radius) : Patch.Dig(local, radius);
+            if (ok) { StrokesIssued++; _lastStrokeAt = Time.unscaledTime; HashFresh = false; }
+            return ok;
+        }
+    }
+}

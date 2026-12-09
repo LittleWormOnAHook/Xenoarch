@@ -1,0 +1,20 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch.Playtest.Editor",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.Playtest.EditorTools",
+    "references": [
+        "DMI.Xenoarch.Experimental.VoxelPatch",
+        "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
+        "DMI.Xenoarch.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,21 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
+    "references": [
+        "DMI.Xenoarch.Experimental.VoxelPatch",
+        "DMI.Xenoarch.Runtime",
+        "Digger.Core",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
