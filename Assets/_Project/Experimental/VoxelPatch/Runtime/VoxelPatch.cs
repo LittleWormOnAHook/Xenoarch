@@ -23,7 +23,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public ActionType action;
         public BrushType brush;
         public long requestTimestamp; // Stopwatch timestamp when the edit was requested
+        /// <summary>Cone height / radius for <see cref="BrushType.Stalagmite"/> (0 = 1). Ignored by other brushes.</summary>
+        public float heightRatio;
     }
+
+    /// <summary>What the edit guard did to a stroke.</summary>
+    public enum EditResult : byte { Applied, Clipped, Rejected }
 
     /// <summary>
     /// Phase 0 project-owned voxel patch host (approved t1302u). Runs Digger PRO's own Burst jobs (SimpleVoxelGenerationJob,
@@ -274,11 +279,78 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             _state = State.Generating;
         }
 
-        /// <summary>Queues one edit. Cheap and allocation-free; the work happens on later ticks.</summary>
+        // ---- Edit guard: closed volume + protected zone around the player ----
+        /// <summary>Smallest radius a clipped stroke may shrink to; below it the stroke is rejected.</summary>
+        public const float MinClipRadius = 0.2f;
+        bool _zoneActive;
+        float3 _zoneA, _zoneB;
+        float _zoneRadius;
+        /// <summary>Strokes the guard shrank (still applied) / refused since creation.</summary>
+        public int ClippedEdits { get; private set; }
+        public int RejectedEdits { get; private set; }
+        public EditResult LastEditResult { get; private set; }
+        public bool ProtectZoneActive => _zoneActive;
+
+        /// <summary>
+        /// Keeps strokes out of a capsule-shaped zone (the player's capsule plus a buffer ring). Endpoints are the capsule's two
+        /// sphere centres in world space; <paramref name="radius"/> already includes the buffer. Nothing is allocated.
+        /// </summary>
+        public void SetProtectZone(Vector3 worldSegA, Vector3 worldSegB, float radius)
+        {
+            _zoneA = (float3)Root.InverseTransformPoint(worldSegA);
+            _zoneB = (float3)Root.InverseTransformPoint(worldSegB);
+            _zoneRadius = radius;
+            _zoneActive = radius > 0f;
+        }
+
+        public void ClearProtectZone() { _zoneActive = false; }
+
+        static float DistanceToSegment(float3 p, float3 a, float3 b)
+        {
+            float3 ab = b - a;
+            float l2 = math.dot(ab, ab);
+            float t = l2 > 1e-8f ? math.saturate(math.dot(p - a, ab) / l2) : 0f;
+            return math.length(p - (a + ab * t));
+        }
+
+        /// <summary>
+        /// The guard. Shrinks the stroke so its whole reach stays outside the protected zone and (for dig strokes) inside the
+        /// solid-floor and side-wall limits. The shrunk stroke is a subset of the requested one, so nothing is applied that was not
+        /// asked for. Returns Rejected if no useful stroke is left. Pure: does not queue anything.
+        /// </summary>
+        public EditResult Guard(ref VoxelEdit e)
+        {
+            // Reach multiplier: a rounded cube reaches its corners, a cone its height.
+            float k = e.brush == BrushType.RoundedCube ? 1.7321f : 1f;
+            if (e.heightRatio > k) k = e.heightRatio;
+            float cap = float.MaxValue;
+            if (_zoneActive) cap = math.min(cap, (DistanceToSegment(e.center, _zoneA, _zoneB) - _zoneRadius) / k);
+            if (e.action == ActionType.Dig)
+            {
+                var size = (float3)Config.sizeMeters;
+                if (Config.solidFloorMeters > 0f) cap = math.min(cap, (e.center.y - Config.solidFloorMeters) / k);
+                float w = Config.edgeWallMeters;
+                if (w > 0f)
+                {
+                    float m = math.min(math.min(e.center.x - w, size.x - w - e.center.x), math.min(e.center.z - w, size.z - w - e.center.z));
+                    cap = math.min(cap, m / k);
+                }
+            }
+            if (cap >= e.radius) return EditResult.Applied;
+            if (cap < MinClipRadius) return EditResult.Rejected;
+            e.radius = cap;
+            return EditResult.Clipped;
+        }
+
+        /// <summary>Queues one edit (after the guard). Cheap and allocation-free; the work happens on later ticks. False = refused.</summary>
         public bool Enqueue(in VoxelEdit edit)
         {
-            if (_pendingCount >= _pending.Length) return false;
             var e = edit;
+            var g = Guard(ref e);
+            LastEditResult = g;
+            if (g == EditResult.Rejected) { RejectedEdits++; return false; }
+            if (g == EditResult.Clipped) ClippedEdits++;
+            if (_pendingCount >= _pending.Length) return false;
             if (e.requestTimestamp == 0) e.requestTimestamp = Stopwatch.GetTimestamp();
             _pending[(_pendingHead + _pendingCount) % _pending.Length] = e;
             _pendingCount++;
@@ -290,6 +362,21 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
 
         public bool Add(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
             Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Add, brush = brush });
+
+        /// <summary>
+        /// Fraction of the radius the free-add sphere sinks into the surface it was aimed at. Measured with the player's controller
+        /// (see VoxelPatchRegression): a sphere centred ABOVE the ground (the first playtest) leaves a 74 degree undercut wall the
+        /// player cannot climb; 0.2 gives a rounded 0.55 m bump at r = 1 m with a 38 degree slope that he walks over.
+        /// </summary>
+        public const float AddSinkFraction = 0.2f;
+
+        /// <summary>Free-add stroke aimed at a surface point: a rounded bump that blends into the ground and stays walkable.</summary>
+        public bool AddAtSurface(Vector3 hitLocal, Vector3 normalLocal, float radius, float intensity = 1f) =>
+            Add(hitLocal - normalLocal.normalized * (radius * AddSinkFraction), radius, intensity);
+
+        /// <summary>Adds a cone of material (Digger's Stalagmite brush). heightRatio = height / radius; 1.25 gives about 39 degrees.</summary>
+        public bool AddMound(Vector3 baseCenter, float radius, float heightRatio = 1.25f, float intensity = 1f) =>
+            Enqueue(new VoxelEdit { center = baseCenter, radius = radius, intensity = intensity, action = ActionType.Add, brush = BrushType.Stalagmite, heightRatio = heightRatio });
 
         /// <summary>Advances the pipeline. Call once per frame. Never blocks on a running job.</summary>
         public void Tick()
@@ -328,7 +415,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         bool Touches(Chunk c, in VoxelEdit e)
         {
             float vs = Config.voxelSize;
-            float reach = e.radius + 2f * vs;
+            float reach = e.radius * math.max(1f, e.heightRatio) + 2f * vs;
             float3 lo = c.originMeters;
             float3 hi = lo + (SizeVox - 1) * vs;
             return !(e.center.x + reach < lo.x || e.center.x - reach > hi.x ||
@@ -351,6 +438,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 while (_pendingCount > 0)
                 {
                     ref var e = ref _pending[_pendingHead];
+                    if (_zoneActive)
+                    {
+                        // The player may have walked since the stroke was queued: clip against where he is now.
+                        var g = Guard(ref e);
+                        if (g == EditResult.Rejected)
+                        {
+                            RejectedEdits++;
+                            _pendingHead = (_pendingHead + 1) % _pending.Length;
+                            _pendingCount--;
+                            continue;
+                        }
+                        if (g == EditResult.Clipped) ClippedEdits++;
+                    }
                     int extra = 0;
                     for (int i = 0; i < _chunks.Length; i++)
                         if (!_chunks[i].inBatch && !_chunks[i].dirty && Touches(_chunks[i], e)) extra++;
@@ -374,6 +474,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     if (c.dirty && !c.inBatch) { c.inBatch = true; _batch[_batchCount++] = c; }
                     c.dirty = false;
                 }
+                if (_batchCount == 0) { _state = State.Idle; return; } // every queued stroke was refused by the guard
                 _waveStart = 0;
                 LastBatchWaves = 0;
                 _state = State.Meshing;
@@ -400,7 +501,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 Intensity = e.intensity,
                 IsTargetIntensity = false,
                 Center = e.center - c.originMeters,
-                Size = new float3(e.radius),
+                Size = new float3(e.radius, e.radius * (e.heightRatio > 0f ? e.heightRatio : 1f), e.radius),
                 UpsideDown = false,
                 TextureIndex = 1,
                 InputOriginVox = int3.zero,

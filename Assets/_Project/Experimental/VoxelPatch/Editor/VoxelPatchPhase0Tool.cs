@@ -47,7 +47,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             if (Busy || !File.Exists(Trigger)) return;
             string what = "";
             try { what = File.ReadAllText(Trigger).Trim().ToLowerInvariant(); File.Delete(Trigger); } catch { return; }
-            if (what == "scene") CreateScene(); else RunBench();
+            if (what == "scene") CreateScene(); else if (what == "regress") RunRegress(); else RunBench();
         }
 
         static void WriteResult(string line)
@@ -112,6 +112,38 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             string line = $"{(err == null && failed == 0 && same ? "OK" : "FAIL")} checks {passed}/{passed + failed} hashes {(same ? "identical" : "different")} sceneDirty {dirtyBefore}->{dirtyAfter} report {path}{(err != null ? " error " + err : "")}";
             WriteResult(line);
             Debug.Log("[VoxelPatch] Edit-mode test: " + line);
+        }
+
+        [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Phase 0/Run Regression Checks")]
+        static void MenuRegress() => RunRegress();
+
+        /// <summary>Edit-mode regression checks for the hand-test failures (holes, stuck on added terrain, buffer ring). Hidden patches only.</summary>
+        static void RunRegress()
+        {
+            if (Busy) { WriteResult("SKIPPED regress: editor busy (Play mode, compiling or building)"); return; }
+            var made = new System.Collections.Generic.List<GameObject>();
+            var reg = new VoxelPatchRegression();
+            int n = 0;
+            reg.Make = cfg =>
+            {
+                var go = EditorUtility.CreateGameObjectWithHideFlags("[VoxelPatchRegress]", HideFlags.HideAndDontSave);
+                go.transform.position = new Vector3(5000f + 100f * n++, -2000f, 5000f);
+                made.Add(go);
+                return new VoxelPatch(cfg, go.transform, null, withRenderers: false, objectFlags: HideFlags.HideAndDontSave,
+                    createObject: nm => EditorUtility.CreateGameObjectWithHideFlags(nm, HideFlags.HideAndDontSave));
+            };
+            reg.Release = pt => { var root = pt.Root.gameObject; pt.Dispose(); if (root != null) Object.DestroyImmediate(root); };
+            string err = null;
+            var clock = Stopwatch.StartNew();
+            try { reg.RunAll(); }
+            catch (Exception e) { err = $"{e.GetType().Name}: {e.Message}"; Debug.LogException(e); }
+            Directory.CreateDirectory(LogDir);
+            string path = Path.Combine(LogDir, $"regress_{DateTime.Now:yyyyMMdd_HHmmss}.md");
+            File.WriteAllText(path, $"# Voxel patch regression checks ({DateTime.Now:yyyy-MM-dd HH:mm:ss}, {clock.Elapsed.TotalSeconds:0.0} s, Unity {Application.unityVersion})\n\n" +
+                (err != null ? "ERROR: " + err + "\n\n" : "") + reg.Markdown(), new UTF8Encoding(false));
+            string line = $"{(err == null && reg.Failed == 0 ? "OK" : "FAIL")} regress {reg.Passed}/{reg.Passed + reg.Failed} report {path}{(err != null ? " error " + err : "")}";
+            WriteResult(line);
+            Debug.Log("[VoxelPatch] Regression: " + line);
         }
 
         static void CreateScene()

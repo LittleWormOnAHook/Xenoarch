@@ -151,6 +151,65 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 foreach (var a in site.Grid.artifacts) Note($"Find exposure after digging: {site.Exposure(a):P0} (grid {site.Grid.Exposure(a):P0})");
             }
 
+            // 3b. hand-test failures of 9 Dec: hole through the floor, buffer ring, push-out, missing-ground rescue
+            {
+                var cc = root.GetComponent<CharacterController>();
+                float rootY = _host.PatchRoot.position.y;
+                // (a) hold LMB in one spot for 45 strokes, straight down past the patch bottom (what made the holes)
+                var shaftTop = _host.PatchRoot.TransformPoint(new Vector3(26f, _host.config.baseHeight, 6f));
+                int clippedBefore = patch.ClippedEdits;
+                for (int i = 0; i < 45; i++) { _host.FreeDigStrokeAt(shaftTop + Vector3.down * (i * 0.3f), Vector3.up, 1.0f, false); yield return new WaitForSeconds(0.07f); }
+                float tA = Time.realtimeSinceStartup;
+                while (!patch.Idle && Time.realtimeSinceStartup - tA < 20f) yield return null;
+                yield return new WaitForSeconds(0.3f);
+                bool hasFloor = patch.Raycast(new Ray(shaftTop + Vector3.up * 3f, Vector3.down), 30f, out var fl);
+                float floorLocal = hasFloor ? _host.PatchRoot.InverseTransformPoint(fl.point).y : float.NaN;
+                Check(hasFloor && floorLocal >= 1.3f, $"45 free-dig strokes straight down past the patch bottom: collider floor at patch-local y {floorLocal:0.00} m (solid floor 1.5 m), {patch.ClippedEdits - clippedBefore} strokes clipped");
+                Check(patch.VisualPhysicsMismatches() == 0, "no visual/collider mismatch after the deep shaft");
+
+                // (b) strokes at the player: buffer ring
+                var p0 = root.position;
+                int rej0 = patch.RejectedEdits, clip0 = patch.ClippedEdits;
+                patch.Dig(patch.Root.InverseTransformPoint(p0 + Vector3.up * 0.9f), 1.0f);                       // inside the capsule
+                var resA = patch.LastEditResult;
+                patch.Add(patch.Root.InverseTransformPoint(p0 + root.forward * 0.8f), 1.0f);                     // overlapping the ring
+                var resB = patch.LastEditResult;
+                Check(resA == EditResult.Rejected && patch.RejectedEdits == rej0 + 1, $"dig aimed at the player's body is refused by the buffer ring ({resA})");
+                Check(resB != EditResult.Applied, $"add 0.8 m in front of the player is clipped/refused by the ring ({resB}, ring {_host.bufferRingMeters:0.00} m around the capsule)");
+                // the game's own tools go through the same guard via the adapter
+                long ac0 = _host.Surface.StrokesClipped, ar0 = _host.Surface.StrokesRefused;
+                bool okClip = _host.Surface.Apply(new ExcavationEdit { position = new Vector3(p0.x, _host.GroundWorldY, p0.z) + root.forward * 0.8f, radius = 0.6f, strength = 1f, stroke = ExcavationStroke.Remove, brush = ExcavationBrush.Sphere });
+                bool okBody = _host.Surface.Apply(new ExcavationEdit { position = p0 + Vector3.up * 0.9f, radius = 0.5f, strength = 1f, stroke = ExcavationStroke.Remove, brush = ExcavationBrush.Sphere });
+                Check(okClip && _host.Surface.StrokesClipped == ac0 + 1, $"real-tool adapter: a shovel-sized stroke 0.8 m in front of the player is applied clipped (applied={okClip}, clipped count {ac0} -> {_host.Surface.StrokesClipped})");
+                Check(!okBody && _host.Surface.StrokesRefused == ar0 + 1, $"real-tool adapter: a stroke inside the player's body is refused (applied={okBody})");
+                float tB = Time.realtimeSinceStartup;
+                while (!patch.Idle && Time.realtimeSinceStartup - tB < 10f) yield return null;
+                yield return new WaitForSeconds(0.5f);
+                Check(fpc != null && fpc.IsGrounded && Vector3.Distance(root.position, p0) < 0.15f, $"player undisturbed by strokes aimed at him: moved {Vector3.Distance(root.position, p0):0.00} m, grounded={(fpc != null && fpc.IsGrounded)}, push-outs {_host.PushOutEvents}");
+
+                // (c) push-out: with the ring OFF an add that lands on the player must lift him out of the ground after the swap
+                _host.bufferRingEnabled = false;
+                yield return null; yield return null;
+                int po0 = _host.PushOutEvents;
+                patch.Add(patch.Root.InverseTransformPoint(root.position + Vector3.up * 0.9f), 1.0f);
+                float tC = Time.realtimeSinceStartup;
+                while (!patch.Idle && Time.realtimeSinceStartup - tC < 10f) yield return null;
+                yield return new WaitForSeconds(1.0f);
+                Check(_host.PushOutEvents > po0, $"ring off: an add that landed inside the player's capsule was detected after the swap and he was lifted out (push-outs {po0} -> {_host.PushOutEvents}), y {root.position.y:0.00}");
+                _host.bufferRingEnabled = true;
+                yield return new WaitForSeconds(0.5f);
+
+                // (d) missing-ground rescue: put him under the floor
+                int mg0 = _host.MissingGroundEvents;
+                var under = _host.PatchRoot.TransformPoint(new Vector3(16f, 0.6f, 20f));
+                rig.Teleport(under, root.rotation);
+                float tD = Time.realtimeSinceStartup;
+                while (_host.MissingGroundEvents == mg0 && Time.realtimeSinceStartup - tD < 3f) yield return null;
+                yield return new WaitForSeconds(0.5f);
+                Check(_host.MissingGroundEvents == mg0 + 1 && root.position.y > _host.GroundWorldY - 0.5f, $"player placed under the patch floor was put back on the surface: events {mg0} -> {_host.MissingGroundEvents}, y {root.position.y:0.00} m (ground {_host.GroundWorldY:0.00} m)");
+                Note($"Guard totals: clipped {patch.ClippedEdits}, refused {patch.RejectedEdits}, missing-ground events {_host.MissingGroundEvents}, push-outs {_host.PushOutEvents}.");
+            }
+
             // 4. stand-in scan + demo + reset
             _host.StandInScan();
             Note("Stand-in scan (F4) executed without error.");

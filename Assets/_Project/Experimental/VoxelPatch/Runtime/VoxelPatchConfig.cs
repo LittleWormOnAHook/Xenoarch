@@ -35,6 +35,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public float smallFrequency = 0.35f;
         public float2 noiseOffset = new float2(137.2f, 58.9f);
 
+        [Header("Edit guard (keeps the patch closed; applies to every stroke from any caller)")]
+        [Tooltip("Solid floor in metres above the patch bottom that dig strokes can never reach. Without it a deep shaft opens the bottom of the volume " +
+                 "(marching cubes makes no closing face at the array edge) and the ground has no floor. 0 = off.")]
+        [Min(0f)] public float solidFloorMeters = 1.5f;
+
+        [Tooltip("Dig strokes keep this far (metres) from the four sides of the patch so the side walls are never opened. 0 = off.")]
+        [Min(0f)] public float edgeWallMeters = 1.0f;
+
         [Header("Collider")]
         public MeshColliderCookingOptions cookingOptions =
             MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.UseFastMidphase |

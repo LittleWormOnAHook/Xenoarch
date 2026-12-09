@@ -55,6 +55,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         public float minBrush = 0.3f, maxBrush = 3.0f;
         public float reach = 14f;
 
+        [Header("Buffer ring (no dig or add right around the player)")]
+        public bool bufferRingEnabled = true;
+        [Tooltip("Metres beyond the player's capsule where strokes are clipped. One voxel (0.25 m) keeps it tight.")]
+        [Min(0f)] public float bufferRingMeters = 0.25f;
+
+        [Header("Safety net")]
+        [Tooltip("If the player ends up below the patch floor or outside the patch, put him back on the surface and log a missing-ground event.")]
+        public bool recoverPlayer = true;
+
         // ---- state ----
         public VoxelPatch Patch { get; private set; }
         public Transform PatchRoot { get; private set; }
@@ -71,8 +80,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         public int StrokesIssued { get; private set; }
         public bool GrantedTools { get; private set; }
         public int Resets { get; private set; }
+        /// <summary>Times the safety net had to rescue the player from below the floor or off the patch.</summary>
+        public int MissingGroundEvents { get; private set; }
+        /// <summary>Times a finished mesh swap left the player's capsule inside the ground and he was lifted out.</summary>
+        public int PushOutEvents { get; private set; }
+        public EditResult AimResult { get; private set; }
+        public float AimRadius { get; private set; }
 
         IPlayerRig _rig;
+        CharacterController _cc;
+        readonly Collider[] _overlap = new Collider[16];
+        Vector3 _lastSafe; bool _haveSafe;
+        int _seenBatches;
+        float _clipFlashUntil;
         DigTool _digTool;
         DepthProbeTool _probe;
         int _siteSerial;
@@ -241,6 +261,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             if (Patch == null) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (!_setupDone) { if (_setupGiveUpAt < 0f) _setupGiveUpAt = Time.unscaledTime + 60f; SetupRealTools(); if (!_setupDone && Time.unscaledTime > _setupGiveUpAt) { _setupDone = true; Status = "game session did not start: free dig + stand-in scan only"; CreateFallbackMarker(); } }
+            if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
 
             bool ui = UIState.BlocksGameplay;
@@ -267,6 +288,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             _gc.FilterToCurrentThread();
             _gc.enabled = true;
             if (_resetPending && Patch.Idle) DoReset();
+            UpdateProtectZone();
             bool issued = false;
             if (!ui && !realToolOut && !_resetPending && _aimed && mouse != null && Time.unscaledTime >= _nextStroke)
             {
@@ -275,9 +297,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 {
                     var n = _aim.normal;
                     var p = (Vector3)_aim.point;
-                    var center = dig ? p - n * (brushRadius * 0.35f) : p + n * (brushRadius * 0.5f);
-                    var local = PatchRoot.InverseTransformPoint(center);
-                    issued = dig ? Patch.Dig(local, brushRadius) : Patch.Add(local, brushRadius);
+                    issued = dig
+                        ? Patch.Dig(PatchRoot.InverseTransformPoint(p - n * (brushRadius * 0.35f)), brushRadius)
+                        : Patch.AddAtSurface(PatchRoot.InverseTransformPoint(p), PatchRoot.InverseTransformDirection(n), brushRadius);
+                    if (Patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
                     _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
                 }
             }
@@ -294,6 +317,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             _gc.enabled = false;
             _gc.CollectFromAllThreads();
             int allocs = _gc.sampleBlockCount;
+            SafetyNet(); // outside the measured region: rescue events log a string, which is a one-off allocation, not part of the stroke path
             if (allocs > 0 && StrokesIssued > 5) GcFramesAfterWarmup++;
 
             // Real-tool strokes are counted by the adapter; keep the "dig activity" clock honest for the hash timing.
@@ -397,12 +421,96 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         {
             bool show = !suppressed && _aimed;
             if (_preview.activeSelf != show) _preview.SetActive(show);
-            if (!show) return;
-            _preview.transform.position = _aim.point;
-            _preview.transform.localScale = Vector3.one * (brushRadius * 2f);
+            if (!show) { AimResult = EditResult.Applied; return; }
             var mouse = Mouse.current;
             bool add = mouse != null && mouse.rightButton.isPressed;
-            _previewMat.color = add ? new Color(0.4f, 1f, 0.4f, 0.3f) : new Color(0.25f, 0.9f, 1f, 0.3f);
+            // What the guard would do to the stroke aimed at (same maths as the real stroke).
+            var n = _aim.normal;
+            var c = add ? (Vector3)_aim.point - n * (brushRadius * VoxelPatch.AddSinkFraction) : (Vector3)_aim.point - n * (brushRadius * 0.35f);
+            var e = new VoxelEdit { center = PatchRoot.InverseTransformPoint(c), radius = brushRadius, intensity = 1f, action = add ? ActionType.Add : ActionType.Dig, brush = BrushType.Sphere };
+            var res = Patch.Guard(ref e);
+            AimResult = res; AimRadius = e.radius;
+            _preview.transform.position = _aim.point;
+            float shown = res == EditResult.Clipped ? e.radius : brushRadius;
+            _preview.transform.localScale = Vector3.one * (shown * 2f);
+            Color col = res == EditResult.Rejected ? new Color(1f, 0.2f, 0.2f, 0.4f)
+                      : res == EditResult.Clipped ? new Color(1f, 0.65f, 0.1f, 0.45f)
+                      : add ? new Color(0.4f, 1f, 0.4f, 0.3f) : new Color(0.25f, 0.9f, 1f, 0.3f);
+            _previewMat.color = col;
+        }
+
+        // ------------------------------------------------------------------ buffer ring + safety net
+
+        /// <summary>Tells the patch where the player's capsule is: strokes are clipped to stay outside it plus the ring.</summary>
+        void UpdateProtectZone()
+        {
+            if (!bufferRingEnabled || _cc == null || !_cc.enabled) { Patch.ClearProtectZone(); return; }
+            CapsuleEnds(_cc, 0f, out var a, out var b, out float r);
+            Patch.SetProtectZone(a, b, r + bufferRingMeters);
+        }
+
+        static void CapsuleEnds(CharacterController cc, float shrink, out Vector3 a, out Vector3 b, out float r)
+        {
+            var t = cc.transform; var ls = t.lossyScale;
+            float rs = cc.radius * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z));
+            float hs = cc.height * Mathf.Abs(ls.y);
+            var centre = t.TransformPoint(cc.center);
+            float half = Mathf.Max(0f, hs * 0.5f - rs);
+            var up = t.up;
+            a = centre - up * half; b = centre + up * half; r = rs - shrink;
+        }
+
+        void SafetyNet()
+        {
+            if (!recoverPlayer || _rig == null || _cc == null || !_cc.enabled || Patch == null || !Ready || _resetPending) return;
+            var pos = _rig.Root.position;
+            var l = PatchRoot.InverseTransformPoint(pos);
+            var size = config.sizeMeters;
+            bool outside = l.x < -1f || l.x > size.x + 1f || l.z < -1f || l.z > size.z + 1f;
+            bool below = l.y < Mathf.Max(0.25f, config.solidFloorMeters - 0.25f) || (outside && l.y < config.baseHeight - 2f);
+            if (below) { RecoverPlayer(pos); return; }
+            if (!outside && _cc.isGrounded) { _lastSafe = pos; _haveSafe = true; }
+            if (Patch.BatchesCompleted != _seenBatches) { _seenBatches = Patch.BatchesCompleted; PushOutIfBuried(); }
+        }
+
+        /// <summary>Missing-ground event: he is under the floor or off the patch. Put him back on the surface at his last safe spot.</summary>
+        void RecoverPlayer(Vector3 from)
+        {
+            MissingGroundEvents++;
+            Vector3 target = _haveSafe ? _lastSafe : LocalToWorld(spawnLocal.x, config.baseHeight, spawnLocal.y);
+            var top = new Vector3(target.x, PatchRoot.position.y + config.sizeMeters.y + 4f, target.z);
+            Vector3 dest;
+            if (Patch.Raycast(new Ray(top, Vector3.down), config.sizeMeters.y + 8f, out var h)) dest = h.point + Vector3.up * 0.08f;
+            else
+            {
+                var sp = LocalToWorld(spawnLocal.x, config.baseHeight + 4f, spawnLocal.y);
+                dest = Patch.Raycast(new Ray(sp, Vector3.down), 12f, out var h2) ? h2.point + Vector3.up * 0.08f : new Vector3(sp.x, GroundWorldY + 0.08f, sp.z);
+            }
+            _rig.Teleport(dest, _rig.Root.rotation);
+            Debug.LogWarning($"[VoxelPatch Playtest] MISSING GROUND event #{MissingGroundEvents}: player was at world {from} (patch-local y {PatchRoot.InverseTransformPoint(from).y:0.00} m); put back on the surface at {dest}.");
+            _scanText = $"Missing ground detected (event #{MissingGroundEvents}): you were put back on the surface.";
+            _scanUntil = Time.unscaledTime + 5f;
+        }
+
+        /// <summary>After a mesh swap, if the new ground overlaps his capsule (a stroke that finished after he walked into it), lift him out.</summary>
+        void PushOutIfBuried()
+        {
+            CapsuleEnds(_cc, 0.02f, out var a, out var b, out float r);
+            float lifted = 0f;
+            for (int i = 0; i < 30; i++)
+            {
+                int n = Physics.OverlapCapsuleNonAlloc(a, b, r, _overlap, ~0, QueryTriggerInteraction.Ignore);
+                bool hit = false;
+                for (int k = 0; k < n && !hit; k++) if (Patch.Owns(_overlap[k])) hit = true;
+                if (!hit) break;
+                a += Vector3.up * 0.1f; b += Vector3.up * 0.1f; lifted += 0.1f;
+            }
+            if (lifted > 0f)
+            {
+                PushOutEvents++;
+                _rig.Teleport(_rig.Root.position + Vector3.up * lifted, _rig.Root.rotation);
+                Debug.LogWarning($"[VoxelPatch Playtest] player capsule was inside the new ground after a mesh swap; lifted {lifted:0.0} m (push-out #{PushOutEvents}).");
+            }
         }
 
         void OnGUI()
@@ -424,12 +532,18 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 _sb.Append("Last stroke to mesh+collider: ").Append(LastLatencyMs < 0 ? "n/a" : LastLatencyMs.ToString("0.0")).Append(" ms   voxel hash ")
                    .Append(HashFresh ? Hash.ToString("X16") : "(updating)").Append("   GC frames after warm-up: ").Append(GcFramesAfterWarmup)
                    .Append("   pending ").Append(Patch.PendingEdits).Append('\n');
+                _sb.Append("Buffer ring ").Append(bufferRingEnabled ? "on (+" + bufferRingMeters.ToString("0.00") + " m)" : "OFF")
+                   .Append("   strokes clipped ").Append(Patch.ClippedEdits).Append(", refused ").Append(Patch.RejectedEdits)
+                   .Append("   missing-ground events ").Append(MissingGroundEvents).Append("   push-outs ").Append(PushOutEvents);
+                if (Time.unscaledTime < _clipFlashUntil || AimResult != EditResult.Applied)
+                    _sb.Append(AimResult == EditResult.Rejected ? "   [aimed stroke blocked: too close to you]" : AimResult == EditResult.Clipped ? "   [aimed stroke clipped to r " + AimRadius.ToString("0.00") + " m]" : "");
+                _sb.Append('\n');
                 if (Time.unscaledTime < _scanUntil) _sb.Append(_scanText);
                 _readout = _sb.ToString();
             }
-            var r = new Rect(10, 10, 980, 90);
+            var r = new Rect(10, 10, 980, 108);
             GUI.DrawTexture(r, _bg);
-            GUI.Label(new Rect(16, 12, 970, 90), _readout, _style);
+            GUI.Label(new Rect(16, 12, 970, 106), _readout, _style);
         }
 
         void OnDestroy()
@@ -445,9 +559,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         public IPlayerRig Rig => _rig;
         public bool FreeDigStrokeAt(Vector3 worldPoint, Vector3 normal, float radius, bool add)
         {
-            var center = add ? worldPoint + normal * (radius * 0.5f) : worldPoint - normal * (radius * 0.35f);
-            var local = PatchRoot.InverseTransformPoint(center);
-            bool ok = add ? Patch.Add(local, radius) : Patch.Dig(local, radius);
+            bool ok = add
+                ? Patch.AddAtSurface(PatchRoot.InverseTransformPoint(worldPoint), PatchRoot.InverseTransformDirection(normal), radius)
+                : Patch.Dig(PatchRoot.InverseTransformPoint(worldPoint - normal * (radius * 0.35f)), radius);
             if (ok) { StrokesIssued++; _lastStrokeAt = Time.unscaledTime; HashFresh = false; }
             return ok;
         }

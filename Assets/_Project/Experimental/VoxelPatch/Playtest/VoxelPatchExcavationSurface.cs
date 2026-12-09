@@ -15,6 +15,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         VoxelPatch _patch;
         public long StrokesApplied { get; private set; }
         public long StrokesRefused { get; private set; }
+        /// <summary>Strokes that were applied smaller than requested because they ran into the buffer ring, floor or side wall.</summary>
+        public long StrokesClipped { get; private set; }
 
         public void Bind(VoxelPatch patch) { _patch = patch; }
 
@@ -39,7 +41,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 default:
                     return true; // Smooth / TerrainHole: not part of Phase 0 (accepted, no change)
             }
-            if (ok) StrokesApplied++; else StrokesRefused++;
+            if (ok) { StrokesApplied++; if (_patch.LastEditResult == EditResult.Clipped) StrokesClipped++; } else StrokesRefused++;
             return ok;
         }
 
