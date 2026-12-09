@@ -21,6 +21,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest.EditorTools
         public const string SmokeFlag = "Temp/xenoarch_voxelpatch_smoke.flag";
         public const string Folder = "Assets/_Project/Experimental/VoxelPatch";
         public const string ScenePath = Folder + "/Scenes/VoxelPatch_Playtest.unity";
+        /// <summary>Phase 1 scene (created by VoxelPatchMoonTool). Play starts it directly too.</summary>
+        public const string MoonScenePath = Folder + "/Scenes/VoxelPatch_TonysMoon.unity";
         public const string GroundMaterialPath = Folder + "/Scenes/VoxelPatch_Phase0_Ground.mat";
         public const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/XA_Player.prefab";
         const string PrevSceneKey = "xeno_voxelpatch_prev_scene";
@@ -40,14 +42,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest.EditorTools
 
         /// <summary>
         /// The game's editor setting "Play Mode > Full Flow (from Bootstrap)" makes Play start Bootstrap -> MainMenu whatever scene is open, which
-        /// would skip this scene. While the playtest scene is the active edit scene, Play starts it directly (playModeStartScene = null); the
+        /// would skip this scene. While the playtest scene (or the Phase 1 Tony's Moon scene) is the active edit scene, Play starts it directly (playModeStartScene = null); the
         /// previous value is restored as soon as another scene becomes active. Nothing in the game's own editor code is changed.
         /// </summary>
         static void ApplyPlayStart()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             var active = SceneManager.GetActiveScene();
-            bool mine = active.IsValid() && active.path == ScenePath;
+            bool mine = active.IsValid() && (active.path == ScenePath || active.path == MoonScenePath);
             if (mine)
             {
                 var cur = EditorSceneManager.playModeStartScene;

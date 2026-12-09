@@ -3,7 +3,6 @@ using UnityEngine;
 namespace DMI.Xenoarch.Experimental.VoxelPatch
 {
     /// <summary>
-    /// <summary>
     /// Dig-rate limiter for the game's dig tools mirrored into the voxel patch (Anthony, 9 Dec 2026, t1345u: the shovel digs too fast,
     /// especially with a big head). Pure maths, no allocation.
     ///
@@ -16,6 +15,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
     /// </summary>
     public static class VoxelPatchDigRate
     {
+        /// <summary>Shipped defaults (the adapter's Inspector fields start from these; the regression tests the same values).
+        /// strengthAtMax 0.20 (raised from 0.12 on 9 Dec 2026): big heads slow to about 0.2 m/s instead of nearly stalling.</summary>
+        public const float DefaultReferenceRadius = 0.45f, DefaultMaxRadius = 0.6f, DefaultStrengthAtMax = 0.20f, DefaultDigRateScale = 1f;
+
         /// <summary>Strength multiplier for a mirrored dig stroke of the given (applied) radius.</summary>
         public static float StrengthFactor(float radius, float referenceRadius, float maxRadius, float strengthAtMax, float digRateScale)
         {

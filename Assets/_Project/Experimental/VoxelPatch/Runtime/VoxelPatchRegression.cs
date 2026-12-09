@@ -69,13 +69,112 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             DirectionalAdd();
             HeadShapes();
             DigRate();
+            MoonSeating();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 8. Phase 1 (patch seated in Tony's Moon). Synthetic sloped, bumpy "planet" heights go through the same shaping the moon
+        //    site uses (VoxelPatchSiteShaping); the planet's own ground is modelled as the moon collider sees it (1 m cells,
+        //    bilinear) with the sink mask applied. Checks the patch follows the ground, the dig site is level, and the seam hides.
+        // ---------------------------------------------------------------------------------------------------------------
+        static float Natural(float x, float z) => 0.045f * x - 0.02f * z + 0.6f * Mathf.Sin(x * 0.3f + 0.4f) * Mathf.Cos(z * 0.25f) + 0.15f * Mathf.Sin(x * 1.1f + z * 0.7f);
+
+        void MoonSeating()
+        {
+            var cfg = Flat(1.5f, 3f);
+            var shape = VoxelPatchSiteShape.Default;
+            const float spacing = 0.25f;
+            var res = VoxelPatchSiteShaping.GridRes(cfg.sizeMeters, spacing);
+            var natural = new float[res.x * res.y];
+            for (int iz = 0; iz < res.y; iz++) for (int ix = 0; ix < res.x; ix++) natural[iz * res.x + ix] = Natural(ix * spacing, iz * spacing);
+            var site = new Vector2(16f, 17f);
+            float siteH = VoxelPatchSiteShaping.SiteMeanHeight(natural, res, spacing, site, shape);
+            var heights = new float[natural.Length];
+            int clamped = VoxelPatchSiteShaping.PatchHeights(natural, res, spacing, cfg.sizeMeters, site, siteH, cfg.baseHeight, shape,
+                cfg.solidFloorMeters + 1f, cfg.sizeMeters.y - 1f, heights);
+            Check(clamped == 0, $"moon seating: {clamped} height samples clamped (ground stays inside the patch volume)");
+            float sinkLocal = shape.sinkAboveBottomMeters;
+            Check(sinkLocal < cfg.solidFloorMeters - 0.5f, $"moon seating: sunk planet ground at {F(sinkLocal)} m is below the solid floor ({F(cfg.solidFloorMeters)} m), so no dig can reach it");
+
+            var px = VoxelPatchSiteShaping.SinkMaskPixels(64, cfg.sizeMeters, shape);
+            Check(px[0] == 0 && px[63] == 0 && px[32 * 64 + 32] == 255 && px[32 * 64 + 1] == 0, $"moon seating: sink mask 0 at the sides and corners, 255 inside (corner {px[0]}, side {px[32 * 64 + 1]}, centre {px[32 * 64 + 32]})");
+
+            var p = Make(cfg);
+            try
+            {
+                p.SetHeightGrid(heights, res.x, res.y, spacing);
+                p.BeginGenerate();
+                Pump(p);
+                // a) The collider follows the supplied heights everywhere.
+                var rng = new System.Random(77);
+                float worst = 0f; int missing = 0;
+                for (int i = 0; i < 300; i++)
+                {
+                    float x = 0.3f + (float)rng.NextDouble() * 31.4f, z = 0.3f + (float)rng.NextDouble() * 31.4f;
+                    float g = GroundAt(p, x, z);
+                    if (float.IsNaN(g)) { missing++; continue; }
+                    worst = Mathf.Max(worst, Mathf.Abs(g - p.GroundHeightAt(x, z)));
+                }
+                Check(missing == 0 && worst < 0.1f, $"moon seating: voxel collider follows the moon heights (300 random columns, worst error {F(worst)} m, {missing} without collider)");
+                // b) The real-tool dig site is level at baseHeight (the game's cell grid is flat).
+                float siteWorst = 0f;
+                for (int i = 0; i < 100; i++)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = (float)rng.NextDouble() * (shape.siteFlatRadius - 0.5f);
+                    siteWorst = Mathf.Max(siteWorst, Mathf.Abs(GroundAt(p, site.x + Mathf.Cos(a) * r, site.y + Mathf.Sin(a) * r) - cfg.baseHeight));
+                }
+                Check(siteWorst < 0.06f, $"moon seating: dig site levelled within {F(shape.siteFlatRadius)} m, worst {F(siteWorst)} m off baseHeight");
+                // c) The seam. Walk in from each side; the planet surface is its 1 m-cell collider with the sink applied.
+                float maxLip = -1f, maxDip = 0f, edgeCover = float.MaxValue, maxStep = 0f; int samples = 0;
+                for (int side = 0; side < 4; side++)
+                for (int k = 0; k < 9; k++)
+                {
+                    float along = 6f + k * 2.5f;
+                    float prevTop = float.NaN;
+                    for (float d = 0.1f; d <= shape.sinkInnerMeters + 0.5f; d += 0.05f)
+                    {
+                        float x = side == 0 ? d : side == 1 ? 32f - d : along;
+                        float z = side == 2 ? d : side == 3 ? 32f - d : along;
+                        float nat = cfg.baseHeight + (PlanetCell(x, z) - siteH);
+                        float planet = Mathf.Lerp(nat, sinkLocal, VoxelPatchSiteShaping.SinkMask(d, shape));
+                        float vox = GroundAt(p, x, z);
+                        if (float.IsNaN(vox)) { maxDip = float.PositiveInfinity; continue; }
+                        float top = Mathf.Max(vox, planet);
+                        float natSmooth = cfg.baseHeight + (Natural(x, z) - siteH);
+                        maxLip = Mathf.Max(maxLip, top - Mathf.Max(nat, natSmooth));
+                        maxDip = Mathf.Max(maxDip, Mathf.Min(nat, natSmooth) - top);
+                        if (d <= 0.5f) edgeCover = Mathf.Min(edgeCover, planet - vox);
+                        if (!float.IsNaN(prevTop)) maxStep = Mathf.Max(maxStep, Mathf.Abs(top - prevTop));
+                        prevTop = top; samples++;
+                    }
+                }
+                Check(edgeCover > 0.05f, $"moon seating: within 0.5 m of the sides the voxel ground stays under the moon surface (least cover {F(edgeCover)} m), so its open edge is hidden");
+                Check(maxLip < 0.05f, $"moon seating: no lip, the walked surface never rises above the natural ground (worst {F(maxLip)} m over {samples} seam samples)");
+                Check(maxDip < shape.edgeTuckMeters + 0.06f, $"moon seating: no gap, the walked surface dips at most {F(maxDip)} m at the seam (tuck {F(shape.edgeTuckMeters)} m)");
+                Check(maxStep < 0.1f, $"moon seating: largest height change between 5 cm steps across the seam {F(maxStep)} m (player step offset 0.35 m)");
+                // d) Digs stay clear of the sides by the edge wall (the moon ground there is only partly sunk).
+                var near = new VoxelEdit { center = new Vector3(1.5f, cfg.baseHeight, 16f), radius = 1f, intensity = 1f, action = ActionType.Dig };
+                var mid = new VoxelEdit { center = new Vector3(4f, cfg.baseHeight, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Dig };
+                var rn = p.Guard(ref near); var rm = p.Guard(ref mid);
+                Check(rn == EditResult.Rejected && rm == EditResult.Clipped && mid.radius <= 1.01f,
+                    $"moon seating: dig 1.5 m from the side {rn}; dig 4 m from the side clipped to r {F(mid.radius)} m (edge wall {F(cfg.edgeWallMeters)} m)");
+            }
+            finally { Release(p); }
+        }
+
+        /// <summary>Planet ground as its collider sees it: the natural heights on 1 m cells, bilinear (PlanetaryLocalCollider cell size).</summary>
+        static float PlanetCell(float x, float z)
+        {
+            float x0 = Mathf.Floor(x), z0 = Mathf.Floor(z), fx = x - x0, fz = z - z0;
+            return Mathf.Lerp(Mathf.Lerp(Natural(x0, z0), Natural(x0 + 1f, z0), fx), Mathf.Lerp(Natural(x0, z0 + 1f), Natural(x0 + 1f, z0 + 1f), fx), fz);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
         // 7. Dig rate: big heads should sink more slowly (Anthony t1345u). Simulates the mirrored shovel stroke: one full-strength
         //    sphere per stroke centred 0.9 r above the pit floor it makes (ExcavationSite.CarveStroke), 5.6 strokes per second.
         // ---------------------------------------------------------------------------------------------------------------
-        const float RefRadius = 0.45f, MaxRadius = 0.6f, StrengthAtMax = 0.12f, RateScale = 1f, ShovelRate = 5.6f;
+        const float RefRadius = VoxelPatchDigRate.DefaultReferenceRadius, MaxRadius = VoxelPatchDigRate.DefaultMaxRadius,
+            StrengthAtMax = VoxelPatchDigRate.DefaultStrengthAtMax, RateScale = VoxelPatchDigRate.DefaultDigRateScale, ShovelRate = 5.6f;
 
         /// <summary>Depth (m) of the pit floor below the original flat surface at (x, z), from the voxel sign.</summary>
         static float PitDepth(VoxelPatch p, float x, float z, float ground)

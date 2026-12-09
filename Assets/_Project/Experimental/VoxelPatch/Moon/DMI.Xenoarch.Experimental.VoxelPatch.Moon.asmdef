@@ -1,0 +1,25 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch.Moon",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.Moon",
+    "references": [
+        "DMI.Xenoarch.Experimental.VoxelPatch",
+        "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
+        "DMI.Xenoarch.Runtime",
+        "DMI.Xenoarch.Planetary",
+        "DMI.Xenoarch.Integrations.PlanetForge",
+        "SpaceGraphicsToolkit",
+        "CW.Common",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

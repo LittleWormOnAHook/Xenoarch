@@ -20,13 +20,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
 
         [Header("Dig rate (Anthony t1345u: big heads dig too fast)")]
         [Tooltip("Heads at or below this radius (m) keep today's feel. Default 0.45 = the Sonic Excavator's default size.")]
-        [Min(0.05f)] public float referenceRadius = 0.45f;
+        [Min(0.05f)] public float referenceRadius = VoxelPatchDigRate.DefaultReferenceRadius;
         [Tooltip("Largest head radius (m) the ramp reaches; the Sonic Excavator size tops out around 0.8-0.95 m.")]
-        [Min(0.1f)] public float maxRadius = 0.6f;
+        [Min(0.1f)] public float maxRadius = VoxelPatchDigRate.DefaultMaxRadius;
         [Tooltip("Dig strength multiplier at maxRadius (heads between referenceRadius and maxRadius are interpolated). Lower = slower big heads. Strength is a steep dial: below about 0.1-0.3 the visible pit nearly stops.")]
-        [Range(0.01f, 1f)] public float strengthAtMax = 0.12f;
+        [Range(0.01f, 1f)] public float strengthAtMax = VoxelPatchDigRate.DefaultStrengthAtMax;
         [Tooltip("Overall multiplier on the dig strength of every mirrored dig stroke (1 = unchanged).")]
-        [Range(0.05f, 2f)] public float digRateScale = 1f;
+        [Range(0.05f, 2f)] public float digRateScale = VoxelPatchDigRate.DefaultDigRateScale;
         /// <summary>Strength factor applied to the last mirrored dig stroke (1 = unchanged).</summary>
         public float LastStrengthFactor { get; private set; } = 1f;
 

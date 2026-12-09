@@ -127,6 +127,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         NativeArray<long> _bakeTicks;
         NativeArray<Voxel> _noInput;
         NativeArray<float> _noAlphamaps;
+        // Optional sampled ground (Phase 1: a planet's own height function). Not created = the analytic stand-in.
+        NativeArray<float> _heightGrid;
+        int2 _heightGridRes;
+        float _heightGridSpacing;
         readonly Chunk[] _batch;
         int _batchCount;
         readonly Chunk[] _bakeChunks;
@@ -260,6 +264,30 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return false;
         }
 
+        /// <summary>True when the ground comes from <see cref="SetHeightGrid"/> instead of the analytic stand-in.</summary>
+        public bool HasHeightGrid => _heightGrid.IsCreated;
+
+        /// <summary>
+        /// Uses a sampled ground for every later <see cref="BeginGenerate"/>: patch-local surface heights (m), row-major
+        /// iz * resX + ix, sample (ix, iz) at (ix * spacing, iz * spacing). Bilinear in between, clamped past the last sample.
+        /// Must be called while the patch is idle. Pass null to go back to the analytic stand-in.
+        /// </summary>
+        public void SetHeightGrid(float[] heights, int resX, int resZ, float spacing)
+        {
+            if (_state != State.Idle) throw new InvalidOperationException("VoxelPatch.SetHeightGrid while busy");
+            if (_heightGrid.IsCreated) _heightGrid.Dispose();
+            if (heights == null) return;
+            if (resX < 2 || resZ < 2 || heights.Length < resX * resZ || spacing <= 0f) throw new ArgumentException("bad height grid");
+            _heightGrid = new NativeArray<float>(resX * resZ, Allocator.Persistent);
+            NativeArray<float>.Copy(heights, _heightGrid, resX * resZ);
+            _heightGridRes = new int2(resX, resZ);
+            _heightGridSpacing = spacing;
+        }
+
+        /// <summary>Undug ground height (patch-local m) at (x, z): the sampled grid if set, else the analytic stand-in.</summary>
+        public float GroundHeightAt(float x, float z) =>
+            _heightGrid.IsCreated ? GridColumnHeightJob.Sample(_heightGrid, _heightGridRes, _heightGridSpacing, new float2(x, z)) : Config.HeightAt(x, z);
+
         /// <summary>Schedules heights and voxel generation for the whole patch (clears all edits). Meshes and colliders follow
         /// through the normal pipeline on later ticks. Must be called while the patch is idle.</summary>
         public void BeginGenerate()
@@ -272,15 +300,28 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             for (int i = 0; i < _columns.Length; i++)
             {
                 var col = _columns[i];
-                _handles[i] = new ColumnHeightJob
-                {
-                    SizeVox = sv,
-                    ColumnVoxelOrigin = col.coord * Config.chunkCells,
-                    VoxelSize = Config.voxelSize,
-                    Params = Config.Params,
-                    Heights = col.heights,
-                    Normals = col.normals
-                }.Schedule(w * w, 64);
+                if (_heightGrid.IsCreated)
+                    _handles[i] = new GridColumnHeightJob
+                    {
+                        SizeVox = sv,
+                        ColumnVoxelOrigin = col.coord * Config.chunkCells,
+                        VoxelSize = Config.voxelSize,
+                        Grid = _heightGrid,
+                        GridRes = _heightGridRes,
+                        Spacing = _heightGridSpacing,
+                        Heights = col.heights,
+                        Normals = col.normals
+                    }.Schedule(w * w, 64);
+                else
+                    _handles[i] = new ColumnHeightJob
+                    {
+                        SizeVox = sv,
+                        ColumnVoxelOrigin = col.coord * Config.chunkCells,
+                        VoxelSize = Config.voxelSize,
+                        Params = Config.Params,
+                        Heights = col.heights,
+                        Normals = col.normals
+                    }.Schedule(w * w, 64);
             }
             var cc = Config.ChunkCount;
             for (int i = 0; i < _chunks.Length; i++)
@@ -865,6 +906,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             _handles.Dispose(); _bakeIds.Dispose(); _bakeTicks.Dispose();
             _noInput.Dispose();
             _noAlphamaps.Dispose();
+            if (_heightGrid.IsCreated) _heightGrid.Dispose();
         }
 
         static void DestroyObj(Object o)

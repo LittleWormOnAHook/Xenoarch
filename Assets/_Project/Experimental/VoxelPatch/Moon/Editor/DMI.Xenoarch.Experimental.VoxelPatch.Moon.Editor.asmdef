@@ -1,0 +1,21 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch.Moon.Editor",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools",
+    "references": [
+        "DMI.Xenoarch.Experimental.VoxelPatch",
+        "DMI.Xenoarch.Experimental.VoxelPatch.Playtest",
+        "DMI.Xenoarch.Experimental.VoxelPatch.Moon",
+        "DMI.Xenoarch.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

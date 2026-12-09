@@ -74,6 +74,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
         [Tooltip("If the player ends up below the patch floor or outside the patch, put him back on the surface and log a missing-ground event.")]
         public bool recoverPlayer = true;
 
+        [Header("Hosting (Phase 1: the patch seated in a planet)")]
+        [Tooltip("Off: the patch builds itself in Awake (playtest scene). On: another component (the moon site) samples the ground first and calls BuildExternal.")]
+        public bool externalBuild;
+        [Tooltip("On: the ground around the patch is real ground (a planet), so walking off the patch is normal; the safety net only acts under the patch floor or far below it.")]
+        public bool offPatchIsGround;
+        [Tooltip("First line of the on-screen readout.")]
+        public string title = "VOXEL PATCH PLAYTEST";
+        /// <summary>Optional extra readout line (the moon site's status). Called at most 4 times a second.</summary>
+        public System.Func<string> extraReadout;
+
         // ---- state ----
         public VoxelPatch Patch { get; private set; }
         public Transform PatchRoot { get; private set; }
@@ -135,8 +145,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             XenoarchRuntime.SuppressSaves = true; // this scene's throw-away session must never touch real save slots
 #endif
-            if (flatGround) { config.largeAmplitude = 0f; config.smallAmplitude = 0f; }
-            BuildPatch();
+            if (flatGround && !externalBuild) { config.largeAmplitude = 0f; config.smallAmplitude = 0f; }
+            if (!externalBuild) BuildPatch(null, 0, 0, 0f);
             _gc = Recorder.Get("GC.Alloc");
             _gc.enabled = false;
             BuildPreview();
@@ -146,12 +156,24 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
 #endif
         }
 
-        void BuildPatch()
+        /// <summary>
+        /// Phase 1: builds the patch on a sampled ground (patch-local heights, row-major iz * resX + ix, every <paramref name="spacing"/> m).
+        /// The host's own transform is the site frame: the patch is centred on it and config.baseHeight lands on its origin.
+        /// Blocks once while the patch generates (like a loading screen). Does not move the player.
+        /// </summary>
+        public void BuildExternal(float[] heights, int resX, int resZ, float spacing)
+        {
+            if (Patch != null) return;
+            BuildPatch(heights, resX, resZ, spacing);
+        }
+
+        void BuildPatch(float[] heights, int resX, int resZ, float spacing)
         {
             var go = new GameObject("VoxelPatch Playtest Ground");
             go.transform.SetParent(transform, false);
-            // Centre the 32 x 32 m patch on the world origin with its flat surface at world y = 0.
-            go.transform.position = new Vector3(-config.sizeMeters.x * 0.5f, -config.baseHeight, -config.sizeMeters.z * 0.5f);
+            // Centre the 32 x 32 m patch on the host (the world origin in the playtest scene) with config.baseHeight at the host's origin.
+            go.transform.localPosition = new Vector3(-config.sizeMeters.x * 0.5f, -config.baseHeight, -config.sizeMeters.z * 0.5f);
+            go.transform.localRotation = Quaternion.identity;
             PatchRoot = go.transform;
             if (material == null)
             {
@@ -159,6 +181,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 material = new Material(sh) { name = "VoxelPatch Playtest Ground (runtime)", color = new Color(0.55f, 0.5f, 0.45f) };
             }
             Patch = new VoxelPatch(config, PatchRoot, material, withRenderers: true);
+            if (heights != null) Patch.SetHeightGrid(heights, resX, resZ, spacing);
             var sw = Stopwatch.StartNew();
             Patch.BeginGenerate();
             // One-off load wait (like a loading screen): the player must not spawn over missing collision. Strokes never wait.
@@ -549,7 +572,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             var l = PatchRoot.InverseTransformPoint(pos);
             var size = config.sizeMeters;
             bool outside = l.x < -1f || l.x > size.x + 1f || l.z < -1f || l.z > size.z + 1f;
-            bool below = l.y < Mathf.Max(0.25f, config.solidFloorMeters - 0.25f) || (outside && l.y < config.baseHeight - 2f);
+            bool below = offPatchIsGround
+                // On a planet: under the patch floor while over the patch, or far below the site anywhere (the planet's own ground failed).
+                ? (!outside && l.y < Mathf.Max(0.25f, config.solidFloorMeters - 0.25f)) || l.y < -20f
+                : l.y < Mathf.Max(0.25f, config.solidFloorMeters - 0.25f) || (outside && l.y < config.baseHeight - 2f);
             if (below) { RecoverPlayer(pos); return; }
             if (!outside && _cc.isGrounded) { _lastSafe = pos; _haveSafe = true; }
             if (Patch.BatchesCompleted != _seenBatches) { _seenBatches = Patch.BatchesCompleted; PushOutIfBuried(); }
@@ -608,7 +634,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
             {
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
-                _sb.Append("VOXEL PATCH PLAYTEST   ").Append(Status).Append('\n');
+                _sb.Append(title).Append("   ").Append(Status).Append('\n');
                 _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m   F2 reset   F3 shaft+tunnel demo   F4 stand-in scan\n");
                 _sb.Append("Real tools: 1 scanner (hold 1 in the fence = refined), 2-5 dig tools (inside the fence), F lamp. Free dig works when no tool is out.\n");
                 _sb.Append("Last stroke to mesh+collider: ").Append(LastLatencyMs < 0 ? "n/a" : LastLatencyMs.ToString("0.0")).Append(" ms   voxel hash ")
@@ -620,12 +646,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest
                 if (Time.unscaledTime < _clipFlashUntil || AimResult != EditResult.Applied)
                     _sb.Append(AimResult == EditResult.Rejected ? "   [aimed stroke blocked: too close to you]" : AimResult == EditResult.Clipped ? "   [aimed stroke clipped to r " + AimRadius.ToString("0.00") + " m]" : "");
                 _sb.Append('\n');
+                if (extraReadout != null) { string x = null; try { x = extraReadout(); } catch (System.Exception) { } if (!string.IsNullOrEmpty(x)) _sb.Append(x).Append('\n'); }
                 if (Time.unscaledTime < _scanUntil) _sb.Append(_scanText);
                 _readout = _sb.ToString();
             }
-            var r = new Rect(10, 10, 980, 108);
+            float hgt = extraReadout != null ? 126f : 108f;
+            var r = new Rect(10, 10, 980, hgt);
             GUI.DrawTexture(r, _bg);
-            GUI.Label(new Rect(16, 12, 970, 106), _readout, _style);
+            GUI.Label(new Rect(16, 12, 970, hgt - 2f), _readout, _style);
         }
 
         void OnDestroy()
