@@ -204,6 +204,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public static bool MoonKept(float sdCut, float erodeCells, float bandCells, float noise) => sdCut > -(erodeCells + bandCells * noise);
         /// <summary>Shader mirror: the moon is drawn at this point in the shadow, depth and other non-colour passes (one hard cut, mid-band).</summary>
     public static bool MoonKeptHard(float sdCut, float erodeCells, float bandCells) => sdCut > -(erodeCells + 0.5f * bandCells);
+    /// <summary>Shader mirror (VX_DigTuckWS): extra sink (m) of the voxel ground under the moon, 0 up to the moon's always-drawn edge, growing smoothly to `hideMeters` over `rampCells` beyond it.</summary>
+    public static float HideDrop(float sdCut, float erodeCells, float hideMeters, float rampCells)
+    {
+        float t = Mathf.Clamp01((sdCut + erodeCells) / Mathf.Max(rampCells, 1e-3f));
+        return hideMeters * t * t * (3f - 2f * t);
+    }
     /// <summary>Shader mirror (VX_DigScreenNoise): interleaved gradient noise in [0, 1) for a screen pixel.</summary>
     public static float ScreenNoise(int px, int py)
     {

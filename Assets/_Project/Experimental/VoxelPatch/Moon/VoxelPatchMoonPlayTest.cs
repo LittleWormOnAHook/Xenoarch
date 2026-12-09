@@ -7,6 +7,8 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using DMI.Xenoarch.Player;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
@@ -269,9 +271,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // ---- 3. screenshots (quick rim check, Anthony 9 Dec 2026 4:29 PM: walks and far teleport skipped this time)
             _step = "3 screenshots";
             yield return WaitLoadingGone("before the screenshots");
-            string dir = Path.GetFullPath("_AgentBackups/diganywhere_rimshots_20261209_1635");
+            string dir = Path.GetFullPath("_AgentBackups/diganywhere_rimshots_fix2_20261209");
             Directory.CreateDirectory(dir);
             _camLocalPos = _cam.transform.localPosition; _camLocalRot = _cam.transform.localRotation;
+
+            RingDiagnostics(right, fwd);
 
             // Sun: horizontal direction the sunlight travels. The rim on the side the sun comes from shades the pit (shadowed rim);
             // the opposite rim is lit.
@@ -303,6 +307,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             tintField.SetValue(_dig, true);
             yield return null;
             yield return Shot(dir, "05_shadowed_rim_close_gap_tint_on", _pitC + sunSide * (RimDist + 1.6f), 1.0f, shadowRim);
+            // wide gap-tint view from the player eye
+            _camPos = _cam.transform.position; _camRot = Quaternion.LookRotation(_pitC - _camPos, Vector3.up);
+            yield return Capture(dir, "08_player_eye_gap_tint_on");
             tintField.SetValue(_dig, false);
             yield return null;
             Note($"debug gap tint set back to {(bool)tintField.GetValue(_dig)}");
@@ -313,8 +320,62 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
             _camOverride = false;
             _cam.transform.localPosition = _camLocalPos; _cam.transform.localRotation = _camLocalRot;
-            Step("3 screenshots", _shots.Count >= 7 && !_shots.Exists(s => s.Contains("FAILED") || s.Contains("LOADING SCREEN")), $"{_shots.Count} captured to {dir}");
+            Step("3 screenshots", _shots.Count >= 8 && !_shots.Exists(s => s.Contains("FAILED") || s.Contains("LOADING SCREEN")), $"{_shots.Count} captured to {dir}");
             Note("walks and far teleport skipped (quick rim screenshot run)");
+        }
+
+        // Overlap strip diagnostic (9 Dec 2026, 4:38 PM): at ring points outside the moon's cut but inside the voxel ground's show area, how far
+        // is the drawn moon (re-resolved NOW from SGT's shown triangles) from the voxel surface the site was seeded with? dev > 0: moon above
+        // the voxel (the voxel is hidden). dev < 0: the voxel ground is above the moon there and would show through.
+        void RingDiagnostics(Vector3 right, Vector3 fwd)
+        {
+            try
+            {
+                var lt = _site.Landscape.transform; float scale = _site.MoonScale; Vector3 moonC = lt.position;
+                var cut = Fld<byte[]>(_pit, "cut"); var show = Fld<byte[]>(_pit, "show");
+                const int Cells = 128; const float Erode = 0.25f, Dilate = 3f;
+                var pts = new List<Vector3>(); var ptsSd = new List<Vector2>();
+                for (int a = 0; a < 24; a++)
+                for (float rad = 1.8f; rad <= 3.7f; rad += 0.3f)
+                {
+                    float ang = a * Mathf.PI * 2f / 24f;
+                    var p = _pitC + (right * Mathf.Cos(ang) + fwd * Mathf.Sin(ang)) * rad;
+                    var up = _pitRoot.up;
+                    if (!_patch.Raycast(new Ray(p + up * 4f, -up), 12f, out var h) || !_patch.Owns(h.collider)) continue;
+                    var l = _pitRoot.InverseTransformPoint(h.point);
+                    float sdC = VoxelPatchDigLayout.SampleSd(cut, Cells, Cells, l.x * 4f, l.z * 4f);
+                    float sdS = VoxelPatchDigLayout.SampleSd(show, Cells, Cells, l.x * 4f, l.z * 4f);
+                    if (sdC > Erode && sdS < Dilate) { pts.Add(h.point); ptsSd.Add(new Vector2(sdC, sdS)); }
+                }
+                int n = pts.Count;
+                if (n == 0) { Note("ring diagnostic: no sample points in the overlap strip"); return; }
+                var dirs = new NativeArray<double3>(n, Allocator.TempJob); var radii = new NativeArray<double>(n, Allocator.TempJob);
+                try
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        var ld = lt.InverseTransformDirection((pts[i] - moonC).normalized).normalized;
+                        dirs[i] = new double3(ld.x, ld.y, ld.z);
+                    }
+                    if (!_site.Heights.SampleSurfaceRadii(dirs, radii)) { Note("ring diagnostic: height sampling failed"); return; }
+                    var auth = radii.ToArray();
+                    var cd = lt.InverseTransformDirection((_pitRoot.position - moonC).normalized).normalized;
+                    var st = VoxelPatchMoonRenderedHeights.Resolve(_site.Landscape, _site.Heights, new double3(cd.x, cd.y, cd.z), 32.0 * 0.7072 / scale, dirs, radii);
+                    float mn = float.MaxValue, mx = float.MinValue, sum = 0f, amn = float.MaxValue, amx = float.MinValue; int above1 = 0, above4 = 0, above20 = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float vr = (pts[i] - moonC).magnitude;
+                        float dev = (float)(radii[i] * scale) - vr, adev = (float)(auth[i] * scale) - vr;
+                        mn = Mathf.Min(mn, dev); mx = Mathf.Max(mx, dev); sum += dev; amn = Mathf.Min(amn, adev); amx = Mathf.Max(amx, adev);
+                        if (dev < -0.01f) above1++; if (dev < -0.04f) above4++; if (dev < -0.20f) above20++;
+                    }
+                    Note($"RING DIAGNOSTIC (overlap strip, outside the cut, inside the voxel show area): {n} points. Drawn moon now minus voxel surface: min {mn:0.000} m, mean {sum / n:0.000} m, max {mx:0.000} m " +
+                         $"(negative = voxel above the moon). Voxel above the moon by more than 1 cm: {above1}, 4 cm: {above4}, 20 cm: {above20}. " +
+                         $"Height function minus voxel surface: min {amn:0.000} m, max {amx:0.000} m. Re-resolve: {st}");
+                }
+                finally { dirs.Dispose(); radii.Dispose(); }
+            }
+            catch (Exception e) { Note("ring diagnostic failed: " + e.GetType().Name + " " + e.Message); }
         }
 
         // Waits until the game's loading screen (SceneLoader) is gone, then settles about 1 s. The 4:26 PM run took its screenshots while

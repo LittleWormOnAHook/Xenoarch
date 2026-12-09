@@ -80,11 +80,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Range(1f, 6f)] public float rimShowDilateCells = 3f;
         [Tooltip("Where the moon still draws, the voxel ground is drawn this far (m) under it (visual only, colliders unchanged).")]
         [Range(0f, 0.2f)] public float rimTuckMeters = 0.04f;
+        [Tooltip("Outside the moon's cut the voxel ground sinks this far (m) under the moon over `rimHideRampCells`, so the overlap strip stays hidden even where the drawn moon (an SGT LOD mesh) sits well away from the height the site was seeded from. Visual only.")]
+        [Range(0f, 2f)] public float rimHideMeters = 1.0f;
+        [Tooltip("Cells (0.25 m) over which the hide sink grows, counted from the moon's always-drawn edge.")]
+        [Range(0.5f, 4f)] public float rimHideRampCells = 1.5f;
         [Tooltip("Extra drop (m) over the last drawn cell of the voxel ground: a skirt tucked under the moon.")]
         [Range(0f, 0.5f)] public float rimSkirtMeters = 0.15f;
         [Tooltip("Size (screen pixels) of one dither cell of the moon clip edge: 1 = pixel fine (interleaved gradient noise in screen space). Only the colour passes dither.")]
         [Range(1, 4)] public int rimDitherPixels = 1;
-        [Tooltip("Debug (off by default): paint magenta every pixel where neither the moon nor the voxel ground draws, to tell real see-through gaps from shadow. Raises the pit ground 3 cm above the moon where the moon is clipped while on.")]
+        [Tooltip("Debug (off by default): a flat unlit magenta sheet under each live pit (below its solid floor). Any magenta on screen is a pixel where neither the moon nor the voxel ground drew: a real see-through gap, not shadow. Nothing else in the rendering changes.")]
         public bool debugGapTint = false;
         [Tooltip("Seed the site's ground from the radii the moon is drawn at (its LOD mesh) instead of the raw height function.")]
         public bool seedFromRenderedMoon = true;
@@ -129,6 +133,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public int seenVersion = -1, markedCells, alteredCells, clamped, seenBatches, seenCompleted;
             public string seedNote = "";
             public bool hidden;
+            public GameObject backdrop;   // debug gap tint: magenta unlit sheet under the pit
             public float removeAt, relief;
             public double prepareMs;
         }
@@ -175,6 +180,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         static readonly int IdHeight = Shader.PropertyToID("_VX_DigMaskHeight");
         static readonly int IdRim = Shader.PropertyToID("_VX_DigRim");
         static readonly int IdRim2 = Shader.PropertyToID("_VX_DigRim2");
+        static readonly int IdRim3 = Shader.PropertyToID("_VX_DigRim3");
         // Moon close-up detail (XA_LandscapeCloseUpDetail, t783) copied onto the pit shader's globals (VX_MoonDetail.hlsl).
         static readonly int[] IdXa =
         {
@@ -200,7 +206,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void PushRimGlobals()
         {
             Shader.SetGlobalVector(IdRim, new Vector4(rimErodeCells, Mathf.Max(0.1f, rimBandCells), Mathf.Max(1f, rimShowDilateCells), VoxelPatchDigLayout.RimFieldRangeCells));
-            Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(1, rimDitherPixels), debugGapTint ? 1f : 0f));
+            Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(1, rimDitherPixels), 0f));
+            Shader.SetGlobalVector(IdRim3, new Vector4(rimHideMeters, Mathf.Max(0.5f, rimHideRampCells), 0f, 0f));
         }
 
         void Init()
@@ -230,6 +237,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (site == null || !site.Ready) return;
             if (!_init) Init();
             PushRimGlobals();   // two vectors per frame: lets the rim sliders and the gap tint toggle apply live in the inspector
+            UpdateBackdrops();
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
@@ -550,6 +558,42 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 return h;
             }
             finally { dirs.Dispose(); radii.Dispose(); }
+        }
+
+        // Debug gap tint: one flat unlit magenta sheet at the bottom of each live, shown pit (below its solid floor, so every real ground
+        // surface hides it). Magenta on screen = nothing drew there. Created on demand, hidden (not destroyed) when the tint is off.
+        Material _backdropMat;
+        void UpdateBackdrops()
+        {
+            foreach (var s in _sites)
+            {
+                bool want = debugGapTint && s.state == SiteState.Live && !s.hidden && s.root != null;
+                if (want && s.backdrop == null)
+                {
+                    if (_backdropMat == null)
+                    {
+                        var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Hidden/Internal-Colored");
+                        if (sh == null) { debugGapTint = false; Debug.LogWarning("[VoxelPatch DigField] gap tint: no unlit shader found"); return; }
+                        _backdropMat = new Material(sh) { name = "VX gap tint (runtime)", hideFlags = HideFlags.DontSave };
+                        if (_backdropMat.HasProperty("_BaseColor")) _backdropMat.SetColor("_BaseColor", Color.magenta);
+                        if (_backdropMat.HasProperty("_Color")) _backdropMat.SetColor("_Color", Color.magenta);
+                        if (_backdropMat.HasProperty("_Cull")) _backdropMat.SetFloat("_Cull", 0f);
+                    }
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    q.name = "VX gap tint sheet";
+                    q.hideFlags = HideFlags.DontSave;
+                    var col = q.GetComponent<Collider>(); if (col != null) Destroy(col);
+                    q.layer = s.root.gameObject.layer;
+                    q.transform.SetParent(s.root, false);
+                    q.transform.localPosition = new Vector3(SiteSize * 0.5f, 0.1f, SiteSize * 0.5f);
+                    q.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    q.transform.localScale = new Vector3(SiteSize + 2f, SiteSize + 2f, 1f);
+                    var r = q.GetComponent<MeshRenderer>();
+                    r.sharedMaterial = _backdropMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                    s.backdrop = q;
+                }
+                if (s.backdrop != null && s.backdrop.activeSelf != want) s.backdrop.SetActive(want);
+            }
         }
 
         void Advance()

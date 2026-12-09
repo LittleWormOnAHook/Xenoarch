@@ -26,7 +26,9 @@ float4 _VX_DigMaskSlotOn;                       // 1 = slot active
 float4 _VX_DigMaskParams;                       // x = cells per metre (4), y = cells per slot side (128), z = 1 / atlas size, w = unused
 float4 _VX_DigMaskHeight;                       // x, y = site-local height range the mask applies in (keeps the prism off the far side)
 float4 _VX_DigRim;                              // x = erode (cells), y = dither band (cells), z = show dilate (cells), w = field range (cells)
-float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = debug gap tint (1 = on)
+float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = unused
+
+float4 _VX_DigRim3;                              // x = hide depth (m): how far the voxel ground sinks under the moon outside the cut, y = ramp length (cells)
 
 float2 VX_DigFetch(float2 texel)
 {
@@ -94,22 +96,14 @@ float VX_DigKeepLandscapeHard(float3 positionWS)
 }
 
 // Moon surface, called from SSS_Frag in every pass. Colour passes (forward, gbuffer, built-in forward / deferred) dither the clip with
-// screen-pixel noise across the band; all other passes use the hard threshold above. Debug tint (_VX_DigRim2.w > 0.5, colour passes
-// only): instead of clipping, any pixel the moon would clip draws flat magenta, and the voxel ground is lifted above the moon in that
-// area (VX_DigTuckWS), so magenta that remains on screen is a pixel where neither the moon nor the voxel ground drew.
-void VX_DigLandscapeSurface(inout float alpha, inout float3 albedo, inout float3 emission, float3 positionWS, float2 screenUV)
+// screen-pixel noise across the band; all other passes use the hard threshold above.
+void VX_DigLandscapeSurface(inout float alpha, float3 positionWS, float2 screenUV)
 {
     if (!VX_DigAnySlot()) return;
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
     float2 sd; float3 up;
     VX_DigNearest(positionWS, sd, up);
-    bool keep = sd.x > -(_VX_DigRim.x + _VX_DigRim.y * VX_DigScreenNoise(screenUV));
-    if (_VX_DigRim2.w > 0.5)
-    {
-        if (!keep) { albedo = 0.0; emission = float3(1.0, 0.0, 1.0); }
-        return;
-    }
-    alpha *= keep ? 1.0 : 0.0;
+    alpha *= sd.x > -(_VX_DigRim.x + _VX_DigRim.y * VX_DigScreenNoise(screenUV)) ? 1.0 : 0.0;
 #else
     alpha *= VX_DigKeepLandscapeHard(positionWS);
 #endif
@@ -123,8 +117,11 @@ void VX_DigClipVoxel(float3 positionWS)
     clip(_VX_DigRim.z - sd.y);
 }
 
-// Voxel pit ground, vertex stage: tuck the surface under the moon wherever the moon is still drawn (0 where the moon is fully cut away,
-// the full tuck where it is always kept), plus a deeper skirt over the last cell of the drawn area. Visual only: colliders are untouched.
+// Voxel pit ground, vertex stage (visual only, colliders untouched). Inside the moon's cut the voxel ground is the real pit surface and is
+// not moved. Outside it the voxel ground must stay hidden under the moon: a small constant tuck where the moon is drawn, then a steep
+// extra sink (`hide`, default 1 m over `ramp` cells) beyond the moon's always-kept edge, because the drawn moon (an SGT LOD mesh that
+// re-meshes as the camera moves) can sit well away from the height the site was seeded from (9 Dec 2026: up to ~1.4 m), which showed the
+// 3-cell overlap strip as a lighter raised plate around the pit. Plus a short skirt over the last cell of the drawn area.
 float3 VX_DigTuckWS(float3 positionWS)
 {
     if (!VX_DigAnySlot()) return positionWS;
@@ -133,8 +130,8 @@ float3 VX_DigTuckWS(float3 positionWS)
     float erode = _VX_DigRim.x, band = max(_VX_DigRim.y, 1e-3), dilate = _VX_DigRim.z;
     float kept = saturate((sd.x + erode + band) / band);
     float skirt = saturate(sd.y - (dilate - 1.0));
-    if (_VX_DigRim2.w > 0.5) return positionWS - up * lerp(-0.03, _VX_DigRim2.x, kept);   // debug tint: voxel ground 3 cm above the moon where the moon is clipped
-    return positionWS - up * (_VX_DigRim2.x * kept + _VX_DigRim2.y * skirt);
+    float deep = saturate((sd.x + erode) / max(_VX_DigRim3.y, 1e-3));
+    deep = deep * deep * (3.0 - 2.0 * deep);
+    return positionWS - up * (_VX_DigRim2.x * kept + _VX_DigRim2.y * skirt + _VX_DigRim3.x * deep);
 }
-
 #endif

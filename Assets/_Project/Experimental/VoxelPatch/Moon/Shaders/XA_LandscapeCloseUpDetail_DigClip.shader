@@ -1401,7 +1401,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -3130,7 +3130,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -4768,7 +4768,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -6390,7 +6390,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -8009,7 +8009,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -9633,7 +9633,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -11261,7 +11261,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -12886,7 +12886,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -14507,7 +14507,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -16130,7 +16130,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -17828,7 +17828,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -19565,7 +19565,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -21301,7 +21301,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -22997,7 +22997,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -24674,7 +24674,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -26346,7 +26346,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -28024,7 +28024,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	
@@ -29698,7 +29698,7 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	o.Metallic   = 0.0;
 	o.Normal     = float3(tnorm, sqrt(1.0 - saturate(dot(tnorm, tnorm))));
 	o.Alpha      = dataN.x != 0.0 && dataN.y != 0.0;
-	VX_DigLandscapeSurface(o.Alpha, o.Albedo, o.Emission, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
+	VX_DigLandscapeSurface(o.Alpha, d.worldSpacePosition, d.screenUV); // experimental dig-anywhere clip (every pass; dithered in colour passes only)
 	
 	float localEyeHeight = d.extraV2F0.w;
 	

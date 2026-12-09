@@ -30,9 +30,13 @@ at 1 to 2 km from the landing anchor, the moon is not re-posed.
    dithers it away over the next 0.35 cell (a short soft edge that follows the dug shape). The dither is interleaved gradient noise in
    screen space (1 pixel cells, static, colour passes only: forward and gbuffer); the shadow caster, depth, depth-normals, motion and meta
    passes use one hard cut at the middle of the band, so shadows never show the pattern. The voxel ground never dithers and draws past
-   the moon's clip edge in every pass, so the two shaders share that hard edge with no gap and no doubled shadow. Debug tint (inspector
-   "Debug gap tint", off by default): the moon pixels that would be clipped draw flat magenta instead and the pit ground is lifted 3 cm
-   above the moon there, so any magenta left on screen is a pixel where neither surface draws (a real gap), not shadow. The pit material (`Xenoarch/Experimental/Mega Lit DigClip`,
+   the moon's clip edge in every pass, so the two shaders share that hard edge with no gap and no doubled shadow. Overlap strip
+   (fix, 9 Dec 2026 4:4x PM): the drawn moon is an SGT LOD mesh that can sit up to about 1.4 m from the height the site was seeded from, so a
+   4 cm tuck did not keep the 3-cell strip of voxel ground hidden (it showed as a lighter plate around the pit). Outside the cut the voxel
+   ground now also sinks `rimHideMeters` (1 m) under the moon over 1.5 cells from the moon's always-drawn edge (visual only; inside the cut it
+   is the real pit surface and is not moved). Debug tint (inspector "Debug gap tint", off by default): a flat unlit magenta sheet under
+   each live pit, below its solid floor, so any magenta on screen is a pixel where neither the moon nor the voxel ground drew (a real gap),
+   not shadow; nothing else changes while it is on. The pit material (`Xenoarch/Experimental/Mega Lit DigClip`,
    all 6 passes) draws the voxel ground up to 3 cells past every altered cell, tucked 4 cm under the moon wherever the moon still draws, plus
    a 15 cm skirt over its last cell (vertex stage, visual only). So the two surfaces overlap instead of butting: no black gaps, no raised
    cells. Globals `_VX_DigMaskAtlas`, `_VX_DigMaskWorldToSite[4]`, `_VX_DigMaskSlotOn`, `_VX_DigMaskParams`, `_VX_DigMaskHeight`,
