@@ -1,0 +1,740 @@
+using System;
+using System.Diagnostics;
+using Digger.Modules.Core.Sources;
+using Digger.Modules.Core.Sources.Jobs;
+using Digger.Modules.Core.Sources.NativeCollections;
+using Digger.Modules.Core.Sources.Polygonizers;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
+using Unity.Mathematics;
+using Unity.Profiling;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace DMI.Xenoarch.Experimental.VoxelPatch
+{
+    /// <summary>One queued terrain edit in patch-local metres. Dig and Add only in Phase 0 (both are Digger's own actions).</summary>
+    public struct VoxelEdit
+    {
+        public float3 center;
+        public float radius;
+        public float intensity;
+        public ActionType action;
+        public BrushType brush;
+        public long requestTimestamp; // Stopwatch timestamp when the edit was requested
+    }
+
+    /// <summary>
+    /// Phase 0 project-owned voxel patch host (approved t1302u). Runs Digger PRO's own Burst jobs (SimpleVoxelGenerationJob,
+    /// VoxelModificationJob, MarchingCubesJob) on plain NativeArrays with no Terrain, DiggerSystem or DiggerMaster. Digger
+    /// source is not modified.
+    ///
+    /// Asynchronous pipeline driven by <see cref="Tick"/> once per frame; the main thread never waits on a running job:
+    ///   Idle -> (edits scheduled: VoxelModificationJob per touched chunk, chained per chunk)
+    ///   Meshing -> MarchingCubesJob in waves of <see cref="VoxelPatchConfig.meshBuffers"/> pooled PolyOut buffers; each
+    ///              finished wave is uploaded into the chunk's BACK mesh while the front mesh keeps rendering and colliding
+    ///   Baking  -> Physics.BakeMesh on worker threads for every back mesh
+    ///   Swap    -> renderer mesh and collider mesh switch to the back mesh in the same frame (visual hole == physics hole)
+    /// All working memory is allocated once in the constructor and reused, so steady-state edits allocate no managed memory.
+    /// Not wired to any planetary or production system; isolated test scene only.
+    /// </summary>
+    public sealed class VoxelPatch : IDisposable
+    {
+        enum State { Idle, Generating, Meshing, Baking }
+
+        sealed class Column
+        {
+            public int2 coord;
+            public NativeArray<float> heights;  // (SizeVox+2)^2, Digger layout
+            public NativeArray<float3> normals;
+        }
+
+        sealed class Chunk
+        {
+            public int index;
+            public int3 coord;
+            public int3 voxelOrigin;
+            public float3 originMeters;
+            public Column column;
+            public NativeArray<Voxel> voxels;
+            public NativeArray<int> holes, newHoles, modified;
+            public NativeArray<long> removed, added;
+            public JobHandle modHandle;
+            public GameObject go;
+            public MeshFilter filter;
+            public MeshCollider collider;
+            public readonly Mesh[] meshes = new Mesh[2];
+            public int front;           // index of the mesh currently rendered and collided
+            public int backVertices;
+            public int frontVertices;
+            public bool dirty;          // needs remesh
+            public bool inBatch;
+            public bool overflow;
+            public Mesh Back => meshes[1 - front];
+            public Mesh Front => meshes[front];
+        }
+
+        static readonly ProfilerMarker s_tick = new ProfilerMarker("VoxelPatch.Tick");
+        static readonly ProfilerMarker s_upload = new ProfilerMarker("VoxelPatch.MeshUpload");
+        static readonly ProfilerMarker s_swap = new ProfilerMarker("VoxelPatch.Swap");
+        static readonly ProfilerMarker s_schedule = new ProfilerMarker("VoxelPatch.Schedule");
+
+        public readonly VoxelPatchConfig Config;
+        public readonly Transform Root;
+        readonly Column[] _columns;
+        readonly Chunk[] _chunks;
+        readonly Material _material;
+
+        // Pooled working buffers (allocated once).
+        readonly PolyOut[] _poly;
+        readonly NativeCounter[] _counters;
+        readonly Chunk[] _waveChunks;
+        NativeArray<JobHandle> _handles;
+        NativeArray<EntityId> _bakeIds;
+        NativeArray<long> _bakeTicks;
+        NativeArray<Voxel> _noInput;
+        NativeArray<float> _noAlphamaps;
+        readonly Chunk[] _batch;
+        int _batchCount;
+        readonly Chunk[] _bakeChunks;
+        int _bakeCount;
+
+        // Edit queue (ring) and the edits of the batch in flight.
+        readonly VoxelEdit[] _pending;
+        int _pendingHead, _pendingCount;
+        readonly long[] _batchRequests;
+        int _batchEditCount;
+
+        State _state;
+        int _waveStart, _waveCount;
+        JobHandle _stageHandle;
+        long _batchStart, _bakeScheduled;
+        bool _disposed;
+
+        // ---- Results for tests and benchmarks (read by the harness; no allocation) ----
+        /// <summary>Stroke-to-swap latencies (ms) of edits finished since the harness last reset <see cref="CompletedCount"/>.</summary>
+        public readonly double[] CompletedLatencyMs;
+        public int CompletedCount;
+        /// <summary>Main-thread milliseconds spent in the last <see cref="Tick"/>.</summary>
+        public double LastTickMs { get; private set; }
+        public bool LastTickDidWork { get; private set; }
+        public int BatchesCompleted { get; private set; }
+        public int OverflowChunks { get; private set; }
+        public double LastBatchUploadMs, LastBatchSwapMs, LastBatchBakeWorkerMaxMs, LastBatchBakeWorkerSumMs, LastBatchScheduleToSwapMs;
+        public int LastBatchChunks, LastBatchEdits, LastBatchWaves;
+        /// <summary>Generation (heights + voxels + first meshes + colliders) wall-clock from <see cref="BeginGenerate"/> to the last swap.</summary>
+        public double LastGenerateWallMs { get; private set; }
+        long _generateStart;
+        bool _generating;
+        public long PeakMeshBytes { get; private set; }
+
+        public int SizeVox => Config.SizeVox;
+        public float3 Scale => new float3(Config.voxelSize);
+        public int ChunkCount => _chunks.Length;
+        public bool Idle => _state == State.Idle && _pendingCount == 0 && !AnyDirty();
+        public int PendingEdits => _pendingCount;
+
+        public VoxelPatch(VoxelPatchConfig config, Transform root, Material material, bool withRenderers, HideFlags objectFlags = HideFlags.None,
+            Func<string, GameObject> createObject = null)
+        {
+            Config = config;
+            Root = root;
+            _material = material;
+            int sv = SizeVox, w = sv + 2;
+            var cc = config.ChunkCount;
+            int total = cc.x * cc.y * cc.z;
+
+            _noInput = new NativeArray<Voxel>(0, Allocator.Persistent);
+            _noAlphamaps = new NativeArray<float>(1, Allocator.Persistent);
+            int buffers = Mathf.Max(1, config.meshBuffers);
+            _poly = new PolyOut[buffers];
+            _counters = new NativeCounter[buffers];
+            _waveChunks = new Chunk[buffers];
+            for (int i = 0; i < buffers; i++)
+            {
+                _poly[i] = PolyOut.New();
+                _counters[i] = new NativeCounter(Allocator.Persistent, 3);
+            }
+            _handles = new NativeArray<JobHandle>(Mathf.Max(total, buffers), Allocator.Persistent);
+            _bakeIds = new NativeArray<EntityId>(total, Allocator.Persistent);
+            _bakeTicks = new NativeArray<long>(total, Allocator.Persistent);
+            _batch = new Chunk[total];
+            _bakeChunks = new Chunk[total];
+            _pending = new VoxelEdit[1024];
+            _batchRequests = new long[1024];
+            CompletedLatencyMs = new double[8192];
+
+            _columns = new Column[cc.x * cc.z];
+            _chunks = new Chunk[total];
+            int ci = 0;
+            for (int cx = 0; cx < cc.x; cx++)
+            for (int cz = 0; cz < cc.z; cz++)
+            {
+                var col = new Column
+                {
+                    coord = new int2(cx, cz),
+                    heights = new NativeArray<float>(w * w, Allocator.Persistent),
+                    normals = new NativeArray<float3>(w * w, Allocator.Persistent)
+                };
+                _columns[cx * cc.z + cz] = col;
+                for (int cy = 0; cy < cc.y; cy++)
+                {
+                    var c = new Chunk
+                    {
+                        index = ci,
+                        coord = new int3(cx, cy, cz),
+                        voxelOrigin = new int3(cx, cy, cz) * config.chunkCells,
+                        column = col,
+                        voxels = new NativeArray<Voxel>(sv * sv * sv, Allocator.Persistent),
+                        holes = new NativeArray<int>(sv * sv, Allocator.Persistent),
+                        newHoles = new NativeArray<int>(1, Allocator.Persistent),
+                        modified = new NativeArray<int>(1, Allocator.Persistent),
+                        removed = new NativeArray<long>(1, Allocator.Persistent),
+                        added = new NativeArray<long>(1, Allocator.Persistent),
+                    };
+                    c.originMeters = (float3)c.voxelOrigin * config.voxelSize;
+                    string goName = $"VoxelChunk_{cx}_{cy}_{cz}";
+                    var go = createObject != null ? createObject(goName) : new GameObject(goName);
+                    go.hideFlags = objectFlags;
+                    go.transform.SetParent(root, false);
+                    go.transform.localPosition = c.originMeters;
+                    c.go = go;
+                    for (int m = 0; m < 2; m++)
+                    {
+                        c.meshes[m] = new Mesh { name = go.name + (m == 0 ? "_A" : "_B"), hideFlags = objectFlags };
+                        c.meshes[m].MarkDynamic();
+                    }
+                    if (withRenderers)
+                    {
+                        c.filter = go.AddComponent<MeshFilter>();
+                        c.filter.sharedMesh = c.Front;
+                        var mr = go.AddComponent<MeshRenderer>();
+                        mr.sharedMaterial = material;
+                    }
+                    c.collider = go.AddComponent<MeshCollider>();
+                    c.collider.cookingOptions = config.cookingOptions;
+                    c.collider.enabled = false;
+                    _chunks[ci++] = c;
+                }
+            }
+        }
+
+        static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+
+        bool AnyDirty()
+        {
+            for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].dirty) return true;
+            return false;
+        }
+
+        /// <summary>Schedules heights and voxel generation for the whole patch (clears all edits). Meshes and colliders follow
+        /// through the normal pipeline on later ticks. Must be called while the patch is idle.</summary>
+        public void BeginGenerate()
+        {
+            if (_state != State.Idle) throw new InvalidOperationException("VoxelPatch.BeginGenerate while busy");
+            _pendingCount = 0; _pendingHead = 0;
+            int sv = SizeVox, w = sv + 2;
+            _generateStart = Stopwatch.GetTimestamp();
+            _generating = true;
+            for (int i = 0; i < _columns.Length; i++)
+            {
+                var col = _columns[i];
+                _handles[i] = new ColumnHeightJob
+                {
+                    SizeVox = sv,
+                    ColumnVoxelOrigin = col.coord * Config.chunkCells,
+                    VoxelSize = Config.voxelSize,
+                    Params = Config.Params,
+                    Heights = col.heights,
+                    Normals = col.normals
+                }.Schedule(w * w, 64);
+            }
+            var cc = Config.ChunkCount;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var c = _chunks[i];
+                var colIndex = c.coord.x * cc.z + c.coord.z;
+                var dep = _handles[colIndex];
+                var clear = new ClearIntJob { Values = c.holes }.Schedule(dep);
+                c.modHandle = new SimpleVoxelGenerationJob
+                {
+                    ChunkPosition = c.voxelOrigin,
+                    SizeVox = sv,
+                    SizeVox2 = sv * sv,
+                    HeightmapScale = Scale,
+                    Heights = c.column.heights,
+                    Voxels = c.voxels,
+                    RefreshOnly = 0
+                }.Schedule(c.voxels.Length, sv, clear);
+            }
+            for (int i = 0; i < _chunks.Length; i++) _handles[i] = _chunks[i].modHandle;
+            _stageHandle = JobHandle.CombineDependencies(_handles.GetSubArray(0, _chunks.Length));
+            JobHandle.ScheduleBatchedJobs();
+            _state = State.Generating;
+        }
+
+        /// <summary>Queues one edit. Cheap and allocation-free; the work happens on later ticks.</summary>
+        public bool Enqueue(in VoxelEdit edit)
+        {
+            if (_pendingCount >= _pending.Length) return false;
+            var e = edit;
+            if (e.requestTimestamp == 0) e.requestTimestamp = Stopwatch.GetTimestamp();
+            _pending[(_pendingHead + _pendingCount) % _pending.Length] = e;
+            _pendingCount++;
+            return true;
+        }
+
+        public bool Dig(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
+            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Dig, brush = brush });
+
+        public bool Add(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
+            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Add, brush = brush });
+
+        /// <summary>Advances the pipeline. Call once per frame. Never blocks on a running job.</summary>
+        public void Tick()
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            bool work = false;
+            using (s_tick.Auto())
+            {
+                if (_state == State.Generating && _stageHandle.IsCompleted)
+                {
+                    _stageHandle.Complete();
+                    for (int i = 0; i < _chunks.Length; i++) _chunks[i].dirty = true;
+                    _state = State.Idle;
+                    work = true;
+                }
+                if (_state == State.Baking && _stageHandle.IsCompleted)
+                {
+                    FinishBake();
+                    work = true;
+                }
+                if (_state == State.Meshing && _stageHandle.IsCompleted)
+                {
+                    FinishWave();
+                    work = true;
+                }
+                if (_state == State.Idle && (_pendingCount > 0 || AnyDirty()))
+                {
+                    StartBatch();
+                    work = true;
+                }
+            }
+            LastTickMs = Ms(Stopwatch.GetTimestamp() - t0);
+            LastTickDidWork = work;
+        }
+
+        bool Touches(Chunk c, in VoxelEdit e)
+        {
+            float vs = Config.voxelSize;
+            float reach = e.radius + 2f * vs;
+            float3 lo = c.originMeters;
+            float3 hi = lo + (SizeVox - 1) * vs;
+            return !(e.center.x + reach < lo.x || e.center.x - reach > hi.x ||
+                     e.center.y + reach < lo.y || e.center.y - reach > hi.y ||
+                     e.center.z + reach < lo.z || e.center.z - reach > hi.z);
+        }
+
+        void StartBatch()
+        {
+            using (s_schedule.Auto())
+            {
+                _batchStart = Stopwatch.GetTimestamp();
+                LastBatchUploadMs = 0;
+                _batchCount = 0;
+                _batchEditCount = 0;
+                for (int i = 0; i < _chunks.Length; i++) { _chunks[i].inBatch = false; _chunks[i].modHandle = default; }
+
+                // Take edits in order while the union of touched chunks stays within the batch limit.
+                int limit = Mathf.Max(1, Config.maxChunksPerBatch);
+                while (_pendingCount > 0)
+                {
+                    ref var e = ref _pending[_pendingHead];
+                    int extra = 0;
+                    for (int i = 0; i < _chunks.Length; i++)
+                        if (!_chunks[i].inBatch && !_chunks[i].dirty && Touches(_chunks[i], e)) extra++;
+                    if (_batchEditCount > 0 && _batchCount + extra > limit) break;
+                    for (int i = 0; i < _chunks.Length; i++)
+                    {
+                        var c = _chunks[i];
+                        if (!Touches(c, e)) continue;
+                        ScheduleEdit(c, e);
+                        if (!c.inBatch) { c.inBatch = true; _batch[_batchCount++] = c; }
+                    }
+                    if (_batchEditCount < _batchRequests.Length) _batchRequests[_batchEditCount] = e.requestTimestamp;
+                    _batchEditCount++;
+                    _pendingHead = (_pendingHead + 1) % _pending.Length;
+                    _pendingCount--;
+                }
+                // Chunks dirtied by generation join the batch (no edit jobs needed).
+                for (int i = 0; i < _chunks.Length; i++)
+                {
+                    var c = _chunks[i];
+                    if (c.dirty && !c.inBatch) { c.inBatch = true; _batch[_batchCount++] = c; }
+                    c.dirty = false;
+                }
+                _waveStart = 0;
+                LastBatchWaves = 0;
+                _state = State.Meshing;
+                ScheduleWave();
+                JobHandle.ScheduleBatchedJobs();
+            }
+        }
+
+        void ScheduleEdit(Chunk c, in VoxelEdit e)
+        {
+            int sv = SizeVox;
+            var job = new VoxelModificationJob
+            {
+                SizeVox = sv,
+                SizeVox2 = sv * sv,
+                HeightmapScale = Scale,
+                ChunkAltitude = c.originMeters.y,
+                Voxels = c.voxels,
+                Heights = c.column.heights,
+                Holes = c.holes,
+                NewHolesConcurrentCounter = c.newHoles,
+                Brush = e.brush,
+                Action = e.action,
+                Intensity = e.intensity,
+                IsTargetIntensity = false,
+                Center = e.center - c.originMeters,
+                Size = new float3(e.radius),
+                UpsideDown = false,
+                TextureIndex = 1,
+                InputOriginVox = int3.zero,
+                InputSizeVox = int3.zero,
+                InputVoxels = _noInput,
+                PaintWhileDigging = false,
+                BypassDestructability = false,
+                IsIndestructible = false,
+                RemovedMatterCounter = c.removed,
+                AddedMatterCounter = c.added,
+                ModifiedVoxelCounter = c.modified
+            };
+            job.PostConstruct();
+            c.modHandle = job.Schedule(c.voxels.Length, sv, c.modHandle);
+        }
+
+        void ScheduleWave()
+        {
+            int sv = SizeVox;
+            _waveCount = Mathf.Min(_poly.Length, _batchCount - _waveStart);
+            var edge = NativeCollectionsPool.Instance.GetMCEdgeTable();
+            var tri = NativeCollectionsPool.Instance.GetMCTriTable();
+            var corners = NativeCollectionsPool.Instance.GetMCCorners();
+            for (int i = 0; i < _waveCount; i++)
+            {
+                var c = _batch[_waveStart + i];
+                _waveChunks[i] = c;
+                _counters[i].Count = 0;
+                var job = new MarchingCubesJob(edge, tri, corners, _counters[i].ToConcurrent(), c.voxels, c.column.normals, _noAlphamaps,
+                    _poly[i], (Vector3)Scale, new Vector2(0.25f, 0.25f), (Vector3)c.originMeters, 1,
+                    int2.zero, new int2(2, 2), new int3(2, 2, 0), TerrainMaterialType.URP);
+                job.SizeVox = sv;
+                job.SizeVox2 = sv * sv;
+                job.Isovalue = 0f;
+                job.AlteredOnly = 0;
+                job.FullOutput = 1;
+                job.IsBuiltInHDRP = 0;
+                job.IsLowPolyStyle = 0;
+                _handles[i] = job.Schedule(c.voxels.Length, 64, c.modHandle);
+            }
+            _stageHandle = JobHandle.CombineDependencies(_handles.GetSubArray(0, _waveCount));
+            LastBatchWaves++;
+        }
+
+        void FinishWave()
+        {
+            _stageHandle.Complete();
+            long t0 = Stopwatch.GetTimestamp();
+            using (s_upload.Auto())
+            {
+                float size = (SizeVox - 1) * Config.voxelSize;
+                var bounds = new Bounds(new Vector3(size, size, size) * 0.5f, new Vector3(size, size, size));
+                for (int i = 0; i < _waveCount; i++)
+                {
+                    var c = _waveChunks[i];
+                    int vc = _counters[i].Count;
+                    var po = _poly[i];
+                    po.vertexCount = vc;
+                    po.triangleCount = vc;
+                    c.overflow = vc >= PolyOut.MaxVertexCount;
+                    if (c.overflow) OverflowChunks++;
+                    var back = c.Back;
+                    if (!po.TransferVertexData(back, bounds)) { back.Clear(); vc = 0; }
+                    c.backVertices = vc;
+                }
+            }
+            LastBatchUploadMs += Ms(Stopwatch.GetTimestamp() - t0);
+            _waveStart += _waveCount;
+            if (_waveStart < _batchCount)
+            {
+                ScheduleWave();
+                JobHandle.ScheduleBatchedJobs();
+                return;
+            }
+            // All waves uploaded: cook every non-empty back mesh on worker threads.
+            _bakeCount = 0;
+            for (int i = 0; i < _batchCount; i++)
+            {
+                var c = _batch[i];
+                if (c.backVertices < 3) continue;
+                _bakeIds[_bakeCount] = c.Back.GetEntityId();
+                _bakeTicks[_bakeCount] = 0;
+                _bakeChunks[_bakeCount++] = c;
+            }
+            _bakeScheduled = Stopwatch.GetTimestamp();
+            _stageHandle = new BakeJob { Meshes = _bakeIds, Options = Config.cookingOptions, Ticks = _bakeTicks }.Schedule(_bakeCount, 1);
+            JobHandle.ScheduleBatchedJobs();
+            _state = State.Baking;
+        }
+
+        void FinishBake()
+        {
+            _stageHandle.Complete();
+            long t0 = Stopwatch.GetTimestamp();
+            using (s_swap.Auto())
+            {
+                long meshBytes = 0;
+                for (int i = 0; i < _batchCount; i++)
+                {
+                    var c = _batch[i];
+                    c.front = 1 - c.front;
+                    c.frontVertices = c.backVertices;
+                    if (c.filter != null) c.filter.sharedMesh = c.Front;
+                    if (c.frontVertices >= 3)
+                    {
+                        c.collider.cookingOptions = Config.cookingOptions; // must equal the bake options so the cooked data is reused
+                        c.collider.sharedMesh = c.Front;
+                        c.collider.enabled = true;
+                    }
+                    else
+                    {
+                        c.collider.enabled = false;
+                        c.collider.sharedMesh = null;
+                    }
+                    c.inBatch = false;
+                }
+                for (int i = 0; i < _chunks.Length; i++) meshBytes += (long)(_chunks[i].frontVertices + _chunks[i].backVertices) * VertexStructSize;
+                if (meshBytes > PeakMeshBytes) PeakMeshBytes = meshBytes;
+            }
+            long now = Stopwatch.GetTimestamp();
+            LastBatchSwapMs = Ms(now - t0);
+            double sum = 0, max = 0;
+            for (int i = 0; i < _bakeCount; i++) { double m = Ms(_bakeTicks[i]); sum += m; if (m > max) max = m; }
+            LastBatchBakeWorkerSumMs = sum; LastBatchBakeWorkerMaxMs = max;
+            LastBatchScheduleToSwapMs = Ms(now - _batchStart);
+            LastBatchChunks = _batchCount;
+            LastBatchEdits = _batchEditCount;
+            int n = Mathf.Min(_batchEditCount, _batchRequests.Length);
+            for (int i = 0; i < n; i++)
+                if (CompletedCount < CompletedLatencyMs.Length) CompletedLatencyMs[CompletedCount++] = Ms(now - _batchRequests[i]);
+            if (_generating && _batchEditCount == 0)
+            {
+                _generating = false;
+                LastGenerateWallMs = Ms(now - _generateStart);
+            }
+            BatchesCompleted++;
+            _batchCount = 0;
+            _state = State.Idle;
+        }
+
+        struct BakeJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<EntityId> Meshes;
+            public MeshColliderCookingOptions Options;
+            [NativeDisableParallelForRestriction] public NativeArray<long> Ticks;
+            public void Execute(int i)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                Physics.BakeMesh(Meshes[i], false, Options);
+                Ticks[i] = Stopwatch.GetTimestamp() - t0;
+            }
+        }
+
+        [Unity.Burst.BurstCompile]
+        struct ClearIntJob : IJob
+        {
+            public NativeArray<int> Values;
+            public void Execute() { for (int i = 0; i < Values.Length; i++) Values[i] = 0; }
+        }
+
+        // ---- Queries for tests (off the stroke path) ----
+
+        /// <summary>Raycast against this patch's colliders only (never other scene colliders).</summary>
+        public bool Raycast(Ray worldRay, float maxDistance, out RaycastHit best)
+        {
+            best = default;
+            bool any = false;
+            float bestD = maxDistance;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var col = _chunks[i].collider;
+                if (!col.enabled || col.sharedMesh == null) continue;
+                if (col.Raycast(worldRay, out var h, bestD) && h.distance <= bestD) { best = h; bestD = h.distance; any = true; }
+            }
+            return any;
+        }
+
+        /// <summary>True if this collider belongs to the patch.</summary>
+        public bool Owns(Collider c)
+        {
+            for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].collider == c) return true;
+            return false;
+        }
+
+        /// <summary>Chunks whose rendered mesh differs from their collider mesh (should always be 0 between ticks).</summary>
+        public int VisualPhysicsMismatches()
+        {
+            int n = 0;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var c = _chunks[i];
+                bool colliderHas = c.collider.enabled && c.collider.sharedMesh != null;
+                bool visualHas = c.frontVertices >= 3;
+                if (colliderHas != visualHas) { n++; continue; }
+                if (colliderHas && c.collider.sharedMesh != c.Front) n++;
+                if (c.filter != null && c.filter.sharedMesh != c.Front) n++;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Checks that the voxels two neighbouring chunks share are identical (Digger chunks overlap by two voxel layers).
+        /// Identical shared voxels mean marching cubes produces matching edges, so there are no cracks at chunk borders.
+        /// Returns the number of mismatching voxels.
+        /// </summary>
+        public int SharedBoundaryMismatches(out int pairsChecked)
+        {
+            int sv = SizeVox, n = Config.chunkCells, bad = 0;
+            pairsChecked = 0;
+            var cc = Config.ChunkCount;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var a = _chunks[i];
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    var nc = a.coord; nc[axis] += 1;
+                    if (nc.x >= cc.x || nc.y >= cc.y || nc.z >= cc.z) continue;
+                    var b = _chunks[(nc.x * cc.z + nc.z) * cc.y + nc.y];
+                    pairsChecked++;
+                    // Chunk a's voxel layers n and n+1 along the axis are chunk b's layers 0 and 1.
+                    for (int layer = 0; layer < 2; layer++)
+                    for (int u = 0; u < sv - 2; u++)
+                    for (int v = 0; v < sv - 2; v++)
+                    {
+                        int3 pa = default, pb = default;
+                        pa[axis] = n + layer; pb[axis] = layer;
+                        int ua = (axis + 1) % 3, va = (axis + 2) % 3;
+                        pa[ua] = u; pb[ua] = u; pa[va] = v; pb[va] = v;
+                        var x = a.voxels[pa.x * sv * sv + pa.y * sv + pa.z];
+                        var y = b.voxels[pb.x * sv * sv + pb.y * sv + pb.z];
+                        if (math.asuint(x.Value) != math.asuint(y.Value)) bad++;
+                    }
+                }
+            }
+            return bad;
+        }
+
+        /// <summary>FNV-1a over every voxel's SDF bits and alteration state, in chunk order (determinism check).</summary>
+        public ulong ComputeVoxelHash()
+        {
+            ulong h = 1469598103934665603UL;
+            for (int ci = 0; ci < _chunks.Length; ci++)
+            {
+                var v = _chunks[ci].voxels;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    uint bits = math.asuint(v[i].Value) ^ (v[i].Alteration << 28);
+                    h ^= bits; h *= 1099511628211UL;
+                }
+            }
+            return h;
+        }
+
+        /// <summary>Signed voxel value at a patch-local voxel coordinate (negative = solid in Digger's convention).</summary>
+        public float VoxelValueAt(int3 v)
+        {
+            var cc = Config.ChunkCount;
+            int n = Config.chunkCells, sv = SizeVox;
+            int3 c = math.clamp(v / n, int3.zero, cc - 1);
+            var ch = _chunks[(c.x * cc.z + c.z) * cc.y + c.y];
+            int3 l = v - ch.voxelOrigin;
+            if (math.any(l < 0) || math.any(l >= sv)) return float.NaN;
+            return ch.voxels[l.x * sv * sv + l.y * sv + l.z].Value;
+        }
+
+        public int TotalVertices { get { int s = 0; for (int i = 0; i < _chunks.Length; i++) s += _chunks[i].frontVertices; return s; } }
+
+        public struct MemoryReport
+        {
+            public long voxelBytes, chunkSideBytes, heightNormalBytes, polyPoolBytes, jobScratchBytes;
+            public long frontMeshBytes, backMeshBytes, meshRuntimeBytes, colliderRuntimeBytes;
+            public int vertices, chunksWithMesh, meshObjects;
+            /// <summary>Native data that lives as long as the patch (voxels, side arrays, heights, normals).</summary>
+            public long PersistentData => voxelBytes + chunkSideBytes + heightNormalBytes;
+            /// <summary>Pooled working buffers (marching-cubes output buffers, counters, handle and bake arrays).</summary>
+            public long PooledWorking => polyPoolBytes + jobScratchBytes;
+        }
+
+        public MemoryReport Memory()
+        {
+            var r = new MemoryReport();
+            int sv = SizeVox, w = sv + 2;
+            int voxelSize = UnsafeUtility.SizeOf<Voxel>();
+            r.voxelBytes = (long)_chunks.Length * sv * sv * sv * voxelSize;
+            r.chunkSideBytes = (long)_chunks.Length * (sv * sv * 4 + 4 + 4 + 8 + 8);
+            r.heightNormalBytes = (long)_columns.Length * w * w * (4 + 12);
+            r.polyPoolBytes = (long)_poly.Length * (PolyOut.MaxVertexCount * (long)VertexStructSize + PolyOut.MaxTriangleCount * 2L);
+            r.jobScratchBytes = (long)_handles.Length * UnsafeUtility.SizeOf<JobHandle>() + (long)_bakeIds.Length * (UnsafeUtility.SizeOf<EntityId>() + 8) + _poly.Length * 4L;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var c = _chunks[i];
+                r.meshObjects += 2;
+                r.frontMeshBytes += (long)c.frontVertices * (VertexStructSize + 2);
+                r.backMeshBytes += (long)c.backVertices * (VertexStructSize + 2);
+                r.meshRuntimeBytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c.meshes[0]) + UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c.meshes[1]);
+                r.colliderRuntimeBytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(c.collider);
+                if (c.frontVertices >= 3) { r.chunksWithMesh++; r.vertices += c.frontVertices; }
+            }
+            return r;
+        }
+
+        public static int VoxelStructSize => UnsafeUtility.SizeOf<Voxel>();
+        public static int VertexStructSize => UnsafeUtility.SizeOf<VertexData>();
+
+        /// <summary>Waits for any job in flight. For teardown and tests only, never on the stroke path.</summary>
+        public void CompleteAllForTeardown()
+        {
+            _stageHandle.Complete();
+            for (int i = 0; i < _chunks.Length; i++) _chunks[i].modHandle.Complete();
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            CompleteAllForTeardown();
+            foreach (var c in _chunks)
+            {
+                c.voxels.Dispose(); c.holes.Dispose(); c.newHoles.Dispose(); c.modified.Dispose(); c.removed.Dispose(); c.added.Dispose();
+                if (c.meshes[0] != null) DestroyObj(c.meshes[0]);
+                if (c.meshes[1] != null) DestroyObj(c.meshes[1]);
+                if (c.go != null) DestroyObj(c.go);
+            }
+            foreach (var col in _columns) { col.heights.Dispose(); col.normals.Dispose(); }
+            foreach (var p in _poly) p.Dispose();
+            foreach (var k in _counters) k.Dispose();
+            _handles.Dispose(); _bakeIds.Dispose(); _bakeTicks.Dispose();
+            _noInput.Dispose();
+            _noAlphamaps.Dispose();
+        }
+
+        static void DestroyObj(Object o)
+        {
+            if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o);
+        }
+    }
+}

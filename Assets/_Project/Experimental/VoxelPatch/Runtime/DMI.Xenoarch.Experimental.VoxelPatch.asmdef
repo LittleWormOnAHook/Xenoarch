@@ -1,0 +1,19 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch",
+    "references": [
+        "Digger.Core",
+        "Unity.Mathematics",
+        "Unity.Burst",
+        "Unity.Collections"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

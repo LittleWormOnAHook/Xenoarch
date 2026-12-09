@@ -1,0 +1,22 @@
+{
+    "name": "DMI.Xenoarch.Experimental.VoxelPatch.Editor",
+    "rootNamespace": "DMI.Xenoarch.Experimental.VoxelPatch.EditorTools",
+    "references": [
+        "DMI.Xenoarch.Experimental.VoxelPatch",
+        "Digger.Core",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.Burst"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
