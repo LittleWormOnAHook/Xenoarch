@@ -1,4 +1,5 @@
 using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace DMI.Xenoarch.Experimental.VoxelPatch
@@ -82,5 +83,144 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         /// <paramref name="innerHalf"/>: it covers the whole square (half-diagonal) plus <paramref name="margin"/>.
         /// </summary>
         public static float CutoutRadius(float innerHalf, float margin) => innerHalf * 1.41421356f + margin;
+
+        // ------------------------------------------------------------------------------------------------------------------
+        // Rim fields (pit edges "match and blend", Anthony 9 Dec 2026). Two signed-distance fields per site, in 0.25 m cells:
+        //   cut  = distance to the cells whose ground really moved (dug or raised more than the patch's threshold). The moon is hidden
+        //          only well inside them: kept where sd > -erode, dithered away over the next `band` cells, gone deeper inside.
+        //   show = distance to every cell holding an altered voxel (or a moved surface). The voxel ground draws where sd < dilate, so it
+        //          always reaches past the moon's clip edge; outside the cut it is tucked a few cm under the moon (skirt), see VX_DigMask.hlsl.
+        // Encoding (shared with the shader): byte = clamp01(0.5 - sd / (2 * range)) * 255, sd in cells (negative inside).
+        // ------------------------------------------------------------------------------------------------------------------
+
+        /// <summary>Distance range (cells) the 8-bit fields can express on each side of an edge.</summary>
+        public const float RimFieldRangeCells = 8f;
+
+        public static byte EncodeSd(float sdCells) => (byte)Mathf.Clamp(Mathf.RoundToInt((0.5f - sdCells / (2f * RimFieldRangeCells)) * 255f), 0, 255);
+        public static float DecodeSd(float encoded01) => (0.5f - encoded01) * 2f * RimFieldRangeCells;
+
+        /// <summary>
+        /// Builds both rim fields for one site from its column flags (columns are (cellsX + 1) x (cellsZ + 1); a cell is a member if any of its
+        /// four corner columns is flagged, same footprint rule as <see cref="ColumnsToCells(NativeArray{byte}.ReadOnly,int,int,byte[])"/>).
+        /// Writes cellsX * cellsZ bytes to each output. Returns the number of cut-member cells.
+        /// </summary>
+        public static int BuildRimFields(NativeArray<byte>.ReadOnly altered, NativeArray<byte>.ReadOnly surface, int cellsX, int cellsZ,
+            byte[] outCut, byte[] outShow, float[] scratchIn, float[] scratchOut, bool[] member)
+        {
+            int cx = cellsX + 1, cutCount = 0;
+            for (int iz = 0; iz < cellsZ; iz++)
+            for (int ix = 0; ix < cellsX; ix++)
+            {
+                int c = iz * cx + ix;
+                bool on = surface[c] != 0 || surface[c + 1] != 0 || surface[c + cx] != 0 || surface[c + cx + 1] != 0;
+                member[iz * cellsX + ix] = on;
+                if (on) cutCount++;
+            }
+            SignedField(member, cellsX, cellsZ, scratchIn, scratchOut, outCut);
+            for (int iz = 0; iz < cellsZ; iz++)
+            for (int ix = 0; ix < cellsX; ix++)
+            {
+                int c = iz * cx + ix;
+                member[iz * cellsX + ix] |= altered[c] != 0 || altered[c + 1] != 0 || altered[c + cx] != 0 || altered[c + cx + 1] != 0;
+            }
+            SignedField(member, cellsX, cellsZ, scratchIn, scratchOut, outShow);
+            return cutCount;
+        }
+
+        /// <summary>Managed overload (tests).</summary>
+        public static int BuildRimFields(byte[] altered, byte[] surface, int cellsX, int cellsZ, byte[] outCut, byte[] outShow)
+        {
+            int n = cellsX * cellsZ;
+            using (var a = new NativeArray<byte>(altered, Allocator.Temp))
+            using (var b = new NativeArray<byte>(surface, Allocator.Temp))
+                return BuildRimFields(a.AsReadOnly(), b.AsReadOnly(), cellsX, cellsZ, outCut, outShow, new float[n], new float[n], new bool[n]);
+        }
+
+        /// <summary>Chamfer (1, sqrt 2) distances between cell centres, both ways, combined into the encoded signed field.</summary>
+        static void SignedField(bool[] member, int w, int h, float[] dOut, float[] dIn, byte[] output)
+        {
+            const float Far = 1e6f;
+            int n = w * h;
+            bool any = false, all = true;
+            for (int i = 0; i < n; i++) { dOut[i] = member[i] ? 0f : Far; dIn[i] = member[i] ? Far : 0f; any |= member[i]; all &= member[i]; }
+            if (!any) { for (int i = 0; i < n; i++) output[i] = 0; return; }
+            Chamfer(dOut, w, h);
+            if (!all) Chamfer(dIn, w, h);
+            for (int i = 0; i < n; i++)
+            {
+                float sd = member[i] ? -(math.min(dIn[i], RimFieldRangeCells * 4f) - 0.5f) : dOut[i] - 0.5f;
+                output[i] = EncodeSd(sd);
+            }
+        }
+
+        static void Chamfer(float[] d, int w, int h)
+        {
+            const float D = 1.41421356f;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                float v = d[i];
+                if (x > 0) v = math.min(v, d[i - 1] + 1f);
+                if (y > 0)
+                {
+                    v = math.min(v, d[i - w] + 1f);
+                    if (x > 0) v = math.min(v, d[i - w - 1] + D);
+                    if (x < w - 1) v = math.min(v, d[i - w + 1] + D);
+                }
+                d[i] = v;
+            }
+            for (int y = h - 1; y >= 0; y--)
+            for (int x = w - 1; x >= 0; x--)
+            {
+                int i = y * w + x;
+                float v = d[i];
+                if (x < w - 1) v = math.min(v, d[i + 1] + 1f);
+                if (y < h - 1)
+                {
+                    v = math.min(v, d[i + w] + 1f);
+                    if (x < w - 1) v = math.min(v, d[i + w + 1] + D);
+                    if (x > 0) v = math.min(v, d[i + w - 1] + D);
+                }
+                d[i] = v;
+            }
+        }
+
+        /// <summary>Bilinear field value (decoded sd, cells) at a patch-local position in cells (cell centres at i + 0.5), exactly as the
+        /// shader samples it; positions outside the slot read as far outside.</summary>
+        public static float SampleSd(byte[] field, int w, int h, float xCells, float zCells)
+        {
+            float fx = xCells - 0.5f, fz = zCells - 0.5f;
+            if (fx < -1f || fz < -1f || fx > w || fz > h) return RimFieldRangeCells;
+            int x0 = Mathf.FloorToInt(fx), z0 = Mathf.FloorToInt(fz);
+            float tx = fx - x0, tz = fz - z0;
+            int ax = Mathf.Clamp(x0, 0, w - 1), bx = Mathf.Clamp(x0 + 1, 0, w - 1), az = Mathf.Clamp(z0, 0, h - 1), bz = Mathf.Clamp(z0 + 1, 0, h - 1);
+            float v00 = field[az * w + ax] / 255f, v10 = field[az * w + bx] / 255f, v01 = field[bz * w + ax] / 255f, v11 = field[bz * w + bx] / 255f;
+            float v = Mathf.Lerp(Mathf.Lerp(v00, v10, tx), Mathf.Lerp(v01, v11, tx), tz);
+            return DecodeSd(v);
+        }
+
+        /// <summary>Shader mirror: the moon is drawn at this point (noise in [0, 1) is the dither value).</summary>
+        public static bool MoonKept(float sdCut, float erodeCells, float bandCells, float noise) => sdCut > -(erodeCells + bandCells * noise);
+        /// <summary>Shader mirror: the moon is drawn at this point whatever the dither.</summary>
+        public static bool MoonAlwaysKept(float sdCut, float erodeCells) => sdCut > -erodeCells;
+        /// <summary>Shader mirror: the voxel ground is drawn at this point.</summary>
+        public static bool VoxelShown(float sdShow, float dilateCells) => sdShow < dilateCells;
+
+        /// <summary>
+        /// Planet-frame unit direction for a cutout, normalised in double precision. (The collision patch tests vertices against cos of a
+        /// ~2e-4 rad half-angle, so the direction must be unit length to ~1e-12.)
+        /// </summary>
+        public static double3 ConeDirection(Vector3 planetLocal) => math.normalize(new double3(planetLocal.x, planetLocal.y, planetLocal.z));
+
+        /// <summary>Radius (m along the surface) the collision patch actually removes for a cone (direction, cos half-angle) on a planet of
+        /// <paramref name="baseRadius"/>, before its one-cell triangle drop. 0 if it removes nothing.</summary>
+        public static double EffectiveCutRadius(double4 cone, double baseRadius)
+        {
+            double len = math.length(cone.xyz);
+            double c = cone.w / math.max(len, 1e-300);
+            if (c >= 1.0) return 0.0;
+            return math.acos(math.clamp(c, -1.0, 1.0)) * baseRadius;
+        }
     }
 }

@@ -8,6 +8,7 @@
 #include "Assets/_Project/Shaders/Mega/XenoMegaCommon.hlsl"
 #define VX_DIGMASK_LOAD
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_MoonDetail.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/ParallaxMapping.hlsl"
 
 struct XMFragInput
@@ -253,6 +254,7 @@ void XMBuildSurface(XMFragInput fi, out XMSurface s)
     normalWS = TransformTangentToWorld(normalTS, tbn);
 #endif
     normalWS = NormalizeNormalPerPixel(normalWS);
+    VX_ApplyMoonDetail(fi.positionWS, s.albedo, normalWS);   // experimental: same close-up lunar detail as the moon surface
 
     // ---- coverage by world direction (snow, Mars dust, sand, moss)
 #if defined(_XM_COVERAGE)

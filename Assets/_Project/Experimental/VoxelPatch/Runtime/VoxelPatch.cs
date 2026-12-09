@@ -751,6 +751,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
 
         bool _renderOnlyEdited;
         NativeArray<byte> _alteredColumns;
+        // Surface tracking (rim fix, 9 Dec 2026): per column, the top surface crossing found in each vertical chunk layer, whether that
+        // layer has been scanned since generation, and the resulting "surface moved" flag / delta (top surface minus generated ground).
+        NativeArray<float> _layerTop;
+        NativeArray<byte> _layerScanned;
+        NativeArray<byte> _surfaceColumns;
+        NativeArray<float> _surfaceDelta;
 
         /// <summary>
         /// When true a chunk's renderer is switched on only once a stroke has touched it (and off again on the next generation).
@@ -802,7 +808,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         {
             if (_alteredColumns.IsCreated) return;
             var cells = Config.CellCount;
-            _alteredColumns = new NativeArray<byte>((cells.x + 1) * (cells.z + 1), Allocator.Persistent);
+            int ncol = (cells.x + 1) * (cells.z + 1);
+            _alteredColumns = new NativeArray<byte>(ncol, Allocator.Persistent);
+            _layerTop = new NativeArray<float>(ncol * Config.ChunkCount.y, Allocator.Persistent);
+            _layerScanned = new NativeArray<byte>(ncol * Config.ChunkCount.y, Allocator.Persistent);
+            _surfaceColumns = new NativeArray<byte>(ncol, Allocator.Persistent);
+            _surfaceDelta = new NativeArray<float>(ncol, Allocator.Persistent);
             for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].edited) _chunks[i].maskPending = true;
             if (_state == State.Idle) ScanAlteredColumns();
         }
@@ -813,6 +824,35 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         /// <summary>Bumped whenever <see cref="AlteredColumns"/> changes.</summary>
         public int AlteredColumnsVersion { get; private set; }
         public int AlteredColumnCount { get; private set; }
+
+        /// <summary>Columns whose top surface moved more than this (m) from the generated ground count as "surface changed".</summary>
+        public float SurfaceChangeThreshold { get; set; } = 0.02f;
+        /// <summary>
+        /// Same layout as <see cref="AlteredColumns"/>: 1 where the column's top surface (highest air-over-solid crossing) is more than
+        /// <see cref="SurfaceChangeThreshold"/> above or below the generated ground, i.e. where the ground really changed. Altered columns
+        /// whose surface did not move (air inside a brush, a sphere's untouched rim) stay 0. Updated with <see cref="AlteredColumnsVersion"/>.
+        /// </summary>
+        public NativeArray<byte>.ReadOnly SurfaceChangedColumns => _surfaceColumns.AsReadOnly();
+        public int SurfaceChangedCount { get; private set; }
+        /// <summary>Top surface minus generated ground (m) at column (ix, iz); 0 for columns never scanned (untouched ground).</summary>
+        public float SurfaceDeltaAt(int ix, int iz)
+        {
+            if (!_surfaceDelta.IsCreated) return 0f;
+            var cells = Config.CellCount;
+            if (ix < 0 || iz < 0 || ix > cells.x || iz > cells.z) return 0f;
+            return _surfaceDelta[iz * (cells.x + 1) + ix];
+        }
+
+        /// <summary>True if any chunk holding mask cell (cx, cz) (0.25 m cells, row-major like the columns) was touched by a stroke,
+        /// i.e. its mesh can render in a dig-anywhere site.</summary>
+        public bool CellChunkEdited(int cx, int cz)
+        {
+            var cc = Config.ChunkCount;
+            int n = Config.chunkCells;
+            int x = math.clamp(cx / n, 0, cc.x - 1), z = math.clamp(cz / n, 0, cc.z - 1);
+            for (int y = 0; y < cc.y; y++) if (_chunks[(x * cc.z + z) * cc.y + y].edited) return true;
+            return false;
+        }
 
         void ResetEditTracking()
         {
@@ -825,7 +865,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             if (_alteredColumns.IsCreated)
             {
                 for (int i = 0; i < _alteredColumns.Length; i++) _alteredColumns[i] = 0;
+                for (int i = 0; i < _layerScanned.Length; i++) _layerScanned[i] = 0;
+                for (int i = 0; i < _surfaceColumns.Length; i++) { _surfaceColumns[i] = 0; _surfaceDelta[i] = 0f; }
                 AlteredColumnCount = 0;
+                SurfaceChangedCount = 0;
                 AlteredColumnsVersion++;
             }
         }
@@ -833,7 +876,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         void ScanAlteredColumns()
         {
             var cells = Config.CellCount;
-            int added = 0;
+            int cx = cells.x + 1, cz = cells.z + 1;
+            int added = 0, surfaceChanged = 0;
+            int3 lo = new int3(int.MaxValue), hi = new int3(int.MinValue);
             using (var count = new NativeArray<int>(1, Allocator.TempJob))
             {
                 for (int i = 0; i < _chunks.Length; i++)
@@ -845,26 +890,72 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     new AlteredColumnsJob
                     {
                         Voxels = c.voxels, SizeVox = SizeVox, Cells = Config.chunkCells, Origin = c.voxelOrigin,
-                        ColumnsX = cells.x + 1, ColumnsZ = cells.z + 1, Columns = _alteredColumns, Added = count
+                        ColumnsX = cx, ColumnsZ = cz, Columns = _alteredColumns, Added = count,
+                        Layer = c.coord.y, VoxelSize = Config.voxelSize, LayerTop = _layerTop, LayerScanned = _layerScanned
                     }.Run();
+                    lo = math.min(lo, c.voxelOrigin);
+                    hi = math.max(hi, c.voxelOrigin + Config.chunkCells);
                 }
                 added = count[0];
             }
-            if (added > 0) { AlteredColumnCount += added; AlteredColumnsVersion++; }
+            if (lo.x != int.MaxValue) surfaceChanged = UpdateSurfaceColumns(math.max(lo.x, 0), math.min(hi.x, cx - 1), math.max(lo.z, 0), math.min(hi.z, cz - 1));
+            if (added > 0) AlteredColumnCount += added;
+            if (added > 0 || surfaceChanged != 0) AlteredColumnsVersion++;
+        }
+
+        /// <summary>Top surface per column from the scanned layers (unscanned layers still hold the generated ground), then the flags.
+        /// Returns the number of flags that changed.</summary>
+        int UpdateSurfaceColumns(int x0, int x1, int z0, int z1)
+        {
+            var cells = Config.CellCount;
+            int cx = cells.x + 1, ncol = cx * (cells.z + 1), layers = Config.ChunkCount.y, n = Config.chunkCells;
+            float vs = Config.voxelSize, thr = SurfaceChangeThreshold;
+            int changed = 0;
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int idx = z * cx + x;
+                float ground = GroundHeightAt(x * vs, z * vs);
+                float top = float.NegativeInfinity;
+                for (int l = 0; l < layers; l++)
+                {
+                    float v;
+                    if (_layerScanned[l * ncol + idx] != 0) v = _layerTop[l * ncol + idx];
+                    else
+                    {
+                        float y0 = l * n * vs, y1 = (l * n + n + 1) * vs;
+                        v = ground >= y0 && ground <= y1 ? ground : float.NegativeInfinity;
+                    }
+                    if (v > top) top = v;
+                }
+                float delta = float.IsNegativeInfinity(top) ? -ground : top - ground;
+                _surfaceDelta[idx] = delta;
+                byte flag = (byte)(math.abs(delta) > thr ? 1 : 0);
+                if (_surfaceColumns[idx] != flag)
+                {
+                    _surfaceColumns[idx] = flag;
+                    SurfaceChangedCount += flag != 0 ? 1 : -1;
+                    changed++;
+                }
+            }
+            return changed;
         }
 
         [Unity.Burst.BurstCompile]
         struct AlteredColumnsJob : IJob
         {
             [ReadOnly] public NativeArray<Voxel> Voxels;
-            public int SizeVox, Cells, ColumnsX, ColumnsZ;
+            public int SizeVox, Cells, ColumnsX, ColumnsZ, Layer;
+            public float VoxelSize;
             public int3 Origin;
             public NativeArray<byte> Columns;
             public NativeArray<int> Added;
+            [NativeDisableParallelForRestriction] public NativeArray<float> LayerTop;
+            [NativeDisableParallelForRestriction] public NativeArray<byte> LayerScanned;
 
             public void Execute()
             {
-                int sv = SizeVox, sv2 = sv * sv, added = 0;
+                int sv = SizeVox, sv2 = sv * sv, added = 0, ncol = ColumnsX * ColumnsZ;
                 for (int x = 0; x <= Cells; x++)
                 {
                     int gx = Origin.x + x;
@@ -874,16 +965,37 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         int gz = Origin.z + z;
                         if (gz < 0 || gz >= ColumnsZ) continue;
                         int idx = gz * ColumnsX + gx;
-                        if (Columns[idx] != 0) continue;
-                        for (int y = 0; y < sv; y++)
+                        int b = x * sv2 + z;
+                        if (Columns[idx] == 0)
                         {
-                            if (Voxels[x * sv2 + y * sv + z].Alteration >= Voxel.NearBelowSurface)
+                            for (int y = 0; y < sv; y++)
                             {
-                                Columns[idx] = 1;
-                                added++;
-                                break;
+                                if (Voxels[b + y * sv].Alteration >= Voxel.NearBelowSurface)
+                                {
+                                    Columns[idx] = 1;
+                                    added++;
+                                    break;
+                                }
                             }
                         }
+                        // Highest air-over-solid crossing in this layer (Digger: value = height above the surface, negative = solid).
+                        float top = float.NegativeInfinity;
+                        if (Voxels[b + (sv - 1) * sv].Value <= 0f) top = (Origin.y + sv - 1) * VoxelSize;   // solid to the layer top
+                        else
+                        {
+                            for (int y = sv - 1; y >= 1; y--)
+                            {
+                                float va = Voxels[b + y * sv].Value, vb = Voxels[b + (y - 1) * sv].Value;
+                                if (va > 0f && vb <= 0f)
+                                {
+                                    float t = -vb / math.max(va - vb, 1e-6f);
+                                    top = (Origin.y + y - 1 + t) * VoxelSize;
+                                    break;
+                                }
+                            }
+                        }
+                        LayerTop[Layer * ncol + idx] = top;
+                        LayerScanned[Layer * ncol + idx] = 1;
                     }
                 }
                 Added[0] += added;
@@ -1061,6 +1173,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             _noAlphamaps.Dispose();
             if (_heightGrid.IsCreated) _heightGrid.Dispose();
             if (_alteredColumns.IsCreated) _alteredColumns.Dispose();
+            if (_layerTop.IsCreated) _layerTop.Dispose();
+            if (_layerScanned.IsCreated) _layerScanned.Dispose();
+            if (_surfaceColumns.IsCreated) _surfaceColumns.Dispose();
+            if (_surfaceDelta.IsCreated) _surfaceDelta.Dispose();
         }
 
         static void DestroyObj(Object o)

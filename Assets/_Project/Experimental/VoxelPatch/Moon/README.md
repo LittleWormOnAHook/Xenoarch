@@ -23,16 +23,31 @@ at 1 to 2 km from the landing anchor, the moon is not re-posed.
 3. The whole surface is meshed (it is the walking collider), but `RenderOnlyEditedChunks` keeps chunk renderers off until a stroke
    touches the chunk, `ReleaseBackMeshes` frees the old mesh after every swap, and `EnableAlteredColumnTracking` reports which voxel
    columns hold altered voxels (Digger alteration 2 and up), updated in the same frame the new meshes swap in.
-4. Mask: each live site owns a 128 x 128 quadrant of a 256 x 256 R8 point-filtered atlas (1 texel = one 0.25 m cell; a cell is dug if any
-   of its 4 corner columns is altered). Globals `_VX_DigMaskAtlas`, `_VX_DigMaskWorldToSite[4]`, `_VX_DigMaskSlotOn`, `_VX_DigMaskParams`,
-   `_VX_DigMaskHeight` (`Shaders/VX_DigMask.hlsl`). The moon shader copy multiplies alpha by "not dug" in all 18 passes; the pit material
-   (`Scenes/VoxelPatch_Moon_DigGround.mat`, `Xenoarch/Experimental/Mega Lit DigClip`) discards everything except dug cells in all 6 passes
-   (forward, shadow, depth, depth-normals, motion, meta). So every cell shows exactly one surface.
+4. Mask (pit edges "match and blend", 9 Dec 2026): each live site owns a 128 x 128 quadrant of a 256 x 256 RG8 atlas (1 texel = one
+   0.25 m cell) holding two signed-distance fields, read with explicit bilinear filtering (`VoxelPatchDigLayout.BuildRimFields`):
+   R = cut, distance to cells whose ground surface really moved (more than 2 cm, from `VoxelPatch.SurfaceChangedColumns`);
+   G = show, distance to every cell holding altered voxels. The moon shader copy (all 18 passes) keeps the moon where cut > -0.25 cells and
+   dithers it away over the next 1 cell (a soft edge that follows the dug shape). The pit material (`Xenoarch/Experimental/Mega Lit DigClip`,
+   all 6 passes) draws the voxel ground up to 3 cells past every altered cell, tucked 4 cm under the moon wherever the moon still draws, plus
+   a 15 cm skirt over its last cell (vertex stage, visual only). So the two surfaces overlap instead of butting: no black gaps, no raised
+   cells. Globals `_VX_DigMaskAtlas`, `_VX_DigMaskWorldToSite[4]`, `_VX_DigMaskSlotOn`, `_VX_DigMaskParams`, `_VX_DigMaskHeight`,
+   `_VX_DigRim`, `_VX_DigRim2` (`Shaders/VX_DigMask.hlsl`); the numbers are inspector fields on the dig field ("Pit edges").
+   Ground match: SGT draws the moon as its height function sampled every ~1.5 m and joined linearly, so a site sampled every 0.25 m from the
+   function sat a few cm to dm above or below the drawn moon. Sites are now seeded from the radii the moon is drawn at
+   (`VoxelPatchMoonRenderedHeights`, maths in `Runtime/VoxelPatchRenderedSurface.cs`); each new site logs how many samples matched and the
+   largest drawn-vs-function difference. Pit shading: the pit shader also applies the moon's close-up lunar detail (same textures, moon-fixed
+   frame and fade, `Shaders/VX_MoonDetail.hlsl`), copied from the moon material each frame.
 5. Collision hand-off: when a site's first swap has enabled its voxel colliders, the next frame adds one `PlanetaryCutout` cone
    (r = 8 x 1.414 + 0.5 = 11.8 m) on the moon's rolling collider. The moon collider drops cells touching the cut (about +1 m), still well
    inside the 16 m voxel collider ring, so there is never a frame without ground. Removing a site removes its cone first, holds its
    colliders 1 s, then frees it.
-6. Limits now: at most 2 sites (a third replaces the one farthest from you, never one within 48 m); sites more than 200 m from you show the
+6. Ground safety outside pits: in the game the landed frame gives the player a per-move ground probe and a 0.1 s ground guard on the moon's
+   rolling collision patch (a single-sided sheet that is swapped on recentres and rebuilt whenever a cutout changes). This scene had neither,
+   which is how the player could fall through after walking out past a pit. The dig field now stands in for both (inspector "Ground
+   safety"): the probe skips live pit squares and cutouts, falls back to the authoritative surface with an urgent patch request and a
+   0.3 s synchronous backstop; the guard puts the player back on top if he is 1.5 m under the patch (3 m under the surface where there is
+   no patch) and logs `GROUND GUARD` with the coverage state.
+7. Limits now: at most 2 sites (a third replaces the one farthest from you, never one within 48 m); sites more than 200 m from you show the
    plain moon (renderers and mask off, pit kept); no new site more than 1500 m (inspector range 1000-2000) from the landing anchor.
 
 ## Start of Play: simulated landing (spawn fix, 9 Dec 2026)
@@ -50,6 +65,9 @@ green = add, orange = clipped, red = blocked (edge ring, too close to you, or be
 
 ## Known limits of step 1
 - A pit is at most 16 x 16 m diggable. A new pit cannot start within about 24 m of an existing pit's centre (it would overlap).
-- Moon rocks/scatter are not removed over pits. Pit shading is Mega Lit regolith tinted to the moon colour; it will not match SGT exactly.
+- Moon rocks/scatter are not removed over pits. Pit shading is Mega Lit regolith tinted to the moon colour plus the moon's close-up
+  detail; the moon's far-field (SGT biome) colour is not reproduced exactly.
+- The drawn-moon seeding matches the LOD the moon shows when the pit is created. If the moon later shows that spot at a coarser LOD,
+  the rim can differ by a few cm again (hidden by the 4 cm tuck in most places).
 - Pits are not saved. Real tools and a roaming ExcavationSite come later (step 4).
 - Creating a site samples 16,641 heights on the main thread (one-off hitch, shown in the console log).

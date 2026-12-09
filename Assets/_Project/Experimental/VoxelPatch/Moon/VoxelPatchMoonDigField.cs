@@ -21,8 +21,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     /// (0.25 m voxels) in that spot's own tangent frame, its ground sampled from the moon's authoritative height function. Its middle 16 x 16 m
     /// is diggable; the outer 8 m chunk ring is collider-only (edge wall). Preparation is invisible: every chunk is meshed (that mesh is the
     /// walking collider) but no chunk renders until a stroke touches it, and even then the experimental pit shader draws only the 0.25 m
-    /// cells whose voxels were actually altered, while the moon's experimental clip shader hides exactly those cells. So there is one
-    /// surface everywhere: the moon's own, except inside dug cells, where it is the voxel pit.</para>
+    /// cells around ground that was actually altered, while the moon's experimental clip shader hides the moon only well inside ground whose
+    /// surface really moved. So there is one surface everywhere: the moon's own, except inside the dug footprint, where it is the voxel pit.</para>
+    /// <para>Pit edges "match and blend" (9 Dec 2026): the site's ground is seeded from the radii the moon is DRAWN at
+    /// (<see cref="VoxelPatchMoonRenderedHeights"/>), not the raw height function, so undug voxel ground lies on the visible moon. The mask is
+    /// two signed-distance fields (<see cref="VoxelPatchDigLayout.BuildRimFields(byte[],byte[],int,int,byte[],byte[])"/>): the moon is cut only
+    /// inside surface-changed cells, shrunk by <see cref="rimErodeCells"/> and dithered over <see cref="rimBandCells"/>; the voxel ground draws
+    /// <see cref="rimShowDilateCells"/> past every altered cell and is tucked a few cm under the moon wherever the moon still draws, so the two
+    /// surfaces overlap instead of butting (no black gaps, no raised cells). The pit ground also gets the moon's own close-up detail.</para>
+    /// <para>Ground safety outside the pits (9 Dec 2026): the game's landed frame gives the player a per-move ground probe and a ground guard on
+    /// the moon's rolling collision patch; this scene has no landed frame, so this component stands in for both (see
+    /// <see cref="installGroundProbe"/>). Without them the player could drop through the single-sided patch when it was swapped or regenerated.</para>
     /// <para>Collision hand-off: once a site's voxel colliders are live (first swap), the next frame adds one cone cutout to the moon's rolling
     /// collider (PlanetaryCutoutRegistry, radius = the diggable square's half-diagonal + margin), so there is never a frame without ground.
     /// Removing a site removes its cone first, keeps its colliders a second, then frees it.</para>
@@ -62,6 +71,32 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("When a site is removed its colliders stay this long after its cutout is gone, while the moon's rolling collider refills.")]
         public float removeHoldSeconds = 1f;
 
+        [Header("Pit edges (match and blend)")]
+        [Tooltip("The moon stays drawn this many 0.25 m cells inside the edge of ground whose surface really moved.")]
+        [Range(0f, 2f)] public float rimErodeCells = 0.25f;
+        [Tooltip("Beyond the erode, the moon is dithered away over this many cells (a soft edge that follows the dug shape).")]
+        [Range(0.1f, 3f)] public float rimBandCells = 1f;
+        [Tooltip("The voxel ground draws this many cells past every altered cell, so it always reaches under the moon's clip edge.")]
+        [Range(1f, 6f)] public float rimShowDilateCells = 3f;
+        [Tooltip("Where the moon still draws, the voxel ground is drawn this far (m) under it (visual only, colliders unchanged).")]
+        [Range(0f, 0.2f)] public float rimTuckMeters = 0.04f;
+        [Tooltip("Extra drop (m) over the last drawn cell of the voxel ground: a skirt tucked under the moon.")]
+        [Range(0f, 0.5f)] public float rimSkirtMeters = 0.15f;
+        [Tooltip("Dither cell size (m) of the soft moon clip edge.")]
+        [Range(0.005f, 0.1f)] public float rimDitherCellMeters = 0.03f;
+        [Tooltip("Seed the site's ground from the radii the moon is drawn at (its LOD mesh) instead of the raw height function.")]
+        public bool seedFromRenderedMoon = true;
+        [Tooltip("Shade the pit ground with the moon surface's own close-up detail (same textures, frame and fade).")]
+        public bool pitMoonDetail = true;
+
+        [Header("Ground safety outside pits (stands in for the game's landed frame)")]
+        [Tooltip("Install a per-move ground probe on the moon's rolling collision (FirstPersonController.ExternalGround), as the game's landed frame does.")]
+        public bool installGroundProbe = true;
+        [Tooltip("Every 0.1 s: a player this far (m) under the rolling collision patch, outside pits and cutouts, is put back on it.")]
+        public float guardPatchDepthMeters = 1.5f;
+        [Tooltip("... or this far (m) under the authoritative moon surface where no patch is found.")]
+        public float guardSurfaceDepthMeters = 3f;
+
         [Header("Free dig (experimental tool)")]
         public float strokesPerSecond = 15f;
         public float brushRadius = 1.0f;
@@ -87,14 +122,18 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public PlanetaryCutout cone;
             public Vector3 frameLocalPos;
             public Quaternion frameLocalRot;
-            public readonly byte[] cells = new byte[Cells * Cells];
-            public int seenVersion = -1, markedCells, clamped, seenBatches, seenCompleted;
+            public readonly byte[] cut = new byte[Cells * Cells];
+            public readonly byte[] show = new byte[Cells * Cells];
+            public int seenVersion = -1, markedCells, alteredCells, clamped, seenBatches, seenCompleted;
+            public string seedNote = "";
             public bool hidden;
             public float removeAt, relief;
             public double prepareMs;
         }
 
         readonly List<DigSite> _sites = new List<DigSite>(MaxSlots);
+        readonly float[] _fieldA = new float[Cells * Cells], _fieldB = new float[Cells * Cells];
+        readonly bool[] _fieldMember = new bool[Cells * Cells];
         int _nextId = 1;
         Texture2D _atlas;
         byte[] _atlasBytes;
@@ -132,18 +171,41 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         static readonly int IdSlotOn = Shader.PropertyToID("_VX_DigMaskSlotOn");
         static readonly int IdParams = Shader.PropertyToID("_VX_DigMaskParams");
         static readonly int IdHeight = Shader.PropertyToID("_VX_DigMaskHeight");
+        static readonly int IdRim = Shader.PropertyToID("_VX_DigRim");
+        static readonly int IdRim2 = Shader.PropertyToID("_VX_DigRim2");
+        // Moon close-up detail (XA_LandscapeCloseUpDetail, t783) copied onto the pit shader's globals (VX_MoonDetail.hlsl).
+        static readonly int[] IdXa =
+        {
+            Shader.PropertyToID("_XA_DetailAlbedo"), Shader.PropertyToID("_XA_DetailNormal"), Shader.PropertyToID("_XA_RockAlbedo"), Shader.PropertyToID("_XA_RockNormal"),
+        };
+        static readonly int[] IdVxm =
+        {
+            Shader.PropertyToID("_VXM_DetailAlbedo"), Shader.PropertyToID("_VXM_DetailNormal"), Shader.PropertyToID("_VXM_RockAlbedo"), Shader.PropertyToID("_VXM_RockNormal"),
+        };
+        static readonly int IdXaAnchor = Shader.PropertyToID("_XA_DetailAnchor"), IdXaBasis = Shader.PropertyToID("_XA_DetailBasis"),
+            IdXaTiles = Shader.PropertyToID("_XA_DetailTiles"), IdXaFade = Shader.PropertyToID("_XA_DetailFade"), IdXaStrength = Shader.PropertyToID("_XA_DetailStrength");
+        static readonly int IdVxmAnchor = Shader.PropertyToID("_VXM_DetailAnchor"), IdVxmBasis = Shader.PropertyToID("_VXM_DetailBasis"),
+            IdVxmTiles = Shader.PropertyToID("_VXM_DetailTiles"), IdVxmFade = Shader.PropertyToID("_VXM_DetailFade"), IdVxmStrength = Shader.PropertyToID("_VXM_DetailStrength");
 
         void Awake()
         {
             if (site == null) site = FindAnyObjectByType<VoxelPatchMoonSite>();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);   // nothing clipped until a pit exists
+            Shader.SetGlobalVector(IdVxmFade, Vector4.zero);  // no moon detail on the pit shader until the moon material is read
+            PushRimGlobals();
+        }
+
+        void PushRimGlobals()
+        {
+            Shader.SetGlobalVector(IdRim, new Vector4(rimErodeCells, Mathf.Max(0.1f, rimBandCells), Mathf.Max(1f, rimShowDilateCells), VoxelPatchDigLayout.RimFieldRangeCells));
+            Shader.SetGlobalVector(IdRim2, new Vector4(rimTuckMeters, rimSkirtMeters, Mathf.Max(0.005f, rimDitherCellMeters), 0f));
         }
 
         void Init()
         {
             _init = true;
-            _atlasBytes = new byte[AtlasSize * AtlasSize];
-            _atlas = new Texture2D(AtlasSize, AtlasSize, TextureFormat.R8, false, true)
+            _atlasBytes = new byte[AtlasSize * AtlasSize * 2];   // RG8: R = cut field, G = show field (0 = far outside)
+            _atlas = new Texture2D(AtlasSize, AtlasSize, TextureFormat.RG16, false, true)
             {
                 name = "VoxelPatch Dig Mask Atlas (runtime)", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
             };
@@ -155,6 +217,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             for (int i = 0; i < MaxSlots; i++) _matrices[i] = Matrix4x4.identity;
             Shader.SetGlobalMatrixArray(IdMatrices, _matrices);
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
+            PushRimGlobals();
             BuildPreview();
         }
 
@@ -192,7 +255,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             for (int i = 0; i < _sites.Count; i++) _sites[i].patch.Tick();
             Advance();
             UpdateMask();
+            UpdateGroundProbe();
             SafetyNet();
+            GroundGuard();
             UpdatePreview(suppressed, mouse);
         }
 
@@ -217,6 +282,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             Shader.SetGlobalMatrixArray(IdMatrices, _matrices);
             Shader.SetGlobalVector(IdSlotOn, on);
+            PushRimGlobals();
+            CopyMoonDetail();
             if (_atlasDirty) { _atlas.SetPixelData(_atlasBytes, 0); _atlas.Apply(false, false); _atlasDirty = false; }
         }
 
@@ -390,6 +457,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             int res = Cells + 1;
             var h = SampleHeights(s2.frame.transform, res, sp, lt, scale);
             if (h == null) { Destroy(s2.frame); Say("Height sampling failed: no pit here."); return false; }
+            if (_lastSeedValid)
+            {
+                s2.seedNote = $"ground on the drawn moon {_lastSeed.rendered}/{_lastSeed.samples}, max |drawn - function| {_lastSeed.maxAbs * scale:0.000} m";
+                Debug.Log($"[VoxelPatch DigField] site #{s2.id} ground seeded from the drawn moon: {_lastSeed}");
+                if (_lastSeed.fallback > _lastSeed.samples / 10)
+                    Debug.LogWarning($"[VoxelPatch DigField] site #{s2.id}: {_lastSeed.fallback} of {_lastSeed.samples} ground samples had no drawn moon triangle over them " +
+                                     "and use the raw height function (their pit edges may show a small step).");
+            }
+            else s2.seedNote = "ground from the height function (rendered seeding off)";
             float mn = float.MaxValue, mx = float.MinValue;
             for (int i = 0; i < h.Length; i++) { if (h[i] < mn) mn = h[i]; if (h[i] > mx) mx = h[i]; }
             s2.relief = mx - mn;
@@ -432,6 +508,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return true;
         }
 
+        VoxelPatchMoonRenderedHeights.Stats _lastSeed; bool _lastSeedValid;
+
         float[] SampleHeights(Transform frame, int res, float sp, Transform lt, float scale)
         {
             int n = res * res;
@@ -452,6 +530,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     dirs[i] = new double3(ld.x, ld.y, ld.z);
                 }
                 if (!site.Heights.SampleSurfaceRadii(dirs, radii)) return null;
+                _lastSeed = default; _lastSeedValid = false;
+                if (seedFromRenderedMoon)
+                {
+                    var cd = lt.InverseTransformDirection((o - centre).normalized).normalized;
+                    double foot = SiteSize * 0.7072 / Mathf.Max(1e-4f, scale);
+                    _lastSeed = VoxelPatchMoonRenderedHeights.Resolve(site.Landscape, site.Heights, new double3(cd.x, cd.y, cd.z), foot, dirs, radii);
+                    _lastSeedValid = true;
+                }
                 var h = new float[n];
                 for (int i = 0; i < n; i++)
                 {
@@ -506,6 +592,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 return;
             }
             PlanetaryCutoutRegistry.Add(body, s.cone);
+            double baseR = site.Landscape.Radius;
+            double eff = VoxelPatchDigLayout.EffectiveCutRadius(s.cone.ToCone(baseR), baseR) * site.MoonScale;
+            Debug.Log($"[VoxelPatch DigField] site #{s.id} cutout on '{body}': requested r {r * site.MoonScale:0.00} m, the collision patch removes r {eff:0.00} m " +
+                      $"(diggable square half-diagonal {InnerHalf * 1.41421356f:0.00} m, voxel square half-side {SiteSize * 0.5f:0.0} m)");
         }
 
         void RemoveCone(DigSite s)
@@ -553,9 +643,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var s = _sites[i];
                 if (s.state == SiteState.Removing || !s.patch.TracksAlteredColumns || s.patch.AlteredColumnsVersion == s.seenVersion) continue;
                 s.seenVersion = s.patch.AlteredColumnsVersion;
-                s.markedCells = VoxelPatchDigLayout.ColumnsToCells(s.patch.AlteredColumns, Cells, Cells, s.cells);
+                s.markedCells = VoxelPatchDigLayout.BuildRimFields(s.patch.AlteredColumns, s.patch.SurfaceChangedColumns, Cells, Cells,
+                    s.cut, s.show, _fieldA, _fieldB, _fieldMember);
+                int altered = 0;
+                for (int k = 0; k < _fieldMember.Length; k++) if (_fieldMember[k]) altered++;
+                s.alteredCells = altered;
                 int ox = (s.slot & 1) * Cells, oy = (s.slot >> 1) * Cells;
-                for (int j = 0; j < Cells; j++) System.Buffer.BlockCopy(s.cells, j * Cells, _atlasBytes, (oy + j) * AtlasSize + ox, Cells);
+                for (int j = 0; j < Cells; j++)
+                {
+                    int row = ((oy + j) * AtlasSize + ox) * 2, src = j * Cells;
+                    for (int q = 0; q < Cells; q++) { _atlasBytes[row + q * 2] = s.cut[src + q]; _atlasBytes[row + q * 2 + 1] = s.show[src + q]; }
+                }
                 _atlasDirty = true;
             }
         }
@@ -564,7 +662,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             if (_atlasBytes == null) return;
             int ox = (slot & 1) * Cells, oy = (slot >> 1) * Cells;
-            for (int j = 0; j < Cells; j++) System.Array.Clear(_atlasBytes, (oy + j) * AtlasSize + ox, Cells);
+            for (int j = 0; j < Cells; j++) System.Array.Clear(_atlasBytes, ((oy + j) * AtlasSize + ox) * 2, Cells * 2);
             _atlasDirty = true;
         }
 
@@ -634,6 +732,174 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     Debug.LogWarning($"[VoxelPatch DigField] capsule inside new ground after a swap; lifted {lifted:0.0} m (push-out #{PushOuts}).");
                 }
             }
+        }
+
+        // ------------------------------------------------------------------ ground probe + guard (stand-in for the landed frame)
+
+        FirstPersonController.GroundProbe _probeFn;
+        bool _probeInstalled;
+        float _gapSince = -1f, _lastGap, _nextBackstop, _nextGapLog, _nextGuard, _nextGuardLog, _nextProbeLog;
+        public int ProbeCorrections { get; private set; }
+        public int GapBackstops { get; private set; }
+        public int GuardRescues { get; private set; }
+        float _probeLifted;
+
+        void UpdateGroundProbe()
+        {
+            bool want = installGroundProbe && site != null && site.GroundConfirmed && site.LocalCollider != null && site.LocalCollider.Ready;
+            if (want && !_probeInstalled)
+            {
+                if (FirstPersonController.ExternalGround != null) return;   // someone else (the real landed frame) already owns it
+                if (_probeFn == null) _probeFn = Probe;
+                FirstPersonController.ExternalGround = _probeFn;
+                FirstPersonController.ExternalGroundCorrected += OnProbeCorrected;
+                _probeInstalled = true;
+                Debug.Log("[VoxelPatch DigField] ground probe installed on the moon's rolling collision (stand-in for the game's landed frame).");
+            }
+            else if (!want && _probeInstalled) RemoveGroundProbe();
+        }
+
+        void RemoveGroundProbe()
+        {
+            if (!_probeInstalled) return;
+            _probeInstalled = false;
+            if (FirstPersonController.ExternalGround == _probeFn) FirstPersonController.ExternalGround = null;
+            FirstPersonController.ExternalGroundCorrected -= OnProbeCorrected;
+        }
+
+        void OnProbeCorrected(FirstPersonController fpc, float lifted)
+        {
+            ProbeCorrections++;
+            _probeLifted += lifted;
+            if (Time.unscaledTime >= _nextProbeLog)
+            {
+                _nextProbeLog = Time.unscaledTime + 10f;
+                Debug.Log($"[VoxelPatch DigField] ground probe kept the player on the moon's collision ({ProbeCorrections} corrections, {_probeLifted:0.00} m total so far).");
+            }
+        }
+
+        /// <summary>True where the moon's rolling collision must not hold the player up: inside a dig site's square (its voxel colliders own
+        /// that ground, pits stay open) or a collision cutout.</summary>
+        bool InsidePitGround(Vector3 world, PlanetaryLocalCollider local, out double r, out double3 lf)
+        {
+            lf = default; r = 0;
+            var inSite = SiteContaining(world, 0.5f);
+            if (inSite != null && inSite.state == SiteState.Live) return true;
+            var frame = local.Frame;
+            if (frame == null) return true;
+            var l = frame.InverseTransformPoint(world);
+            lf = new double3(l.x, l.y, l.z);
+            r = math.length(lf);
+            if (r < 1.0) return true;
+            string body = local.Source != null ? local.Source.BodyId : null;
+            return !string.IsNullOrEmpty(body) && PlanetaryCutoutRegistry.Contains(body, lf / r, local.Source.BaseRadius, 1.0);
+        }
+
+        /// <summary>Same contract as the landed frame's t783 probe: the patch height under the feet; where no patch is found, the
+        /// authoritative surface for this move plus an urgent patch request (and a synchronous cook if the gap outlives 0.3 s).</summary>
+        bool Probe(Vector3 feet, out float groundY)
+        {
+            groundY = 0f;
+            if (this == null || site == null) return false;
+            var local = site.LocalCollider;
+            if (local == null || !local.Ready) return false;
+            if (InsidePitGround(feet, local, out double r, out _)) return false;
+            Vector3 up = Vector3.up;   // fixed world gravity in this scene (the FirstPersonController probes along world Y)
+            if (local.RaycastPatches(new Ray(feet + up * 3f, -up), 8f, out var hit))
+            {
+                _gapSince = -1f;
+                groundY = hit.point.y;
+                return true;
+            }
+            double sr = local.SurfaceRadiusAt(feet);
+            float delta = (float)(sr - r) * site.MoonScale;
+            if (Mathf.Abs(delta) > 60f) return false;
+            if (delta > -2f) OnCoverageGap(local, feet);
+            groundY = feet.y + delta;
+            return true;
+        }
+
+        void OnCoverageGap(PlanetaryLocalCollider local, Vector3 feet)
+        {
+            float now = Time.unscaledTime;
+            if (_gapSince < 0f || now - _lastGap > 0.2f) _gapSince = now;
+            _lastGap = now;
+            if (_rig != null && !local.HasAnchor(PlanetaryLocalCollider.PlayerAnchor)) local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _rig.Root);
+            local.RequestCoverage(PlanetaryLocalCollider.PlayerAnchor);
+            if (now - _gapSince > 0.3f && now >= _nextBackstop)
+            {
+                _nextBackstop = now + 1f;
+                GapBackstops++;
+                if (now >= _nextGapLog)
+                {
+                    _nextGapLog = now + 20f;
+                    Debug.LogWarning($"[VoxelPatch DigField] coverage gap under the feet for {now - _gapSince:0.00} s (backstop #{GapBackstops}); cooking a patch now. {local.DescribeCoverage(feet)}");
+                }
+                local.EnsureGroundNow(feet, PlanetaryLocalCollider.PlayerAnchor);
+                Physics.SyncTransforms();
+            }
+        }
+
+        /// <summary>Every 0.1 s, outside pits and cutouts: a player well under the moon's surface is put back on top (the landed frame's
+        /// GroundGuard, t788). Logs every rescue (rate-limited), so a fall-through shows up in Editor.log with its cause.</summary>
+        void GroundGuard()
+        {
+            if (!installGroundProbe || _rig == null || _cc == null || !_cc.enabled || site == null || !site.GroundConfirmed) return;
+            if (Time.unscaledTime < _nextGuard) return;
+            _nextGuard = Time.unscaledTime + 0.1f;
+            var local = site.LocalCollider;
+            if (local == null || !local.Ready) return;
+            float s = Mathf.Abs(_cc.transform.lossyScale.y);
+            var feet = _cc.transform.TransformPoint(_cc.center) - Vector3.up * (_cc.height * 0.5f * s);
+            if (InsidePitGround(feet, local, out double r, out _)) return;
+            var up = Vector3.up;
+            Vector3 dest; float depth; string what;
+            if (local.RaycastPatches(new Ray(feet + up * 40f, -up), 80f, out var hit))
+            {
+                depth = Vector3.Dot(hit.point - feet, up);
+                if (depth <= guardPatchDepthMeters) return;
+                dest = hit.point + up * 0.1f; what = $"patch '{hit.collider.name}'";
+            }
+            else
+            {
+                depth = (float)(local.SurfaceRadiusAt(feet) - r) * site.MoonScale;
+                if (depth <= guardSurfaceDepthMeters || depth > 200f) return;
+                dest = feet + up * (depth + 0.1f); what = "authoritative surface (no patch under the feet)";
+                local.EnsureGroundNow(dest, PlanetaryLocalCollider.PlayerAnchor);
+            }
+            GuardRescues++;
+            var offset = _rig.Root.position - feet;
+            _rig.Teleport(dest + offset, _rig.Root.rotation);
+            Physics.SyncTransforms();
+            if (Time.unscaledTime >= _nextGuardLog)
+            {
+                _nextGuardLog = Time.unscaledTime + 5f;
+                Debug.LogWarning($"[VoxelPatch DigField] GROUND GUARD #{GuardRescues}: player {depth:0.00} m under the {what} outside the pits; put back on top. {local.DescribeCoverage(feet)}");
+            }
+            Say($"Ground guard: you were {depth:0.0} m under the moon's surface and were put back on top (#{GuardRescues}).", 5f);
+        }
+
+        // ------------------------------------------------------------------ pit shading: the moon's close-up detail
+
+        void CopyMoonDetail()
+        {
+            var m = pitMoonDetail && site != null && site.Landscape != null ? site.Landscape.Material : null;
+            if (m == null || !m.HasProperty(IdXaFade) || !m.HasProperty(IdXa[0]))
+            {
+                Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+                return;
+            }
+            for (int i = 0; i < IdXa.Length; i++)
+            {
+                var t = m.HasProperty(IdXa[i]) ? m.GetTexture(IdXa[i]) : null;
+                if (t == null) { Shader.SetGlobalVector(IdVxmFade, Vector4.zero); return; }
+                Shader.SetGlobalTexture(IdVxm[i], t);
+            }
+            Shader.SetGlobalVector(IdVxmAnchor, m.GetVector(IdXaAnchor));
+            Shader.SetGlobalMatrix(IdVxmBasis, m.GetMatrix(IdXaBasis));
+            Shader.SetGlobalVector(IdVxmTiles, m.GetVector(IdXaTiles));
+            Shader.SetGlobalVector(IdVxmFade, m.GetVector(IdXaFade));
+            Shader.SetGlobalVector(IdVxmStrength, m.GetVector(IdXaStrength));
         }
 
         // ------------------------------------------------------------------ preview + readout
@@ -728,7 +994,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     var m = s.patch.Memory();
                     data += m.PersistentData; mesh += m.frontMeshBytes + m.backMeshBytes; pool += m.PooledWorking;
                     _sb.Append("  [#").Append(s.id).Append(' ').Append(s.state == SiteState.Live ? (s.hidden ? "far: plain moon" : "live") : s.state == SiteState.Preparing ? "preparing" : "removing")
-                       .Append(", ").Append(PlayerDistance(s).ToString("0")).Append(" m, ").Append(s.markedCells).Append(" cells, cutout ")
+                       .Append(", ").Append(PlayerDistance(s).ToString("0")).Append(" m, ").Append(s.markedCells).Append(" dug / ").Append(s.alteredCells).Append(" altered cells, cutout ")
                        .Append(s.coneAdded ? "on" : "off");
                     if (s.clamped > 0) _sb.Append(", ").Append(s.clamped).Append(" clamped");
                     _sb.Append(']');
@@ -738,6 +1004,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                    .Append("   cutouts on moon ").Append(string.IsNullOrEmpty(BodyId) ? "n/a" : PlanetaryCutoutRegistry.Get(BodyId).Count.ToString())
                    .Append("   recoveries ").Append(Recoveries).Append("   push-outs ").Append(PushOuts);
                 if (CutoutFailures > 0) _sb.Append("   CUTOUT FAILED x").Append(CutoutFailures);
+                _sb.Append("\nGround: probe ").Append(_probeInstalled ? "on" : (installGroundProbe ? "waiting" : "off")).Append(" (").Append(ProbeCorrections).Append(" corrections)   gap backstops ")
+                   .Append(GapBackstops).Append("   guard rescues ").Append(GuardRescues);
+                if (_sites.Count > 0) _sb.Append("   newest pit: ").Append(_sites[_sites.Count - 1].seedNote);
                 float out_ = _rig != null && _rig.Root != null ? Vector3.Distance(_rig.Root.position, site.AnchorWorld) : 0f;
                 _sb.Append("\nDig cap: new pits within ").Append(digCapMeters.ToString("0")).Append(" m of the landing anchor (you are ").Append(out_.ToString("0"))
                    .Append(" m out)   pits farther than ").Append(revertDistanceMeters.ToString("0")).Append(" m show the plain moon");
@@ -747,9 +1016,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (Time.unscaledTime < _msgUntil) _sb.Append('\n').Append(_msg);
                 _readout = _sb.ToString();
             }
-            var r = new Rect(10, 10, 1100, 128);
+            var r = new Rect(10, 10, 1100, 146);
             if (_bg != null) GUI.DrawTexture(r, _bg);
-            GUI.Label(new Rect(16, 12, 1090, 126), _readout, _style);
+            GUI.Label(new Rect(16, 12, 1090, 144), _readout, _style);
         }
 
         static string Mb(long b) => (b / (1024.0 * 1024.0)).ToString("0.0");
@@ -759,6 +1028,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             foreach (var s in _sites) Dispose(s);
             _sites.Clear();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
+            Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+            RemoveGroundProbe();
             if (_atlas != null) Destroy(_atlas);
             if (_previewMat != null) Destroy(_previewMat);
             if (_bg != null) Destroy(_bg);

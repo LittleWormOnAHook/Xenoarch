@@ -191,6 +191,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
                   .Append(", supported ").Append(sh.isSupported).Append(", hasError ").Append(ShaderUtil.ShaderHasError(sh)).Append(']');
                 foreach (var x in msgs) if (x.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                     Debug.LogError($"[VoxelPatch shadercheck] {sh.name}: {x.message} ({x.file}:{x.line}, {x.platform})");
+                // Warnings go into the result file only (not the Console), so they can be compared run to run.
+                foreach (var x in msgs) if (x.severity != UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                    sb.Append("\n    warning: ").Append(x.message).Append(" (").Append(System.IO.Path.GetFileName(x.file)).Append(':').Append(x.line).Append(')');
             }
             Result(sb.ToString());
         }

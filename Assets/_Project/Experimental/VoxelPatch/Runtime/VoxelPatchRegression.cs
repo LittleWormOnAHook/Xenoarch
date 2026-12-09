@@ -73,6 +73,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             DigRate();
             MoonSeating();
             DigAnywhere();
+            DigRims();
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -177,6 +178,217 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 $"dig-anywhere: one altered column marks the 4 cells around it ({mk})");
             float cut = VoxelPatchDigLayout.CutoutRadius(8f, 0.5f);
             Check(cut > 8f * 1.4142f && cut + 1f < 16f, $"dig-anywhere: planet collision cutout r {F(cut)} m covers the 16 m diggable square, and with the 1 m cell drop ({F(cut + 1f)} m) stays inside the 16 m collider ring");
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // 10. Pit edges "match and blend" (9 Dec 2026). On a bumpy site after one dig:
+        //     height match: undug columns report their surface exactly on the generated ground (surface tracking) and the walking
+        //       collider sits on it; dug columns report a lowered surface;
+        //     rim coverage: wherever the moon may be clipped, the voxel ground draws (and its chunk renders), with at least one cell of
+        //       overlap; far from the stroke the moon is never clipped and the voxel ground never draws;
+        //     plus the field encoding and the drawn-moon (LOD mesh) height maths against a brute-force ray cast.
+        // ---------------------------------------------------------------------------------------------------------------
+        const float RimErode = 0.25f, RimBand = 1f, RimDilate = 3f;   // VoxelPatchMoonDigField defaults
+
+        void DigRims()
+        {
+            var cfg = new VoxelPatchConfig { solidFloorMeters = 1.5f, edgeWallMeters = 8f };
+            var a = Make(cfg);
+            try
+            {
+                a.EnableAlteredColumnTracking();
+                a.BeginGenerate(); Pump(a);
+                var cells = cfg.CellCount;
+                int cx = cells.x + 1;
+                float vs = cfg.voxelSize;
+                float gmin = float.MaxValue, gmax = float.MinValue;
+                for (int iz = 0; iz <= cells.z; iz += 4) for (int ix = 0; ix <= cells.x; ix += 4) { float g0 = a.GroundHeightAt(ix * vs, iz * vs); gmin = Mathf.Min(gmin, g0); gmax = Mathf.Max(gmax, g0); }
+                Info($"rims: test ground relief {F(gmax - gmin)} m");
+                Check(a.SurfaceChangedCount == 0, $"rims: no surface change before any stroke ({a.SurfaceChangedCount})");
+
+                var c = new Vector3(14.6f, 0f, 17.3f);
+                c.y = a.GroundHeightAt(c.x, c.z) - 0.35f;
+                const float r = 1.2f;
+                a.Dig(c, r); Pump(a);
+
+                // Height match.
+                int scanned = 0, off = 0, farFlag = 0, dugLow = 0, dugCols = 0;
+                float worst = 0f;
+                for (int iz = 0; iz <= cells.z; iz++)
+                for (int ix = 0; ix <= cells.x; ix++)
+                {
+                    float x = ix * vs, z = iz * vs;
+                    float dxz = Mathf.Sqrt((x - c.x) * (x - c.x) + (z - c.z) * (z - c.z));
+                    bool flagged = a.SurfaceChangedColumns[iz * cx + ix] != 0;
+                    float d = a.SurfaceDeltaAt(ix, iz);
+                    if (dxz > r + 0.5f)
+                    {
+                        if (flagged) farFlag++;
+                        if (a.AlteredColumns[iz * cx + ix] != 0 || d != 0f) { scanned++; worst = Mathf.Max(worst, Mathf.Abs(d)); if (Mathf.Abs(d) > 0.01f) off++; }
+                    }
+                    else if (dxz < r * 0.5f) { dugCols++; if (flagged && d < -a.SurfaceChangeThreshold) dugLow++; }
+                }
+                Check(off == 0 && farFlag == 0, $"rims: height match, undug columns sit on the generated ground ({scanned} scanned columns away from the stroke, worst |surface - ground| {worst * 100f:0.00} cm, {off} over 1 cm, {farFlag} wrongly flagged as changed)");
+                Check(dugCols > 0 && dugLow == dugCols, $"rims: dug columns report a lowered surface ({dugLow} of {dugCols} near the stroke centre)");
+                var rng = new System.Random(17);
+                float colWorst = 0f; int colMiss = 0, colN = 0;
+                for (int i = 0; i < 300; i++)
+                {
+                    int ix = 4 + rng.Next(cells.x - 8), iz = 4 + rng.Next(cells.z - 8);
+                    float x = ix * vs, z = iz * vs;
+                    if (Mathf.Sqrt((x - c.x) * (x - c.x) + (z - c.z) * (z - c.z)) < r + 0.75f) continue;
+                    colN++;
+                    float g = GroundAt(a, x, z);
+                    if (float.IsNaN(g)) { colMiss++; continue; }
+                    colWorst = Mathf.Max(colWorst, Mathf.Abs(g - a.GroundHeightAt(x, z)));
+                }
+                Check(colMiss == 0 && colWorst < 0.02f, $"rims: height match, the walking collider lies on the generated ground away from the pit ({colN} columns, worst {colWorst * 100f:0.00} cm, {colMiss} without collider)");
+
+                // Rim coverage.
+                int n = cells.x * cells.z;
+                var cut = new byte[n]; var show = new byte[n];
+                int cutCells = VoxelPatchDigLayout.BuildRimFields(a.AlteredColumns, a.SurfaceChangedColumns, cells.x, cells.z, cut, show, new float[n], new float[n], new bool[n]);
+                int changedNotCut = 0;
+                for (int iz = 0; iz <= cells.z; iz++)
+                for (int ix = 0; ix <= cells.x; ix++)
+                {
+                    if (a.SurfaceChangedColumns[iz * cx + ix] == 0) continue;
+                    for (int dz = -1; dz <= 0; dz++) for (int dx = -1; dx <= 0; dx++)
+                    {
+                        int qx = ix + dx, qz = iz + dz;
+                        if (qx < 0 || qz < 0 || qx >= cells.x || qz >= cells.z) continue;
+                        if (VoxelPatchDigLayout.DecodeSd(cut[qz * cells.x + qx] / 255f) > -0.4f) changedNotCut++;
+                    }
+                }
+                int clipPts = 0, clipNoVoxel = 0, clipNoChunk = 0, thinOverlap = 0, farClip = 0, farShow = 0, deepCut = 0;
+                for (int iz = 0; iz < cells.z; iz++)
+                for (int ix = 0; ix < cells.x; ix++)
+                {
+                    float ccx = (ix + 0.5f) * vs, ccz = (iz + 0.5f) * vs;
+                    float dist = Mathf.Sqrt((ccx - c.x) * (ccx - c.x) + (ccz - c.z) * (ccz - c.z));
+                    for (int sz = 0; sz < 3; sz++)
+                    for (int sx = 0; sx < 3; sx++)
+                    {
+                        float px = ix + (sx + 0.5f) / 3f, pz = iz + (sz + 0.5f) / 3f;   // in cells
+                        float sdC = VoxelPatchDigLayout.SampleSd(cut, cells.x, cells.z, px, pz);
+                        float sdS = VoxelPatchDigLayout.SampleSd(show, cells.x, cells.z, px, pz);
+                        if (!VoxelPatchDigLayout.MoonAlwaysKept(sdC, RimErode))
+                        {
+                            clipPts++;
+                            if (!VoxelPatchDigLayout.VoxelShown(sdS, RimDilate)) clipNoVoxel++;
+                            if (!a.CellChunkEdited(ix, iz)) clipNoChunk++;
+                            if (sdS > RimDilate - 1f) thinOverlap++;
+                            if (!VoxelPatchDigLayout.MoonKept(sdC, RimErode, RimBand, 1f)) deepCut++;
+                        }
+                        if (dist > r + 1.5f + (RimDilate + 1f) * vs)
+                        {
+                            if (!VoxelPatchDigLayout.MoonAlwaysKept(sdC, RimErode)) farClip++;
+                            if (VoxelPatchDigLayout.VoxelShown(sdS, RimDilate)) farShow++;
+                        }
+                    }
+                }
+                Check(cutCells > 0 && changedNotCut == 0, $"rims: every surface-changed column's cells are inside the moon cut ({cutCells} cut cells, {changedNotCut} missed)");
+                Check(clipPts > 0 && deepCut > 0 && clipNoVoxel == 0 && clipNoChunk == 0 && thinOverlap == 0,
+                    $"rims: rim coverage, wherever the moon may be clipped the voxel ground draws ({clipPts} clipped sample points, {deepCut} always clipped; without voxel {clipNoVoxel}, chunk not rendering {clipNoChunk}, overlap under one cell {thinOverlap})");
+                Check(farClip == 0 && farShow == 0, $"rims: away from the pit the moon is never clipped and the voxel ground never draws ({farClip} clipped, {farShow} voxel points)");
+            }
+            finally { Release(a); }
+
+            // Field encoding: one column flagged in an 8 x 8 grid -> its 4 cells are inside (-0.5), the edge reads 0, far reads outside.
+            {
+                var colsT = new byte[9 * 9]; colsT[4 * 9 + 4] = 1;
+                var cutT = new byte[64]; var showT = new byte[64];
+                int k = VoxelPatchDigLayout.BuildRimFields(colsT, colsT, 8, 8, cutT, showT);
+                float inside = VoxelPatchDigLayout.DecodeSd(cutT[3 * 8 + 3] / 255f);
+                float edge = VoxelPatchDigLayout.SampleSd(cutT, 8, 8, 5f, 4f);
+                float near = VoxelPatchDigLayout.DecodeSd(cutT[3 * 8 + 5] / 255f);
+                float far = VoxelPatchDigLayout.SampleSd(cutT, 8, 8, 0.5f, 7.5f);
+                float outside = VoxelPatchDigLayout.SampleSd(cutT, 8, 8, -5f, 4f);
+                Check(k == 4 && Mathf.Abs(inside + 0.5f) < 0.08f && Mathf.Abs(edge) < 0.08f && Mathf.Abs(near - 0.5f) < 0.08f && far > 3f && outside >= VoxelPatchDigLayout.RimFieldRangeCells - 0.01f,
+                    $"rims: field encoding (cells {k}, inside {F(inside)}, edge {F(edge)}, next cell {F(near)}, far {F(far)}, off the slot {F(outside)})");
+            }
+
+            DrawnSurfaceMaths();
+        }
+
+        /// <summary>SGT's landscape vertex layout (SgtLandscape_Mesh.GenerateTriangleData, VERTEX_RESOLUTION 8): three 8 x 8 kites.</summary>
+        static void SgtLikeLayout(out double3[] weights, out int[] indices)
+        {
+            const int m = 8; const float f = m * 2, c3 = f / 3f;
+            var pos = new List<float2>(); var idx = new List<int>();
+            void Insert(float2 pa, float2 pb, float2 pc, float2 pd)
+            {
+                int b0 = pos.Count;
+                for (int i = 0; i <= m; i++)
+                {
+                    float t = (float)i / m;
+                    var l = math.lerp(pa, pc, t); var rr = math.lerp(pb, pd, t);
+                    for (int j = 0; j <= m; j++) pos.Add(math.lerp(l, rr, (float)j / m));
+                }
+                for (int i = 0; i < m; i++)
+                for (int j = 0; j < m; j++)
+                {
+                    int st = b0 + i * (m + 1) + j;
+                    idx.Add(st); idx.Add(st + m + 1); idx.Add(st + 1);
+                    idx.Add(st + 1); idx.Add(st + m + 1); idx.Add(st + m + 2);
+                }
+            }
+            Insert(new float2(0, 0), new float2(m, 0), new float2(0, m), new float2(c3, c3));
+            Insert(new float2(f, 0), new float2(m, m), new float2(m, 0), new float2(c3, c3));
+            Insert(new float2(0, f), new float2(0, m), new float2(m, m), new float2(c3, c3));
+            weights = new double3[pos.Count];
+            for (int i = 0; i < pos.Count; i++)
+            {
+                double v = pos[i].x / f, w = pos[i].y / f;
+                var d = new double3(1.0 - v - w, v, w);
+                d = math.round(d * 1024) / 1024; d /= d.x + d.y + d.z;
+                weights[i] = (double3)(float3)d;
+            }
+            indices = idx.ToArray();
+        }
+
+        static double TestRadius(double3 d) => 1000.0 + 3.0 * math.sin(d.x * 4000.0) * math.cos(d.z * 3000.0) + 0.5 * math.sin((d.x + d.z) * 20000.0);
+
+        void DrawnSurfaceMaths()
+        {
+            SgtLikeLayout(out var w, out var idx);
+            var surf = new VoxelPatchRenderedSurface(w, idx);
+            var A = math.normalize(new double3(0.3, 1.0, 0.1)) * 1000.0;
+            var B = math.normalize(new double3(0.32, 1.0, 0.1)) * 1000.0;
+            var C = math.normalize(new double3(0.31, 1.0, 0.12)) * 1000.0;
+            var dirs = new double3[surf.VertexCount]; var radii = new double[surf.VertexCount];
+            surf.VertexDirections(A, B, C, dirs);
+            for (int i = 0; i < dirs.Length; i++) radii[i] = TestRadius(dirs[i]);
+            var rng = new System.Random(5);
+            int n = 0, miss = 0; double worst = 0, differs = 0;
+            for (int k = 0; k < 400; k++)
+            {
+                double u = rng.NextDouble(), v = rng.NextDouble();
+                if (u + v > 1) { u = 1 - u; v = 1 - v; }
+                var d = math.normalize(A * (1 - u - v) + B * u + C * v);
+                double got = surf.RenderedRadius(A, B, C, dirs, radii, d);
+                // Brute force: the ray from the centre against every drawn triangle.
+                double best = double.NaN;
+                for (int t = 0; t < idx.Length / 3 && double.IsNaN(best); t++)
+                {
+                    var p0 = dirs[idx[t * 3]] * radii[idx[t * 3]]; var p1 = dirs[idx[t * 3 + 1]] * radii[idx[t * 3 + 1]]; var p2 = dirs[idx[t * 3 + 2]] * radii[idx[t * 3 + 2]];
+                    var e1 = p1 - p0; var e2 = p2 - p0; var pv = math.cross(d, e2); double det = math.dot(e1, pv);
+                    if (math.abs(det) < 1e-12) continue;
+                    double inv = 1.0 / det; var tv = -p0; double bu = math.dot(tv, pv) * inv;
+                    if (bu < -1e-9 || bu > 1 + 1e-9) continue;
+                    var qv = math.cross(tv, e1); double bv = math.dot(d, qv) * inv;
+                    if (bv < -1e-9 || bu + bv > 1 + 1e-9) continue;
+                    best = math.dot(e2, qv) * inv;
+                }
+                if (double.IsNaN(got) || double.IsNaN(best)) { miss++; continue; }
+                n++;
+                worst = math.max(worst, math.abs(got - best));
+                differs = math.max(differs, math.abs(got - TestRadius(d)));
+            }
+            Check(miss == 0 && worst < 1e-6, $"rims: drawn-moon height maths match a brute-force ray cast on SGT's vertex layout ({n} directions, worst {worst:0.0e0} units, {miss} missed)");
+            Info($"rims: on that synthetic surface the drawn (linear) mesh differs from the height function by up to {differs:0.000} units, which is what the rendered seeding removes");
+            bool outside = double.IsNaN(surf.RenderedRadius(A, B, C, dirs, radii, math.normalize(A * 1.2 - B * 0.1 - C * 0.1)));
+            Check(outside && surf.TriangleCount == 384 && surf.VertexCount == 243, $"rims: layout {surf.VertexCount} vertices / {surf.TriangleCount} triangles, a direction outside the triangle is rejected ({outside})");
         }
 
         // ---------------------------------------------------------------------------------------------------------------

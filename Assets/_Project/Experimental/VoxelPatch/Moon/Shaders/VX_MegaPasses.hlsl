@@ -56,6 +56,7 @@ Varyings XMForwardVertex(Attributes input)
     VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS);
     float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     positionWS = XMDeformWS(positionWS, input.positionOS.xyz, normalInput.normalWS, input.color, _TimeParameters.x);
+    positionWS = VX_DigTuckWS(positionWS);   // experimental: pit ground tucked a few cm under the moon at the rim (VX_DigMask.hlsl)
     float4 positionCS = TransformWorldToHClip(positionWS);
 
     half fogFactor = 0;
@@ -203,6 +204,7 @@ Varyings XMDepthShadowVertex(Attributes input)
     float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
     float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     positionWS = XMDeformWS(positionWS, input.positionOS.xyz, normalWS, input.color, _TimeParameters.x);
+    positionWS = VX_DigTuckWS(positionWS);   // experimental: pit ground tucked a few cm under the moon at the rim (VX_DigMask.hlsl)
     output.uv = XM_TRANSFORM_UV(input.texcoord);
     output.positionWS = positionWS;
     output.normalWS = normalWS;
@@ -258,6 +260,7 @@ Varyings XMDepthNormalsVertex(Attributes input)
     VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS);
     float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     positionWS = XMDeformWS(positionWS, input.positionOS.xyz, normalInput.normalWS, input.color, _TimeParameters.x);
+    positionWS = VX_DigTuckWS(positionWS);   // experimental: pit ground tucked a few cm under the moon at the rim (VX_DigMask.hlsl)
     output.uv = XM_TRANSFORM_UV(input.texcoord);
     output.positionWS = positionWS;
     output.normalWS = normalInput.normalWS;
@@ -336,6 +339,7 @@ Varyings XMMotionVertex(Attributes input)
     float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
     float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     positionWS = XMDeformWS(positionWS, input.positionOS.xyz, normalWS, input.color, _TimeParameters.x);
+    positionWS = VX_DigTuckWS(positionWS);   // experimental: pit ground tucked a few cm under the moon at the rim (VX_DigMask.hlsl)
     output.positionCS = TransformWorldToHClip(positionWS);
     output.positionCSNoJitter = mul(_NonJitteredViewProjMatrix, float4(positionWS, 1.0));
 
@@ -345,6 +349,7 @@ Varyings XMMotionVertex(Attributes input)
     float3 prevPivot = float3(UNITY_PREV_MATRIX_M._m03, UNITY_PREV_MATRIX_M._m13, UNITY_PREV_MATRIX_M._m23);
     prevWS += XMWindOffset(prevWS, prevOS, normalWS, input.color, prevPivot, _LastTimeParameters.x);
 #endif
+    prevWS = VX_DigTuckWS(prevWS);
     output.previousPositionCSNoJitter = mul(_PrevViewProjMatrix, float4(prevWS, 1.0));
     output.uv = XM_TRANSFORM_UV(input.texcoord);
     output.positionWS = positionWS;
