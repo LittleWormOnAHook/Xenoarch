@@ -806,15 +806,50 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             {
                 if (_collidersSuspended == value) return;
                 _collidersSuspended = value;
-                for (int i = 0; i < _chunks.Length; i++)
-                {
-                    var c = _chunks[i];
-                    bool on = !value && c.frontVertices >= 3 && c.collider.sharedMesh != null;
-                    if (c.collider.enabled != on) c.collider.enabled = on;
-                }
+                if (value) { for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].collider.enabled) _chunks[i].collider.enabled = false; }
+                else RefreshColliders(true);   // re-assign while enabled: a mesh assigned to a disabled MeshCollider was left stale in Play (fall-through, 9 Dec 2026)
             }
         }
 
+        /// <summary>
+        /// Puts every chunk collider in the state its rendered mesh says: on with the current front mesh if that has a surface (and
+        /// colliders are not suspended), else off. <paramref name="force"/> re-assigns the mesh while the collider is enabled (null, enable,
+        /// front), so a stale shape from an earlier build can never survive. Uses the cooked data from the bake. Returns the colliders on.
+        /// </summary>
+        public int RefreshColliders(bool force)
+        {
+            int n = 0;
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var c = _chunks[i];
+                var f = c.Front;
+                bool want = !_collidersSuspended && c.frontVertices >= 3 && f != null && f.vertexCount >= 3;
+                if (!want)
+                {
+                    if (c.collider.enabled) c.collider.enabled = false;
+                    if (c.frontVertices < 3 && c.collider.sharedMesh != null) c.collider.sharedMesh = null;
+                    continue;
+                }
+                if (force || !c.collider.enabled || c.collider.sharedMesh != f)
+                {
+                    c.collider.sharedMesh = null;
+                    c.collider.cookingOptions = Config.cookingOptions;
+                    c.collider.enabled = true;
+                    c.collider.sharedMesh = f;
+                }
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>Enabled chunk colliders whose mesh has no surface (should always be 0).</summary>
+        public int EmptyColliderMeshes { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) { var col = _chunks[i].collider; if (col.enabled && (col.sharedMesh == null || col.sharedMesh.vertexCount < 3)) n++; } return n; } }
+
+        /// <summary>Chunks with a surface whose collider holds a different mesh than the one rendered (should always be 0).</summary>
+        public int StaleColliderMeshes { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) { var c = _chunks[i]; if (c.frontVertices >= 3 && c.collider.sharedMesh != c.Front) n++; } return n; } }
+
+        /// <summary>Chunk colliders currently enabled with a mesh (diagnostics and commit verification).</summary>
+        public int EnabledColliderCount { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].collider.enabled && _chunks[i].collider.sharedMesh != null) n++; return n; } }
         /// <summary>Chunks touched by a stroke since the last generation.</summary>
         public int EditedChunkCount { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].edited) n++; return n; } }
 

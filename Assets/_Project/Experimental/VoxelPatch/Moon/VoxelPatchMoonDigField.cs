@@ -169,6 +169,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Fallback push-out after a swap: the exact penetration plus this skin (m), instead of the old fixed 0.1 m steps.")]
         [Range(0f, 0.05f)] public float pushOutSkinMeters = 0.005f;
 
+        [Header("Fall-through safety (9 Dec 2026 playtest)")]
+        [Tooltip("The moon cut waits until the pit's colliders are verified under the player; if they can't be verified for this long the pit is cancelled and the moon keeps its ground.")]
+        [Range(0.2f, 3f)] public float cutVerifyAbortSeconds = 1f;
+        [Tooltip("If the player's ground is still off by more than this (m) after re-matching (outside the pit's height range, e.g. a steep crater wall), the commit is refused and nothing changes.")]
+        [Range(0.05f, 2f)] public float largeMismatchRefuseMeters = 0.3f;
+        [Tooltip("After a hover warm-up is refused (cap, placement or slots), don't retry it until the aim moves this far (m) or a pit is added, removed or committed.")]
+        [Range(1f, 20f)] public float warmRefuseBackoffMeters = 6f;
+        [Tooltip("Last-resort net: falling inside a live pit with no ground within 2 m and no pit collider below removes that pit so the moon's ground returns (logged as an error).")]
+        public bool fallRescue = true;
+        [Range(1f, 10f)] public float fallSpeedMetersPerSecond = 3f;
+
         enum SiteState { Preparing, Standby, Live, Removing }   // Standby = built, uncommitted: no collision, no cutout, no mask
 
         sealed class DigSite
@@ -195,7 +206,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public float removeAt, relief;
             public double prepareMs, sampleMs, buildMs;
             public int gen, genMark;                 // aim warm-up: generation id; BatchesCompleted when the current build started
-            public bool committed, autoCommit, rematched;
+            public bool committed, autoCommit, rematched, cutBlocked, verifyRetried;
             public float readyAt = -1f, liveAt = -1f;
             public float[] seedHeights; public int seedRes; public float seedLo, seedHi;   // the clamped seed grid (re-match under the player)
         }
@@ -263,6 +274,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         DigSite _queuedSite;       // the new pit whose first stroke is waiting for its handoff
         float _cutSeenAt = -1f;
         bool _onWarm, _cancelledThisPress;
+        string _refuseReason;
+        FirstPersonController _fpc;
+        public int FallRescues { get; private set; }
         VoxelPatchCalibratingHud _hud;
         public bool CalibratingShown => _hud != null && _hud.Visible;
         float _clipFlashUntil;
@@ -526,7 +540,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             float fromAnchor = Vector3.Distance(hit, site.AnchorWorld);
             if (fromAnchor > digCapMeters)
             {
-                if (!quiet) Say($"Dig cap: no new pits more than {digCapMeters:0} m from the landing anchor (this spot is {fromAnchor:0} m out). Fixed gravity, the moon is not re-posed.", 4f);
+                _refuseReason = "beyond the dig cap"; if (!quiet) Say($"Dig cap: no new pits more than {digCapMeters:0} m from the landing anchor (this spot is {fromAnchor:0} m out). Fixed gravity, the moon is not re-posed.", 4f);
                 return false;
             }
             if (_lodHold == null) _lodHold = new VoxelPatchMoonLodHold(site.Landscape);
@@ -590,6 +604,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (res == VoxelPatchLodSettle.Result.TimedOut) Debug.LogWarning("[VoxelPatch DigField] " + _settleNote + " - seeding anyway");
             else Debug.Log("[VoxelPatch DigField] " + _settleNote);
             _pending = null;
+            _refuseReason = null;
             int before = _sites.Count;
             bool ok = CreateSiteNow(pnd.hit, pnd.gen, pnd.quiet, pnd.autoCommit);
             if (ok && _sites.Count > before)
@@ -601,7 +616,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             {
                 foreach (var t in pnd.observers) if (t != null) Destroy(t.gameObject);
                 if (_warm.QueueFor(pnd.gen)) CancelQueue("no pit can start here");
-                VoxelPatchHandoffProbe.OnDrop(pnd.gen, -1, "site creation refused (cap, placement or slots)");
+                string why = string.IsNullOrEmpty(_refuseReason) ? "unknown" : _refuseReason;
+                VoxelPatchHandoffProbe.OnDrop(pnd.gen, -1, "site creation refused: " + why);
+                if (pnd.quiet)
+                {
+                    _warm.Refuse(pnd.hit, SitesVersion());
+                    Debug.Log($"[VoxelPatch DigField] hover warm-up refused here ({why}); not retried at this spot until the aim moves {warmRefuseBackoffMeters:0} m away or a pit is added, removed or committed.");
+                }
             }
         }
 
@@ -659,7 +680,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (_warm.StepGrace(now, _onWarm, standbyGraceSeconds)) DropWarm($"unused for {standbyGraceSeconds:0.0} s (the aim left the spot)");
             }
             else _warm.ResetGrace();
-            bool eligible = warmOnAim && aimedFresh && !_onWarm && site.Landscape != null && Vector3.Distance(p, site.AnchorWorld) <= digCapMeters;
+            bool eligible = warmOnAim && aimedFresh && !_onWarm && site.Landscape != null && Vector3.Distance(p, site.AnchorWorld) <= digCapMeters
+                            && !_warm.Blocked(p, SitesVersion(), warmRefuseBackoffMeters);
             bool steady = _warm.StepAim(now, eligible, p, warmSteadySeconds, warmDeadZoneMeters);
             if (steady && _pending == null && _standby == null && !_warm.Q.active && FreeSlotAvailable())
             {
@@ -718,7 +740,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_cutSeenAt < 0f)
             {
                 bool cut = t.coneAdded && MoonCutApplied(t);
-                bool late = now - t.liveAt > cutConfirmMaxWaitSeconds;
+                bool late = t.coneAdded && now - t.liveAt > cutConfirmMaxWaitSeconds;   // never before the verified cut request
                 if (!cut && !late) return;
                 _cutSeenAt = now;
                 if (!cut) Debug.LogWarning($"[VoxelPatch DigField] pit #{t.id}: moon cut not confirmed {cutConfirmMaxWaitSeconds:0.0} s after the handoff; the first stroke goes ahead.");
@@ -766,18 +788,42 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Debug.Log($"[VoxelPatch DigField] standby pit #{id} dropped: {reason}");
         }
 
-        /// <summary>The first stroke commits a ready standby: evict the farthest pit if over the limit, check the two collision surfaces under
-        /// the capsule, re-match the ground under the player if they disagree (one quick rebuild), then hand off.</summary>
+        /// <summary>The first stroke commits a ready standby. Order (fall-through fix, 9 Dec 2026): check the two collision surfaces under the
+        /// capsule; if they disagree, re-match the ground under the player on the height grid and re-check BEFORE anything changes. If the
+        /// player's ground is still off by more than <see cref="largeMismatchRefuseMeters"/> (outside the pit's height range: steep slope,
+        /// crater wall) the commit is refused and the moon stays as it is. Only then evict, commit, and rebuild hidden (the moon keeps its
+        /// ground through the rebuild; it is only cut once the new colliders are verified under the player, see <see cref="TryCut"/>).</summary>
         bool Commit(DigSite s)
         {
             if (s.committed) return true;
             if (s.state != SiteState.Standby || !s.patch.Idle) return false;
+            float worst = UnderCapsuleMismatch(s, out bool near);
+            bool rematch = near && matchMoonColliderNearPlayer && Mathf.Abs(worst) > heightMatchToleranceMeters && !s.rematched && s.seedHeights != null;
+            float[] h2 = null; int n = 0; float maxChange = 0f, residual = worst;
+            if (rematch)
+            {
+                h2 = (float[])s.seedHeights.Clone();
+                n = MatchMoonColliderNearPlayer(s, h2, s.seedRes, 0.25f, s.seedLo, s.seedHi, out maxChange);
+                s.patch.SetHeightGrid(h2, s.seedRes, s.seedRes, 0.25f);   // idle: changes only the ground model (GroundHeightAt) and the next build
+                residual = UnderCapsuleMismatch(s, out _);
+            }
+            if (near && Mathf.Abs(residual) > largeMismatchRefuseMeters)
+            {
+                if (rematch) s.patch.SetHeightGrid(s.seedHeights, s.seedRes, s.seedRes, 0.25f);   // back to what the standby was built from
+                VoxelPatchHandoffProbe.OnNote(s.id, $"COMMIT REFUSED: under the capsule moon-patch {worst:+0.000;-0.000} m, {residual:+0.000;-0.000} m after re-matching " +
+                                                    $"(limit {largeMismatchRefuseMeters:0.00} m): the player's ground is outside the pit's height range; the moon is left intact");
+                Debug.LogWarning($"[VoxelPatch DigField] pit #{s.id}: commit refused, the ground under the player is {residual * 100f:+0;-0} cm off the pit's range " +
+                                 $"(before re-match {worst * 100f:+0;-0} cm). The moon keeps its ground.");
+                Say("The ground where you stand is outside this pit's range (steep slope or crater wall): step toward the spot and dig again.", 3f);
+                return false;
+            }
             if (ActiveCount() >= maxSites)
             {
                 DigSite evict = null; float far = -1f;
                 foreach (var x in _sites) if (x.state != SiteState.Removing && x.committed) { float d = PlayerDistance(x); if (d > far) { far = d; evict = x; } }
                 if (evict == null || far < SiteSize * 1.5f)
                 {
+                    if (rematch) s.patch.SetHeightGrid(s.seedHeights, s.seedRes, s.seedRes, 0.25f);
                     Say($"Already {maxSites} pits close to you: dig inside one of them, or walk away from the others first.");
                     return false;
                 }
@@ -786,21 +832,114 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             s.committed = true;
             if (_standby == s) _standby = null;
             _warm.ResetGrace();
-            float worst = UnderCapsuleMismatch(s, out bool near);
-            bool rematch = near && matchMoonColliderNearPlayer && Mathf.Abs(worst) > heightMatchToleranceMeters && !s.rematched && s.seedHeights != null;
             VoxelPatchHandoffProbe.OnCommit(s.id, worst, near, rematch);
             if (!rematch) { Activate(s); return true; }
             s.rematched = true;
-            int n = MatchMoonColliderNearPlayer(s, s.seedHeights, s.seedRes, 0.25f, s.seedLo, s.seedHi, out float maxChange);
-            s.patch.SetHeightGrid(s.seedHeights, s.seedRes, s.seedRes, 0.25f);
+            s.seedHeights = h2;
             s.genMark = s.patch.BatchesCompleted;
             s.patch.BeginGenerate();
-            s.state = SiteState.Preparing;   // committed: Advance hands it off when the rebuild is done
+            s.state = SiteState.Preparing;   // committed: Advance hands it off when the rebuild is done; the moon is untouched until TryCut verifies
             Debug.Log($"[VoxelPatch DigField] pit #{s.id}: ground under the player was {worst * 100f:+0.0;-0.0} cm off the moon collider (moon - patch); " +
-                      $"re-matched {n} grid points (max change {maxChange * 100f:0.0} cm), rebuilding before the handoff.");
+                      $"re-matched {n} grid points (max change {maxChange * 100f:0.0} cm, {residual * 100f:+0.0;-0.0} cm left), rebuilding before the handoff.");
             return true;
         }
 
+        /// <summary>Moon cut gate (fall-through fix): the cutout is only requested once the pit's own colliders are verified under the
+        /// player's footprint and the pit centre. One forced collider re-sync is tried; if it still fails the pit is cancelled and the moon
+        /// keeps its ground. Returns true if the pit was cancelled (the caller disposes it).</summary>
+        bool TryCut(DigSite s)
+        {
+            float since = Time.unscaledTime - s.liveAt;
+            bool ok = VerifyGround(s, out string why);
+            var step = VoxelPatchAimWarmup.CutDecision(ok, since, s.verifyRetried, 0.05f, cutVerifyAbortSeconds);
+            switch (step)
+            {
+                case VoxelPatchAimWarmup.CutStep.Cut:
+                    if (s.verifyRetried) Debug.Log($"[VoxelPatch DigField] pit #{s.id}: ground verified after the collider re-sync ({since * 1000f:0} ms after the handoff); cutting the moon.");
+                    AddCone(s);
+                    return false;
+                case VoxelPatchAimWarmup.CutStep.Retry:
+                {
+                    s.verifyRetried = true;
+                    int on = s.patch.RefreshColliders(true);
+                    Physics.SyncTransforms();
+                    VoxelPatchHandoffProbe.OnNote(s.id, $"GROUND CHECK FAILED ({why}); re-synced the patch colliders ({on} on), the moon keeps its ground");
+                    Debug.LogWarning($"[VoxelPatch DigField] pit #{s.id}: ground check before the moon cut failed ({why}); re-synced {on} chunk colliders, moon cut held.");
+                    return false;
+                }
+                case VoxelPatchAimWarmup.CutStep.Abort:
+                    VoxelPatchHandoffProbe.OnNote(s.id, $"GROUND CHECK FAILED for {since:0.00} s ({why}): pit cancelled, the moon was never cut");
+                    Debug.LogError($"[VoxelPatch DigField] pit #{s.id}: its colliders could not be verified under the player for {since:0.00} s ({why}); " +
+                                   $"pit cancelled, the moon was never cut. {PatchState(s)}");
+                    if (_warm.QueueFor(s.gen)) CancelQueue("its new pit failed the ground check");
+                    if (_addSite == s) { _add.End(); _addSite = null; }
+                    ClearSlot(s.slot);
+                    Say("This spot couldn't be calibrated safely, so no pit was made. Dig again to retry.", 3f);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        string PatchState(DigSite s) =>
+            $"state {s.state}, committed {s.committed}, re-matched {s.rematched}, cut {(s.coneAdded ? "on" : "off")}, colliders suspended {s.patch.CollidersSuspended}, " +
+            $"{s.patch.EnabledColliderCount} enabled, {s.patch.EmptyColliderMeshes} empty, {s.patch.StaleColliderMeshes} stale, batches {s.patch.BatchesCompleted}";
+
+        /// <summary>The pit's colliders are on, none is empty or stale, and they are under the pit centre and (if he stands on the patch)
+        /// under the feet and 4 points on the capsule radius.</summary>
+        bool VerifyGround(DigSite s, out string why)
+        {
+            why = null;
+            var p = s.patch;
+            if (p.CollidersSuspended) { why = "colliders still suspended"; return false; }
+            if (p.EnabledColliderCount == 0) { why = "no chunk collider enabled"; return false; }
+            int empty = p.EmptyColliderMeshes, stale = p.StaleColliderMeshes;
+            if (empty > 0 || stale > 0) { why = $"{empty} enabled colliders with an empty mesh, {stale} on a stale mesh"; return false; }
+            var root = s.root; var up = root.up;
+            if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(SiteSize * 0.5f, SiteHeight + 4f, SiteSize * 0.5f)), -up), SiteHeight + 8f, out _))
+            { why = "no patch ground under the pit centre"; return false; }
+            if (_cc == null || !_cc.enabled) return true;
+            var feet = Feet(); var fl = root.InverseTransformPoint(feet);
+            if (fl.x < -0.5f || fl.z < -0.5f || fl.x > SiteSize + 0.5f || fl.z > SiteSize + 0.5f) return true;
+            Vector3 fwd = Vector3.ProjectOnPlane(_cc.transform.forward, up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = root.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(up, fwd);
+            float rad = _cc.radius * Mathf.Max(Mathf.Abs(_cc.transform.lossyScale.x), Mathf.Abs(_cc.transform.lossyScale.z));
+            for (int k = 0; k < 5; k++)
+            {
+                Vector3 pt = k == 0 ? feet : k == 1 ? feet + right * rad : k == 2 ? feet - right * rad : k == 3 ? feet + fwd * rad : feet - fwd * rad;
+                var pl = root.InverseTransformPoint(pt);
+                pl.x = Mathf.Clamp(pl.x, 0.01f, SiteSize - 0.01f); pl.z = Mathf.Clamp(pl.z, 0.01f, SiteSize - 0.01f);
+                if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(pl.x, SiteHeight + 4f, pl.z)), -up), SiteHeight + 8f, out _))
+                { why = $"no patch ground under the player (point {k})"; return false; }
+            }
+            return true;
+        }
+
+        /// <summary>Last-resort net (fall-through fix): the player is falling inside a live pit's square with no ground within 2 m and no patch
+        /// collider anywhere below him (a healthy pit always has its solid floor below). Logged loudly with the full state, and the pit is
+        /// removed so the moon's own collision comes back under him. A fall into a dug shaft never triggers it (the pit floor is below).</summary>
+        bool FallRescue(DigSite s, Vector3 l)
+        {
+            if (!fallRescue || !s.coneAdded || _cc == null || _cc.isGrounded) return false;
+            if (_fpc == null) _fpc = _rig.Root.GetComponent<FirstPersonController>();
+            if (_fpc == null || _fpc.VerticalVelocity > -fallSpeedMetersPerSecond) return false;
+            var up = s.root.up; var feet = Feet();
+            if (Physics.Raycast(feet + up * 0.05f, -up, 2.05f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (s.patch.Raycast(new Ray(feet + up * 0.5f, -up), SiteHeight + 6f, out _)) return false;
+            FallRescues++;
+            string state = $"pit #{s.id} {PatchState(s)}; player patch-local ({l.x:0.00}, {l.y:0.00}, {l.z:0.00}), vertical speed {_fpc.VerticalVelocity:0.00} m/s, " +
+                           $"moon ground below {(site.LocalCollider != null && site.LocalCollider.Ready && site.LocalCollider.RaycastPatches(new Ray(feet + up * 0.5f, -up), 40f, out _) ? "yes" : "no")}";
+            VoxelPatchHandoffProbe.OnNote(s.id, "FALL-THROUGH RESCUE: " + state);
+            Debug.LogError("[VoxelPatch DigField] FALL-THROUGH RESCUE #" + FallRescues + ": falling with no ground under him inside a live pit; removing the pit so the moon's ground returns. " + state);
+            BeginRemove(s);
+            Say("Ground lost under you: that pit was removed and the moon's ground restored.", 4f);
+            return true;
+        }
+
+        /// <summary>Changes when a pit is added, removed or committed (the refused-warm-up backoff waits for this or for the aim to move).</summary>
+        int SitesVersion() => _nextId * 1000 + _sites.Count * 10 + ActiveCount();
         void Activate(DigSite s)
         {
             s.patch.CollidersSuspended = false;   // every chunk collider on in this call (meshes were cooked by the build)
@@ -1017,7 +1156,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             float fromAnchor = Vector3.Distance(hit, site.AnchorWorld);
             if (fromAnchor > digCapMeters)
             {
-                if (!quiet) Say($"Dig cap: no new pits more than {digCapMeters:0} m from the landing anchor (this spot is {fromAnchor:0} m out). Fixed gravity, the moon is not re-posed.", 4f);
+                _refuseReason = "beyond the dig cap"; if (!quiet) Say($"Dig cap: no new pits more than {digCapMeters:0} m from the landing anchor (this spot is {fromAnchor:0} m out). Fixed gravity, the moon is not re-posed.", 4f);
                 return false;
             }
             int free = -1;
@@ -1027,7 +1166,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 foreach (var x in _sites) if (x.slot == s) used = true;
                 if (!used) free = s;
             }
-            if (free < 0) { if (!quiet) Say("Still removing an old pit: try again in a second."); return false; }
+            if (free < 0) { _refuseReason = "no free pit slot (one is still being removed)"; if (!quiet) Say("Still removing an old pit: try again in a second."); return false; }
 
             // Place the new site's square clear of every existing one (same orientation convention, so the test is per axis). Pits being
             // removed are ignored. Evicting the farthest pit (limit maxSites) now happens when the new pit is committed (Commit), not here.
@@ -1045,6 +1184,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 }
                 if (!VoxelPatchDigLayout.ResolveCentre(offs, offs.Length, SiteSize, 0.5f, InnerHalf - 1.5f, out var shift))
                 {
+                    _refuseReason = "too close to an existing pit's edge";
                     if (!quiet) Say("Too close to an existing pit's edge: dig inside that pit, or step about 10 m further away to start a new one.");
                     return false;
                 }
@@ -1069,7 +1209,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             const float sp = 0.25f;
             int res = Cells + 1;
             var h = SampleHeights(s2.frame.transform, res, sp, lt, scale);
-            if (h == null) { Destroy(s2.frame); if (!quiet) Say("Height sampling failed: no pit here."); return false; }
+            if (h == null) { _refuseReason = "height sampling failed"; Destroy(s2.frame); if (!quiet) Say("Height sampling failed: no pit here."); return false; }
             s2.sampleMs = sw.Elapsed.TotalMilliseconds;
             if (_lastSeedValid)
             {
@@ -1223,7 +1363,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                         VoxelPatchHandoffProbe.OnStandbyReady(s.id);
                         if (s.autoCommit) Commit(s);
                     }
-                }                else if (s.state == SiteState.Live && !s.coneAdded && Time.frameCount > s.liveFrame) AddCone(s);
+                }
+                else if (s.state == SiteState.Live && !s.coneAdded && !s.cutBlocked && Time.frameCount > s.liveFrame)
+                {
+                    if (TryCut(s)) { Dispose(s); _sites.RemoveAt(i); continue; }   // ground never verified: pit cancelled, moon never cut
+                }
                 else if (s.state == SiteState.Removing && Time.unscaledTime >= s.removeAt) { Dispose(s); _sites.RemoveAt(i); continue; }
 
                 if (s.state == SiteState.Live)
@@ -1369,6 +1513,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var s = SiteContaining(pos, 0f);
             if (s == null || s.state != SiteState.Live) { if (_cc.isGrounded) { _lastSafe = pos; _haveSafe = true; } return; }
             var l = s.root.InverseTransformPoint(pos);
+            if (FallRescue(s, l)) return;
             if (l.y < solidFloorMeters - 0.25f)
             {
                 Recoveries++;

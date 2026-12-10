@@ -99,6 +99,63 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             }
             finally { Release(p); }
 
+            // Re-match rebuild (fall-through, 9 Dec 2026 playtest): a standby rebuilt from a changed height grid while its colliders are
+            // suspended must have full collision once committed, exactly like a first build.
+            {
+                var rc = Flat(1.5f, 8f);
+                var rp = Make(rc);
+                try
+                {
+                    rp.ReleaseBackMeshes = true; rp.RenderOnlyEditedChunks = true; rp.EnableAlteredColumnTracking();
+                    float vs = rc.voxelSize; int res = Mathf.RoundToInt(rc.sizeMeters.x / vs) + 1;
+                    var hg = new float[res * res];
+                    for (int i = 0; i < hg.Length; i++) hg[i] = rc.baseHeight;
+                    rp.CollidersSuspended = true;
+                    rp.SetHeightGrid(hg, res, res, vs);
+                    rp.BeginGenerate(); Pump(rp);
+                    int b1 = rp.BatchesCompleted;
+                    float mid = rc.sizeMeters.x * 0.5f;
+                    for (int iz = 0; iz < res; iz++) for (int ix = 0; ix < res; ix++)
+                        if (Mathf.Abs(ix * vs - mid) < 2f && Mathf.Abs(iz * vs - mid) < 2f) hg[iz * res + ix] = rc.baseHeight + 0.3f;
+                    rp.SetHeightGrid(hg, res, res, vs);
+                    rp.BeginGenerate(); Pump(rp);
+                    float off = GroundAt(rp, mid, mid);
+                    rp.CollidersSuspended = false; Physics.SyncTransforms();
+                    float gm = GroundAt(rp, mid, mid), ge = GroundAt(rp, mid - 5f, mid + 4f);
+                    int enabled = rp.EnabledColliderCount, empty = rp.EmptyColliderMeshes, stale = rp.StaleColliderMeshes, mism = rp.VisualPhysicsMismatches();
+                    int again = rp.RefreshColliders(true); Physics.SyncTransforms();
+                    float gm2 = GroundAt(rp, mid, mid);
+                    Check(float.IsNaN(off) && Mathf.Abs(gm - (rc.baseHeight + 0.3f)) < 0.1f && Mathf.Abs(ge - rc.baseHeight) < 0.1f && rp.BatchesCompleted > b1
+                          && empty == 0 && stale == 0 && mism == 0 && again == enabled && Mathf.Abs(gm2 - gm) < 0.01f,
+                        $"re-match rebuild: a suspended standby rebuilt from a new height grid gets full collision on commit (suspended {F(off)}, centre {F(gm)} m expected {F(rc.baseHeight + 0.3f)}, side {F(ge)} m, " +
+                        $"{enabled} colliders on, {empty} empty, {stale} stale, {mism} visual/physics mismatches, forced re-sync {again} on and centre {F(gm2)} m, batches {b1}->{rp.BatchesCompleted})");
+                }
+                finally { Release(rp); }
+            }
+            // Fall-through fix: moon cut gate and refused warm-up backoff.
+            {
+                var C = VoxelPatchAimWarmup.CutStep.Cut; var W = VoxelPatchAimWarmup.CutStep.Wait; var R = VoxelPatchAimWarmup.CutStep.Retry; var A = VoxelPatchAimWarmup.CutStep.Abort;
+                var k0 = VoxelPatchAimWarmup.CutDecision(true, 0f, false, 0.05f, 1f);
+                var k1 = VoxelPatchAimWarmup.CutDecision(false, 0.01f, false, 0.05f, 1f);
+                var k2 = VoxelPatchAimWarmup.CutDecision(false, 0.06f, false, 0.05f, 1f);
+                var k3 = VoxelPatchAimWarmup.CutDecision(false, 0.5f, true, 0.05f, 1f);
+                var k4 = VoxelPatchAimWarmup.CutDecision(false, 1.0f, true, 0.05f, 1f);
+                var k5 = VoxelPatchAimWarmup.CutDecision(true, 0.9f, true, 0.05f, 1f);
+                Check(k0 == C && k1 == W && k2 == R && k3 == W && k4 == A && k5 == C,
+                    $"fall-through fix: the moon is cut only once the pit ground is verified; one collider re-sync, then the pit is cancelled with the moon intact ({k0} {k1} {k2} {k3} {k4} {k5})");
+                var bo = new VoxelPatchAimWarmup();
+                var sp = new Vector3(50f, 0f, 50f);
+                bool b0 = bo.Blocked(sp, 7, 6f);
+                bo.Refuse(sp, 7);
+                bool b1 = bo.Blocked(sp + new Vector3(2f, 0f, 1f), 7, 6f);    // same spot, nothing changed: no retry
+                bool b2 = bo.Blocked(sp + new Vector3(7f, 0f, 0f), 7, 6f);    // aim moved well away: cleared
+                bool b3 = bo.Blocked(sp, 7, 6f);                               // cleared for good
+                bo.Refuse(sp, 7);
+                bool b4 = bo.Blocked(sp, 8, 6f);                               // a pit was added / removed / committed: cleared
+                Check(!b0 && b1 && !b2 && !b3 && !b4,
+                    $"fall-through fix: a refused hover warm-up is not retried at the same spot until the aim moves 6 m away or the pits change ({b0} {b1} {b2} {b3} {b4})");
+            }
+
             var w = new VoxelPatchAimWarmup();
             const float Steady = 0.25f, Dead = 0.75f;
             var a = new Vector3(10f, 0f, 10f);

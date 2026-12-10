@@ -187,6 +187,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                  (near ? $"; under the capsule moon-patch worst {worstMoonMinusPatch:+0.000;-0.000} m" + (rematch ? " -> re-matching the ground under the player (rebuild)" : " (within tolerance)") : "; player not on the patch"));
         }
 
+        /// <summary>A free-text event line for site <paramref name="id"/> (ground checks, refused commits, fall rescues).</summary>
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnNote(int id, string text) => Emit($"[HandoffProbe] site #{id} {text}");
+
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
         public static void OnDrop(int gen, int id, string reason)
         {
