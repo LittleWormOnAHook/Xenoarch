@@ -47,7 +47,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             if (Busy || !File.Exists(Trigger)) return;
             string what = "";
             try { what = File.ReadAllText(Trigger).Trim().ToLowerInvariant(); File.Delete(Trigger); } catch { return; }
-            if (what == "scene") CreateScene(); else if (what == "regress") RunRegress(); else if (what == "sizebench") RunSizeBench(); else RunBench();
+            if (what == "scene") CreateScene(); else if (what == "regress") RunRegress(); else if (what == "sizebench") RunSizeBench(); else if (what == "digsize") RunDigSize(); else RunBench();
         }
 
         static void WriteResult(string line)
@@ -115,6 +115,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
         }
 
         /// <summary>Patch size bench (32 m vs 40 m dig patches, measured). Hidden patches only; never enters Play.</summary>
+        static void RunDigSize()
+        {
+            if (Busy) { WriteResult("SKIPPED digsize: editor busy (Play mode, compiling or building)"); return; }
+            bool dirtyBefore = SceneManager.GetActiveScene().isDirty;
+            string err = null, md = "", summary = "";
+            try { md = VoxelPatchDigSizeBench.RunAll(out summary); }
+            catch (Exception e) { err = $"{e.GetType().Name}: {e.Message}"; Debug.LogException(e); }
+            bool dirtyAfter = SceneManager.GetActiveScene().isDirty;
+            Directory.CreateDirectory(LogDir);
+            string path = Path.Combine(LogDir, $"digsize_{DateTime.Now:yyyyMMdd_HHmmss}.md");
+            File.WriteAllText(path, (err != null ? "ERROR: " + err + "\n\n" : "") + md, new UTF8Encoding(false));
+            WriteResult($"{(err == null ? "OK" : "FAIL")} digsize {summary} sceneDirty {dirtyBefore}->{dirtyAfter} report {path}{(err != null ? " error " + err : "")}");
+        }
+
         static void RunSizeBench()
         {
             if (Busy) { WriteResult("SKIPPED sizebench: editor busy (Play mode, compiling or building)"); return; }

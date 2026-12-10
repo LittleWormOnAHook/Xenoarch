@@ -399,9 +399,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return m ? "m-only" : p ? "p-only" : "-";
         }
 
+        /// <summary>Per-stroke detail (dig size investigation, 9 Dec 2026): written to the handoff log file only, never to the Console.</summary>
+        public static void OnStrokeDetail(string line) => WriteFile("[HandoffProbe] " + line);
+
         static void Emit(string line)
         {
             Debug.Log(line);
+            WriteFile(line);
+        }
+
+        static void WriteFile(string line)
+        {
             try
             {
                 if (_logPath == null)

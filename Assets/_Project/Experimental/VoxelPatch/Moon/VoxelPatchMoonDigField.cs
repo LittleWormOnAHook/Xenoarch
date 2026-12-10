@@ -263,6 +263,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         Vector2 _mouseAccum;
         float _nextStroke;
         GameObject _preview; Material _previewMat;
+        // Ground ring (Anthony, 9 Dec 2026): a thin line lying on the ground where the brush sphere meets it, in the preview's state colour.
+        const int RingSegments = 40;
+        LineRenderer _ring; Material _ringMat;
+        readonly Vector3[] _ringPts = new Vector3[RingSegments];
+        readonly RaycastHit[] _ringHits = new RaycastHit[8];
+        // Dig press (dig size fix, 9 Dec 2026): a held press digs on the surface it started on instead of following the ray into its hole.
+        VoxelPatchDigPress _press; DigSite _pressSite;
+        float _lastStrokeAt = -1f;
         public EditResult AimResult { get; private set; }
         public float AimRadius { get; private set; }
         public double LastLatencyMs { get; private set; } = -1;
@@ -435,7 +443,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _aimed = false; _aimSite = null;
             if (suppressed || _rig == null || _rig.ViewCamera == null) return;
             var cam = _rig.ViewCamera.transform;
-            int n = Physics.RaycastNonAlloc(new Ray(cam.position, cam.forward), _hits, reach, ~0, QueryTriggerInteraction.Ignore);
+            // While a dig press is held the ray may need to reach the bottom of the hole it is digging (up to about 1.4 r below the surface).
+            float maxD = _press.active ? reach + 2.5f * brushRadius : reach;
+            int n = Physics.RaycastNonAlloc(new Ray(cam.position, cam.forward), _hits, maxD, ~0, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             var root = _rig.Root;
             for (int i = 0; i < n; i++)
@@ -466,6 +476,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             bool add = !suppressed && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
             if (!dig && !add) _cancelledThisPress = false;
             if (!add) { _add.End(); _addSite = null; }
+            if (!dig) { _press.End(); _pressSite = null; }
             if (dig == add || Time.unscaledTime < _nextStroke) return;
             if (add && _add.Active && _addSite != null && directionalAdd && !_aimed)
             {
@@ -494,7 +505,29 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var p = target.root;
             bool ok;
             var n = _aim.normal;
-            if (!add) ok = target.patch.Dig(p.InverseTransformPoint(_aim.point - n * (brushRadius * 0.35f)), brushRadius);
+            if (!add)
+            {
+                var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
+                if (camT == null) return;
+                if (_pressSite != target) { _press.End(); _pressSite = target; }
+                var ray = new Ray(camT.position, camT.forward);
+                if (!_press.Resolve(ray, true, _aim.point, n, brushRadius, reach + 2.5f * brushRadius, out var at, out var an, out bool onPlane))
+                {
+                    VoxelPatchHandoffProbe.OnStrokeDetail($"site #{target.id} dig stroke skipped: {(_press.Saturated ? "the press already dug its sphere here (hold still = one sphere; click again to dig deeper)" : "the ray does not meet the press's surface")}");
+                    return;
+                }
+                var cw = VoxelPatchDigAim.Centre(at, an, brushRadius);
+                var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = brushRadius, intensity = VoxelPatchDigAim.DigIntensity, action = ActionType.Dig, brush = BrushType.Sphere };
+                var g = target.patch.Guard(ref e);
+                ok = target.patch.Dig(p.InverseTransformPoint(cw), brushRadius, VoxelPatchDigAim.DigIntensity);
+                float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
+                _lastStrokeAt = now;
+                float view = Vector3.Angle(-camT.forward, n);
+                VoxelPatchHandoffProbe.OnStrokeDetail(
+                    $"site #{target.id} dig stroke {_press.strokes}: aim {_aim.distance:0.00} m on {(target.patch.Owns(_aim.collider) ? "patch" : "moon/other")} " +
+                    $"(normal vs view {view:0} deg), {(onPlane ? "on the press surface (ray hit inside its own hole)" : "at the ray hit")}, centre {(cw - _aim.point).magnitude:0.00} m from the hit, " +
+                    $"r {brushRadius:0.00} -> {(g == EditResult.Rejected ? "refused" : e.radius.ToString("0.00"))} m ({g}), strength {VoxelPatchDigAim.DigIntensity:0.#}, {rate:0.0} strokes/s");
+            }
             else ok = AddStroke(target, _aim.point, n);
             if (ok) { StrokesIssued++; VoxelPatchHandoffProbe.OnStroke(target.id); }
             if (target.patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
@@ -1774,6 +1807,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             r.sharedMaterial = _previewMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
             _preview.transform.SetParent(transform, false);
             _preview.SetActive(false);
+            var rg = new GameObject("Free dig brush ground ring") { hideFlags = HideFlags.DontSave };
+            rg.transform.SetParent(transform, false);
+            _ring = rg.AddComponent<LineRenderer>();
+            _ringMat = new Material(Shader.Find("Sprites/Default")) { hideFlags = HideFlags.DontSave };
+            _ring.sharedMaterial = _ringMat;
+            _ring.useWorldSpace = true; _ring.loop = true; _ring.positionCount = RingSegments;
+            _ring.numCapVertices = 0; _ring.numCornerVertices = 0; _ring.alignment = LineAlignment.View;
+            _ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; _ring.receiveShadows = false;
+            _ring.enabled = false;
         }
 
         void UpdatePreview(bool suppressed, Mouse mouse)
@@ -1783,7 +1825,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             bool atTip = add && directionalAdd && _add.Active && _addSite != null && !suppressed;
             bool show = !suppressed && (_aimed || atTip);
             if (_preview.activeSelf != show) _preview.SetActive(show);
-            if (!show) { AimResult = EditResult.Applied; return; }
+            if (!show) { AimResult = EditResult.Applied; if (_ring != null && _ring.enabled) _ring.enabled = false; return; }
             var n = _aimed ? _aim.normal : _add.HitNormal;
             var hit = _aimed ? _aim.point : _add.Tip;
             Vector3 where = atTip ? _add.Tip : hit;
@@ -1791,6 +1833,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (target == null && !atTip && _standby != null && _standby.state == SiteState.Standby && StandbyCovers(_standby, hit)) target = _standby;   // built: ready to dig
             Color col;
             float shown = brushRadius;
+            // Where the stroke will really go: a held dig press stays on its surface (VoxelPatchDigPress), so the preview follows it.
+            Vector3 surf = hit, sn = n;
+            if (!add && _press.active && _pressSite == target && _rig != null && _rig.ViewCamera != null)
+            {
+                var ct = _rig.ViewCamera.transform;
+                if (_press.Peek(new Ray(ct.position, ct.forward), true, hit, n, brushRadius, reach + 2.5f * brushRadius, out var ps, out var pn, out _)) { surf = ps; sn = pn; }
+            }
+            Vector3 c = add && !_add.Active ? surf - sn * (brushRadius * VoxelPatch.AddSinkFraction) : add ? where : VoxelPatchDigAim.Centre(surf, sn, brushRadius);
             if (target == null)
             {
                 // No pit here yet: the first stroke prepares one (or the cap refuses it).
@@ -1806,7 +1856,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             else
             {
-                Vector3 c = add && !_add.Active ? hit - n * (brushRadius * VoxelPatch.AddSinkFraction) : add ? where : hit - n * (brushRadius * 0.35f);
                 var e = new VoxelEdit { center = target.root.InverseTransformPoint(c), radius = brushRadius, intensity = 1f, action = add ? ActionType.Add : ActionType.Dig, brush = BrushType.Sphere };
                 var res = target.patch.Guard(ref e);
                 AimResult = res; AimRadius = e.radius;
@@ -1815,9 +1864,45 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     : res == EditResult.Clipped ? new Color(1f, 0.65f, 0.1f, 0.45f)
                     : add ? new Color(0.4f, 1f, 0.4f, 0.3f) : new Color(0.25f, 0.9f, 1f, 0.3f);
             }
-            _preview.transform.position = where;
+            // The sphere sits where the stroke goes (it used to sit on the hit point, 0.35 r above the dug sphere's centre).
+            _preview.transform.position = atTip ? where : c;
             _preview.transform.localScale = Vector3.one * (shown * 2f);
             _previewMat.color = col;
+            UpdateRing(!atTip, surf, sn, VoxelPatchDigAim.RimRadius(shown, add ? VoxelPatch.AddSinkFraction : VoxelPatchDigAim.SinkFraction), col);
+        }
+
+        /// <summary>Thin ring on the ground where the brush sphere meets it: <see cref="RingSegments"/> points around the surface point in
+        /// its tangent plane, each dropped onto whatever ground is under it (so it follows bumps and pit walls), lifted 3 cm. No allocation.</summary>
+        void UpdateRing(bool want, Vector3 centre, Vector3 normal, float radius, Color col)
+        {
+            if (_ring == null) return;
+            if (!want || radius < 0.05f) { if (_ring.enabled) _ring.enabled = false; return; }
+            var up = normal.sqrMagnitude > 1e-6f ? normal.normalized : Vector3.up;
+            var t1 = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var t2 = Vector3.Cross(up, t1);
+            var root = _rig != null ? _rig.Root : null;
+            float lift = radius + 1.5f;
+            for (int i = 0; i < RingSegments; i++)
+            {
+                float a = i * (Mathf.PI * 2f / RingSegments);
+                var q = centre + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * radius;
+                int hn = Physics.RaycastNonAlloc(new Ray(q + up * lift, -up), _ringHits, lift * 2f, ~0, QueryTriggerInteraction.Ignore);
+                float best = float.MaxValue; var pt = q;
+                for (int k = 0; k < hn; k++)
+                {
+                    var hc = _ringHits[k].collider;
+                    if (hc == null || (root != null && hc.transform.IsChildOf(root))) continue;
+                    if (_ringHits[k].distance < best) { best = _ringHits[k].distance; pt = _ringHits[k].point; }
+                }
+                _ringPts[i] = pt + up * 0.03f;
+            }
+            _ring.SetPositions(_ringPts);
+            var cam = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
+            float dist = cam != null ? Vector3.Distance(cam.position, centre) : 5f;
+            _ring.widthMultiplier = Mathf.Max(0.025f, 0.0022f * dist);   // about 2 px at any distance, never thicker than a few cm
+            col.a = 0.85f;
+            _ring.startColor = col; _ring.endColor = col;
+            if (!_ring.enabled) _ring.enabled = true;
         }
 
         readonly StringBuilder _sb = new StringBuilder(768);
@@ -1893,6 +1978,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             RemoveGroundProbe();
             if (_atlas != null) Destroy(_atlas);
             if (_previewMat != null) Destroy(_previewMat);
+            if (_ringMat != null) Destroy(_ringMat);
             if (_bg != null) Destroy(_bg);
         }
     }

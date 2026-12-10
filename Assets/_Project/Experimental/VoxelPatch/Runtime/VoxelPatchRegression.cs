@@ -75,8 +75,71 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             DigAnywhere();
             DigRims();
             AimWarmup();
+            DigSize();
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // 12. Dig size vs aim distance and angle (9 Dec 2026, "it dug smaller sizes further away, up close it's a huge dig"). A camera ray
+        //     from 2, 6, 10 and 13.9 m (standing eye 1.7 m, steep 60 deg, grazing 8 deg) at flat ground, r 1 m, strokes re-aimed every
+        //     stroke like a held mouse button (VoxelPatchDigPress, VoxelPatchDigAim strength): a tap and a 1 s hold (15 strokes) must remove
+        //     the same volume everywhere, the hold no more than the preview sphere's part in the ground, the tap most of it.
+        // ---------------------------------------------------------------------------------------------------------------
+        void DigSize()
+        {
+            var cfg = Flat(1.5f, 3f);
+            var p = Make(cfg);
+            try
+            {
+                float vs = cfg.voxelSize, vv = vs * vs * vs, g = cfg.baseHeight, mid = cfg.sizeMeters.x * 0.5f, r = 1f, reach = 14f;
+                // the sphere's part below flat ground when its centre is SinkFraction x r under it
+                float hcap = r - r * VoxelPatchDigAim.SinkFraction;
+                float ideal = 4f / 3f * Mathf.PI * r * r * r - Mathf.PI * hcap * hcap * (3f * r - hcap) / 3f;
+                float tMin = float.MaxValue, tMax = 0f, hMin = float.MaxValue, hMax = 0f; int skipped = 0, misses = 0;
+                var sb = new StringBuilder();
+                foreach (float L in new[] { 2f, 6f, 10f, 13.9f })
+                foreach (float ang in new[] { Mathf.Asin(Mathf.Min(1f, 1.7f / L)) * Mathf.Rad2Deg, 60f, 8f })
+                {
+                    p.BeginGenerate(); Pump(p);
+                    float a = ang * Mathf.Deg2Rad;
+                    var target = new Vector3(mid, g, mid);
+                    var eye = p.Root.TransformPoint(target + new Vector3(-Mathf.Cos(a) * L, Mathf.Sin(a) * L, 0f));
+                    var ray = new Ray(eye, (p.Root.TransformPoint(target) - eye).normalized);
+                    int s0 = SolidNear(p, mid, mid, 4f), sTap = s0;
+                    var press = new VoxelPatchDigPress();
+                    for (int i = 0; i < 15; i++)
+                    {
+                        bool ok = p.Raycast(ray, press.active ? reach + 2.5f * r : reach, out var hit);
+                        if (!ok && !press.active) { misses++; continue; }
+                        if (!press.Resolve(ray, ok, ok ? hit.point : Vector3.zero, ok ? hit.normal : Vector3.up, r, reach + 2.5f * r, out var at, out var an, out _)) { skipped++; continue; }
+                        p.Dig(p.Root.InverseTransformPoint(VoxelPatchDigAim.Centre(at, an, r)), r, VoxelPatchDigAim.DigIntensity);
+                        Pump(p);
+                        if (i == 0) sTap = SolidNear(p, mid, mid, 4f);
+                    }
+                    float tap = (s0 - sTap) * vv, held = (s0 - SolidNear(p, mid, mid, 4f)) * vv;
+                    tMin = Mathf.Min(tMin, tap); tMax = Mathf.Max(tMax, tap); hMin = Mathf.Min(hMin, held); hMax = Mathf.Max(hMax, held);
+                    sb.Append($" {L:0.#}m/{ang:0}deg {tap:0.00}/{held:0.00}");
+                }
+                Check(misses == 0 && hMax <= hMin * 1.1f && tMax <= tMin * 1.1f && hMax <= ideal * 1.15f && tMin >= 0.7f * hMin,
+                    $"dig size: tap {F(tMin)}..{F(tMax)} m3, 1 s hold {F(hMin)}..{F(hMax)} m3 over 12 aims (preview sphere in the ground {F(ideal)} m3; " +
+                    $"before the fix the hold ranged 1.25..12.48 m3); {skipped} held strokes skipped as already dug; tap/hold per aim:{sb}");
+            }
+            finally { Release(p); }
+        }
+
+        static int SolidNear(VoxelPatch p, float cx, float cz, float h)
+        {
+            int n = 0, ny = Mathf.RoundToInt(p.Config.sizeMeters.y / p.Config.voxelSize);
+            int x0 = Mathf.FloorToInt((cx - h) / p.Config.voxelSize), x1 = Mathf.CeilToInt((cx + h) / p.Config.voxelSize);
+            int z0 = Mathf.FloorToInt((cz - h) / p.Config.voxelSize), z1 = Mathf.CeilToInt((cz + h) / p.Config.voxelSize);
+            for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            for (int y = 0; y <= ny; y++)
+            {
+                float v = p.VoxelValueAt(new int3(x, y, z));
+                if (!float.IsNaN(v) && v < 0f) n++;
+            }
+            return n;
+        }
         // ---------------------------------------------------------------------------------------------------------------
         // 11. Aim warm-up (9 Dec 2026): the standby patch has no collision until it is committed; the steady-aim timer, grace timer, the one
         //     queued first stroke, its cancel rules, generation ids and the first-stroke gate (pure logic, VoxelPatchAimWarmup).
