@@ -51,10 +51,31 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return FullDigIntensity;
         }
 
-        /// <summary>Add strokes use the same strength curve as dig strokes (Anthony, 10 Dec 2026: "add should behave the same as remove"):
-        /// the Digger intensity from <see cref="DigIntensityFor"/>. Before, add scaled linearly (full = 1).</summary>
-        public static float AddIntensityFor(float strength01) => DigIntensityFor(strength01);
-
+        /// <summary>
+        /// Add strokes (Anthony, 10 Dec 2026: "add should behave the same as remove", then "whatever works best"): the placed volume rises
+        /// smoothly and in proportion to the strength, like dig, with no flat floor. The add sphere sits 0.2 r below the ground (a rounded,
+        /// climbable bump), so its intensity must NOT follow the dig curve: dig intensity 3 at 100 % made a 52.8 degree bump (regression), steeper than the
+        /// player's 50 degree limit. Instead the intensity is looked up so the visible (mesh) volume follows the strength and the bump
+        /// never gets steeper than at intensity 1 (38 degrees at r = 1 m, the shape that was play-tested). Measured on flat ground
+        /// (r 1 m, 0.25 m voxels, mesh volume m3 / steepest slope): intensity 0.08 -> 0.07 / 4 deg, 0.12 -> 0.11 / 6, 0.17 -> 0.15 / 8,
+        /// 0.27 -> 0.22 / 12, 0.54 -> 0.40 / 22, 0.77 -> 0.55 / 34, 1.0 -> 0.70 / 38. Digger's voxel-count measure shows a 0.70 m3
+        /// "floor" for any add on ground that lies exactly on a voxel layer (those samples sit at 0 and every add tips them to a tiny
+        /// negative value), but that is not material: the mesh volume is what the player sees.
+        /// </summary>
+        public const float FullAddIntensity = 1f;
+        static readonly float[] AddKnotStrength = { 0f, 0.01f, 0.05f, 0.10f, 0.25f, 0.50f, 0.75f, 1f };
+        static readonly float[] AddKnotIntensity = { 0f, 0.08f, 0.12f, 0.17f, 0.27f, 0.54f, 0.77f, FullAddIntensity };
+        public static float AddIntensityFor(float strength01)
+        {
+            float s = Mathf.Clamp01(strength01);
+            for (int i = 1; i < AddKnotStrength.Length; i++)
+            {
+                if (s > AddKnotStrength[i]) continue;
+                float u = (s - AddKnotStrength[i - 1]) / (AddKnotStrength[i] - AddKnotStrength[i - 1]);
+                return Mathf.Lerp(AddKnotIntensity[i - 1], AddKnotIntensity[i], u);
+            }
+            return FullAddIntensity;
+        }
         /// <summary>Strokes one press may repeat at the same spot: 4 at full strength (the sphere is dug), more as the strength drops so a
         /// held press keeps applying at that strength (40 at 10 %), capped at 120.</summary>
         public static int MaxRepeatsFor(float strength01) => Mathf.Clamp(Mathf.CeilToInt(MaxRepeatsAtSpot / Mathf.Max(0.01f, strength01)), MaxRepeatsAtSpot, 120);
@@ -120,4 +141,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return true;
         }
     }
-}
+
+    /// <summary>
+    /// Hold-to-repeat (Anthony, 10 Dec 2026): a tap is one stroke; while LMB or RMB stays down and the brush is not moving (no mouse movement since
+    /// the last stroke), strokes repeat at a steady <see cref="DefaultRate"/> per second, each re-anchored on the surface under the aim point
+    /// (the caller ends its dig press / add anchor first), so it digs or builds in steps and never tunnels along the view line. Moving
+    /// the brush keeps the normal drag cadence (trenches). Pure maths, no allocation.
+    /// </summary>
+    public struct VoxelPatchHoldRepeat
+    {
+        public const float DefaultRate = 4.5f;
+        public int strokes;
+        public float next;
+        public bool moved;
+
+        public void Release() { strokes = 0; next = 0f; moved = false; }
+        public void NoteMove(float pixels, float minPixels) { if (pixels >= minPixels) moved = true; }
+        /// <summary>Held, at least one stroke already issued, and no movement since the last one.</summary>
+        public bool IsStill => strokes > 0 && !moved;
+        public bool Due(float now) => now >= next;
+        /// <summary>Records a stroke at <paramref name="now"/>: the next still repeat is due one period later.</summary>
+        public void Note(float now, float ratePerSecond) { strokes++; moved = false; next = now + 1f / Mathf.Max(0.1f, ratePerSecond); }
+    }}

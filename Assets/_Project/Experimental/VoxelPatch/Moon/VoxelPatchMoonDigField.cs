@@ -134,6 +134,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         [Header("Free dig (experimental tool)")]
         public float strokesPerSecond = 15f;
+        [Tooltip("Hold-to-repeat (Anthony, 10 Dec 2026): while LMB or RMB is held and the brush is not moving, strokes repeat this many times a second, each re-anchored on the current surface under the aim point. A tap is one stroke; dragging keeps the normal cadence.")]
+        [Min(0.5f)] public float holdRepeatsPerSecond = VoxelPatchHoldRepeat.DefaultRate;
         public float brushRadius = 1.0f;
         [Tooltip("Tool strength in % (Anthony, 9 Dec 2026): Ctrl + mouse scroll steps it (5 % steps, 1 % below 10 %). The share of the full stroke's material one stroke removes or adds; the sphere preview gets fainter as it drops.")]
         [Range(0, 100)] public int brushStrengthPercent = 10;
@@ -265,6 +267,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         VoxelPatchAddStroke _add; DigSite _addSite;
         Vector2 _mouseAccum;
         float _nextStroke;
+        VoxelPatchHoldRepeat _hold;
         GameObject _preview; Material _previewMat;
         // Ground ring (Anthony, 9 Dec 2026): a thin line lying on the ground where the brush sphere meets it, in the preview's state colour.
         const int RingSegments = 40;
@@ -395,7 +398,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             bool suppressed = ui || realToolOut;
             AimUpdate(suppressed);
             WarmUpdate(suppressed);
-            if (mouse != null) _mouseAccum += mouse.delta.ReadValue();
+            if (mouse != null) { var md = mouse.delta.ReadValue(); _mouseAccum += md; _hold.NoteMove(md.magnitude, 1f); }
 
             UpdateProtectZones();
             Strokes(mouse, suppressed);
@@ -483,10 +486,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             bool dig = !suppressed && mouse != null && (mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame);   // a tap counts
             bool add = !suppressed && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
-            if (!dig && !add) _cancelledThisPress = false;
+            if (!dig && !add) { _cancelledThisPress = false; _hold.Release(); }
             if (!add) { _add.End(); _addSite = null; }
             if (!dig) { _press.End(); _pressSite = null; }
-            if (dig == add || Time.unscaledTime < _nextStroke) return;
+            if (dig == add) return;
+            bool still = _hold.IsStill;
+            if (still)
+            {
+                // Hold with the brush still: repeat at the steady hold rate, once the last stroke has been meshed, re-anchored on the surface under the aim.
+                if (!_hold.Due(Time.unscaledTime)) return;
+                var held = add && _addSite != null ? _addSite : _aimSite;
+                if (held != null && held.state == SiteState.Live && !held.patch.Idle) return;
+                if (add) { _add.End(); _addSite = null; } else { _press.End(); _pressSite = null; }
+            }
+            else if (Time.unscaledTime < _nextStroke) return;
             if (add && _add.Active && _addSite != null && directionalAdd && !_aimed)
             {
                 // The ray can miss once the sculpture sticks out past the silhouette: keep extruding from the tip while RMB is held.
@@ -497,10 +510,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     if (_addSite.patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
                 }
                 _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+                _hold.Note(Time.unscaledTime, holdRepeatsPerSecond);
                 return;
             }
             if (!_aimed) return;
             _nextStroke = Time.unscaledTime + 1f / Mathf.Max(1f, strokesPerSecond);
+            _hold.Note(Time.unscaledTime, holdRepeatsPerSecond);
             var target = add && _add.Active && _addSite != null ? _addSite : _aimSite;
             if (target == null) { QueueFirstStroke(add); return; }   // fresh ground: one stroke is queued for the new pit (tap or hold)
             if (target == _queuedSite) return;                       // a new pit's first stroke waits for its handoff (QueueUpdate)
