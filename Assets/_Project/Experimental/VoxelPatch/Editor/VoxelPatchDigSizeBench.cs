@@ -190,7 +190,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             return sb.ToString();
         }
 
-        /// <summary>Tool strength setting (Shift + scroll): one tap and a 1 s held press (15 strokes, strength repeat cap) for dig, and one
+        /// <summary>Tool strength setting (Ctrl + scroll): one tap and a 1 s held press (15 strokes, strength repeat cap) for dig, and one
         /// add tap, at 5..100 %, as volume and as a share of the 100 % value.</summary>
         public static string StrengthSetting(VoxelPatch p, float radius, out string summary)
         {
@@ -207,7 +207,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 add[s] = AddRun(p, c, radius, VoxelPatchDigAim.AddIntensityFor(pcts[s] / 100f), 1, true);
             }
             int full = pcts.Length - 1;
-            sb.Append("### tool strength setting (Shift + scroll), standing 6 m, r 1 m\n\n| strength | dig intensity | 1 dig tap m3 | share of 100 % | tap depth m | 1 s held dig m3 | share | 1 add tap m3 | share |\n|---|---|---|---|---|---|---|---|---|\n");
+            sb.Append("### tool strength setting (Ctrl + scroll), standing 6 m, r 1 m\n\n| strength | dig intensity | 1 dig tap m3 | share of 100 % | tap depth m | 1 s held dig m3 | share | 1 add tap m3 | share |\n|---|---|---|---|---|---|---|---|---|\n");
             var sum = new List<string>();
             for (int s = 0; s < pcts.Length; s++)
             {

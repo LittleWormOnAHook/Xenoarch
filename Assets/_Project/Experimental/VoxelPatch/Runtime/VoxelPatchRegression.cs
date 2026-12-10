@@ -77,13 +77,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             AimWarmup();
             DigSize();
             ToolStrength();
+            AddMatchesDig();
         }
 
         // ---------------------------------------------------------------------------------------------------------------
-        // 13. Tool strength (9 Dec 2026, "Shift + mouse scroll increases amounts ... start with 10%"). The strength (0..100 %) is the share
+        // 13. Tool strength (9 Dec 2026, "Shift + mouse scroll increases amounts ... start with 10%"; moved to Ctrl on 10 Dec 2026). The strength (0..100 %) is the share
         //     of the full stroke's material; the Digger intensity comes from the measured curve (VoxelPatchDigAim.DigIntensityFor).
         //     One anchored tap on flat ground at 10, 50 and 100 %, a held press (1 s = 15 strokes, with the strength's repeat cap) and
-        //     add taps; plus the Shift+scroll step rule.
+        //     add taps; plus the Ctrl+scroll step rule.
         // ---------------------------------------------------------------------------------------------------------------
         void ToolStrength()
         {
@@ -141,6 +142,98 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     $"tool strength (share of the full tap {full:0.000} m3):" + sb + $" steps 10+ {s1}, 10- {s2}, 9- {s3}, 9+ {s4}, 100+ {s5}, 0- {s6}, 15- {s7}");
             }
             finally { Release(p); }
+        }
+        // ---------------------------------------------------------------------------------------------------------------
+        // 14. Add vs dig at the same tool strength (Anthony, 10 Dec 2026: "add should behave the same as remove"). One anchored tap of
+        //     each on fresh flat ground at 1, 5, 10, 25, 50, 75 and 100 %, both with the same Digger intensity
+        //     (VoxelPatchDigAim.DigIntensityFor / AddIntensityFor). Two volume measures per stroke:
+        //     - voxel count: solid samples (v < 0) lost (dig) or gained (add) x voxel volume, the bench measure (its add column has the
+        //       ~0.70 m3 floor, because flat ground lies exactly on a sample layer whose value is 0);
+        //     - iso volume: per column, the move of the top zero crossing of the interpolated SDF (linear between samples), x column
+        //       area. This is the volume the marching-cubes mesh gains or loses.
+        //     Reported as absolute m3 and as a share of the 100 % stroke of the same kind.
+        // ---------------------------------------------------------------------------------------------------------------
+        void AddMatchesDig()
+        {
+            var cfg = Flat(1.5f, 3f);
+            var p = Make(cfg);
+            try
+            {
+                float vs = cfg.voxelSize, vv = vs * vs * vs, g = cfg.baseHeight, mid = cfg.sizeMeters.x * 0.5f, r = 1f, reach = 14f;
+                float a = Mathf.Asin(1.7f / 6f);
+                var target = new Vector3(mid, g, mid);
+                var eye = p.Root.TransformPoint(target + new Vector3(-Mathf.Cos(a) * 6f, Mathf.Sin(a) * 6f, 0f));
+                var ray = new Ray(eye, (p.Root.TransformPoint(target) - eye).normalized);
+                int[] pcts = { 1, 5, 10, 25, 50, 75, 100 };
+                int n = pcts.Length;
+                var digVox = new float[n]; var addVox = new float[n]; var digIso = new float[n]; var addIso = new float[n];
+                for (int s = 0; s < n; s++)
+                {
+                    float k = VoxelPatchDigAim.DigIntensityFor(pcts[s] / 100f);
+                    for (int mode = 0; mode < 2; mode++)
+                    {
+                        p.BeginGenerate(); Pump(p);
+                        int s0 = SolidNear(p, mid, mid, 4f);
+                        float h0 = IsoVolume(p, mid, mid, 4f);
+                        bool ok = p.Raycast(ray, reach + 2.5f * r, out var hit);
+                        if (mode == 0)
+                        {
+                            var press = new VoxelPatchDigPress { maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(pcts[s] / 100f) };
+                            if (press.Resolve(ray, ok, ok ? hit.point : Vector3.zero, ok ? hit.normal : Vector3.up, r, reach + 2.5f * r, out var at, out var an, out _))
+                                p.Dig(p.Root.InverseTransformPoint(VoxelPatchDigAim.Centre(at, an, r)), r, k);
+                        }
+                        else if (ok)
+                        {
+                            var hl = p.Root.InverseTransformPoint(hit.point); var nl = p.Root.InverseTransformDirection(hit.normal);
+                            p.AddAtSurface(hl, nl, r, VoxelPatchDigAim.AddIntensityFor(pcts[s] / 100f));
+                        }
+                        Pump(p);
+                        float dv = (SolidNear(p, mid, mid, 4f) - s0) * vv;
+                        float di = IsoVolume(p, mid, mid, 4f) - h0;
+                        if (mode == 0) { digVox[s] = -dv; digIso[s] = -di; } else { addVox[s] = dv; addIso[s] = di; }
+                    }
+                }
+                var sb = new StringBuilder();
+                int f = n - 1;
+                bool sameIntensity = true;
+                for (int s = 0; s < n; s++)
+                {
+                    float st = pcts[s] / 100f;
+                    if (Mathf.Abs(VoxelPatchDigAim.AddIntensityFor(st) - VoxelPatchDigAim.DigIntensityFor(st)) > 1e-5f) sameIntensity = false;
+                    float dvShare = digVox[f] > 0f ? digVox[s] / digVox[f] : 0f, avShare = addVox[f] > 0f ? addVox[s] / addVox[f] : 0f;
+                    float diShare = digIso[f] > 0f ? digIso[s] / digIso[f] : 0f, aiShare = addIso[f] > 0f ? addIso[s] / addIso[f] : 0f;
+                    sb.Append($" {pcts[s]}% (k {VoxelPatchDigAim.DigIntensityFor(st):0.00}): voxel dig {digVox[s]:0.000} ({dvShare:P0}) add {addVox[s]:0.000} ({avShare:P0}), iso dig {digIso[s]:0.000} ({diShare:P0}) add {addIso[s]:0.000} ({aiShare:P0});");
+                }
+                // Add must follow the strength: its share of the full add stroke grows with the setting (no flat floor at low strength).
+                bool addMono = true;
+                for (int s = 1; s < n; s++) if (addVox[s] < addVox[s - 1] - 1e-4f || addIso[s] < addIso[s - 1] - 1e-4f) addMono = false;
+                Check(sameIntensity && addMono, "add vs dig, one anchored tap each, same intensity curve:" + sb + $" same intensity {sameIntensity}, add monotone {addMono}");
+            }
+            finally { Release(p); }
+        }
+
+        /// <summary>Sum over columns (voxel columns within h of (cx, cz)) of the top zero crossing of the SDF, linear between samples,
+        /// x column area. Differences between two states give the mesh volume removed or added.</summary>
+        static float IsoVolume(VoxelPatch p, float cx, float cz, float h)
+        {
+            float vs = p.Config.voxelSize;
+            int ny = Mathf.RoundToInt(p.Config.sizeMeters.y / vs);
+            int x0 = Mathf.FloorToInt((cx - h) / vs), x1 = Mathf.CeilToInt((cx + h) / vs);
+            int z0 = Mathf.FloorToInt((cz - h) / vs), z1 = Mathf.CeilToInt((cz + h) / vs);
+            double sum = 0;
+            for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            {
+                float top = float.NaN;
+                for (int y = ny; y >= 1; y--)
+                {
+                    float v1 = p.VoxelValueAt(new int3(x, y, z)), v0 = p.VoxelValueAt(new int3(x, y - 1, z));
+                    if (float.IsNaN(v0) || float.IsNaN(v1)) continue;
+                    if (v0 < 0f && v1 >= 0f) { top = ((y - 1) + (0f - v0) / (v1 - v0)) * vs; break; }
+                }
+                if (!float.IsNaN(top)) sum += top;
+            }
+            return (float)(sum * vs * vs);
         }
         // ---------------------------------------------------------------------------------------------------------------
         // 12. Dig size vs aim distance and angle (9 Dec 2026, "it dug smaller sizes further away, up close it's a huge dig"). A camera ray

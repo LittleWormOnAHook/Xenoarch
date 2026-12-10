@@ -135,7 +135,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Header("Free dig (experimental tool)")]
         public float strokesPerSecond = 15f;
         public float brushRadius = 1.0f;
-        [Tooltip("Tool strength in % (Anthony, 9 Dec 2026): Shift + mouse scroll steps it (5 % steps, 1 % below 10 %). The share of the full stroke's material one stroke removes or adds; the sphere preview gets fainter as it drops.")]
+        [Tooltip("Tool strength in % (Anthony, 9 Dec 2026): Ctrl + mouse scroll steps it (5 % steps, 1 % below 10 %). The share of the full stroke's material one stroke removes or adds; the sphere preview gets fainter as it drops.")]
         [Range(0, 100)] public int brushStrengthPercent = 10;
         float Strength01 => Mathf.Clamp01(brushStrengthPercent / 100f);
         public float minBrush = 0.3f, maxBrush = 3.0f;
@@ -381,8 +381,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (!ui && mouse != null)
             {
                 float sc = mouse.scroll.ReadValue().y;
-                bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-                if (shift)
+                bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);   // Ctrl + wheel = tool strength (Shift is sprint only)
+                if (ctrl)
                 {
                     if (sc > 0.01f) brushStrengthPercent = VoxelPatchDigAim.StepStrengthPercent(brushStrengthPercent, 1);
                     else if (sc < -0.01f) brushStrengthPercent = VoxelPatchDigAim.StepStrengthPercent(brushStrengthPercent, -1);
@@ -1946,7 +1946,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
-                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Shift+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
+                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
                 if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");
