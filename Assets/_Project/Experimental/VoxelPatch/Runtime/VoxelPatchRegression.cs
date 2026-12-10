@@ -268,6 +268,49 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 Check(rr == EditResult.Rejected && re == EditResult.Clipped && edge.radius <= 1.01f,
                     $"dig-anywhere: strokes cannot reach the collider-only ring (dig in the ring {rr}; 1 m inside the edge clipped to r {F(edge.radius)} m)");
 
+                // Add bounds (9 Dec 2026, "I can add outside the ring and it offsets the terrains"): add strokes obey the edge wall (plus one
+                // voxel of falloff) and stay two voxels below the volume top; clipped, never partly built past the wall.
+                {
+                    float vs = cfg.voxelSize, wall = cfg.edgeWallMeters + vs, top = cfg.sizeMeters.y - 2f * vs, side = cfg.sizeMeters.x;
+                    var aRing = new VoxelEdit { center = new Vector3(7f, cfg.baseHeight, 16f), radius = 1f, intensity = 1f, action = ActionType.Add };
+                    var aEdge = new VoxelEdit { center = new Vector3(9.5f, cfg.baseHeight, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Add };
+                    var aTop = new VoxelEdit { center = new Vector3(16f, cfg.sizeMeters.y - 1f, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Add };
+                    var aRoof = new VoxelEdit { center = new Vector3(16f, cfg.sizeMeters.y - 0.55f, 16f), radius = 1f, intensity = 1f, action = ActionType.Add };
+                    var aMound = new VoxelEdit { center = new Vector3(16f, 14f, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Add, brush = BrushType.Stalagmite, heightRatio = 1.25f };
+                    var aMid = new VoxelEdit { center = new Vector3(16f, cfg.baseHeight, 16f), radius = 1.5f, intensity = 1f, action = ActionType.Add };
+                    var g0 = a.Guard(ref aRing); var g1 = a.Guard(ref aEdge); var g2 = a.Guard(ref aTop); var g3 = a.Guard(ref aRoof); var g4 = a.Guard(ref aMound); var g5 = a.Guard(ref aMid);
+                    Check(g0 == EditResult.Rejected && g1 == EditResult.Clipped && aEdge.center.x - aEdge.radius >= wall - 1e-3f
+                          && g2 == EditResult.Clipped && aTop.center.y + aTop.radius <= top + 1e-3f && g3 == EditResult.Rejected
+                          && g4 == EditResult.Clipped && aMound.center.y + aMound.radius * 1.25f <= top + 1e-3f && g5 == EditResult.Applied && aMid.radius == 1.5f,
+                        $"add bounds: add in the ring {g0}; 1.25 m inside the edge {g1} to r {F(aEdge.radius)} m; near the top {g2} to r {F(aTop.radius)} m; " +
+                        $"at the roof {g3}; tall mound {g4} to r {F(aMound.radius)} m (tip {F(aMound.center.y + aMound.radius * 1.25f)} of {F(top)} m); mid-pit {g5}");
+                    var rngA = new System.Random(17);
+                    int bad = 0, kept = 0;
+                    for (int i = 0; i < 400; i++)
+                    {
+                        var br = i % 3 == 0 ? BrushType.Stalagmite : i % 3 == 1 ? BrushType.RoundedCube : BrushType.Sphere;
+                        var q = new VoxelEdit { center = new Vector3((float)rngA.NextDouble() * side, (float)rngA.NextDouble() * cfg.sizeMeters.y, (float)rngA.NextDouble() * side),
+                                                radius = 0.3f + (float)rngA.NextDouble() * 2.7f, intensity = 1f, action = ActionType.Add, brush = br, heightRatio = 1.25f };
+                        if (a.Guard(ref q) == EditResult.Rejected) continue;
+                        kept++;
+                        float kk = br == BrushType.RoundedCube ? 1.7321f : br == BrushType.Stalagmite ? 1.25f : 1f, reach = q.radius * kk;
+                        if (q.center.x - reach < wall - 1e-3f || q.center.x + reach > side - wall + 1e-3f || q.center.z - reach < wall - 1e-3f ||
+                            q.center.z + reach > side - wall + 1e-3f || q.center.y + reach > top + 1e-3f) bad++;
+                    }
+                    Check(bad == 0 && kept > 40, $"add bounds: 400 random add strokes (sphere, rounded cube, mound): {kept} kept, {bad} reach past the edge wall or the top");
+                    a.Add(aEdge.center, 1.5f); Pump(a);
+                    var colsA = a.AlteredColumns; int ringCols = 0, nearCols = 0;
+                    for (int iz = 0; iz <= cells.z; iz++)
+                    for (int ix = 0; ix <= cells.x; ix++)
+                    {
+                        if (colsA[iz * cx + ix] == 0) continue;
+                        float x = ix * vs, z = iz * vs;
+                        if (x < cfg.edgeWallMeters - 1e-3f || x > side - cfg.edgeWallMeters + 1e-3f || z < cfg.edgeWallMeters - 1e-3f || z > side - cfg.edgeWallMeters + 1e-3f) ringCols++;
+                        else if (x < 10.5f) nearCols++;
+                    }
+                    Check(ringCols == 0 && nearCols > 10, $"add bounds: an add aimed 1.5 m from the edge raised {nearCols} columns by the edge and {ringCols} in the collider-only ring");
+                }
+
                 a.BeginGenerate(); Pump(a);
                 Check(a.EnabledRendererCount == 0 && a.AlteredColumnCount == 0 && a.EditedChunkCount == 0,
                     $"dig-anywhere: regenerating clears renderers, mask and edit flags ({a.EnabledRendererCount}, {a.AlteredColumnCount}, {a.EditedChunkCount})");
@@ -299,6 +342,33 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 $"dig-anywhere: one altered column marks the 4 cells around it ({mk})");
             float cut = VoxelPatchDigLayout.CutoutRadius(8f, 0.5f);
             Check(cut > 8f * 1.4142f && cut + 1f < 16f, $"dig-anywhere: planet collision cutout r {F(cut)} m covers the 16 m diggable square, and with the 1 m cell drop ({F(cut + 1f)} m) stays inside the 16 m collider ring");
+
+            // Cutout tiling (40 m sites, 3 m ring, 9 Dec 2026). The moon collider drops cells with a corner inside a cone, so it removes up to
+            // one cell diagonal (1 m cells: 1.41 m) past a cone; slack = that + 0.25 m. 32 m / 8 m ring keeps the single cone; 40 m / 3 m
+            // ring needs an odd n x n tiling that covers every point of the 34 m square and stays inside the 20 m half-side.
+            {
+                float slack = 1.41421356f + 0.25f;
+                int n32 = VoxelPatchDigLayout.CutoutTiles(8f, 16f, 0.5f, slack);
+                int n40 = VoxelPatchDigLayout.CutoutTiles(17f, 20f, 0.25f, slack);
+                int single40 = VoxelPatchDigLayout.CutoutTiles(17f, 20f, 0.5f, slack, 1);
+                float ext = n40 > 0 ? VoxelPatchDigLayout.CutoutTileExtent(17f, n40, 0.25f) : 99f;
+                float rt = n40 > 0 ? VoxelPatchDigLayout.CutoutTileRadius(17f, n40, 0.25f) : 0f;
+                var rngC = new System.Random(5);
+                int uncovered = 0;
+                for (int s = 0; s < 3000 && n40 > 0; s++)
+                {
+                    var pt = s < 4 ? new Vector2(s % 2 == 0 ? -17f : 17f, s < 2 ? -17f : 17f) : new Vector2((float)rngC.NextDouble() * 34f - 17f, (float)rngC.NextDouble() * 34f - 17f);
+                    bool inside = false;
+                    for (int j = 0; j < n40 && !inside; j++)
+                    for (int i = 0; i < n40 && !inside; i++)
+                        inside = (pt - VoxelPatchDigLayout.CutoutTileCentre(17f, n40, i, j)).magnitude <= rt - 0.2f;
+                    if (!inside) uncovered++;
+                }
+                Check(n32 == 1 && Mathf.Abs(VoxelPatchDigLayout.CutoutTileRadius(8f, 1, 0.5f) - cut) < 1e-4f && single40 == 0 && n40 > 1 && n40 % 2 == 1
+                      && ext + slack <= 20f && uncovered == 0,
+                    $"cutout tiling: 32 m / 8 m ring keeps one cone ({n32}); 40 m / 3 m ring one cone does not fit ({single40}), tiled {n40} x {n40}, tile r {F(rt)} m, " +
+                    $"farthest reach {F(ext)} + {F(slack)} m <= 20 m, {uncovered} of 3000 points of the 34 m square (corners included) not covered with 0.2 m to spare");
+            }
         }
 
         // ---------------------------------------------------------------------------------------------------------------

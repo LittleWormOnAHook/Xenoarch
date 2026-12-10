@@ -17,9 +17,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 {
     /// <summary>
     /// Dig-anywhere step 1 (Anthony, 9 Dec 2026): walk anywhere on the Tony's Moon copy and dig. Lives only in VoxelPatch_TonysMoon.unity.
-    /// <para>The moon is never converted to voxels. The first stroke at a new spot creates a <b>dig site</b>: one 32 x 32 x 16 m voxel patch
-    /// (0.25 m voxels) in that spot's own tangent frame, its ground sampled from the moon's authoritative height function. Its middle 16 x 16 m
-    /// is diggable; the outer 8 m chunk ring is collider-only (edge wall). Preparation is invisible: every chunk is meshed (that mesh is the
+    /// <para>The moon is never converted to voxels. The first stroke at a new spot creates a <b>dig site</b>: one 40 x 40 x 16 m voxel patch
+    /// (0.25 m voxels) in that spot's own tangent frame, its ground sampled from the moon's authoritative height function. Its middle 34 x 34 m
+    /// is diggable; the outer 3 m ring is collider-only (edge wall: no dig or add stroke reaches it). Preparation is invisible: every chunk is meshed (that mesh is the
     /// walking collider) but no chunk renders until a stroke touches it, and even then the experimental pit shader draws only the 0.25 m
     /// cells around ground that was actually altered, while the moon's experimental clip shader hides the moon only well inside ground whose
     /// surface really moved. So there is one surface everywhere: the moon's own, except inside the dug footprint, where it is the voxel pit.</para>
@@ -44,8 +44,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     [DefaultExecutionOrder(-40)]
     public sealed class VoxelPatchMoonDigField : MonoBehaviour
     {
-        public const float SiteSize = 32f, SiteHeight = 16f, RingMeters = 8f, InnerHalf = SiteSize * 0.5f - RingMeters;
-        const int Cells = 128, AtlasSize = 256, MaxSlots = 4;
+        public const float SiteSize = 40f, SiteHeight = 16f, RingMeters = 3f, InnerHalf = SiteSize * 0.5f - RingMeters;
+        // 40 m sites with a 3 m collider-only ring (Anthony, 9 Dec 2026: "make it 40m and 3m ring"): 34 x 34 m diggable, 0.25 m voxels,
+        // 160 cells = 5 chunks of 32 per side. The pit atlas holds 2 x 2 slots of Cells x Cells.
+        const int Cells = 160, AtlasSize = 2 * Cells, MaxSlots = 4, MaxCutoutTilesPerSide = 9;
 
         [Header("Moon")]
         public VoxelPatchMoonSite site;
@@ -65,8 +67,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Range(50f, 500f)] public float revertDistanceMeters = 200f;
 
         [Header("Collision hand-off")]
-        [Tooltip("Cutout radius = diggable half-diagonal (11.3 m) + this.")]
+        [Tooltip("Single-cone cutout radius = diggable half-diagonal + this, used when that one circle (plus one moon collider cell) stays inside the voxel square.")]
         public float cutoutMarginMeters = 0.5f;
+        [Tooltip("When one circle would reach past the voxel square (34 m diggable inside 40 m), the diggable square is tiled n x n (n odd) and each tile cone is its half-diagonal + this.")]
+        public float cutoutTileMarginMeters = 0.25f;
         public float cutoutDepthMeters = 12f;
         [Tooltip("When a site is removed its colliders stay this long after its cutout is gone, while the moon's rolling collider refills.")]
         public float removeHoldSeconds = 1f;
@@ -101,11 +105,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Keep the moon's drawn mesh at full detail around each live pit (extra SGT observers), and seed a new site only after that mesh has settled.")]
         public bool holdLodAtPits = true;
         [Tooltip("Observers per pit: one at the centre and four at (+-spacing, +-spacing) m in the pit's tangent plane.")]
-        [Range(0f, 10f)] public float lodObserverSpacingMeters = 6f;
+        [Range(0f, 10f)] public float lodObserverSpacingMeters = 10f;   // 40 m sites: corner observers at (+-10, +-10) keep every diggable point within 14.1 m of one
         [Tooltip("Observer height above the ground (m).")]
         [Range(0.2f, 5f)] public float lodObserverHeightMeters = 1f;
         [Tooltip("Probes within this radius (m) of the dig spot must keep the same drawn LOD depth this long before seeding.")]
-        [Range(1f, 10f)] public float lodSettleProbeRadius = 4f;
+        [Range(1f, 10f)] public float lodSettleProbeRadius = 5f;
         public float lodSettleHoldSeconds = 0.5f;
         [Tooltip("If the finest depth is never reached near the spot, seed once nothing changed for this long.")]
         public float lodSettleFallbackSeconds = 2f;
@@ -191,7 +195,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public SiteState state;
             public int liveFrame;
             public bool coneAdded;
-            public PlanetaryCutout cone;
+            public PlanetaryCutout cone;                               // centre tile (cut check ray, logs)
+            public readonly List<PlanetaryCutout> cones = new List<PlanetaryCutout>();   // every cone this site put in the registry
+            public int coneTiles = 1;
             public Vector3 frameLocalPos;
             public Quaternion frameLocalRot;
             public readonly byte[] cut = new byte[Cells * Cells];
@@ -1389,9 +1395,45 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             s.coneAdded = true;
             var lt = site.Landscape.transform;
-            var dl = lt.InverseTransformDirection(s.frame.transform.up).normalized;
-            float r = VoxelPatchDigLayout.CutoutRadius(InnerHalf, cutoutMarginMeters) / site.MoonScale;
-            s.cone = new PlanetaryCutout(new double3(dl.x, dl.y, dl.z), r, cutoutDepthMeters / site.MoonScale);
+            var ft = s.frame.transform;
+            var dl = lt.InverseTransformDirection(ft.up).normalized;
+            var al = lt.InverseTransformDirection(ft.right).normalized;
+            var bl = lt.InverseTransformDirection(ft.forward).normalized;
+            float ms = site.MoonScale;
+            double baseR = site.Landscape.Radius;
+            // The moon's rolling collider drops every cell with a corner inside a cone, so the removed collision reaches up to one collider
+            // cell diagonal past each cone. All of it must stay inside the voxel square (else the player stands over no ground). At 32 m /
+            // 8 m ring one circle around the diggable square fits; at 40 m / 3 m ring that circle would reach 24.5 m, past the 20 m
+            // half-side, so the diggable square is tiled n x n (n odd, so the centre ray of the cut check falls inside the centre tile).
+            float cell = 1f;
+            var ls = site.LocalCollider != null ? site.LocalCollider.settings : null;
+            if (ls != null && ls.gridResolution > 0) cell = ls.patchSizeMeters / ls.gridResolution * ms;
+            float slack = cell * 1.41421356f + 0.25f, half = SiteSize * 0.5f;
+            int n; float margin;
+            if (VoxelPatchDigLayout.CutoutTileExtent(InnerHalf, 1, cutoutMarginMeters) + slack <= half) { n = 1; margin = cutoutMarginMeters; }
+            else
+            {
+                margin = cutoutTileMarginMeters;
+                n = VoxelPatchDigLayout.CutoutTiles(InnerHalf, half, margin, slack, MaxCutoutTilesPerSide);
+                if (n == 0)
+                {
+                    n = MaxCutoutTilesPerSide;
+                    Debug.LogWarning($"[VoxelPatch DigField] site #{s.id}: no cutout tiling up to {n} x {n} keeps the removed moon collision inside the voxel square " +
+                                     $"(ring {RingMeters:0.0} m, moon collider cell {cell:0.00} m); using {n} x {n}, the moon collision may open past the pit edge.");
+                }
+            }
+            float rt = VoxelPatchDigLayout.CutoutTileRadius(InnerHalf, n, margin);
+            double depth = cutoutDepthMeters / ms;
+            s.cones.Clear();
+            s.coneTiles = n;
+            for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                var c = VoxelPatchDigLayout.CutoutTileCentre(InnerHalf, n, i, j);
+                var d = math.normalize(new double3(dl.x, dl.y, dl.z) * baseR + (new double3(al.x, al.y, al.z) * c.x + new double3(bl.x, bl.y, bl.z) * c.y) / ms);
+                s.cones.Add(new PlanetaryCutout(d, rt / ms, depth));
+            }
+            s.cone = s.cones[(n / 2) * n + n / 2];
             string body = BodyId;
             if (string.IsNullOrEmpty(body))
             {
@@ -1399,12 +1441,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 Debug.LogWarning("[VoxelPatch DigField] the moon's height source has no body id: no collision cutout, the moon collider will cover the pit.");
                 return;
             }
-            PlanetaryCutoutRegistry.Add(body, s.cone);
+            var all = new List<PlanetaryCutout>(PlanetaryCutoutRegistry.Get(body));
+            all.AddRange(s.cones);
+            PlanetaryCutoutRegistry.SetAll(body, all);   // one registry version bump for the whole tiling
             VoxelPatchHandoffProbe.OnConeAdded(s.id);
-            double baseR = site.Landscape.Radius;
-            double eff = VoxelPatchDigLayout.EffectiveCutRadius(s.cone.ToCone(baseR), baseR) * site.MoonScale;
-            Debug.Log($"[VoxelPatch DigField] site #{s.id} cutout on '{body}': requested r {r * site.MoonScale:0.00} m, the collision patch removes r {eff:0.00} m " +
-                      $"(diggable square half-diagonal {InnerHalf * 1.41421356f:0.00} m, voxel square half-side {SiteSize * 0.5f:0.0} m)");
+            double eff = VoxelPatchDigLayout.EffectiveCutRadius(s.cone.ToCone(baseR), baseR) * ms;
+            float reach = InnerHalf - InnerHalf / n + (float)eff + cell * 1.41421356f;
+            Debug.Log($"[VoxelPatch DigField] site #{s.id} cutout on '{body}': {n} x {n} cone(s), each requested r {rt:0.00} m, the collision patch removes r {eff:0.00} m; " +
+                      $"farthest removed collision {reach:0.00} m from the centre along an axis (incl. one {cell:0.00} m collider cell diagonal) vs voxel square half-side {half:0.0} m, " +
+                      $"diggable half-side {InnerHalf:0.0} m");
         }
 
         void RemoveCone(DigSite s)
@@ -1412,15 +1457,18 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (!s.coneAdded) return;
             s.coneAdded = false;
             string body = BodyId;
-            if (string.IsNullOrEmpty(body)) return;
+            if (string.IsNullOrEmpty(body) || s.cones.Count == 0) return;
             var keep = new List<PlanetaryCutout>();
-            bool removed = false;
+            var mine = new List<PlanetaryCutout>(s.cones);
+            int removed = 0;
             foreach (var c in PlanetaryCutoutRegistry.Get(body))
             {
-                if (!removed && c.direction.Equals(s.cone.direction) && c.radiusMeters == s.cone.radiusMeters) { removed = true; continue; }
+                int k = mine.FindIndex(m => m.direction.Equals(c.direction) && m.radiusMeters == c.radiusMeters);
+                if (k >= 0) { mine.RemoveAt(k); removed++; continue; }
                 keep.Add(c);
             }
-            if (removed) PlanetaryCutoutRegistry.SetAll(body, keep);
+            if (removed > 0) PlanetaryCutoutRegistry.SetAll(body, keep);
+            s.cones.Clear();
         }
 
         void BeginRemove(DigSite s)
@@ -1750,8 +1798,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 AimResult = capped ? EditResult.Rejected : EditResult.Applied;
                 col = capped ? new Color(1f, 0.2f, 0.2f, 0.4f) : new Color(1f, 1f, 1f, 0.25f);
             }
-            else if (target.state != SiteState.Live && target.state != SiteState.Standby)
+            else if ((target.state != SiteState.Live && target.state != SiteState.Standby) || target.patch == null || target.root == null)
             {
+                // (also a site released this frame, e.g. one whose ground check failed: no patch to guard against; seen in Play 9 Dec 2026)
                 AimResult = EditResult.Applied;
                 col = new Color(1f, 1f, 1f, 0.25f);
             }
@@ -1797,7 +1846,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
-                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m  (works when no real tool is out; a pit is 16 x 16 m diggable)\n");
+                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
                 if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");

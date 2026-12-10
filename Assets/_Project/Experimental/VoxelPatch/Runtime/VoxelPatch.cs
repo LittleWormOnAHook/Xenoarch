@@ -387,8 +387,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         }
 
         /// <summary>
-        /// The guard. Shrinks the stroke so its whole reach stays outside the protected zone and (for dig strokes) inside the
-        /// solid-floor and side-wall limits. The shrunk stroke is a subset of the requested one, so nothing is applied that was not
+        /// The guard. Shrinks the stroke so its whole reach stays outside the protected zone and inside the limits: dig strokes
+        /// above the solid floor and inside the side wall, add strokes inside the side wall and below the volume top. The shrunk stroke is a subset of the requested one, so nothing is applied that was not
         /// asked for. Returns Rejected if no useful stroke is left. Pure: does not queue anything.
         /// </summary>
         public EditResult Guard(ref VoxelEdit e)
@@ -407,6 +407,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     float m = math.min(math.min(e.center.x - w, size.x - w - e.center.x), math.min(e.center.z - w, size.z - w - e.center.z));
                     cap = math.min(cap, m / k);
                 }
+            }
+            else if (e.action == ActionType.Add)
+            {
+                // Add bounds (Anthony, 9 Dec 2026: "I can add outside the ring and it offsets the terrains"). Raised ground used to be
+                // checked only against the player zone, so a mound could grow into the collider-only ring (whose altered columns then
+                // replaced the moon there) and past the volume's side or top, where it was sliced open. Now the whole reach, plus one
+                // voxel of density falloff, stays inside the edge wall (at least two voxels from the side) and two voxels below the top.
+                var size = (float3)Config.sizeMeters;
+                float vs = Config.voxelSize;
+                float w = math.max(Config.edgeWallMeters, 2f * vs) + vs;
+                float m = math.min(math.min(e.center.x - w, size.x - w - e.center.x), math.min(e.center.z - w, size.z - w - e.center.z));
+                cap = math.min(cap, m / k);
+                cap = math.min(cap, (size.y - 2f * vs - e.center.y) / k);
             }
             if (cap >= e.radius) return EditResult.Applied;
             if (cap < MinClipRadius) return EditResult.Rejected;

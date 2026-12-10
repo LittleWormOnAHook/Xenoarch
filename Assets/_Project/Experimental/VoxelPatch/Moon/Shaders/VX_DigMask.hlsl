@@ -4,8 +4,8 @@
 // Globals only (set by VoxelPatchMoonDigField); none of these names may appear in a Properties block. With _VX_DigMaskSlotOn all
 // zero (the default) nothing is clipped anywhere.
 //
-// Pit edges "match and blend" (rim fix, 9 Dec 2026). Atlas: RG8, 256 x 256, read with explicit bilinear (4 texel fetches). Slot s (0..3)
-// owns the 128 x 128 quadrant at ((s & 1) * 128, (s >> 1) * 128); texel (i, j) is the 0.25 m cell [i, i+1] x [j, j+1] of that site's patch
+// Pit edges "match and blend" (rim fix, 9 Dec 2026). Atlas: RG8, (2 * cells) square (320 x 320 for 40 m sites at 0.25 m), read with explicit bilinear (4 texel fetches). Slot s (0..3)
+// owns the cells x cells quadrant (160 x 160) at ((s & 1) * cells, (s >> 1) * cells); texel (i, j) is the 0.25 m cell [i, i+1] x [j, j+1] of that site's patch
 // (patch-local x, z). Both channels are encoded signed distances in cells (VoxelPatchDigLayout.EncodeSd: v = 0.5 - sd / (2 * range)):
 //   R = cut  : distance to cells whose ground really moved. The moon is kept where sd > -erode, dithered away over a short `band` of cells inside
 //              (screen-pixel interleaved-gradient noise in the colour passes only; shadow, depth, depth-normals, motion and meta passes use one
@@ -23,7 +23,7 @@ sampler2D _VX_DigMaskAtlas;                     // read with tex2Dlod at texel c
 #endif
 float4x4 _VX_DigMaskWorldToSite[4];             // world -> site patch-local metres (x, z across, y up from the patch bottom)
 float4 _VX_DigMaskSlotOn;                       // 1 = slot active
-float4 _VX_DigMaskParams;                       // x = cells per metre (4), y = cells per slot side (128), z = 1 / atlas size, w = unused
+float4 _VX_DigMaskParams;                       // x = cells per metre (4), y = cells per slot side (160), z = 1 / atlas size, w = unused
 float4 _VX_DigMaskHeight;                       // x, y = site-local height range the mask applies in (keeps the prism off the far side)
 float4 _VX_DigRim;                              // x = erode (cells), y = dither band (cells), z = show dilate (cells), w = field range (cells)
 float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = unused

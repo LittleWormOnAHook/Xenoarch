@@ -84,6 +84,31 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         /// </summary>
         public static float CutoutRadius(float innerHalf, float margin) => innerHalf * 1.41421356f + margin;
 
+        /// <summary>Radius of each cone when the diggable square (half-side <paramref name="innerHalf"/>) is tiled n x n: the tile's
+        /// half-diagonal plus <paramref name="margin"/>. n = 1 is <see cref="CutoutRadius"/>.</summary>
+        public static float CutoutTileRadius(float innerHalf, int n, float margin) => innerHalf / n * 1.41421356f + margin;
+
+        /// <summary>Farthest reach of the n x n tile cones from the square's centre along either axis (edge tile centre plus its radius).</summary>
+        public static float CutoutTileExtent(float innerHalf, int n, float margin) => innerHalf - innerHalf / n + CutoutTileRadius(innerHalf, n, margin);
+
+        /// <summary>Centre (tangent-plane metres from the site centre) of tile (i, j), 0 &lt;= i, j &lt; n.</summary>
+        public static Vector2 CutoutTileCentre(float innerHalf, int n, int i, int j)
+        {
+            float t = innerHalf / n;
+            return new Vector2(-innerHalf + (2 * i + 1) * t, -innerHalf + (2 * j + 1) * t);
+        }
+
+        /// <summary>
+        /// Smallest odd n (up to <paramref name="maxPerSide"/>) whose n x n tile cones cover the diggable square and, with
+        /// <paramref name="slack"/> added (the collider's own spill past a cone: one collider cell diagonal, plus safety), stay within
+        /// <paramref name="halfSide"/> (the voxel square). Odd so there is a centre tile. 0 = none fits.
+        /// </summary>
+        public static int CutoutTiles(float innerHalf, float halfSide, float margin, float slack, int maxPerSide = 9)
+        {
+            for (int n = 1; n <= maxPerSide; n += 2)
+                if (CutoutTileExtent(innerHalf, n, margin) + slack <= halfSide) return n;
+            return 0;
+        }
         // ------------------------------------------------------------------------------------------------------------------
         // Rim fields (pit edges "match and blend", Anthony 9 Dec 2026). Two signed-distance fields per site, in 0.25 m cells:
         //   cut  = distance to the cells whose ground really moved (dug or raised more than the patch's threshold). The moon is hidden

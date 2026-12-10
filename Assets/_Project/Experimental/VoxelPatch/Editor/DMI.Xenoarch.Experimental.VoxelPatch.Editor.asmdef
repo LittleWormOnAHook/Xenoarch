@@ -6,7 +6,8 @@
         "Digger.Core",
         "Unity.Mathematics",
         "Unity.Collections",
-        "Unity.Burst"
+        "Unity.Burst",
+        "DMI.Xenoarch.Planetary"
     ],
     "includePlatforms": [
         "Editor"

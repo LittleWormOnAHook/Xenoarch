@@ -47,7 +47,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             if (Busy || !File.Exists(Trigger)) return;
             string what = "";
             try { what = File.ReadAllText(Trigger).Trim().ToLowerInvariant(); File.Delete(Trigger); } catch { return; }
-            if (what == "scene") CreateScene(); else if (what == "regress") RunRegress(); else RunBench();
+            if (what == "scene") CreateScene(); else if (what == "regress") RunRegress(); else if (what == "sizebench") RunSizeBench(); else RunBench();
         }
 
         static void WriteResult(string line)
@@ -112,6 +112,21 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             string line = $"{(err == null && failed == 0 && same ? "OK" : "FAIL")} checks {passed}/{passed + failed} hashes {(same ? "identical" : "different")} sceneDirty {dirtyBefore}->{dirtyAfter} report {path}{(err != null ? " error " + err : "")}";
             WriteResult(line);
             Debug.Log("[VoxelPatch] Edit-mode test: " + line);
+        }
+
+        /// <summary>Patch size bench (32 m vs 40 m dig patches, measured). Hidden patches only; never enters Play.</summary>
+        static void RunSizeBench()
+        {
+            if (Busy) { WriteResult("SKIPPED sizebench: editor busy (Play mode, compiling or building)"); return; }
+            bool dirtyBefore = SceneManager.GetActiveScene().isDirty;
+            string err = null, md = "", summary = "";
+            try { md = VoxelPatchSizeBench.RunAll(out summary); }
+            catch (Exception e) { err = $"{e.GetType().Name}: {e.Message}"; Debug.LogException(e); }
+            bool dirtyAfter = SceneManager.GetActiveScene().isDirty;
+            Directory.CreateDirectory(LogDir);
+            string path = Path.Combine(LogDir, $"sizebench_{DateTime.Now:yyyyMMdd_HHmmss}.md");
+            File.WriteAllText(path, (err != null ? "ERROR: " + err + "\n\n" : "") + md, new UTF8Encoding(false));
+            WriteResult($"{(err == null ? "OK" : "FAIL")} sizebench {summary} sceneDirty {dirtyBefore}->{dirtyAfter} report {path}{(err != null ? " error " + err : "")}");
         }
 
         [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Phase 0/Run Regression Checks")]

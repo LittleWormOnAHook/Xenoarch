@@ -21,7 +21,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     /// through reflection: it creates the pit exactly as a first stroke does). It only runs when Temp/xenoarch_moonplay.flag exists, which
     /// VoxelPatchMoonPlayTestTool writes just before it enters Play on a clean VoxelPatch_TonysMoon scene.
     /// Steps: spawn + ground confirmation; one pit a few metres ahead; 3 close screenshots of the rim; four 30 m walks out and back through the
-    /// normal controller (CharacterController.Move each frame, physics running) crossing the 32 m site square edge; teleport 260 m away, wait for
+    /// normal controller (CharacterController.Move each frame, physics running) crossing the site square edge; teleport 260 m away, wait for
     /// the hide, come back and check the pit and its collision; then a report with measured values only and exit from Play.
     /// </summary>
     [DefaultExecutionOrder(1000)]
@@ -178,7 +178,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_pitRoot != null)
             {
                 var l = _pitRoot.InverseTransformPoint(feet);
-                if (l.x < -0.5f || l.x > 32.5f || l.z < -0.5f || l.z > 32.5f) _phase.outsideFrames++;
+                float sz = VoxelPatchMoonDigField.SiteSize + 0.5f;
+                if (l.x < -0.5f || l.x > sz || l.z < -0.5f || l.z > sz) _phase.outsideFrames++;
             }
         }
 
@@ -363,7 +364,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             {
                 var lt = _site.Landscape.transform; float scale = _site.MoonScale; Vector3 moonC = lt.position;
                 var cut = Fld<byte[]>(_pit, "cut"); var show = Fld<byte[]>(_pit, "show");
-                const int Cells = 128; const float Erode = 0.25f, Dilate = 3f;
+                int Cells = Mathf.RoundToInt(VoxelPatchMoonDigField.SiteSize * 4f); const float Erode = 0.25f, Dilate = 3f;
                 var pts = new List<Vector3>(); var ptsSd = new List<Vector2>();
                 for (int a = 0; a < 24; a++)
                 for (float rad = 1.8f; rad <= 3.7f; rad += 0.3f)
@@ -390,7 +391,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     if (!_site.Heights.SampleSurfaceRadii(dirs, radii)) { Note("ring diagnostic: height sampling failed"); return; }
                     var auth = radii.ToArray();
                     var cd = lt.InverseTransformDirection((_pitRoot.position - moonC).normalized).normalized;
-                    var st = VoxelPatchMoonRenderedHeights.Resolve(_site.Landscape, _site.Heights, new double3(cd.x, cd.y, cd.z), 32.0 * 0.7072 / scale, dirs, radii);
+                    var st = VoxelPatchMoonRenderedHeights.Resolve(_site.Landscape, _site.Heights, new double3(cd.x, cd.y, cd.z), VoxelPatchMoonDigField.SiteSize * 0.7072 / scale, dirs, radii);
                     float mn = float.MaxValue, mx = float.MinValue, sum = 0f, amn = float.MaxValue, amx = float.MinValue; int above1 = 0, above4 = 0, above20 = 0;
                     for (int i = 0; i < n; i++)
                     {

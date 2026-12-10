@@ -16,7 +16,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     /// started the pit: LOD 19 reached, settle window done, voxel seed (sync part), patch collider ready (voxel generate + mesh + bake + swap), patch live,
     /// moon-collider cut requested and the moon cut actually applied (first frame the moon's rolling collision no longer has ground under the pit centre).
     /// The first dig stroke is a separate event line.</para>
-    /// <para>Handoff capture (only when the player is within <see cref="NearMeters"/> of the 32 m patch square): the physics tick before the patch
+    /// <para>Handoff capture (only when the player is within <see cref="NearMeters"/> of the patch square): the physics tick before the patch
     /// collider turned on, the first two ticks after, and the first tick after the moon cut applied. Each sample: support collider (name, type, moon or
     /// patch), capsule feet along the pit's local up, vertical velocity along it, grounded flags, and the signed height difference moon collider minus patch
     /// collider (along the pit's local up) under the capsule (centre + 4 points on the capsule radius) and at 3 points on the diggable-square rim nearest the player.
