@@ -39,6 +39,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         [Tooltip("Write a geology class (regolith, sediment, basalt, iron ore; 0 = spoil) into every voxel's texture bits at generation. Stored data only: digging is unchanged.")]
         public bool geology = true;
         public uint geologySeed = VoxelPatchGeology.DefaultSeed;
+        [Tooltip("Tests and benches only: give every solid voxel this geology class (0 = the real geology).")]
+        public int forceGeologyClass;
         /// <summary>Planet-space position (double) of the patch-local origin. Not serialised; the dig field sets it per site.</summary>
         [NonSerialized] public double3 planetOrigin;
 

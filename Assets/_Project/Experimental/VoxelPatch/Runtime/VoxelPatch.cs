@@ -28,6 +28,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public float heightRatio;
         /// <summary>Stalagmite cone pointing down (tip at the bottom) instead of up.</summary>
         public bool upsideDown;
+        /// <summary>Tool hardness rating of a dig stroke (Phase 3): a voxel harder than this loses only a capped share per stroke. 0 = no limit (the old behaviour).</summary>
+        public float rating;
     }
 
     /// <summary>Tool head shapes offered by the game's swappable heads, mapped onto Digger's brushes.</summary>
@@ -457,8 +459,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return true;
         }
 
-        public bool Dig(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
-            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Dig, brush = brush });
+        public bool Dig(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere, float rating = 0f) =>
+            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Dig, brush = brush, rating = rating });
 
         public bool Add(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
             Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Add, brush = brush });
@@ -625,7 +627,32 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 ModifiedVoxelCounter = c.modified
             };
             job.PostConstruct();
-            c.modHandle = job.Schedule(c.voxels.Length, sv, c.modHandle);
+            // Phase 3: add strokes (new ground becomes spoil) and rated dig strokes (per-voxel hardness cap) run through HardnessDigJob; unrated digs run Digger's plain job.
+            if (e.action == ActionType.Add || (e.action == ActionType.Dig && e.rating > 0f))
+            {
+                // Only the x-slab the stroke can reach is walked (Digger's own job visits every voxel of the chunk; beyond the reach nothing changes, and the hole
+                // counters it bumps there are never read). Layout: index = x * SizeVox2 + y * SizeVox + z.
+                float vs = Config.voxelSize, cx = e.center.x - c.originMeters.x, reach = e.radius * ReachFactor(e) + 2f * vs;
+                int x0 = math.max(0, (int)math.floor((cx - reach) / vs)), x1 = math.min(sv - 1, (int)math.ceil((cx + reach) / vs));
+                c.modHandle = new HardnessDigJob { Inner = job, Rating = e.rating, VoxelSize = vs, Intensity = e.intensity, Lo = x0 * sv * sv, Hi = (x1 + 1) * sv * sv }.Schedule(c.voxels.Length, sv, c.modHandle);
+            }
+            else
+                c.modHandle = job.Schedule(c.voxels.Length, sv, c.modHandle);
+        }
+
+        /// <summary>Bench only (patch idle): runs this edit's voxel jobs on every touched chunk <paramref name="reps"/> times, each to completion; mean milliseconds per run.</summary>
+        public double TimeEditJobs(in VoxelEdit edit, int reps)
+        {
+            var e = edit; var sw = new Stopwatch(); double total = 0;
+            for (int r = 0; r < reps; r++)
+            {
+                sw.Restart();
+                for (int i = 0; i < _chunks.Length; i++) if (Touches(_chunks[i], e)) ScheduleEdit(_chunks[i], e);
+                JobHandle.ScheduleBatchedJobs();
+                for (int i = 0; i < _chunks.Length; i++) if (Touches(_chunks[i], e)) _chunks[i].modHandle.Complete();
+                sw.Stop(); total += sw.Elapsed.TotalMilliseconds;
+            }
+            return total / reps;
         }
 
         void ScheduleWave()
@@ -1191,7 +1218,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         }
 
         /// <summary>Geology parameters this patch classifies with (seed + planet-space origin of the patch-local origin).</summary>
-        public VoxelPatchGeology.Params GeologyParams => new VoxelPatchGeology.Params { seed = Config.geologySeed, origin = Config.planetOrigin };
+        public VoxelPatchGeology.Params GeologyParams => new VoxelPatchGeology.Params { seed = Config.geologySeed, origin = Config.planetOrigin, forceClass = Config.forceGeologyClass };
 
         /// <summary>FNV-1a over every voxel's geology class (the 5 texture bits), in chunk order. Same order as <see cref="ComputeVoxelHash"/>.</summary>
         public ulong ComputeClassHash()

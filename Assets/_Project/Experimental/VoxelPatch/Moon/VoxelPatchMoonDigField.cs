@@ -147,6 +147,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Range(0, 100)] public int brushStrengthPercent = 10;
         float Strength01 => Mathf.Clamp01(brushStrengthPercent / 100f);
         public float minBrush = 0.3f, maxBrush = 3.0f;
+        [Header("Hardness and tools (Phase 3, 10 Dec 2026)")]
+        [Tooltip("Hardness rating of the free-dig brush when no tool is held (debug). 0 = no hardness (the old behaviour), 2 = like the Sonic Excavator (sediment yes, basalt barely), 4 = like the Sonic Burster (cuts basalt).")]
+        [Range(0f, 4f)] public float freeDigRating = 2f;
+        VoxelToolProfile _tool = VoxelToolProfile.Free(2f);
+        float _r = 1f;   // brush radius in use: the player's size, limited by the held tool's head
         public float reach = 14f;
         [Min(0f)] public float bufferRingMeters = 0.25f;
         public bool directionalAdd = true;
@@ -401,9 +406,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 else if (sc > 0.01f) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
                 else if (sc < -0.01f) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
             }
-            bool realToolOut = (_digTool != null && _digTool.Equipped >= 0) || (_probe != null && _probe.Equipped)
-                               || (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped);
-            bool suppressed = ui || realToolOut;
+            // Phase 3: a held dig tool (read only) digs with its own profile (power, hardness rating, head limit); the free-dig brush is the fallback when no tool is held.
+            _tool = ResolveTool();
+            bool toolOut = _tool.kind != VoxelToolKind.FreeBrush;
+            bool suppressed = ui || (toolOut && !_tool.Digs);
+            _r = toolOut ? Mathf.Min(brushRadius, _tool.maxRadius) : brushRadius;
             AimUpdate(suppressed);
             WarmUpdate(suppressed);
             if (mouse != null) { var md = mouse.delta.ReadValue(); _mouseAccum += md; _hold.NoteMove(md.magnitude, 1f); }
@@ -464,7 +471,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (suppressed || _rig == null || _rig.ViewCamera == null) return;
             var cam = _rig.ViewCamera.transform;
             // While a dig press is held the ray may need to reach the bottom of the hole it is digging (up to about 1.4 r below the surface).
-            float maxD = _press.active ? reach + 2.5f * brushRadius : reach;
+            float maxD = _press.active ? reach + 2.5f * _r : reach;
             int n = Physics.RaycastNonAlloc(new Ray(cam.position, cam.forward), _hits, maxD, ~0, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             var root = _rig.Root;
@@ -493,7 +500,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void Strokes(Mouse mouse, bool suppressed)
         {
             bool dig = !suppressed && mouse != null && (mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame);   // a tap counts
-            bool add = !suppressed && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
+            bool add = !suppressed && _tool.kind == VoxelToolKind.FreeBrush && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
             if (!dig && !add) { _cancelledThisPress = false; _hold.Release(); }
             if (!add) { _add.End(); _addSite = null; }
             if (!dig) { _press.End(); _pressSite = null; }
@@ -542,25 +549,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
                 if (camT == null) return;
                 if (_pressSite != target) { _press.End(); _pressSite = target; }
-                _press.maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(Strength01);
+                _press.maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(Strength01 * _tool.power);
                 var ray = new Ray(camT.position, camT.forward);
-                if (!_press.Resolve(ray, true, _aim.point, n, brushRadius, reach + 2.5f * brushRadius, out var at, out var an, out bool onPlane))
+                if (!_press.Resolve(ray, true, _aim.point, n, _r, reach + 2.5f * _r, out var at, out var an, out bool onPlane))
                 {
                     VoxelPatchHandoffProbe.OnStrokeDetail($"site #{target.id} dig stroke skipped: {(_press.Saturated ? "the press already dug its sphere here (hold still = one sphere; click again to dig deeper)" : "the ray does not meet the press's surface")}");
                     return;
                 }
-                var cw = VoxelPatchDigAim.Centre(at, an, brushRadius);
-                float digK = VoxelPatchDigAim.DigIntensityFor(Strength01);
-                var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = brushRadius, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
+                var cw = VoxelPatchDigAim.Centre(at, an, _r);
+                float digK = VoxelPatchDigAim.DigIntensityFor(Strength01 * _tool.power);
+                var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = _r, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
                 var g = target.patch.Guard(ref e);
-                ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), brushRadius, digK);
+                ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), _r, digK, BrushType.Sphere, _tool.rating);
                 float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
                 _lastStrokeAt = now;
                 float view = Vector3.Angle(-camT.forward, n);
                 VoxelPatchHandoffProbe.OnStrokeDetail(
                     $"site #{target.id} dig stroke {_press.strokes}: aim {_aim.distance:0.00} m on {(target.patch.Owns(_aim.collider) ? "patch" : "moon/other")} " +
                     $"(normal vs view {view:0} deg), {(onPlane ? "on the press surface (ray hit inside its own hole)" : "at the ray hit")}, centre {(cw - _aim.point).magnitude:0.00} m from the hit, " +
-                    $"r {brushRadius:0.00} -> {(g == EditResult.Rejected ? "refused" : e.radius.ToString("0.00"))} m ({g}), amount {brushStrengthPercent} % (intensity {digK:0.00}), {rate:0.0} strokes/s");
+                    $"r {_r:0.00} -> {(g == EditResult.Rejected ? "refused" : e.radius.ToString("0.00"))} m ({g}), amount {brushStrengthPercent} % (intensity {digK:0.00}, {_tool.label} rating {_tool.rating:0.#}), {rate:0.0} strokes/s");
             }
             else ok = AddStroke(target, _aim.point, n);
             if (ok) { StrokesIssued++; VoxelPatchHandoffProbe.OnStroke(target.id); }
@@ -586,6 +593,36 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (camT == null || _addSite == null) return false;
             _add.Advance(d, camT.right, camT.up, camT.forward, addStillPixels, brushRadius, addStepFraction, 1f / Mathf.Max(1f, strokesPerSecond), addDirectionSmoothing);
             return _addSite.patch.Add(_addSite.root.InverseTransformPoint(_add.Tip), brushRadius, VoxelPatchDigAim.AddIntensityFor(Strength01));
+        }
+
+        static DigToolSpec _fineSpec; static bool _fineSpecLoaded;
+        /// <summary>The Fine focus asset (DigTool_precision is disabled in game since it merged into the excavator's Fine focus; its numbers are still the Fine focus's rating and strength).</summary>
+        static DigToolSpec FineSpec()
+        {
+            if (_fineSpecLoaded) return _fineSpec;
+            _fineSpecLoaded = true; _fineSpec = DigTools.Precision;
+            foreach (var d in Resources.LoadAll<DigToolDefinition>(DigTools.ResourceFolder)) if (d != null && d.spec.itemId == SonicTools.LegacyPrecisionId) _fineSpec = d.spec;
+            return _fineSpec;
+        }
+
+        /// <summary>Read only: which tool the player holds, as a dig profile. Power from the DigTool_* removal (relative to the shovel), rating from maxHardness.</summary>
+        VoxelToolProfile ResolveTool()
+        {
+            if (_probe != null && _probe.Equipped) return VoxelToolProfile.NoDig("Depth Probe");
+            if (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped) return VoxelToolProfile.NoDig("Handheld Surface tool");
+            if (_digTool == null || _digTool.Equipped < 0) return VoxelToolProfile.Free(freeDigRating);
+            var all = DigTools.All; int idx = _digTool.Equipped;
+            if (idx >= all.Length) return VoxelToolProfile.NoDig("unknown tool");
+            var spec = all[idx]; var kind = VoxelToolKind.Excavator;
+            if (spec.itemId == SonicTools.BursterId) kind = VoxelToolKind.Burster;
+            else if (spec.itemId == SonicTools.BrushId) kind = VoxelToolKind.Brush;
+            else if (spec.itemId == SonicTools.LegacyPrecisionId) kind = VoxelToolKind.FineFocus;
+            else if (spec.itemId == SonicTools.ExcavatorId && SonicTools.Focus == SonicFocus.Fine) { kind = VoxelToolKind.FineFocus; spec = FineSpec(); }
+            return new VoxelToolProfile
+            {
+                kind = kind, label = kind == VoxelToolKind.FineFocus ? "Excavator Fine Focus" : spec.name,
+                power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal), rating = spec.maxHardness, maxRadius = VoxelToolProfile.MaxRadiusFor(kind)
+            };
         }
 
         void Say(string m, float seconds = 3f) { _msg = m; _msgUntil = Time.unscaledTime + seconds; }
@@ -1891,15 +1928,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var target = atTip ? _addSite : _aimSite;
             if (target == null && !atTip && _standby != null && _standby.state == SiteState.Standby && StandbyCovers(_standby, hit)) target = _standby;   // built: ready to dig
             Color col;
-            float shown = brushRadius;
+            float shown = _r;
             // Where the stroke will really go: a held dig press stays on its surface (VoxelPatchDigPress), so the preview follows it.
             Vector3 surf = hit, sn = n;
             if (!add && _press.active && _pressSite == target && _rig != null && _rig.ViewCamera != null)
             {
                 var ct = _rig.ViewCamera.transform;
-                if (_press.Peek(new Ray(ct.position, ct.forward), true, hit, n, brushRadius, reach + 2.5f * brushRadius, out var ps, out var pn, out _)) { surf = ps; sn = pn; }
+                if (_press.Peek(new Ray(ct.position, ct.forward), true, hit, n, _r, reach + 2.5f * _r, out var ps, out var pn, out _)) { surf = ps; sn = pn; }
             }
-            Vector3 c = add && !_add.Active ? surf - sn * (brushRadius * VoxelPatch.AddSinkFraction) : add ? where : VoxelPatchDigAim.Centre(surf, sn, brushRadius);
+            Vector3 c = add && !_add.Active ? surf - sn * (_r * VoxelPatch.AddSinkFraction) : add ? where : VoxelPatchDigAim.Centre(surf, sn, _r);
             if (target == null)
             {
                 // No pit here yet: the first stroke prepares one (or the cap refuses it).
@@ -1915,7 +1952,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             else
             {
-                var e = new VoxelEdit { center = target.root.InverseTransformPoint(c), radius = brushRadius, intensity = 1f, action = add ? ActionType.Add : ActionType.Dig, brush = BrushType.Sphere };
+                var e = new VoxelEdit { center = target.root.InverseTransformPoint(c), radius = _r, intensity = 1f, action = add ? ActionType.Add : ActionType.Dig, brush = BrushType.Sphere };
                 var res = target.patch.Guard(ref e);
                 AimResult = res; AimRadius = e.radius;
                 if (res == EditResult.Clipped) shown = e.radius;
@@ -1992,7 +2029,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
-                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
+                _sb.Append("Tool: ").Append(_tool.label).Append(_tool.Digs ? $" (hardness rating {_tool.rating:0.#}, power {_tool.power:P0}, head max {(_tool.maxRadius > 99f ? "any" : _tool.maxRadius.ToString("0.0"))} m)" : " (does not dig)").Append('\n');
+                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (with a dig tool held it digs with that tool, LMB only; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
                 if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");

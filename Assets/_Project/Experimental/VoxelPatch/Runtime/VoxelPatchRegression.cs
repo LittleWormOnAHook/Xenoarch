@@ -62,6 +62,135 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return p.Raycast(new Ray(o, Vector3.down), top + 5f, out var h) ? p.Root.InverseTransformPoint(h.point).y : float.NaN;
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // 17. Phase 3 hardness (10 Dec 2026): a per-voxel cap on how much one stroke removes, keyed by the voxel's class hardness and the tool's
+        //     rating (not a strength multiplier). (a) tool ladder and cap maths; (b) regolith volumes with a rated tool = the plain job (+-5 %), basalt with
+        //     the shovel <= 25 % of regolith, the burster (rating 4) cuts basalt like regolith; (c) a stroke on a soft-over-basalt boundary removes the soft
+        //     voxels and leaves the basalt face (voxels per class); (d) ground added over a dug hole becomes class 0 (spoil), old solid voxels keep their class.
+        // ---------------------------------------------------------------------------------------------------------------
+        static int[] SolidByClass(VoxelPatch p, Vector3 c, float r)
+        {
+            var n = new int[VoxelPatchGeology.ClassCount];
+            float vs = p.Config.voxelSize;
+            for (int x = Mathf.FloorToInt((c.x - r) / vs); x <= Mathf.CeilToInt((c.x + r) / vs); x++)
+            for (int y = Mathf.FloorToInt((c.y - r) / vs); y <= Mathf.CeilToInt((c.y + r) / vs); y++)
+            for (int z = Mathf.FloorToInt((c.z - r) / vs); z <= Mathf.CeilToInt((c.z + r) / vs); z++)
+            {
+                if ((new Vector3(x * vs, y * vs, z * vs) - c).sqrMagnitude > r * r) continue;
+                var v = new int3(x, y, z);
+                float val = p.VoxelValueAt(v);
+                if (float.IsNaN(val) || val >= 0f) continue;
+                int k = p.ClassAtVoxel(v);
+                if (k >= 0 && k < n.Length) n[k]++;
+            }
+            return n;
+        }
+        static int Sum(int[] a) { int s = 0; foreach (int v in a) s += v; return s; }
+
+        /// <summary>Removed volume (m3) of <paramref name="strokes"/> full-strength r 1 m strokes at the ground of a flat patch whose solid voxels all have class <paramref name="forceClass"/>.</summary>
+        float ClassHold(int forceClass, float rating, int strokes = 4)
+        {
+            var cfg = Flat(); cfg.forceGeologyClass = forceClass;
+            var p = Generate(Make, cfg);
+            var c = new Vector3(16f, cfg.baseHeight - 0.35f, 16f);
+            int s0 = Sum(SolidByClass(p, c, 2.5f));
+            for (int i = 0; i < strokes; i++) { p.Dig(c, 1f, VoxelPatchDigAim.FullDigIntensity, BrushType.Sphere, rating); Pump(p); }
+            int s1 = Sum(SolidByClass(p, c, 2.5f));
+            float vv = cfg.voxelSize * cfg.voxelSize * cfg.voxelSize;
+            Release(p);
+            return (s0 - s1) * vv;
+        }
+
+        void Hardness()
+        {
+            // (a) maths
+            float full = VoxelToolProfile.PowerFor(2f, 2f), burst = VoxelToolProfile.PowerFor(3.5f, 2f), fine = VoxelToolProfile.PowerFor(0.15f, 2f), brush = VoxelToolProfile.PowerFor(0.035f, 2f);
+            Check(full == 1f && burst == 1f && fine < full && brush < fine && brush > 0.05f, $"hardness: tool power ladder shovel {F(full)}, burster {F(burst)}, fine focus {F(fine)}, brush {F(brush)}");
+            Check(VoxelPatchHardness.Resist(1f, 2f) == 1f && VoxelPatchHardness.Resist(3f, 4f) == 1f && VoxelPatchHardness.Resist(3f, 0f) == 1f
+                  && VoxelPatchHardness.Resist(3f, 2f) <= 0.15f && VoxelPatchHardness.Resist(3f, 1f) < VoxelPatchHardness.Resist(3f, 2f),
+                  $"hardness: cap share 1 when the rating reaches the hardness or is 0; basalt {VoxelPatchHardness.Resist(3f, 2f):0.000} for rating 2, {VoxelPatchHardness.Resist(3f, 1f):0.000} for rating 1");
+
+            // (b) volumes on forced classes: regolith (1), basalt (3)
+            float regPlain = ClassHold(1, 0f), regShovel = ClassHold(1, 2f), regBrush = ClassHold(1, 1f), basShovel = ClassHold(3, 2f), basBrush = ClassHold(3, 1f), basBurst = ClassHold(3, 4f), basPlain = ClassHold(3, 0f);
+            Info($"hardness: 4 full strokes at r 1 m (m3): regolith plain {F(regPlain)}, shovel {F(regShovel)}, brush rating {F(regBrush)}; basalt plain {F(basPlain)}, shovel {F(basShovel)}, brush rating {F(basBrush)}, burster {F(basBurst)}");
+            Check(regPlain > 1f && Mathf.Abs(regShovel - regPlain) <= 0.05f * regPlain && Mathf.Abs(regBrush - regPlain) <= 0.05f * regPlain, $"hardness: regolith with a rated tool equals the plain job within 5 % ({F(regShovel)} / {F(regBrush)} vs {F(regPlain)} m3)");
+            Check(basShovel <= 0.25f * regShovel, $"hardness: basalt with the excavator (rating 2) is {F(basShovel)} m3, at most 25 % of regolith {F(regShovel)}");
+            Check(basBrush <= basShovel + 1e-4f && basBurst >= 2f * basShovel && Mathf.Abs(basBurst - regPlain) <= 0.05f * regPlain, $"hardness: basalt burster {F(basBurst)} m3 (like regolith {F(regPlain)}), at least 2x the excavator {F(basShovel)}; weaker rating {F(basBrush)}");
+
+            // (c) mixed stroke on a soft-over-basalt boundary (real geology): pick a column whose basalt top is 1.4-3 m deep and at least 1 m thick
+            var origin = new double3(1234567.5, 987654.25, -2345678.75);
+            var cm = Flat(); cm.planetOrigin = origin;
+            var gp = new VoxelPatchGeology.Params { seed = cm.geologySeed, origin = origin };
+            float bx = -1f, bz = -1f, bTop = 0f;
+            for (int ix = 8; ix <= 24 && bx < 0f; ix++)
+                for (int iz = 8; iz <= 24 && bx < 0f; iz++)
+                {
+                    var col = VoxelPatchGeology.EvalColumn(gp, origin.x + ix, origin.z + iz);
+                    if (col.basaltTop >= 1.4f && col.basaltTop <= 3f && col.basaltBottom - col.basaltTop >= 1f) { bx = ix; bz = iz; bTop = col.basaltTop; }
+                }
+            if (bx < 0f) { Check(false, "hardness: found no column with basalt 1.4-3 m deep for the boundary test"); }
+            else
+            {
+                var centre = new Vector3(bx, cm.baseHeight - bTop, bz);
+                int[] b0 = null, a0 = null, a4 = null, aPlain = null;
+                for (int mode = 0; mode < 3; mode++)
+                {
+                    float rating = mode == 0 ? 2f : mode == 1 ? 4f : 0f;
+                    var p = Generate(Make, cm);
+                    var before = SolidByClass(p, centre, 1f);
+                    for (int i = 0; i < 4; i++) { p.Dig(centre, 1f, VoxelPatchDigAim.FullDigIntensity, BrushType.Sphere, rating); Pump(p); }
+                    var after = SolidByClass(p, centre, 1f);
+                    Release(p);
+                    if (mode == 0) { b0 = before; a0 = after; } else if (mode == 1) a4 = after; else aPlain = after;
+                }
+                int soft0 = b0[1] + b0[2] + b0[4], softA = a0[1] + a0[2] + a0[4];
+                Info($"hardness: boundary stroke at depth {F(bTop)} m, voxels in the 1 m sphere before -> excavator -> burster -> plain: regolith {b0[1]} -> {a0[1]} -> {a4[1]} -> {aPlain[1]}, sediment {b0[2]} -> {a0[2]} -> {a4[2]} -> {aPlain[2]}, basalt {b0[3]} -> {a0[3]} -> {a4[3]} -> {aPlain[3]}");
+                Check(b0[3] >= 40 && soft0 >= 40, $"hardness: the boundary sphere holds soft ({soft0}) and basalt ({b0[3]}) voxels");
+                Check(softA <= 0.5f * soft0 && a0[3] >= 0.9f * b0[3], $"hardness: excavator on the boundary removes the soft voxels ({soft0} -> {softA}) and leaves the basalt face ({b0[3]} -> {a0[3]})");
+                Check(a4[3] <= 0.6f * b0[3] && aPlain[3] <= 0.6f * b0[3], $"hardness: the burster (rating 4) and the unrated stroke do cut the basalt ({b0[3]} -> {a4[3]} / {aPlain[3]})");
+            }
+
+            // (d) added ground over a dug hole is spoil; ground that was already solid keeps its class
+            var ca = Flat(); ca.planetOrigin = origin;
+            var pa = Generate(Make, ca);
+            var hole = new Vector3(16f, ca.baseHeight - 0.5f, 16f);
+            pa.Dig(hole, 1.5f, 3f); Pump(pa);
+            float vsz = ca.voxelSize; var air = new List<int3>(); var solid = new List<(int3, int)>();
+            for (int x = Mathf.FloorToInt((16f - 2f) / vsz); x <= Mathf.CeilToInt((16f + 2f) / vsz); x++)
+            for (int y = Mathf.FloorToInt((ca.baseHeight - 3f) / vsz); y <= Mathf.CeilToInt(ca.baseHeight / vsz); y++)
+            for (int z = Mathf.FloorToInt((16f - 2f) / vsz); z <= Mathf.CeilToInt((16f + 2f) / vsz); z++)
+            {
+                var v = new int3(x, y, z); float val = pa.VoxelValueAt(v);
+                if (float.IsNaN(val)) continue;
+                if (val > 0f && y * vsz < ca.baseHeight - 0.2f) air.Add(v); else if (val < 0f) solid.Add((v, pa.ClassAtVoxel(v)));
+            }
+            pa.Add(hole, 1.5f, 1f); Pump(pa);
+            int filled = 0, spoil = 0, kept = 0, keptOk = 0;
+            foreach (var v in air) if (pa.VoxelValueAt(v) < 0f) { filled++; if (pa.ClassAtVoxel(v) == VoxelPatchGeology.Spoil) spoil++; }
+            foreach (var (v, k) in solid) if (pa.VoxelValueAt(v) < 0f) { kept++; if (pa.ClassAtVoxel(v) == k) keptOk++; }
+            Release(pa);
+            Check(filled >= 50 && spoil == filled, $"hardness: ground added over a dug hole is class 0 spoil ({spoil} of {filled} new solid voxels)");
+            Check(kept > 1000 && keptOk == kept, $"hardness: voxels solid before the add keep their class ({keptOk} of {kept})");
+
+            // (e) the hardness step walks only the stroke's x-slab: with a rating that no class exceeds (99) a stroke sequence must leave exactly what Digger's own job leaves
+            var hashes = new ulong[2];
+            for (int mode = 0; mode < 2; mode++)
+            {
+                var pe = Generate(Make, new VoxelPatchConfig { planetOrigin = origin });
+                uint s = 12345u;
+                Func<float> next = () => { s = s * 1664525u + 1013904223u; return ((s >> 8) & 0xFFFF) / 65535f; };
+                for (int i = 0; i < 30; i++)
+                {
+                    pe.Dig(new Vector3(3f + 26f * next(), 3f + 8f * next(), 3f + 26f * next()), 0.4f + 2.4f * next(), 0.3f + 2.7f * next(), BrushType.Sphere, mode == 0 ? 0f : 99f);
+                    if (i % 3 == 2) Pump(pe);
+                }
+                Pump(pe);
+                hashes[mode] = pe.ComputeVoxelHash();
+                Release(pe);
+            }
+            Check(hashes[0] == hashes[1], $"hardness: 30 random dig strokes through the hardness step (uncapped) leave the same voxels as Digger's plain job ({hashes[0]:X16} vs {hashes[1]:X16})");
+        }
+
         public void RunAll()
         {
             ShaftToBottom();
@@ -81,13 +210,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             SizeStrengthIndependent();
             HoldRepeat();
             Geology();
+            Hardness();
         }
 
         // ---------------------------------------------------------------------------------------------------------------
         // 16. Procedural geology (Phase 2, 10 Dec 2026). Class ids in Digger's texture bits, a pure function of planet-space position.
         //     (a) class hash identical across rebuild and across a fresh patch ("reload"); (b) the same planet position gets the same class
         //     from two patches with different origins (stand-in for the tile seam); (c) the surface class and the basalt depth vary across
-        //     positions, basalt is 0.75-1.25 m thick and tilted (mean about 6 deg, steepest segments 10-17); (d) dig strokes never change a class; (e) dug-wall vertices carry
+        //     positions, basalt is 0.75-1.25 m thick and tilted (Phase 3 retune: mean about 8 deg along x, steepest 2 m segments about 20); (d) dig strokes never change a class; (e) dug-wall vertices carry
         //     the class one-hot in the mesh (what the strata shader reads).
         // ---------------------------------------------------------------------------------------------------------------
         void Geology()
@@ -183,7 +313,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             Check(tMax - tMin > 2f && tMin > 0.5f, $"geology: basalt top depth varies {F(tMin)} to {F(tMax)} m across the square");
             Check(thMin >= 0.7499f && thMax <= 1.2501f, $"geology: basalt thickness {F(thMin)}-{F(thMax)} m (0.75-1.25)");
             float meanSlope = (float)(slopeSum / slopeN);
-            Check(meanSlope > 3f && meanSlope < 12f, $"geology: basalt tilt along x averages {F(meanSlope)} deg (max {F(slopeMax)}), mean about 6, steepest segments 10-17");
+            Check(meanSlope > 7f && meanSlope < 9f && slopeMax < 22f, $"geology: basalt tilt along x averages {F(meanSlope)} deg (max {F(slopeMax)}), mean about 8, steepest 2 m segments under 22");
 
             // (d) + (e) dig strokes keep every class; dug-wall vertices carry the class
             var cd = Flat(); cd.planetOrigin = origin;

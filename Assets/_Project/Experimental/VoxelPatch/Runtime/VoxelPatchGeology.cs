@@ -15,9 +15,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
     /// Strata, by depth below the seeded surface height (metres):
     ///   Regolith  0 .. 0.6 (noise thickness, can thin to 0)     hardness 1
     ///   Sediment  below, and again under the basalt              hardness 2
-    ///   Basalt    one unit ~0.75-1.25 m thick, top ~0.8-7.6 m deep, tilted (steepest ~11 deg, mean ~7), domain-warped   hardness 3
+    ///   Basalt    one unit ~0.75-1.25 m thick, top ~0.8-7.6 m deep, tilted (steepest 2 m segments ~20 deg, mean ~8), domain-warped   hardness 3
     ///   Iron ore  small ellipsoid pockets on a hashed 6 m lattice, replacing sediment only                    hardness 3 (deposit class)
-    /// Hardness is stored data only in Phase 2 (HardnessOf); dig removal is unchanged until Phase 3.
+    /// Hardness (HardnessOf) is read by Phase 3: a per-voxel cap on how much one stroke removes (see VoxelPatchHardness / HardnessDigJob).
     /// Planet space = patch-local metres + <see cref="Params.origin"/> (double). All noise is lattice-hashed with the lattice cell taken
     /// in double, so it stays exact at moon-scale coordinates. Phase 1 will give every tile one shared frame.
     /// </summary>
@@ -30,6 +30,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         {
             public uint seed;
             public double3 origin;   // planet-space position of the patch-local origin
+            public int forceClass;   // tests only: every solid voxel gets this class (0 = the real geology)
         }
 
         /// <summary>Depth intervals of one (x, z) column. Pure function of planet x, z.</summary>
@@ -88,10 +89,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             // Regolith: 0..0.6 m, thin-to-nothing in places (two octaves).
             float n = 0.7f * Noise2(x, z, 1.0 / 7.0, s + 1u) + 0.3f * Noise2(x, z, 1.0 / 2.6, s + 11u);
             float reg = 0.6f * math.saturate(0.5f + 1.6f * n);
-            // Basalt unit: a sheet tilted along a fixed azimuth (swing 3 m over a 100 m wavelength: steepest 10.7 deg, mean about 7), domain-warped.
+            // Basalt unit: a sheet tilted along a fixed azimuth (swing 3 m over a 72 m wavelength (Phase 3 retune, was 100 m): steepest 2 m segments about 20 deg, mean about 8 along x), domain-warped.
             double wx = 4.0 * Noise2(x, z, 1.0 / 23.0, s + 2u), wz = 4.0 * Noise2(x, z, 1.0 / 23.0, s + 3u);
             double u = 0.819152 * (x + wx) + 0.573576 * (z + wz);   // azimuth 35 deg
-            double ph = u / 100.0; ph -= math.floor(ph);
+            double ph = u / 72.0; ph -= math.floor(ph);
             float top = 4.2f + 3.0f * math.sin((float)(ph * 6.283185307179586)) + 0.4f * Noise2(x, z, 1.0 / 11.0, s + 4u);
             float thick = 0.75f + 0.5f * math.saturate(0.5f + 0.5f * Noise2(x, z, 1.0 / 9.0, s + 5u));
             Column c;
@@ -193,6 +194,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         if (math.dot(d, d) < 1f) cls = VoxelPatchGeology.IronOre;
                     }
                 }
+                if (Geo.forceClass > 0 && cls != VoxelPatchGeology.Spoil) cls = Geo.forceClass;
                 var v = Voxels[index];
                 v.FirstTextureIndex = (uint)cls;
                 Voxels[index] = v;

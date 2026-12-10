@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Digger.Modules.Core.Sources;
 using UnityEditor;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -21,16 +22,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
         public const int HoldStrokes = 15;
 
         public struct Case { public float slant, angleDeg; public string label; }
-        public struct Result { public float single, held, singleDepth, heldDepth, heldAlong, heldAcross; public int heldApplied, missed, saturated; public string trace; }
+        public struct Result { public float single, held, heldSmooth, singleDepth, heldDepth, heldAlong, heldAcross; public int heldApplied, missed, saturated; public string trace; }
 
-        public static VoxelPatch Make(out GameObject go)
+        public static VoxelPatch Make(out GameObject go, int forceGeologyClass = 0)
         {
             go = EditorUtility.CreateGameObjectWithHideFlags("[VoxelPatchDigSizeBench]", HideFlags.HideAndDontSave);
             go.transform.position = new Vector3(-9000f, -3000f, 9000f);
             var cfg = new VoxelPatchConfig
             {
                 voxelSize = Voxel, sizeMeters = new Vector3(Size, Height, Size), chunkCells = 32, meshBuffers = 2, maxChunksPerBatch = 8,
-                baseHeight = Ground, solidFloorMeters = 1.5f, edgeWallMeters = 3f, largeAmplitude = 0f, smallAmplitude = 0f
+                baseHeight = Ground, solidFloorMeters = 1.5f, edgeWallMeters = 3f, largeAmplitude = 0f, smallAmplitude = 0f, forceGeologyClass = forceGeologyClass
             };
             var p = new VoxelPatch(cfg, go.transform, null, withRenderers: false, objectFlags: HideFlags.HideAndDontSave,
                 createObject: nm => EditorUtility.CreateGameObjectWithHideFlags(nm, HideFlags.HideAndDontSave));
@@ -42,6 +43,23 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (!p.Idle && sw.Elapsed.TotalSeconds < 60) { p.Tick(); System.Threading.Thread.Sleep(1); }
             Physics.SyncTransforms();
+        }
+
+        /// <summary>Like <see cref="Solid"/> but each voxel counts its inside fraction (SDF value -V..V mapped to 1..0), so a partly dug voxel counts partly: a smooth volume for the hardness bench.</summary>
+        public static float SolidSmooth(VoxelPatch p, float cx, float cz, float h)
+        {
+            float n = 0f, vs = p.Config.voxelSize;
+            int ny = Mathf.RoundToInt(p.Config.sizeMeters.y / vs);
+            int x0 = Mathf.FloorToInt((cx - h) / vs), x1 = Mathf.CeilToInt((cx + h) / vs);
+            int z0 = Mathf.FloorToInt((cz - h) / vs), z1 = Mathf.CeilToInt((cz + h) / vs);
+            for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            for (int y = 0; y <= ny; y++)
+            {
+                float v = p.VoxelValueAt(new Unity.Mathematics.int3(x, y, z));
+                if (!float.IsNaN(v)) n += Mathf.Clamp01(0.5f - v / (2f * vs));
+            }
+            return n;
         }
 
         /// <summary>Solid voxels in a box (patch-local metres) around (cx, cz), half-size h, whole height.</summary>
@@ -64,7 +82,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
         /// Runs one case: fresh flat ground, eye at slant distance / angle from the target (view along +x), one stroke, then the
         /// rest of a 1 s hold. press = false: the old stroke (every stroke at the new ray hit); true: <see cref="VoxelPatchDigPress"/>.
         /// </summary>
-        public static Result Run(VoxelPatch p, Case c, float radius, bool press, float intensity, int strokes = HoldStrokes, bool uncapped = false, float strength01 = 1f)
+        public static Result Run(VoxelPatch p, Case c, float radius, bool press, float intensity, int strokes = HoldStrokes, bool uncapped = false, float strength01 = 1f, float rating = 0f, int repeatCap = 0)
         {
             var res = new Result();
             p.BeginGenerate(); Pump(p);
@@ -77,6 +95,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
             var ray = new Ray(we, dir);
             float box = radius * 2f + 5f, vv = Voxel * Voxel * Voxel;
             int s0 = Solid(p, cx, cz, box);
+            float sm0 = SolidSmooth(p, cx, cz, box);
             var pr = new VoxelPatchDigPress();
             for (int i = 0; i < strokes; i++)
             {
@@ -85,7 +104,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 Vector3 w;
                 if (press)
                 {
-                    pr.maxRepeats = uncapped ? int.MaxValue : VoxelPatchDigAim.MaxRepeatsAtSpot;
+                    pr.maxRepeats = uncapped ? int.MaxValue : repeatCap > 0 ? repeatCap : VoxelPatchDigAim.MaxRepeatsAtSpot;
                     if (!pr.Resolve(ray, hitOk, hitOk ? hit.point : Vector3.zero, hitOk ? hit.normal : Vector3.up, radius, Reach + 2.5f * radius, out var at, out var nn, out bool plane))
                     { if (pr.Saturated) res.saturated++; else res.missed++; res.trace += $"  s{i}: {(pr.Saturated ? "skipped, sphere already dug" : "nothing to dig")} (hit {hitOk})\n"; continue; }
                     w = VoxelPatchDigAim.Centre(at, nn, radius);
@@ -102,7 +121,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                     w = OldCentre(hit.point, hit.normal, dir, radius);
                 }
                 var wl = root.InverseTransformPoint(w);
-                bool ok = p.Dig(wl, radius, intensity);
+                bool ok = p.Dig(wl, radius, intensity, BrushType.Sphere, rating);
                 if (ok) res.heldApplied++;
                 res.trace += $"  s{i}: hit {(hitOk ? hit.distance.ToString("0.00") + " m local " + F3(root.InverseTransformPoint(hit.point)) : "none")} centre {F3(wl)} -> {(ok ? "queued" : "refused")} {p.LastEditResult}\n";
                 Pump(p);
@@ -113,6 +132,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 }
             }
             res.held = (s0 - Solid(p, cx, cz, box)) * vv;
+            res.heldSmooth = (sm0 - SolidSmooth(p, cx, cz, box)) * vv;
             res.heldDepth = Ground - MinGround(p, cx, cz, box, out res.heldAlong, out res.heldAcross);
             return res;
         }
