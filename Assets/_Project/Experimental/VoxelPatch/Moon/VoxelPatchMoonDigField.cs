@@ -116,6 +116,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Seed anyway after this long (with a warning).")]
         public float lodSettleMaxWaitSeconds = 6f;
 
+        [Header("Geology (Phase 2, 10 Dec 2026)")]
+        [Tooltip("Stored geology class per voxel (regolith, sediment, basalt, iron ore). Data only; digging is unchanged. Takes effect for pits created after the change.")]
+        public bool geology = true;
+        [Tooltip("Debug view: draw the pit ground in strata colours (grey spoil, tan regolith, brown sediment, dark-blue basalt, orange iron ore). F10 toggles it in Play.")]
+        public bool strataView = false;
+        Material _strataMat; bool _strataApplied;
         [Header("Pit shader warm-up (cyan wash fix, 9 Dec 2026)")]
         [Tooltip("From load, draw the pit material once per frame on a tiny hidden quad in front of the camera (scene lighting) until its shader has compiled, and keep pits hidden (moon intact) until then. The Editor draws a flat cyan, unclipped placeholder while a shader variant compiles asynchronously.")]
         public bool warmPitShader = true;
@@ -374,12 +380,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
             var kb = Keyboard.current; var mouse = Mouse.current;
+            ApplyStrataView();
 
             bool ui = UIState.BlocksGameplay;
             if (!ui && kb != null)
             {
                 if (kb.leftBracketKey.wasPressedThisFrame) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
                 if (kb.rightBracketKey.wasPressedThisFrame) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
+                if (kb.f10Key.wasPressedThisFrame) strataView = !strataView;
             }
             if (!ui && mouse != null)
             {
@@ -1161,6 +1169,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return true;
         }
 
+        // Strata debug view (Phase 2): swaps every pit's chunk material for the strata shader while strataView is on, and back off again.
+        void ApplyStrataView()
+        {
+            if (strataView == _strataApplied) return;
+            Material m = null;
+            if (strataView)
+            {
+                if (_strataMat == null)
+                {
+                    var sh = Shader.Find("Xenoarch/Experimental/VoxelPatch Strata");
+                    if (sh == null) { Debug.LogWarning("[VoxelPatch DigField] strata shader not found"); strataView = false; return; }
+                    _strataMat = new Material(sh) { name = "VoxelPatch Strata (runtime)", hideFlags = HideFlags.DontSave };
+                }
+                m = _strataMat;
+            }
+            else m = site.GroundMaterialInstance != null ? site.GroundMaterialInstance : site.groundMaterial;
+            for (int i = 0; i < _sites.Count; i++) if (_sites[i].patch != null) _sites[i].patch.SetMaterial(m);
+            _strataApplied = strataView;
+        }
         void TickPitWarm()
         {
             if (_pitShaderReady) return;
@@ -1311,8 +1338,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 meshBuffers = meshBuffersPerSite, maxChunksPerBatch = 8, baseHeight = surfaceAboveBottomMeters,
                 solidFloorMeters = solidFloorMeters, edgeWallMeters = RingMeters
             };
+            cfg.geology = geology;
+            // Planet-space origin of the patch (moon-local metres, double): world offset from the moon centre, un-rotated by the moon.
+            { var o = Quaternion.Inverse(lt.rotation) * (rootGo.transform.position - moonC); cfg.planetOrigin = new Unity.Mathematics.double3(o.x, o.y, o.z); }
             var mat = site.GroundMaterialInstance != null ? site.GroundMaterialInstance : site.groundMaterial;
             s2.patch = new VoxelPatch(cfg, s2.root, mat, withRenderers: true, objectFlags: HideFlags.DontSave);
+            _strataApplied = false;   // re-apply the strata view to the new pit
             s2.patch.RenderOnlyEditedChunks = true;   // before anything can render: preparation stays invisible
             s2.patch.ReleaseBackMeshes = true;
             s2.patch.EnableAlteredColumnTracking();

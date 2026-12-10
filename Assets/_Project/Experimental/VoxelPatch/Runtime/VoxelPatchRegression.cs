@@ -79,9 +79,162 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             ToolStrength();
             AddMatchesDig();
             HoldRepeat();
+            Geology();
         }
 
         // ---------------------------------------------------------------------------------------------------------------
+        // 16. Procedural geology (Phase 2, 10 Dec 2026). Class ids in Digger's texture bits, a pure function of planet-space position.
+        //     (a) class hash identical across rebuild and across a fresh patch ("reload"); (b) the same planet position gets the same class
+        //     from two patches with different origins (stand-in for the tile seam); (c) the surface class and the basalt depth vary across
+        //     positions, basalt is 0.75-1.25 m thick and tilted (mean about 6 deg, steepest segments 10-17); (d) dig strokes never change a class; (e) dug-wall vertices carry
+        //     the class one-hot in the mesh (what the strata shader reads).
+        // ---------------------------------------------------------------------------------------------------------------
+        void Geology()
+        {
+            var origin = new double3(1234567.5, 987654.25, -2345678.75);   // moon-scale coordinates, multiples of 0.25 m
+            var gp = new VoxelPatchGeology.Params { seed = VoxelPatchGeology.DefaultSeed, origin = origin };
+
+            // (a) rebuild + reload determinism, with the real (noisy) stand-in ground
+            var cfg = new VoxelPatchConfig { planetOrigin = origin };
+            var p = Generate(Make, cfg);
+            ulong h1 = p.ComputeClassHash();
+            var counts = new int[VoxelPatchGeology.ClassCount];
+            var cc = cfg.CellCount;
+            for (int x = 0; x <= cc.x; x++)
+                for (int y = 0; y <= cc.y; y++)
+                    for (int z = 0; z <= cc.z; z++)
+                    {
+                        int k = p.ClassAtVoxel(new int3(x, y, z));
+                        if (k >= 0 && k < counts.Length) counts[k]++;
+                    }
+            p.BeginGenerate(); Pump(p);
+            ulong h2 = p.ComputeClassHash();
+            Release(p);
+            p = Generate(Make, new VoxelPatchConfig { planetOrigin = origin });
+            ulong h3 = p.ComputeClassHash();
+            Release(p);
+            Check(h1 == h2 && h2 == h3, $"geology: class hash identical across rebuild and a fresh patch ({h1:X16}, {h2:X16}, {h3:X16})");
+            Info($"geology classes in one 32 m patch (voxels): spoil {counts[0]}, regolith {counts[1]}, sediment {counts[2]}, basalt {counts[3]}, iron ore {counts[4]}");
+            Check(counts[0] > 0 && counts[1] > 0 && counts[2] > 0 && counts[3] > 0 && counts[4] > 0, "geology: every class (spoil, regolith, sediment, basalt, iron ore) occurs in a patch");
+            Check(VoxelPatchGeology.HardnessOf(1) == 1 && VoxelPatchGeology.HardnessOf(2) == 2 && VoxelPatchGeology.HardnessOf(3) == 3, "geology: stored hardness regolith 1, sediment 2, basalt 3");
+
+            // (b) same planet position from two patch origins: B's origin is A's + (8, 0, 4) m. Flat ground first (exact), then the noisy ground
+            //     with B's height noise shifted by the same 8 / 4 m.
+            for (int mode = 0; mode < 2; mode++)
+            {
+                var ca = mode == 0 ? Flat() : new VoxelPatchConfig();
+                var cb = mode == 0 ? Flat() : new VoxelPatchConfig();
+                ca.planetOrigin = origin; cb.planetOrigin = origin + new double3(8.0, 0.0, 4.0);
+                if (mode == 1) cb.noiseOffset = ca.noiseOffset + new float2(8f, 4f);
+                var pa = Generate(Make, ca); var pb = Generate(Make, cb);
+                int compared = 0, bad = 0, firstBadClassA = -1, firstBadClassB = -1;
+                for (int x = 32; x <= cc.x; x++)
+                    for (int y = 0; y <= cc.y; y++)
+                        for (int z = 16; z <= cc.z; z++)
+                        {
+                            int ka = pa.ClassAtVoxel(new int3(x, y, z)), kb = pb.ClassAtVoxel(new int3(x - 32, y, z - 16));
+                            if (ka < 0 || kb < 0) continue;
+                            compared++;
+                            if (ka != kb) { if (bad == 0) { firstBadClassA = ka; firstBadClassB = kb; } bad++; }
+                        }
+                Release(pa); Release(pb);
+                Check(compared > 100000 && bad == 0, $"geology: same planet position, two patch origins ({(mode == 0 ? "flat" : "noisy")} ground): {bad} of {compared} voxels differ" +
+                      (bad > 0 ? $" (first: {firstBadClassA} vs {firstBadClassB})" : ""));
+            }
+
+            // (b0) the batch job and the pure function agree: every 2nd column, every voxel height, flat ground (surface at planet y origin.y + baseHeight)
+            {
+                var cf = Flat(); cf.planetOrigin = origin;
+                var pf = Generate(Make, cf);
+                int cmp = 0, diff = 0; float vs0 = cf.voxelSize;
+                for (int x = 0; x <= cc.x; x += 2)
+                    for (int z = 0; z <= cc.z; z += 2)
+                        for (int y = 0; y <= cc.y; y++)
+                        {
+                            int kj = pf.ClassAtVoxel(new int3(x, y, z));
+                            int kp = VoxelPatchGeology.ClassAt(gp, origin.x + x * vs0, origin.y + y * vs0, origin.z + z * vs0, origin.y + cf.baseHeight);
+                            cmp++; if (kj != kp) diff++;
+                        }
+                Release(pf);
+                Check(diff == 0, $"geology: the batch job equals the pure function at {cmp} voxels ({diff} differ)");
+            }
+            // (c) variation, thickness and tilt of the pure function over a 200 m square, 2 m spacing
+            int nReg = 0, nSed = 0, n = 0; float tMin = float.MaxValue, tMax = float.MinValue, thMin = float.MaxValue, thMax = float.MinValue;
+            double slopeSum = 0; int slopeN = 0; float slopeMax = 0f;
+            for (int i = 0; i < 100; i++)
+                for (int j = 0; j < 100; j++)
+                {
+                    double x = origin.x + i * 2.0, z = origin.z + j * 2.0;
+                    var col = VoxelPatchGeology.EvalColumn(gp, x, z);
+                    int sc = VoxelPatchGeology.Classify(gp, col, 0.05f, x, origin.y, z);
+                    if (sc == VoxelPatchGeology.Regolith) nReg++; else if (sc == VoxelPatchGeology.Sediment) nSed++;
+                    n++;
+                    tMin = Mathf.Min(tMin, col.basaltTop); tMax = Mathf.Max(tMax, col.basaltTop);
+                    float th = col.basaltBottom - col.basaltTop; thMin = Mathf.Min(thMin, th); thMax = Mathf.Max(thMax, th);
+                    if (i + 1 < 100)
+                    {
+                        var c2 = VoxelPatchGeology.EvalColumn(gp, x + 2.0, z);
+                        float sl = Mathf.Abs(Mathf.Atan((c2.basaltTop - col.basaltTop) / 2f) * Mathf.Rad2Deg);
+                        slopeSum += sl; slopeN++; slopeMax = Mathf.Max(slopeMax, sl);
+                    }
+                }
+            Check(nReg > n / 10 && nSed > n / 10, $"geology: surface class varies across positions (regolith {nReg}, sediment {nSed} of {n} columns at 5 cm depth)");
+            Check(tMax - tMin > 2f && tMin > 0.5f, $"geology: basalt top depth varies {F(tMin)} to {F(tMax)} m across the square");
+            Check(thMin >= 0.7499f && thMax <= 1.2501f, $"geology: basalt thickness {F(thMin)}-{F(thMax)} m (0.75-1.25)");
+            float meanSlope = (float)(slopeSum / slopeN);
+            Check(meanSlope > 3f && meanSlope < 12f, $"geology: basalt tilt along x averages {F(meanSlope)} deg (max {F(slopeMax)}), mean about 6, steepest segments 10-17");
+
+            // (d) + (e) dig strokes keep every class; dug-wall vertices carry the class
+            var cd = Flat(); cd.planetOrigin = origin;
+            var pd = Generate(MakeRendered ?? Make, cd);
+            ulong before = pd.ComputeClassHash();
+            for (int k = 0; k < 10; k++) pd.Dig(new Vector3(16f, 9.5f - 0.75f * k, 16f), 1.5f, 1f);
+            Pump(pd);
+            ulong after = pd.ComputeClassHash();
+            Check(before == after, $"geology: ten dig strokes leave the class hash unchanged ({before:X16} -> {after:X16})");
+            if (MakeRendered != null)
+            {
+                var lo = new List<Vector4>(); var hi = new List<Vector4>(); var vs = new List<Vector3>();
+                int wall = 0, good = 0, none = 0; var hist = new int[8];
+                foreach (var mf in pd.Root.GetComponentsInChildren<MeshFilter>())
+                {
+                    var m = mf.sharedMesh; if (m == null || m.vertexCount == 0) continue;
+                    m.GetVertices(vs); m.GetUVs(2, lo); m.GetUVs(3, hi);
+                    if (lo.Count != vs.Count || hi.Count != vs.Count) continue;
+                    for (int v = 0; v < vs.Count; v++)
+                    {
+                        var lp = pd.Root.InverseTransformPoint(mf.transform.TransformPoint(vs[v]));
+                        if (lp.y > 9.6f || lp.y < 3.2f || Mathf.Abs(lp.x - 16f) > 1.2f || Mathf.Abs(lp.z - 16f) > 1.2f) continue;
+                        wall++;
+                        float[] w = { lo[v].x, lo[v].y, lo[v].z, lo[v].w, hi[v].x, hi[v].y, hi[v].z, hi[v].w };
+                        float sum = 0f; int arg = 0; for (int c = 0; c < 8; c++) { sum += w[c]; if (w[c] > w[arg]) arg = c; }
+                        if (sum > 0.99f && sum < 1.01f) { good++; hist[arg]++; } else if (sum < 0.5f) none++;
+                    }
+                }
+                int distinct = 0; for (int c = 1; c <= 4; c++) if (hist[c] > 0) distinct++;
+                Info($"geology: shaft wall vertices {wall}: one-hot {good}, no class data {none}; by class spoil {hist[0]}, regolith {hist[1]}, sediment {hist[2]}, basalt {hist[3]}, iron ore {hist[4]}");
+                Check(wall > 200 && good >= wall * 0.98f && none == 0 && distinct >= 2, $"geology: dug-wall vertices carry the class one-hot in the mesh ({good} of {wall}; {distinct} different strata seen)");
+            }
+#if UNITY_EDITOR
+            // (f) the strata debug shader compiles (every pass of its default variant, synchronously) with no errors
+            {
+                var sh = Shader.Find("Xenoarch/Experimental/VoxelPatch Strata");
+                int errs = -1; bool compiled = false; string first = "shader not found";
+                if (sh != null)
+                {
+                    var mt = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                    compiled = true;
+                    for (int i = 0; i < mt.passCount; i++) { UnityEditor.ShaderUtil.CompilePass(mt, i, true); compiled &= UnityEditor.ShaderUtil.IsPassCompiled(mt, i); }
+                    errs = 0; first = "";
+                    foreach (var msg in UnityEditor.ShaderUtil.GetShaderMessages(sh))
+                        if (msg.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) { errs++; if (first.Length == 0) first = msg.message + " @" + msg.file + ":" + msg.line; }
+                    UnityEngine.Object.DestroyImmediate(mt);
+                }
+                Check(errs == 0 && compiled, $"geology: the strata debug shader compiles ({errs} errors, passes compiled {compiled}) {first}");
+            }
+#endif
+            Release(pd);
+        }        // ---------------------------------------------------------------------------------------------------------------
         // 13. Tool strength (9 Dec 2026, "Shift + mouse scroll increases amounts ... start with 10%"; moved to Ctrl on 10 Dec 2026). The strength (0..100 %) is the share
         //     of the full stroke's material; the Digger intensity comes from the measured curve (VoxelPatchDigAim.DigIntensityFor).
         //     One anchored tap on flat ground at 10, 50 and 100 %, a held press (1 s = 15 strokes, with the strength's repeat cap) and

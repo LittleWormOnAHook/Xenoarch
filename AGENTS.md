@@ -54,3 +54,12 @@
 - **S16** Secrets. Credentials, 2FA codes and wallet data are never read, moved, stored or transmitted by agents. `A:\-=Wallet Phrases=-` and `A:\Unity 2FA codes.txt` are protected paths. The Founder confirmed the wallet file is encrypted and is to be left exactly where it is.
 - **S17** Publishing needs separate approval. Public posting, publishing and marketing releases need their own Founder approval.
 - **S18** Unity refresh through one bridge. Unity Auto Refresh stays off in every project. Agents refresh Unity only through the single Unity Bridge interface (`UnityBridge/unity_bridge.py`): `refresh_unity(if_dirty=True, avoid_force=True)`, the canonical Genesis behavior ("Auto Refresh off; agent uses MCP refresh_unity if_dirty; avoid force"). Per-project adapters sit behind it: MCP `refresh_unity` (Genesis), `AshBridge` (ASH), `unity_compile.ps1` (Xenoarch). A forced refresh or recompile needs Founder approval.
+
+## Voxel dig architecture (experimental branch `experimental/hybrid-voxel-excavation`; not in main)
+Decisions from the 10 Dec 2026 review (`Assets/_Project/Experimental/VoxelPatch`, Digger jobs, no production hooks):
+- **Density** lives on one shared Digger chunk grid per dig area (8 m chunks already share edge samples). Tiles are load/save units, not separate grids.
+- **Seed the ground from the moon's height function**, never the drawn LOD mesh (the LOD mesh is 0.86-1.4 m off, the main determinism risk).
+- **Material class ID** goes in Digger's existing 5 texture bits (`Voxel.FirstTextureIndex`, 0 extra bytes). Class 0 = spoil/added material. Digging never repaints (`PaintWhileDigging = false`).
+- **Hardness is a per-voxel cap on how much each stroke removes**, not a strength multiplier. At a hard/soft boundary the soft part goes and a hard ledge stays (Phase 3; Phase 2 only stores the values).
+- **Geology is a pure function of planet-space position** (`VoxelPatchGeology`): seeded lattice hash, no `System.Random`, no load-order or patch-origin dependence. Classes: 1 regolith (h1), 2 sediment (h2), 3 basalt (h3), 4 iron ore (deposit).
+- Debug view: `Xenoarch/Experimental/VoxelPatch Strata` shader (F10 in the Moon dig scene). Regression: `VoxelPatchRegression.Geology` (menu: Voxel Patch Phase 0 > Run Regression Checks).

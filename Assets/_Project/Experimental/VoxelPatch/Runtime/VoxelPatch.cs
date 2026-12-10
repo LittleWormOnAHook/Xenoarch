@@ -344,7 +344,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     Heights = c.column.heights,
                     Voxels = c.voxels,
                     RefreshOnly = 0
-                }.Schedule(c.voxels.Length, sv, clear);
+                }.Schedule(c.voxels.Length, sv, clear);                if (Config.geology)
+                    c.modHandle = new GeologyClassifyJob
+                    {
+                        ChunkPosition = c.voxelOrigin,
+                        SizeVox = sv,
+                        SizeVox2 = sv * sv,
+                        HeightmapScale = Scale,
+                        Geo = GeologyParams,
+                        Heights = c.column.heights,
+                        Voxels = c.voxels
+                    }.Schedule(sv * sv, 8, c.modHandle);
             }
             for (int i = 0; i < _chunks.Length; i++) _handles[i] = _chunks[i].modHandle;
             _stageHandle = JobHandle.CombineDependencies(_handles.GetSubArray(0, _chunks.Length));
@@ -1147,6 +1157,39 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return bad;
         }
 
+        /// <summary>Geology parameters this patch classifies with (seed + planet-space origin of the patch-local origin).</summary>
+        public VoxelPatchGeology.Params GeologyParams => new VoxelPatchGeology.Params { seed = Config.geologySeed, origin = Config.planetOrigin };
+
+        /// <summary>FNV-1a over every voxel's geology class (the 5 texture bits), in chunk order. Same order as <see cref="ComputeVoxelHash"/>.</summary>
+        public ulong ComputeClassHash()
+        {
+            ulong h = 1469598103934665603UL;
+            for (int ci = 0; ci < _chunks.Length; ci++)
+            {
+                var v = _chunks[ci].voxels;
+                for (int i = 0; i < v.Length; i++) { h ^= v[i].FirstTextureIndex; h *= 1099511628211UL; }
+            }
+            return h;
+        }
+
+        /// <summary>Geology class of the voxel at a patch-local voxel coordinate; -1 outside the patch.</summary>
+        public int ClassAtVoxel(int3 v)
+        {
+            var cc = Config.ChunkCount;
+            int n = Config.chunkCells, sv = SizeVox;
+            if (math.any(v < 0)) return -1;
+            int3 c = math.min(v / n, cc - 1);
+            var ch = _chunks[(c.x * cc.z + c.z) * cc.y + c.y];
+            int3 l = v - ch.voxelOrigin;
+            if (math.any(l < 0) || math.any(l >= sv)) return -1;
+            return (int)ch.voxels[l.x * sv * sv + l.y * sv + l.z].FirstTextureIndex;
+        }
+
+        /// <summary>Swaps the material on every chunk renderer (debug views, e.g. the strata colours).</summary>
+        public void SetMaterial(Material m)
+        {
+            for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].renderer != null) _chunks[i].renderer.sharedMaterial = m;
+        }
         /// <summary>FNV-1a over every voxel's SDF bits and alteration state, in chunk order (determinism check).</summary>
         public ulong ComputeVoxelHash()
         {

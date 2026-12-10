@@ -35,6 +35,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public float smallFrequency = 0.35f;
         public float2 noiseOffset = new float2(137.2f, 58.9f);
 
+        [Header("Procedural geology (Phase 2, experimental; see VoxelPatchGeology)")]
+        [Tooltip("Write a geology class (regolith, sediment, basalt, iron ore; 0 = spoil) into every voxel's texture bits at generation. Stored data only: digging is unchanged.")]
+        public bool geology = true;
+        public uint geologySeed = VoxelPatchGeology.DefaultSeed;
+        /// <summary>Planet-space position (double) of the patch-local origin. Not serialised; the dig field sets it per site.</summary>
+        [NonSerialized] public double3 planetOrigin;
+
         [Header("Edit guard (keeps the patch closed; applies to every stroke from any caller)")]
         [Tooltip("Solid floor in metres above the patch bottom that dig strokes can never reach. Without it a deep shaft opens the bottom of the volume " +
                  "(marching cubes makes no closing face at the array edge) and the ground has no floor. 0 = off.")]
