@@ -422,7 +422,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var n = _aim.normal;
             if (dig) ok = target.patch.Dig(p.InverseTransformPoint(_aim.point - n * (brushRadius * 0.35f)), brushRadius);
             else ok = AddStroke(target, _aim.point, n);
-            if (ok) StrokesIssued++;
+            if (ok) { StrokesIssued++; VoxelPatchHandoffProbe.OnStroke(target.id); }
             if (target.patch.LastEditResult != EditResult.Applied) _clipFlashUntil = Time.unscaledTime + 1.2f;
         }
 
@@ -464,7 +464,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         // settled at full detail (TickPending), then CreateSiteNow seeds the site from that mesh.
         bool TryCreateSite(Vector3 hit)
         {
-            if (!holdLodAtPits || site.Landscape == null) { _settleNote = "LOD hold off"; return CreateSiteNow(hit); }
+            if (!holdLodAtPits || site.Landscape == null) { _settleNote = "LOD hold off"; VoxelPatchHandoffProbe.OnClick(0, 0); return CreateSiteNow(hit); }
             if (_pending != null) { Say("Settling the moon's ground detail at the new pit..."); return true; }
             float fromAnchor = Vector3.Distance(hit, site.AnchorWorld);
             if (fromAnchor > digCapMeters)
@@ -507,6 +507,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             VoxelPatchMoonRenderedHeights.DepthOver(site.Landscape, pnd.centreDir, pr / Mathf.Max(1e-4f, site.MoonScale), pnd.probes,
                 out pnd.minDepth, out pnd.maxDepth, out pnd.uncovered, out _, out pnd.shownBefore);
             _pending = pnd;
+            VoxelPatchHandoffProbe.OnClick(pnd.uncovered == 0 ? pnd.minDepth : -1, pnd.maxPossible);   // handoff probe (measurement only)
             Say("New pit: settling the moon's ground detail (invisible)...", 2f);
             Debug.Log($"[VoxelPatch DigField] LOD hold: {pnd.observers.Count} observers at the new dig spot; depth there now {pnd.minDepth}-{pnd.maxDepth} " +
                       $"(finest possible {pnd.maxPossible}), {pnd.uncovered}/{pnd.probes.Length} probes without a shown triangle, {pnd.shownBefore} shown SGT triangles");
@@ -519,9 +520,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (pnd == null) return;
             VoxelPatchMoonRenderedHeights.DepthOver(site.Landscape, pnd.centreDir, lodSettleProbeRadius / Mathf.Max(1e-4f, site.MoonScale), pnd.probes,
                 out int mnD, out int mxD, out int unc, out int hash, out int shown);
+            VoxelPatchHandoffProbe.OnLodPoll(mnD, pnd.maxPossible, unc);
             float now = Time.realtimeSinceStartup;
             var res = pnd.settle.Step(now, hash, unc == 0, mnD >= pnd.maxPossible, lodSettleHoldSeconds, lodSettleFallbackSeconds, lodSettleMaxWaitSeconds);
             if (res == VoxelPatchLodSettle.Result.Waiting) return;
+            VoxelPatchHandoffProbe.OnSettled(res == VoxelPatchLodSettle.Result.Settled);
             float waited = now - pnd.settle.startedAt;
             _settleNote = $"LOD {(res == VoxelPatchLodSettle.Result.Settled ? "settled" : "NOT settled (timed out)")} after {waited:0.00} s: depth near the spot " +
                           $"{mnD}-{mxD} (finest possible {pnd.maxPossible}, before the hold {pnd.minDepth}-{pnd.maxDepth}), stable {pnd.settle.StableFor(now):0.00} s, " +
@@ -757,6 +760,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             s2.frameLocalRot = Quaternion.Inverse(lt.rotation) * rot;
             s2.prepareMs = sw.Elapsed.TotalMilliseconds;
             _sites.Add(s2);
+            VoxelPatchHandoffProbe.OnSiteCreated(this, s2.id, s2.prepareMs, s2.frame.transform, s2.patch);
             ClearSlot(s2.slot);
             SitesCreated++;
             Say($"New pit #{s2.id} {fromAnchor:0} m from the anchor: preparing (invisible)...", 2f);
@@ -851,6 +855,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 {
                     s.state = SiteState.Live;      // voxel colliders were enabled by the swap this frame
                     s.liveFrame = Time.frameCount;
+                    VoxelPatchHandoffProbe.OnPatchLive(s.id);
                     Physics.SyncTransforms();
                     Say($"Pit #{s.id} ready: dig.", 1.5f);
                 }
@@ -887,6 +892,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 return;
             }
             PlanetaryCutoutRegistry.Add(body, s.cone);
+            VoxelPatchHandoffProbe.OnConeAdded(s.id);
             double baseR = site.Landscape.Radius;
             double eff = VoxelPatchDigLayout.EffectiveCutRadius(s.cone.ToCone(baseR), baseR) * site.MoonScale;
             Debug.Log($"[VoxelPatch DigField] site #{s.id} cutout on '{body}': requested r {r * site.MoonScale:0.00} m, the collision patch removes r {eff:0.00} m " +
@@ -1025,6 +1031,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (lifted > 0f)
                 {
                     PushOuts++;
+                    VoxelPatchHandoffProbe.OnPushOut(lifted);
                     _rig.Teleport(_rig.Root.position + up * lifted, _rig.Root.rotation);
                     Debug.LogWarning($"[VoxelPatch DigField] capsule inside new ground after a swap; lifted {lifted:0.0} m (push-out #{PushOuts}).");
                 }
