@@ -76,8 +76,72 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             DigRims();
             AimWarmup();
             DigSize();
+            ToolStrength();
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // 13. Tool strength (9 Dec 2026, "Shift + mouse scroll increases amounts ... start with 10%"). The strength (0..100 %) is the share
+        //     of the full stroke's material; the Digger intensity comes from the measured curve (VoxelPatchDigAim.DigIntensityFor).
+        //     One anchored tap on flat ground at 10, 50 and 100 %, a held press (1 s = 15 strokes, with the strength's repeat cap) and
+        //     add taps; plus the Shift+scroll step rule.
+        // ---------------------------------------------------------------------------------------------------------------
+        void ToolStrength()
+        {
+            var cfg = Flat(1.5f, 3f);
+            var p = Make(cfg);
+            try
+            {
+                float vs = cfg.voxelSize, vv = vs * vs * vs, g = cfg.baseHeight, mid = cfg.sizeMeters.x * 0.5f, r = 1f, reach = 14f;
+                float a = Mathf.Asin(1.7f / 6f);
+                var target = new Vector3(mid, g, mid);
+                var eye = p.Root.TransformPoint(target + new Vector3(-Mathf.Cos(a) * 6f, Mathf.Sin(a) * 6f, 0f));
+                var ray = new Ray(eye, (p.Root.TransformPoint(target) - eye).normalized);
+                var tap = new float[3]; var hold = new float[3]; var addTap = new float[3];
+                int[] pcts = { 10, 50, 100 };
+                var sb = new StringBuilder();
+                for (int s = 0; s < 3; s++)
+                {
+                    float k = VoxelPatchDigAim.DigIntensityFor(pcts[s] / 100f);
+                    for (int mode = 0; mode < 3; mode++)
+                    {
+                        p.BeginGenerate(); Pump(p);
+                        int s0 = SolidNear(p, mid, mid, 4f);
+                        var press = new VoxelPatchDigPress { maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(pcts[s] / 100f) };
+                        int strokes = mode == 0 ? 1 : 15;
+                        for (int i = 0; i < strokes; i++)
+                        {
+                            bool ok = p.Raycast(ray, reach + 2.5f * r, out var hit);
+                            if (mode < 2)
+                            {
+                                if (!press.Resolve(ray, ok, ok ? hit.point : Vector3.zero, ok ? hit.normal : Vector3.up, r, reach + 2.5f * r, out var at, out var an, out _)) continue;
+                                p.Dig(p.Root.InverseTransformPoint(VoxelPatchDigAim.Centre(at, an, r)), r, k);
+                            }
+                            else
+                            {
+                                if (!ok) continue;
+                                var hl = p.Root.InverseTransformPoint(hit.point); var nl = p.Root.InverseTransformDirection(hit.normal);
+                                p.Add(hl - nl.normalized * (r * VoxelPatch.AddSinkFraction), r, VoxelPatchDigAim.AddIntensityFor(pcts[s] / 100f));
+                            }
+                            Pump(p);
+                        }
+                        float v = (SolidNear(p, mid, mid, 4f) - s0) * vv;
+                        if (mode == 0) tap[s] = -v; else if (mode == 1) hold[s] = -v; else addTap[s] = v;
+                    }
+                    sb.Append($" {pcts[s]}% (intensity {k:0.00}): tap {tap[s]:0.000}, 1 s hold {hold[s]:0.000}, add tap {addTap[s]:0.000} m3;");
+                }
+                float full = tap[2];
+                bool mono = tap[0] < tap[1] && tap[1] <= full;
+                bool t10 = tap[0] >= 0.04f * full && tap[0] <= 0.2f * full;
+                bool t50 = tap[1] >= 0.35f * full && tap[1] <= 0.65f * full;
+                int s1 = VoxelPatchDigAim.StepStrengthPercent(10, 1), s2 = VoxelPatchDigAim.StepStrengthPercent(10, -1), s3 = VoxelPatchDigAim.StepStrengthPercent(9, -1),
+                    s4 = VoxelPatchDigAim.StepStrengthPercent(9, 1), s5 = VoxelPatchDigAim.StepStrengthPercent(100, 1), s6 = VoxelPatchDigAim.StepStrengthPercent(0, -1),
+                    s7 = VoxelPatchDigAim.StepStrengthPercent(15, -1);
+                bool steps = s1 == 15 && s2 == 9 && s3 == 8 && s4 == 10 && s5 == 100 && s6 == 0 && s7 == 10;
+                Check(mono && t10 && t50 && steps && Mathf.Abs(VoxelPatchDigAim.DigIntensityFor(1f) - VoxelPatchDigAim.DigIntensity) < 1e-4f,
+                    $"tool strength (share of the full tap {full:0.000} m3):" + sb + $" steps 10+ {s1}, 10- {s2}, 9- {s3}, 9+ {s4}, 100+ {s5}, 0- {s6}, 15- {s7}");
+            }
+            finally { Release(p); }
+        }
         // ---------------------------------------------------------------------------------------------------------------
         // 12. Dig size vs aim distance and angle (9 Dec 2026, "it dug smaller sizes further away, up close it's a huge dig"). A camera ray
         //     from 2, 6, 10 and 13.9 m (standing eye 1.7 m, steep 60 deg, grazing 8 deg) at flat ground, r 1 m, strokes re-aimed every

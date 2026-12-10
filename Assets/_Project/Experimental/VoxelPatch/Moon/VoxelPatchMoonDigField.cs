@@ -135,6 +135,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Header("Free dig (experimental tool)")]
         public float strokesPerSecond = 15f;
         public float brushRadius = 1.0f;
+        [Tooltip("Tool strength in % (Anthony, 9 Dec 2026): Shift + mouse scroll steps it (5 % steps, 1 % below 10 %). The share of the full stroke's material one stroke removes or adds; the sphere preview gets fainter as it drops.")]
+        [Range(0, 100)] public int brushStrengthPercent = 10;
+        float Strength01 => Mathf.Clamp01(brushStrengthPercent / 100f);
         public float minBrush = 0.3f, maxBrush = 3.0f;
         public float reach = 14f;
         [Min(0f)] public float bufferRingMeters = 0.25f;
@@ -378,7 +381,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (!ui && mouse != null)
             {
                 float sc = mouse.scroll.ReadValue().y;
-                if (sc > 0.01f) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
+                bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                if (shift)
+                {
+                    if (sc > 0.01f) brushStrengthPercent = VoxelPatchDigAim.StepStrengthPercent(brushStrengthPercent, 1);
+                    else if (sc < -0.01f) brushStrengthPercent = VoxelPatchDigAim.StepStrengthPercent(brushStrengthPercent, -1);
+                }
+                else if (sc > 0.01f) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
                 else if (sc < -0.01f) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
             }
             bool realToolOut = (_digTool != null && _digTool.Equipped >= 0) || (_probe != null && _probe.Equipped)
@@ -510,6 +519,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
                 if (camT == null) return;
                 if (_pressSite != target) { _press.End(); _pressSite = target; }
+                _press.maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(Strength01);
                 var ray = new Ray(camT.position, camT.forward);
                 if (!_press.Resolve(ray, true, _aim.point, n, brushRadius, reach + 2.5f * brushRadius, out var at, out var an, out bool onPlane))
                 {
@@ -517,16 +527,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     return;
                 }
                 var cw = VoxelPatchDigAim.Centre(at, an, brushRadius);
-                var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = brushRadius, intensity = VoxelPatchDigAim.DigIntensity, action = ActionType.Dig, brush = BrushType.Sphere };
+                float digK = VoxelPatchDigAim.DigIntensityFor(Strength01);
+                var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = brushRadius, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
                 var g = target.patch.Guard(ref e);
-                ok = target.patch.Dig(p.InverseTransformPoint(cw), brushRadius, VoxelPatchDigAim.DigIntensity);
+                ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), brushRadius, digK);
                 float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
                 _lastStrokeAt = now;
                 float view = Vector3.Angle(-camT.forward, n);
                 VoxelPatchHandoffProbe.OnStrokeDetail(
                     $"site #{target.id} dig stroke {_press.strokes}: aim {_aim.distance:0.00} m on {(target.patch.Owns(_aim.collider) ? "patch" : "moon/other")} " +
                     $"(normal vs view {view:0} deg), {(onPlane ? "on the press surface (ray hit inside its own hole)" : "at the ray hit")}, centre {(cw - _aim.point).magnitude:0.00} m from the hit, " +
-                    $"r {brushRadius:0.00} -> {(g == EditResult.Rejected ? "refused" : e.radius.ToString("0.00"))} m ({g}), strength {VoxelPatchDigAim.DigIntensity:0.#}, {rate:0.0} strokes/s");
+                    $"r {brushRadius:0.00} -> {(g == EditResult.Rejected ? "refused" : e.radius.ToString("0.00"))} m ({g}), amount {brushStrengthPercent} % (intensity {digK:0.00}), {rate:0.0} strokes/s");
             }
             else ok = AddStroke(target, _aim.point, n);
             if (ok) { StrokesIssued++; VoxelPatchHandoffProbe.OnStroke(target.id); }
@@ -539,7 +550,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _add.Begin(hitWorld, hitNormal);
                 _addSite = s;
                 _mouseAccum = Vector2.zero;
-                return s.patch.AddAtSurface(s.root.InverseTransformPoint(hitWorld), s.root.InverseTransformDirection(_add.HitNormal), brushRadius);
+                return s.patch.AddAtSurface(s.root.InverseTransformPoint(hitWorld), s.root.InverseTransformDirection(_add.HitNormal), brushRadius, VoxelPatchDigAim.AddIntensityFor(Strength01));
             }
             return ExtrudeAdd();
         }
@@ -551,7 +562,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var camT = _rig != null && _rig.ViewCamera != null ? _rig.ViewCamera.transform : null;
             if (camT == null || _addSite == null) return false;
             _add.Advance(d, camT.right, camT.up, camT.forward, addStillPixels, brushRadius, addStepFraction, 1f / Mathf.Max(1f, strokesPerSecond), addDirectionSmoothing);
-            return _addSite.patch.Add(_addSite.root.InverseTransformPoint(_add.Tip), brushRadius);
+            return _addSite.patch.Add(_addSite.root.InverseTransformPoint(_add.Tip), brushRadius, VoxelPatchDigAim.AddIntensityFor(Strength01));
         }
 
         void Say(string m, float seconds = 3f) { _msg = m; _msgUntil = Time.unscaledTime + seconds; }
@@ -1818,6 +1829,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _ring.enabled = false;
         }
 
+        const float PreviewMinAlpha = 0.08f;
+
         void UpdatePreview(bool suppressed, Mouse mouse)
         {
             if (_preview == null) return;
@@ -1867,6 +1880,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // The sphere sits where the stroke goes (it used to sit on the hit point, 0.35 r above the dug sphere's centre).
             _preview.transform.position = atTip ? where : c;
             _preview.transform.localScale = Vector3.one * (shown * 2f);
+            // Tool strength (Anthony, 9 Dec 2026): the sphere gets fainter as the strength drops, never below a visible minimum.
+            col.a = Mathf.Lerp(PreviewMinAlpha, col.a, Strength01);
             _previewMat.color = col;
             UpdateRing(!atTip, surf, sn, VoxelPatchDigAim.RimRadius(shown, add ? VoxelPatch.AddSinkFraction : VoxelPatchDigAim.SinkFraction), col);
         }
@@ -1931,7 +1946,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
-                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
+                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Shift+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (works when no real tool is out; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
                 if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");

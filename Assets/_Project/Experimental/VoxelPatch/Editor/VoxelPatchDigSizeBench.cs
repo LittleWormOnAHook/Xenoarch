@@ -64,7 +64,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
         /// Runs one case: fresh flat ground, eye at slant distance / angle from the target (view along +x), one stroke, then the
         /// rest of a 1 s hold. press = false: the old stroke (every stroke at the new ray hit); true: <see cref="VoxelPatchDigPress"/>.
         /// </summary>
-        public static Result Run(VoxelPatch p, Case c, float radius, bool press, float intensity, int strokes = HoldStrokes)
+        public static Result Run(VoxelPatch p, Case c, float radius, bool press, float intensity, int strokes = HoldStrokes, bool uncapped = false, float strength01 = 1f)
         {
             var res = new Result();
             p.BeginGenerate(); Pump(p);
@@ -85,6 +85,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 Vector3 w;
                 if (press)
                 {
+                    pr.maxRepeats = uncapped ? int.MaxValue : VoxelPatchDigAim.MaxRepeatsAtSpot;
                     if (!pr.Resolve(ray, hitOk, hitOk ? hit.point : Vector3.zero, hitOk ? hit.normal : Vector3.up, radius, Reach + 2.5f * radius, out var at, out var nn, out bool plane))
                     { if (pr.Saturated) res.saturated++; else res.missed++; res.trace += $"  s{i}: {(pr.Saturated ? "skipped, sphere already dug" : "nothing to dig")} (hit {hitOk})\n"; continue; }
                     w = VoxelPatchDigAim.Centre(at, nn, radius);
@@ -172,6 +173,107 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
 
         public static Vector3 OldCentre(Vector3 hit, Vector3 n, Vector3 dir, float r) => hit - n * (r * 0.35f);
 
+        /// <summary>Strength sweep: strokes held on one spot (the press plane) at a given Digger intensity, with the repeat cap lifted.</summary>
+        /// <summary>Fine intensity calibration: one anchored stroke on flat ground (r 1 m), dig removed and add gained m3, plus the
+        /// dig depth at the stroke centre and the width of the dip (columns lowered more than 2 cm).</summary>
+        public static string Calibration(VoxelPatch p, float radius)
+        {
+            var sb = new StringBuilder();
+            var c = new Case { slant = 6f, angleDeg = Mathf.Asin(1.7f / 6f) * Mathf.Rad2Deg, label = "standing" };
+            sb.Append("### intensity calibration, one anchored stroke (standing 6 m, r 1 m)\n\n| intensity | dig m3 | dig depth m | dip width m | add m3 |\n|---|---|---|---|---|\n");
+            foreach (float k in new[] { 0.2f, 0.25f, 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f })
+            {
+                var r = Run(p, c, radius, true, k, 1, true);
+                sb.Append($"| {k:0.00} | {r.held:0.000} | {r.heldDepth:0.00} | {r.heldAcross:0.00} | {AddRun(p, c, radius, k, 1, false):0.000} |\n");
+            }
+            sb.Append('\n');
+            return sb.ToString();
+        }
+
+        /// <summary>Tool strength setting (Shift + scroll): one tap and a 1 s held press (15 strokes, strength repeat cap) for dig, and one
+        /// add tap, at 5..100 %, as volume and as a share of the 100 % value.</summary>
+        public static string StrengthSetting(VoxelPatch p, float radius, out string summary)
+        {
+            var sb = new StringBuilder();
+            var c = new Case { slant = 6f, angleDeg = Mathf.Asin(1.7f / 6f) * Mathf.Rad2Deg, label = "standing" };
+            int[] pcts = { 5, 10, 25, 50, 75, 100 };
+            var tap = new float[pcts.Length]; var hold = new float[pcts.Length]; var add = new float[pcts.Length]; var depth = new float[pcts.Length];
+            for (int s = 0; s < pcts.Length; s++)
+            {
+                float k = VoxelPatchDigAim.DigIntensityFor(pcts[s] / 100f);
+                var r1 = Run(p, c, radius, true, k, 1, false, pcts[s] / 100f);
+                var r15 = Run(p, c, radius, true, k, 15, false, pcts[s] / 100f);
+                tap[s] = r1.held; hold[s] = r15.held; depth[s] = r1.heldDepth;
+                add[s] = AddRun(p, c, radius, VoxelPatchDigAim.AddIntensityFor(pcts[s] / 100f), 1, true);
+            }
+            int full = pcts.Length - 1;
+            sb.Append("### tool strength setting (Shift + scroll), standing 6 m, r 1 m\n\n| strength | dig intensity | 1 dig tap m3 | share of 100 % | tap depth m | 1 s held dig m3 | share | 1 add tap m3 | share |\n|---|---|---|---|---|---|---|---|---|\n");
+            var sum = new List<string>();
+            for (int s = 0; s < pcts.Length; s++)
+            {
+                sb.Append($"| {pcts[s]} % | {VoxelPatchDigAim.DigIntensityFor(pcts[s] / 100f):0.00} | {tap[s]:0.000} | {tap[s] / tap[full]:P0} | {depth[s]:0.00} | {hold[s]:0.000} | {hold[s] / hold[full]:P0} | {add[s]:0.000} | {add[s] / add[full]:P0} |\n");
+                if (pcts[s] == 10 || pcts[s] == 50 || pcts[s] == 100) sum.Add($"{pcts[s]}%: tap {tap[s]:0.00} m3, hold {hold[s]:0.00}, add {add[s]:0.00}");
+            }
+            sb.Append('\n');
+            summary = string.Join("; ", sum);
+            return sb.ToString();
+        }
+
+        public static string StrengthSweep(VoxelPatch p, float radius)
+        {
+            var sb = new StringBuilder();
+            var c = new Case { slant = 6f, angleDeg = Mathf.Asin(1.7f / 6f) * Mathf.Rad2Deg, label = "standing" };
+            int[] marks = { 1, 2, 3, 5, 8, 15, 30 };
+            sb.Append(Calibration(p, radius));
+            sb.Append("### strength sweep: dig removed m3 after N held strokes on one spot (standing 6 m, r 1 m, 0.25 m voxels)\n\n| intensity |");
+            foreach (int m in marks) sb.Append($" {m} stroke(s) |");
+            sb.Append(" depth after 30 m |\n|---|"); foreach (int m in marks) sb.Append("---|"); sb.Append("---|\n");
+            foreach (float k in new[] { 0.03f, 0.05f, 0.1f, 0.15f, 0.2f, 0.3f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f })
+            {
+                sb.Append($"| {k:0.00} |");
+                float depth = 0f;
+                foreach (int m in marks) { var r = Run(p, c, radius, true, k, m, true); sb.Append($" {r.held:0.000} |"); depth = r.heldDepth; }
+                sb.Append($" {depth:0.00} |\n");
+            }
+            sb.Append('\n');
+            sb.Append("### strength sweep: add m3 above the ground after N taps on one spot, re-aimed at the new surface / anchored on the original surface (6 m standing, r 1 m)\n\n| intensity |");
+            foreach (int m in marks) sb.Append($" {m} stroke(s) |");
+            sb.Append("\n|---|"); foreach (int m in marks) sb.Append("---|"); sb.Append("\n");
+            foreach (float k in new[] { 0.1f, 0.3f, 0.5f, 1f, 3f })
+            {
+                sb.Append($"| {k:0.00} |");
+                foreach (int m in marks) sb.Append($" {AddRun(p, c, radius, k, m, false):0.000} / {AddRun(p, c, radius, k, m, true):0.000} |");
+                sb.Append("\n");
+            }
+            sb.Append('\n');
+            return sb.ToString();
+        }
+
+        static float AddRun(VoxelPatch p, Case c, float radius, float intensity, int strokes, bool anchored)
+        {
+            p.BeginGenerate(); Pump(p);
+            var root = p.Root;
+            float cx = Size * 0.5f, cz = Size * 0.5f, a = c.angleDeg * Mathf.Deg2Rad;
+            var target = new Vector3(cx, Ground, cz);
+            var eye = target + new Vector3(-Mathf.Cos(a) * c.slant, Mathf.Sin(a) * c.slant, 0f);
+            var we = root.TransformPoint(eye);
+            var ray = new Ray(we, (root.TransformPoint(target) - we).normalized);
+            float box = radius * 2f + 5f, vv = Voxel * Voxel * Voxel;
+            int s0 = Solid(p, cx, cz, box);
+            var firstHit = Vector3.zero; var firstN = Vector3.up;
+            for (int i = 0; i < strokes; i++)
+            {
+                if (!p.Raycast(ray, Reach, out var hit)) continue;
+                if (i == 0) { firstHit = hit.point; firstN = hit.normal; }
+                if (anchored) { hit.point = firstHit; hit.normal = firstN; }
+                var hl = root.InverseTransformPoint(hit.point);
+                var nl = root.InverseTransformDirection(hit.normal);
+                p.Add(hl - nl.normalized * (radius * VoxelPatch.AddSinkFraction), radius, intensity);
+                Pump(p);
+            }
+            return (Solid(p, cx, cz, box) - s0) * vv;
+        }
+
         public static string RunAll(out string summary)
         {
             var sb = new StringBuilder();
@@ -190,6 +292,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                     sb.Append($"| {k:0} | {r1.held:0.00} | {r1.heldDepth:0.00} | {r2.held:0.00} | {r15.held:0.00} |\n");
                 }
                 sb.Append('\n');
+                sb.Append(StrengthSweep(p, 1f));
+                sb.Append(StrengthSetting(p, 1f, out var strengthSummary)); summary += "; " + strengthSummary;
                 sb.Append(Table($"new stroke (VoxelPatchDigPress, strength {VoxelPatchDigAim.DigIntensity:0.##})", p, 1f, true, VoxelPatchDigAim.DigIntensity, out var b0, out var b1, out var g0, out var g1));
                 summary += $"; new: 1 stroke {b0:0.00}..{b1:0.00} m3, 1 s hold {g0:0.00}..{g1:0.00} m3";
             }
