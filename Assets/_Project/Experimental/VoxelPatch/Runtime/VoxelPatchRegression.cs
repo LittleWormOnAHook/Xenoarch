@@ -74,8 +74,72 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             MoonSeating();
             DigAnywhere();
             DigRims();
+            AimWarmup();
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // 11. Aim warm-up (9 Dec 2026): the standby patch has no collision until it is committed; the steady-aim timer, grace timer, the one
+        //     queued first stroke, its cancel rules, generation ids and the first-stroke gate (pure logic, VoxelPatchAimWarmup).
+        // ---------------------------------------------------------------------------------------------------------------
+        void AimWarmup()
+        {
+            var cfg = Flat(1.5f, 8f);
+            var p = Make(cfg);
+            try
+            {
+                p.CollidersSuspended = true;
+                p.BeginGenerate(); Pump(p);
+                float mid = p.Config.sizeMeters.x * 0.5f;
+                float gOff = GroundAt(p, mid, mid);
+                p.CollidersSuspended = false;
+                Physics.SyncTransforms();
+                float gOn = GroundAt(p, mid, mid);
+                Check(float.IsNaN(gOff) && !float.IsNaN(gOn) && Mathf.Abs(gOn - cfg.baseHeight) < 0.1f,
+                    $"aim warm-up: a standby patch is built with no collision ({F(gOff)}), and committing it switches the colliders on in one call (ground {F(gOn)} m, expected {F(cfg.baseHeight)} m)");
+            }
+            finally { Release(p); }
+
+            var w = new VoxelPatchAimWarmup();
+            const float Steady = 0.25f, Dead = 0.75f;
+            var a = new Vector3(10f, 0f, 10f);
+            bool s0 = w.StepAim(0f, true, a, Steady, Dead);
+            bool s1 = w.StepAim(0.2f, true, a + new Vector3(0.5f, 0f, 0f), Steady, Dead);      // jitter inside the dead zone keeps the timer
+            bool s2 = w.StepAim(0.26f, true, a + new Vector3(0.3f, 0f, 0.3f), Steady, Dead);
+            w.ConsumeSteady();
+            bool s3 = w.StepAim(0.4f, true, a, Steady, Dead);                                   // used anchor does not fire again
+            bool s4 = w.StepAim(0.5f, true, a + new Vector3(2f, 0f, 0f), Steady, Dead);         // moved: new anchor, timer restarts
+            bool s5 = w.StepAim(0.7f, true, a + new Vector3(2f, 0f, 0f), Steady, Dead);
+            bool s6 = w.StepAim(0.76f, true, a + new Vector3(2f, 0f, 0f), Steady, Dead);
+            bool s7 = w.StepAim(0.8f, false, a, Steady, Dead);                                  // no valid aim resets
+            bool s8 = w.StepAim(0.85f, true, a + new Vector3(2f, 0f, 0f), Steady, Dead);
+            Check(!s0 && !s1 && s2 && !s3 && !s4 && !s5 && s6 && !s7 && !s8,
+                $"aim warm-up: steady aim fires after {Steady} s inside a {Dead} m dead zone, once per spot, and restarts on a move or a lost aim ({s0} {s1} {s2} {s3} {s4} {s5} {s6} {s7} {s8})");
+
+            var g = new VoxelPatchAimWarmup();
+            bool g0 = g.StepGrace(0f, false, 2.5f), g1 = g.StepGrace(1.0f, false, 2.5f), g2 = g.StepGrace(1.5f, true, 2.5f);   // glance back at 1.5 s
+            bool g3 = g.StepGrace(2.0f, false, 2.5f), g4 = g.StepGrace(4.4f, false, 2.5f), g5 = g.StepGrace(4.5f, false, 2.5f);
+            Check(!g0 && !g1 && !g2 && !g3 && !g4 && g5, $"aim warm-up: an unused standby survives a glance away and back, and is dropped {2.5f} s after the aim left it ({g0} {g1} {g2} {g3} {g4} {g5})");
+
+            var q = new VoxelPatchAimWarmup();
+            int gen1 = q.NextGen();
+            bool q0 = q.Queue(gen1, false, a, 0f), q1 = q.Queue(gen1, true, a, 0.1f);           // one queued action only
+            bool keepAdd = !q.Q.add;
+            bool c0 = q.ShouldCancel(false, true, a + new Vector3(1f, 0f, 0f), 2f);
+            bool c1 = q.ShouldCancel(true, true, a, 2f), c2 = q.ShouldCancel(false, false, a, 2f), c3 = q.ShouldCancel(false, true, a + new Vector3(2.5f, 0f, 0f), 2f);
+            Check(q0 && !q1 && keepAdd && !c0 && c1 && c2 && c3,
+                $"aim warm-up: a click queues one first stroke (a second press does not replace it), kept while aimed within 2 m, cancelled when the tool is stowed, the aim is lost or moves away ({q0} {q1} {keepAdd} {c0} {c1} {c2} {c3})");
+
+            int gen2 = q.NextGen();
+            bool forOld = q.QueueFor(gen1), forNew = q.QueueFor(gen2);
+            q.ClearQueue();
+            q.Queue(gen2, true, a, 1f);
+            bool staleAfter = q.QueueFor(gen1), newAfter = q.QueueFor(gen2);
+            Check(gen2 == gen1 + 1 && forOld && !forNew && !staleAfter && newAfter,
+                $"aim warm-up: generation ids - a click belongs only to its own target, a late completion of an older target never takes it (gens {gen1}/{gen2}: {forOld} {forNew} {staleAfter} {newAfter})");
+
+            bool d0 = VoxelPatchAimWarmup.FirstStrokeDue(5f, -1f, 0.1f), d1 = VoxelPatchAimWarmup.FirstStrokeDue(5.05f, 5f, 0.1f), d2 = VoxelPatchAimWarmup.FirstStrokeDue(5.11f, 5f, 0.1f);
+            Check(!d0 && !d1 && d2, $"aim warm-up: the queued first stroke waits for the confirmed handoff, then the 0.1 s delay ({d0} {d1} {d2})");
+        }
         // ---------------------------------------------------------------------------------------------------------------
         // 9. Dig-anywhere (step 1). A dig site is a 32 x 32 x 16 m patch whose outer 8 m chunk ring is collider-only (edge wall 8 m).
         //    Checks: preparation is invisible (no renderer on, no mask cell) yet the whole footprint has collision; a stroke switches on

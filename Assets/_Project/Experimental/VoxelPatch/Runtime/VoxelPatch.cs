@@ -691,7 +691,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     {
                         c.collider.cookingOptions = Config.cookingOptions; // must equal the bake options so the cooked data is reused
                         c.collider.sharedMesh = c.Front;
-                        c.collider.enabled = true;
+                        c.collider.enabled = !_collidersSuspended;   // standby: cooked and assigned, switched on later
                     }
                     else
                     {
@@ -794,6 +794,26 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         /// <summary>When true the previous mesh of every swapped chunk is cleared right after the swap (about half the mesh memory;
         /// the next remesh of that chunk allocates it again). Off by default.</summary>
         public bool ReleaseBackMeshes { get; set; }
+
+        bool _collidersSuspended;
+        /// <summary>Standby (dig-anywhere aim warm-up, 9 Dec 2026): while true, swaps still assign each chunk's cooked mesh to its collider but
+        /// keep every collider disabled, so a prepared patch has no collision at all. Setting it back to false switches on, in this call, the
+        /// collider of every chunk that has a mesh (the cooked data from the bake is reused). Off by default.</summary>
+        public bool CollidersSuspended
+        {
+            get => _collidersSuspended;
+            set
+            {
+                if (_collidersSuspended == value) return;
+                _collidersSuspended = value;
+                for (int i = 0; i < _chunks.Length; i++)
+                {
+                    var c = _chunks[i];
+                    bool on = !value && c.frontVertices >= 3 && c.collider.sharedMesh != null;
+                    if (c.collider.enabled != on) c.collider.enabled = on;
+                }
+            }
+        }
 
         /// <summary>Chunks touched by a stroke since the last generation.</summary>
         public int EditedChunkCount { get { int n = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].edited) n++; return n; } }

@@ -55,7 +55,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public FirstPersonController fpc;
             public double click, lod = -1, settled = -1, created, ready = -1, live = -1, cone = -1, cut = -1, firstDig = -1;
             public bool settledOk = true, near, done, cutSampled;
-            public double seedMs;
+            public double seedMs, sampleMs, buildMs, commit = -1, queuedAt = -1; public int gen; public bool hover, commitNear, rematch; public float commitWorst;
             public long tickReady, tickLive, tickCone, tickCut;
             public int postN;
             public float pushOutM; public double pushOutAt = -1;
@@ -65,7 +65,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         }
 
         // The click that is waiting for its site (LOD hold phase).
-        sealed class Click { public double t, lod = -1, settled = -1; public bool settledOk = true; }
+        sealed class Click { public double t, lod = -1, settled = -1, queuedAt = -1; public bool settledOk = true, hover; public int gen; }
 
         static VoxelPatchHandoffProbe _inst;
         static readonly List<Rec> _recs = new List<Rec>(MaxRecs);
@@ -76,20 +76,21 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         static readonly StringBuilder _sb = new StringBuilder(1024);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { _inst = null; _recs.Clear(); _click = null; _tick = 0; _logPath = null; }
+        static void ResetStatics() { _inst = null; _recs.Clear(); _click = null; _tick = 0; _logPath = null; _queuedAt = -1; _queuedGen = -1; }
 
         static double Now => Time.realtimeSinceStartupAsDouble * 1000.0;
 
         // ------------------------------------------------------------------ hooks (called from VoxelPatchMoonDigField; removed from release builds)
 
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-        public static void OnClick(int minDepth, int maxDepth)
+        public static void OnClick(int minDepth, int maxDepth, bool hover, int gen)
         {
             double t = Now;
-            _click = new Click { t = t };
-            if (maxDepth <= 0 || minDepth >= maxDepth) _click.lod = t;   // already at the finest depth when the click happened
+            _click = new Click { t = t, hover = hover, gen = gen };
+            if (maxDepth <= 0 || minDepth >= maxDepth) _click.lod = t;   // already at the finest depth when the warm-up started
+            if (_queuedGen == gen && _queuedAt >= 0) _click.queuedAt = _queuedAt;
+            Emit($"[HandoffProbe] warm-up start gen {gen} ({(hover ? "hover: steady aim" : "click")})");
         }
-
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
         public static void OnLodPoll(int minDepthNow, int maxPossible, int uncoveredProbes)
         {
@@ -104,12 +105,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         }
 
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-        public static void OnSiteCreated(VoxelPatchMoonDigField field, int id, double prepareMs, Transform frame, VoxelPatch patch)
+        public static void OnSiteCreated(VoxelPatchMoonDigField field, int id, int gen, double prepareMs, double sampleMs, Transform frame, VoxelPatch patch)
         {
             Ensure();
             double now = Now;
             var c = _click; _click = null;
-            var r = new Rec { id = id, field = field, frame = frame, patch = patch, created = now, seedMs = prepareMs };
+            var r = new Rec { id = id, field = field, frame = frame, patch = patch, created = now, seedMs = prepareMs, gen = gen, sampleMs = sampleMs, buildMs = prepareMs - sampleMs };
+            if (c != null) { r.hover = c.hover; r.queuedAt = c.queuedAt; }
             r.click = c != null ? c.t : now; r.lod = c != null ? c.lod : -1; r.settled = c != null ? c.settled : now; r.settledOk = c == null || c.settledOk;
             var rig = field.site != null ? field.site.Rig : null;
             if (rig != null && rig.Root != null) { r.cc = rig.Root.GetComponent<CharacterController>(); r.fpc = rig.Root.GetComponent<FirstPersonController>(); }
@@ -138,7 +140,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var r = Find(id);
             if (r == null || r.firstDig >= 0 || r.live < 0) return;
             r.firstDig = Now;
-            Emit($"[HandoffProbe] site #{id} FIRST DIG stroke: +{r.firstDig - r.click:0} ms since click, +{r.firstDig - r.live:0} ms after patch live");
+            Emit($"[HandoffProbe] site #{id} FIRST STROKE applied: +{r.firstDig - r.click:0} ms since warm-up start, " +
+                 (r.queuedAt >= 0 ? $"+{r.firstDig - r.queuedAt:0} ms after the queued click, " : "") +
+                 (r.commit >= 0 ? $"+{r.firstDig - r.commit:0} ms after commit, " : "") + $"+{r.firstDig - r.live:0} ms after patch live");
         }
 
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
@@ -148,6 +152,47 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var r = _recs[_recs.Count - 1];
             r.pushOutM += lifted; r.pushOutAt = Now;
             if (r.done) Emit($"[HandoffProbe] site #{r.id} push-out of {lifted:0.00} m (after the summary), +{r.pushOutAt - r.live:0} ms after live");
+        }
+
+        static double _queuedAt = -1; static int _queuedGen = -1;
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnQueued(int gen, bool add)
+        {
+            _queuedAt = Now; _queuedGen = gen;
+            for (int i = _recs.Count - 1; i >= 0; i--) if (_recs[i].gen == gen) { if (_recs[i].queuedAt < 0) _recs[i].queuedAt = _queuedAt; break; }
+            if (_click != null && _click.gen == gen && _click.queuedAt < 0) _click.queuedAt = _queuedAt;
+            Emit($"[HandoffProbe] click queued ({(add ? "add" : "dig")}) for gen {gen}");
+        }
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnQueueCancel(int gen, string reason) => Emit($"[HandoffProbe] queued click for gen {gen} CANCELLED: {reason}");
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnStandbyReady(int id)
+        {
+            var r = Find(id); if (r == null) return;
+            r.ready = Now;
+            Emit($"[HandoffProbe] site #{id} STANDBY READY: +{r.ready - r.click:0} ms since warm-up start ({(r.hover ? "hover" : "click")}); main-thread seed {r.seedMs:0} ms " +
+                 $"(height sampling {r.sampleMs:0} ms + patch objects/generate start {r.buildMs:0} ms); voxel build {(r.patch != null ? r.patch.LastGenerateWallMs : 0):0} ms wall");
+        }
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnCommit(int id, float worstMoonMinusPatch, bool near, bool rematch)
+        {
+            var r = Find(id); if (r == null) return;
+            r.commit = Now; r.commitWorst = worstMoonMinusPatch; r.commitNear = near; r.rematch = rematch;
+            if (Near(r, out _, out _)) Capture(r, r.pre, "pre");   // the last state before the collider handoff
+            Emit($"[HandoffProbe] site #{id} COMMIT: +{r.commit - r.click:0} ms since warm-up start" + (r.ready >= 0 ? $", +{r.commit - r.ready:0} ms after standby ready" : ", before standby ready") +
+                 (near ? $"; under the capsule moon-patch worst {worstMoonMinusPatch:+0.000;-0.000} m" + (rematch ? " -> re-matching the ground under the player (rebuild)" : " (within tolerance)") : "; player not on the patch"));
+        }
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void OnDrop(int gen, int id, string reason)
+        {
+            var r = id >= 0 ? Find(id) : null;
+            if (r != null) r.done = true;
+            Emit($"[HandoffProbe] warm target gen {gen}{(id >= 0 ? $" (site #{id})" : " (still settling)")} DROPPED: {reason}");
         }
 
         static Rec Find(int id)
@@ -176,7 +221,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (r.live < 0)
                 {
                     // Preparing: keep overwriting, so "pre" ends up as the last physics tick before the patch collider turned on.
-                    if (r.ready < 0 && Near(r, out _, out _)) Capture(r, r.pre, "pre");
+                    if (r.commit >= 0 && Near(r, out _, out _)) Capture(r, r.pre, "pre");   // committed, re-matched ground still building
                     continue;
                 }
                 if (!r.near) continue;
@@ -193,7 +238,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var r = _recs[i];
                 if (r.done) continue;
                 if (r.field == null || r.patch == null) { r.done = true; continue; }
-                if (r.ready < 0 && r.patch.BatchesCompleted > 0) { r.ready = now; r.tickReady = _tick + 1; }
                 if (r.cone >= 0 && r.cut == -1)
                 {
                     var local = r.field.site != null ? r.field.site.LocalCollider : null;
@@ -301,22 +345,25 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             double c = r.click;
             _sb.Clear();
-            _sb.Append("[HandoffProbe] site #").Append(r.id).Append(" ACTIVATION, ms since click: ");
+            _sb.Append("[HandoffProbe] site #").Append(r.id).Append(" ACTIVATION, ms since warm-up start (").Append(r.hover ? "hover" : "click").Append("): ");
             _sb.Append("lod19=").Append(r.lod >= 0 ? (r.lod - c).ToString("0") : "n/a");
             _sb.Append(" | settleDone=").Append((r.settled - c).ToString("0"));
             if (r.lod >= 0) _sb.Append(" (settle window ").Append((r.settled - r.lod).ToString("0")).Append(r.settledOk ? ")" : ", TIMED OUT)");
-            _sb.Append(" | seedDone=").Append((r.created - c).ToString("0")).Append(" (seed + setup ").Append(r.seedMs.ToString("0")).Append(" ms, main thread)");
+            _sb.Append(" | seedDone=").Append((r.created - c).ToString("0")).Append(" (main thread ").Append(r.seedMs.ToString("0")).Append(" ms: sampling ").Append(r.sampleMs.ToString("0"))
+               .Append(" + patch ").Append(r.buildMs.ToString("0")).Append(")");
             var p = r.patch;
-            _sb.Append(" | patchColliderReady=").Append(r.ready >= 0 ? (r.ready - c).ToString("0") : "n/a");
-            if (p != null) _sb.Append(" (voxel generate+mesh+bake+swap ").Append(p.LastGenerateWallMs.ToString("0")).Append(" ms wall; bake worker max ").Append(p.LastBatchBakeWorkerMaxMs.ToString("0"))
-                .Append(", mesh upload ").Append(p.LastBatchUploadMs.ToString("0")).Append(", swap ").Append(p.LastBatchSwapMs.ToString("0.0")).Append(")");
+            _sb.Append(" | standbyReady=").Append(r.ready >= 0 ? (r.ready - c).ToString("0") : "n/a");
+            if (p != null) _sb.Append(" (last build ").Append(p.LastGenerateWallMs.ToString("0")).Append(" ms wall)");
+            _sb.Append(" | queuedClick=").Append(r.queuedAt >= 0 ? (r.queuedAt - c).ToString("0") : "none");
+            _sb.Append(" | commit=").Append(r.commit >= 0 ? (r.commit - c).ToString("0") : "n/a");
+            if (r.commitNear) _sb.Append(" (moon-patch under capsule ").Append(r.commitWorst.ToString("+0.000;-0.000")).Append(r.rematch ? " m, RE-MATCHED)" : " m)");
             _sb.Append(" | patchLive=").Append((r.live - c).ToString("0"));
             _sb.Append(" | moonCutRequested=").Append(r.cone >= 0 ? (r.cone - c).ToString("0") : "n/a");
-            if (r.cut >= 0) _sb.Append(" | moonCutApplied=").Append((r.cut - c).ToString("0")).Append(" (live+").Append((r.cut - r.live).ToString("0")).Append(" ms, request+").Append((r.cut - r.cone).ToString("0")).Append(" ms)");
+            if (r.cut >= 0) _sb.Append(" | moonCutApplied=").Append((r.cut - c).ToString("0")).Append(" (live+").Append((r.cut - r.live).ToString("0")).Append(" ms)");
             else _sb.Append(" | moonCutApplied=NOT SEEN within ").Append(CutTimeoutMs.ToString("0")).Append(" ms");
-            _sb.Append(" | first physics tick with: patchCollider=").Append(r.tickReady).Append(" moonCutRequested=").Append(r.tickCone).Append(" moonCutApplied=").Append(r.cut >= 0 ? r.tickCut.ToString() : "n/a");
-            _sb.Append(" | firstDig=").Append(r.firstDig >= 0 ? "+" + (r.firstDig - c).ToString("0") : "pending (separate event)");
-            if (r.pushOutAt >= 0) _sb.Append(" | PUSH-OUT lifted ").Append(r.pushOutM.ToString("0.00")).Append(" m at +").Append((r.pushOutAt - r.live).ToString("0")).Append(" ms after live");
+            _sb.Append(" | first physics tick with: patchCollider=").Append(r.tickLive).Append(" moonCutRequested=").Append(r.tickCone).Append(" moonCutApplied=").Append(r.cut >= 0 ? r.tickCut.ToString() : "n/a");
+            _sb.Append(" | firstStroke=").Append(r.firstDig >= 0 ? "+" + (r.firstDig - c).ToString("0") : "pending (separate event)");
+            if (r.pushOutAt >= 0) _sb.Append(" | PUSH-OUT lifted ").Append(r.pushOutM.ToString("0.000")).Append(" m at +").Append((r.pushOutAt - r.live).ToString("0")).Append(" ms after live");
             else _sb.Append(" | no push-out");
             if (r.near) _sb.Append(" | player near, patch-local x=").Append(r.lx.ToString("0.0")).Append(" z=").Append(r.lz.ToString("0.0")).Append(" (diggable square +-").Append(InnerHalf.ToString("0")).Append(", patch +-").Append(Half.ToString("0")).Append(")");
             else _sb.Append(" | player not near (x=").Append(r.lx.ToString("0.0")).Append(" z=").Append(r.lz.ToString("0.0")).Append(")");
@@ -324,7 +371,6 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (!r.near) return;
             Emit(Format(r, r.pre)); Emit(Format(r, r.post[0])); Emit(Format(r, r.post[1])); Emit(Format(r, r.cutS));
         }
-
         static string Format(Rec r, Sample s)
         {
             if (!s.valid) return $"    {(s.label ?? "?"),-5} (no sample)";
