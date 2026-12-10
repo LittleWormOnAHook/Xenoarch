@@ -34,6 +34,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         static readonly float[] KnotVolume =    { 0f,    0.031f,0.094f,0.219f,0.297f,0.359f,0.797f,0.859f,1.000f,1.125f,1.250f,1.500f,1.750f,1.938f,2.078f,2.328f };
         public const float FullTapVolume = 2.328f;
 
+        /// <summary>Radius (m) the tool-strength curve is calibrated at. Dig intensity is scaled by StrengthRadiusRef / r for bigger brushes (VoxelPatch.Enqueue).</summary>
+        public const float StrengthRadiusRef = 1f;
+
         /// <summary>Digger intensity for a dig stroke at <paramref name="strength01"/> (0..1): inverse of the measured curve.</summary>
         public static float DigIntensityFor(float strength01)
         {

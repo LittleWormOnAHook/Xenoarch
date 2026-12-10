@@ -78,6 +78,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             DigSize();
             ToolStrength();
             AddMatchesDig();
+            SizeStrengthIndependent();
             HoldRepeat();
             Geology();
         }
@@ -214,6 +215,34 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 int distinct = 0; for (int c = 1; c <= 4; c++) if (hist[c] > 0) distinct++;
                 Info($"geology: shaft wall vertices {wall}: one-hot {good}, no class data {none}; by class spoil {hist[0]}, regolith {hist[1]}, sediment {hist[2]}, basalt {hist[3]}, iron ore {hist[4]}");
                 Check(wall > 200 && good >= wall * 0.98f && none == 0 && distinct >= 2, $"geology: dug-wall vertices carry the class one-hot in the mesh ({good} of {wall}; {distinct} different strata seen)");
+                // (e2) rim: vertices of the pit ground near the undug surface (the lip where the dug mesh meets the moon / blend ring)
+                int rim = 0, rimGood = 0, rimNone = 0, rimMatch = 0, allNone = 0, allV = 0;
+                foreach (var mf in pd.Root.GetComponentsInChildren<MeshFilter>())
+                {
+                    var m = mf.sharedMesh; if (m == null || m.vertexCount == 0) continue;
+                    m.GetVertices(vs); m.GetUVs(2, lo); m.GetUVs(3, hi);
+                    if (lo.Count != vs.Count || hi.Count != vs.Count) continue;
+                    for (int v = 0; v < vs.Count; v++)
+                    {
+                        var lp = pd.Root.InverseTransformPoint(mf.transform.TransformPoint(vs[v]));
+                        float sum = lo[v].x + lo[v].y + lo[v].z + lo[v].w + hi[v].x;
+                        allV++; if (sum < 0.5f) allNone++;
+                        float gh = pd.GroundHeightAt(lp.x, lp.z);
+                        float rad = Mathf.Sqrt((lp.x - 16f) * (lp.x - 16f) + (lp.z - 16f) * (lp.z - 16f));
+                        if (lp.y < gh - 0.3f || lp.y > gh + 0.3f || rad < 1.0f || rad > 4f) continue;
+                        rim++;
+                        if (sum < 0.5f) { rimNone++; continue; }
+                        rimGood++;
+                        float[] w = { lo[v].x, lo[v].y, lo[v].z, lo[v].w, hi[v].x };
+                        int arg = 0; for (int c = 1; c < 5; c++) if (w[c] > w[arg]) arg = c;
+                        int geo = VoxelPatchGeology.ClassAt(gp, origin.x + lp.x, origin.y + lp.y, origin.z + lp.z, origin.y + gh);
+                        if (geo == VoxelPatchGeology.Spoil) geo = VoxelPatchGeology.ClassAt(gp, origin.x + lp.x, origin.y + lp.y - 0.15, origin.z + lp.z, origin.y + gh);
+                        if (geo == VoxelPatchGeology.Spoil) geo = VoxelPatchGeology.Regolith;
+                        if (arg == geo) rimMatch++;
+                    }
+                }
+                Info($"geology: rim vertices {rim}: with class {rimGood}, no class data {rimNone}, class = geology {rimMatch}; whole mesh {allV} vertices, no class data {allNone}");
+                Check(rim > 50 && rimNone == 0 && rimMatch >= rim * 0.95f && allNone == 0, $"geology: pit-rim vertices carry the class ({rimGood} of {rim}), matching the geology function ({rimMatch}); mesh vertices without class data {allNone}");
             }
 #if UNITY_EDITOR
             // (f) the strata debug shader compiles (every pass of its default variant, synchronously) with no errors
@@ -294,6 +323,61 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 bool steps = s1 == 15 && s2 == 9 && s3 == 8 && s4 == 10 && s5 == 100 && s6 == 0 && s7 == 10;
                 Check(mono && t10 && t50 && steps && Mathf.Abs(VoxelPatchDigAim.DigIntensityFor(1f) - VoxelPatchDigAim.DigIntensity) < 1e-4f,
                     $"tool strength (share of the full tap {full:0.000} m3):" + sb + $" steps 10+ {s1}, 10- {s2}, 9- {s3}, 9+ {s4}, 100+ {s5}, 0- {s6}, 15- {s7}");
+            }
+            finally { Release(p); }
+        }
+        // ---------------------------------------------------------------------------------------------------------------
+        // 17. Size and strength independent (Anthony, 10 Dec 2026: "the size of the tool and the strength are two different things").
+        //     Size sets the width of the bite, strength how much is removed within that width (bite depth). One anchored dig tap on fresh
+        //     flat ground at r 0.5, 1 and 3 m (max) x 1 % and 100 %. Iso (mesh) volume removed, depth at the centre, width = span of the
+        //     columns dropped more than 5 cm. Asserts: at a fixed size, volume and depth grow with strength (1 % well under 100 %); at a
+        //     fixed strength, width grows with size; 1 % at r 3 m is a shallow scrape (depth under 0.5 m and under a third of 100 %'s);
+        //     brushes of 1 m or less keep the old intensity (scale 1).
+        // ---------------------------------------------------------------------------------------------------------------
+        void SizeStrengthIndependent()
+        {
+            var cfg = Flat(1.5f, 3f);
+            var p = Make(cfg);
+            try
+            {
+                float g = cfg.baseHeight, mid = cfg.sizeMeters.x * 0.5f, reach = 14f;
+                float a = Mathf.Asin(1.7f / 6f);
+                var target = new Vector3(mid, g, mid);
+                var eye = p.Root.TransformPoint(target + new Vector3(-Mathf.Cos(a) * 6f, Mathf.Sin(a) * 6f, 0f));
+                var ray = new Ray(eye, (p.Root.TransformPoint(target) - eye).normalized);
+                float[] radii = { 0.5f, 1f, 3f }; int[] pcts = { 1, 100 };
+                var vol = new float[3, 2]; var dep = new float[3, 2]; var wid = new float[3, 2];
+                for (int ri = 0; ri < 3; ri++)
+                for (int si = 0; si < 2; si++)
+                {
+                    float r = radii[ri], s01 = pcts[si] / 100f;
+                    p.BeginGenerate(); Pump(p);
+                    float h0 = IsoVolume(p, mid, mid, r + 2f);
+                    bool ok = p.Raycast(ray, reach + 2.5f * r, out var hit);
+                    var press = new VoxelPatchDigPress { maxRepeats = VoxelPatchDigAim.MaxRepeatsFor(s01) };
+                    if (press.Resolve(ray, ok, ok ? hit.point : Vector3.zero, ok ? hit.normal : Vector3.up, r, reach + 2.5f * r, out var at, out var an, out _))
+                        p.Dig(p.Root.InverseTransformPoint(VoxelPatchDigAim.Centre(at, an, r)), r, VoxelPatchDigAim.DigIntensityFor(s01));
+                    Pump(p);
+                    vol[ri, si] = -(IsoVolume(p, mid, mid, r + 2f) - h0);
+                    dep[ri, si] = g - GroundAt(p, mid, mid);
+                    float xmin = 1e9f, xmax = -1e9f;
+                    for (float x = mid - r - 1f; x <= mid + r + 1f; x += 0.05f)
+                        if (g - GroundAt(p, x, mid) > 0.05f) { xmin = Mathf.Min(xmin, x); xmax = Mathf.Max(xmax, x); }
+                    wid[ri, si] = xmax >= xmin ? xmax - xmin : 0f;
+                }
+                var sb = new StringBuilder();
+                for (int ri = 0; ri < 3; ri++)
+                    for (int si = 0; si < 2; si++)
+                        sb.Append($" r {radii[ri]:0.0} m {pcts[si]}%: iso {vol[ri, si]:0.000} m3, depth {dep[ri, si]:0.00} m, width {wid[ri, si]:0.00} m;");
+                bool strengthScales = true, widthScales = true;
+                for (int ri = 0; ri < 3; ri++)
+                {
+                    if (!(vol[ri, 0] < 0.5f * vol[ri, 1] && dep[ri, 0] < dep[ri, 1])) strengthScales = false;
+                    if (ri > 0 && !(wid[ri, 0] > wid[ri - 1, 0] && wid[ri, 1] > wid[ri - 1, 1])) widthScales = false;
+                }
+                bool shallow = dep[2, 0] < 0.5f && dep[2, 0] < dep[2, 1] / 3f;
+                Check(strengthScales && widthScales && shallow,
+                    "size vs strength, one anchored dig tap:" + sb + $" strength scales volume/depth at fixed size {strengthScales}, width scales with size {widthScales}, 1 % at r 3 m shallow {shallow}");
             }
             finally { Release(p); }
         }

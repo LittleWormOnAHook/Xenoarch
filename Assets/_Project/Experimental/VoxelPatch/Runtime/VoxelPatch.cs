@@ -445,6 +445,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             LastEditResult = g;
             if (g == EditResult.Rejected) { RejectedEdits++; return false; }
             if (g == EditResult.Clipped) ClippedEdits++;
+            // Size and strength independent (Anthony, 10 Dec 2026): Digger changes each voxel by intensity x (r - distance from the brush
+            // centre), so at a fixed intensity a bigger brush removes more. Above the 1 m calibration radius, scale dig intensity by 1/r
+            // (applied radius after the guard); brushes of 1 m or less are unchanged. Sphere brush only (the free-dig brush), so the cone, cube
+            // and add heads keep their tested shapes. Add is unchanged.
+            if (e.action == ActionType.Dig && e.brush == BrushType.Sphere && e.radius > VoxelPatchDigAim.StrengthRadiusRef) e.intensity *= VoxelPatchDigAim.StrengthRadiusRef / e.radius;
             if (_pendingCount >= _pending.Length) return false;
             if (e.requestTimestamp == 0) e.requestTimestamp = Stopwatch.GetTimestamp();
             _pending[(_pendingHead + _pendingCount) % _pending.Length] = e;
@@ -669,6 +674,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                     c.overflow = vc >= PolyOut.MaxVertexCount;
                     if (c.overflow) OverflowChunks++;
                     var back = c.Back;
+                    if (Config.geology) FillMissingStrataClasses(c, po, vc);
                     if (!po.TransferVertexData(back, bounds)) { back.Clear(); vc = 0; }
                     c.backVertices = vc;
                 }
@@ -697,6 +703,33 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             _state = State.Baking;
         }
 
+        // Strata debug view rim fix (Anthony, 10 Dec 2026: magenta line along the pit rim and a magenta patch near it). Digger's mesher
+        // gives vertices whose voxel is Unaltered / OnSurface the terrain alphamap weights instead of the voxel's texture bits; this patch
+        // has no alphamaps, so those rim / blend-ring vertices carry no class. Fill them from the pure geology function (depth below the
+        // undug ground); a vertex slightly above that ground (tuck / skirt) takes the class just under it.
+        void FillMissingStrataClasses(Chunk c, PolyOut po, int vc)
+        {
+            var gp = GeologyParams;
+            var verts = po.outVertexData;
+            int n = Mathf.Min(vc, verts.Length);
+            for (int i = 0; i < n; i++)
+            {
+                var vd = verts[i];
+                float sum = vd.SplatControl1.x + vd.SplatControl1.y + vd.SplatControl1.z + vd.SplatControl1.w + vd.SplatControl2.x;
+                if (sum >= 0.5f) continue;
+                float3 lp = c.originMeters + vd.Vertex;
+                double px = gp.origin.x + lp.x, py = gp.origin.y + lp.y, pz = gp.origin.z + lp.z;
+                double surf = gp.origin.y + GroundHeightAt(lp.x, lp.z);
+                int cls = VoxelPatchGeology.ClassAt(gp, px, py, pz, surf);
+                if (cls == VoxelPatchGeology.Spoil) cls = VoxelPatchGeology.ClassAt(gp, px, py - 0.15, pz, surf);
+                if (cls == VoxelPatchGeology.Spoil) cls = VoxelPatchGeology.Regolith;
+                var lo = float4.zero; var hi = float4.zero;
+                if (cls < 4) lo[cls] = 1f; else hi[cls - 4] = 1f;
+                vd.SplatControl1 = lo;
+                vd.SplatControl2 = hi;
+                verts[i] = vd;
+            }
+        }
         void FinishBake()
         {
             _stageHandle.Complete();
