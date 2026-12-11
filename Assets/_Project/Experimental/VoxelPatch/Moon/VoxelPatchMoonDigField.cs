@@ -39,7 +39,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     /// <see cref="revertDistanceMeters"/> from the player show the plain moon (pit hidden, kept), and no new site beyond
     /// <see cref="digCapMeters"/> from the landing anchor (gravity is fixed and the moon is never re-posed). No MarkForRebuild, no SGT
     /// holes or flatten, no production code changed.</para>
-    /// Controls (free dig, active when no real tool is out): hold LMB dig, hold RMB add (directional), wheel or [ ] brush size.
+    /// Controls (the equipped hotbar dig tool; 10 Dec 2026: no free dig, slot 2 Sonic Excavator is the default): hold LMB dig, wheel or [ ] brush size; with no tool in hand nothing digs.
     /// </summary>
     [DefaultExecutionOrder(-40)]
     public sealed class VoxelPatchMoonDigField : MonoBehaviour
@@ -415,6 +415,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
             if (grantAllTools && _granted && _rig != null && _cc != null && _cc.enabled && site.GroundConfirmed) VoxelPatchTestShip.TrySpawn(site);   // test mode: landed ship + vendor by the ramp (once)
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
+            TryEquipDefaultTool();   // test mode: hotbar slot 2 (Sonic Excavator) in hand at start, once
             var kb = Keyboard.current; var mouse = Mouse.current;
             ApplyStrataView();
 
@@ -440,7 +441,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // Phase 3: a held dig tool (read only) digs with its own profile (power, hardness rating, head limit); the free-dig brush is the fallback when no tool is held.
             _tool = ResolveTool();
             bool toolOut = _tool.kind != VoxelToolKind.FreeBrush;
-            bool suppressed = ui || (toolOut && !_tool.Digs);
+            bool suppressed = ui || !_tool.Digs || !toolOut;   // 10 Dec 2026 (Anthony): no free dig / default brush; with no hotbar tool in hand nothing digs and no sphere shows
             if (toolEffects && !_fxBound && _digTool != null) _fxBound = _fx.Bind(_rig.Root);
             _fxBlock = toolEffects && useEnergyHeat ? _fx.Blocked(_tool) : null;
             _fxHeld = !suppressed && mouse != null && mouse.leftButton.isPressed;
@@ -665,6 +666,22 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 kind = kind, label = kind == VoxelToolKind.FineFocus ? "Excavator Fine Focus" : spec.name,
                 power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal) * t.powerScale, rating = spec.maxHardness, maxRadius = t.maxRadius * HeadScale(kind), hardMin = t.hardMin, hardMax = t.hardMax, rate = spec.rate
             };
+        }
+
+        bool _defaultEquipDone;
+        /// <summary>Test mode only (10 Dec 2026, Anthony): once, when the player is ready, put hotbar slot 2 (the Sonic Excavator by default) in hand
+        /// through the game's own DigTool.Equip, unless something is already in hand. Same key again still holsters, and then nothing digs.</summary>
+        void TryEquipDefaultTool()
+        {
+            if (_defaultEquipDone || !grantAllTools || !_granted || _digTool == null || _rig == null || _cc == null || !_cc.enabled) return;
+            var s = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+            if (s == null || s.Hotbar == null || !DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves) return;
+            _defaultEquipDone = true;
+            if (_digTool.Equipped >= 0 || (_probe != null && _probe.Equipped) || (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped)) return;
+            string id = s.Hotbar.At(1); if (string.IsNullOrEmpty(id)) id = SonicTools.ExcavatorId;
+            var all = DigTools.All;
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].itemId == id || (id == SonicTools.LegacyPrecisionId && all[i].itemId == SonicTools.ExcavatorId)) { _digTool.Equip(i); Debug.Log($"[VoxelPatch DigField] test mode: default tool in hand = {all[i].name} (hotbar slot 2)"); return; }
         }
 
         /// <summary>Head size per upgrade level, from the game's existing stats: excavator SizeMaxNow (Mk), brush SpreadMaxNow (Mk), relative to Mk I. Others do not grow.</summary>
@@ -1953,7 +1970,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_preview == null) return;
             bool add = mouse != null && mouse.rightButton.isPressed;
             bool atTip = add && directionalAdd && _add.Active && _addSite != null && !suppressed;
-            bool show = !suppressed && (_aimed || atTip);
+            bool show = false;   // 10 Dec 2026 (Anthony): the free-dig sphere is gone; the equipped hotbar tool draws its own head ghost / fan
             if (_preview.activeSelf != show) _preview.SetActive(show);
             if (!show) { AimResult = EditResult.Applied; if (_ring != null && _ring.enabled) _ring.enabled = false; return; }
             var n = _aimed ? _aim.normal : _add.HitNormal;
@@ -2064,7 +2081,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
                 _sb.Append("Tool: ").Append(_tool.label).Append(_tool.Digs ? $" (hardness rating {_tool.rating:0.#}{(_tool.hardMin > 0f ? $", only hardness >= {_tool.hardMin:0.#}" : "")}{(_tool.hardMax > 0f ? $", only hardness <= {_tool.hardMax:0.#}" : "")}, power {_tool.power:P0}, head max {(_tool.maxRadius > 99f ? "any" : _tool.maxRadius.ToString("0.0"))} m)" : " (does not dig)").Append('\n');
-                _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (with a dig tool held it digs with that tool, LMB only; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
+                _sb.Append(_tool.kind != VoxelToolKind.FreeBrush && _tool.Digs ? "LMB dig" : "No dig tool in hand: press 2-5 for a dig tool").Append(", wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');
                 if (_sites.Count == 0) _sb.Append(_pending != null ? " settling the moon's ground detail at the new pit..." : " none yet - aim at the ground and dig");
