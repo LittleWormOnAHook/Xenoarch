@@ -5,10 +5,11 @@
 #ifndef VX_MEGA_SURFACE_INCLUDED
 #define VX_MEGA_SURFACE_INCLUDED
 
-#include "Assets/_Project/Shaders/Mega/XenoMegaCommon.hlsl"
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_MegaCommon.hlsl"
 #define VX_DIGMASK_LOAD
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_MoonDetail.hlsl"
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_StrataTex.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/ParallaxMapping.hlsl"
 
 struct XMFragInput
@@ -19,6 +20,10 @@ struct XMFragInput
     float4 tangentWS;    // xyz tangent, w sign
     half4  color;
     float3 viewDirWS;
+#if defined(_VX_STRATA)
+    float4 strataLo;     // experimental: geology class weights 0..3 (Digger splat control 1)
+    float4 strataHi;     // experimental: .x = geology class 4, iron ore
+#endif
 };
 
 struct XMSurface
@@ -254,7 +259,16 @@ void XMBuildSurface(XMFragInput fi, out XMSurface s)
     normalWS = TransformTangentToWorld(normalTS, tbn);
 #endif
     normalWS = NormalizeNormalPerPixel(normalWS);
+#if defined(_VX_STRATA)
+    // experimental: geology class textures (skipped in the F10 debug view, which is painted after the moon detail below)
+    if (_VX_StrataParams.y < 0.5)
+        VX_ApplyStrata(fi.strataLo, fi.strataHi, fi.positionWS, geomN, s.albedo, s.metallic, s.occlusion, s.smoothness, normalWS);
+#endif
     VX_ApplyMoonDetail(fi.positionWS, s.albedo, normalWS);   // experimental: same close-up lunar detail as the moon surface
+#if defined(_VX_STRATA)
+    if (_VX_StrataParams.y > 0.5)
+        VX_ApplyStrata(fi.strataLo, fi.strataHi, fi.positionWS, geomN, s.albedo, s.metallic, s.occlusion, s.smoothness, normalWS);
+#endif
 
     // ---- coverage by world direction (snow, Mars dust, sand, moss)
 #if defined(_XM_COVERAGE)

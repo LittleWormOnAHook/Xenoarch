@@ -121,7 +121,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         public bool geology = true;
         [Tooltip("Debug view: draw the pit ground in strata colours (grey spoil, tan regolith, brown sediment, dark-blue basalt, orange iron ore). F10 toggles it in Play.")]
         public bool strataView = false;
-        Material _strataMat; bool _strataApplied;
+        bool _strataApplied;
         [Header("Pit shader warm-up (cyan wash fix, 9 Dec 2026)")]
         [Tooltip("From load, draw the pit material once per frame on a tiny hidden quad in front of the camera (scene lighting) until its shader has compiled, and keep pits hidden (moon intact) until then. The Editor draws a flat cyan, unclipped placeholder while a shader variant compiles asynchronously.")]
         public bool warmPitShader = true;
@@ -460,6 +460,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Shader.SetGlobalVector(IdSlotOn, on);
             PushRimGlobals();
             CopyMoonDetail();
+            VoxelPatchStrataTextures.EnsureBound();   // geology class texture arrays (globals for the pit shader)
             if (_atlasDirty) { _atlas.SetPixelData(_atlasBytes, 0); _atlas.Apply(false, false); _atlasDirty = false; }
         }
 
@@ -1206,23 +1207,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return true;
         }
 
-        // Strata debug view (Phase 2): swaps every pit's chunk material for the strata shader while strataView is on, and back off again.
+        // Strata debug view (Phase 2; folded into the pit shader 10 Dec 2026): F10 shows the flat geology debug colours on the pit ground.
         void ApplyStrataView()
         {
             if (strataView == _strataApplied) return;
-            Material m = null;
-            if (strataView)
-            {
-                if (_strataMat == null)
-                {
-                    var sh = Shader.Find("Xenoarch/Experimental/VoxelPatch Strata");
-                    if (sh == null) { Debug.LogWarning("[VoxelPatch DigField] strata shader not found"); strataView = false; return; }
-                    _strataMat = new Material(sh) { name = "VoxelPatch Strata (runtime)", hideFlags = HideFlags.DontSave };
-                }
-                m = _strataMat;
-            }
-            else m = site.GroundMaterialInstance != null ? site.GroundMaterialInstance : site.groundMaterial;
-            for (int i = 0; i < _sites.Count; i++) if (_sites[i].patch != null) _sites[i].patch.SetMaterial(m);
+            // Strata textures (10 Dec 2026): the pit shader itself paints the F10 debug colours (global _VX_StrataParams.y), no material swap.
+            VoxelPatchStrataTextures.SetDebugView(strataView);
             _strataApplied = strataView;
         }
         void TickPitWarm()
@@ -2074,6 +2064,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _sites.Clear();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
             Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+            VoxelPatchStrataTextures.Release();
             RemoveGroundProbe();
             if (_atlas != null) Destroy(_atlas);
             if (_previewMat != null) Destroy(_previewMat);

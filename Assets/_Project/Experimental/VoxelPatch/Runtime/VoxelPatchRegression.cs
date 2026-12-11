@@ -375,13 +375,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 Check(rim > 50 && rimNone == 0 && rimMatch >= rim * 0.95f && allNone == 0, $"geology: pit-rim vertices carry the class ({rimGood} of {rim}), matching the geology function ({rimMatch}); mesh vertices without class data {allNone}");
             }
 #if UNITY_EDITOR
-            // (f) the strata debug shader compiles (every pass of its default variant, synchronously) with no errors
+            // (f) the pit shader (geology class textures + F10 strata debug colours, keyword _VX_STRATA) compiles (every pass, synchronously) with no errors
             {
-                var sh = Shader.Find("Xenoarch/Experimental/VoxelPatch Strata");
+                var sh = Shader.Find("Xenoarch/Experimental/Mega Lit DigClip");   // strata textures + F10 debug colours live here since 10 Dec 2026
                 int errs = -1; bool compiled = false; string first = "shader not found";
                 if (sh != null)
                 {
                     var mt = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                    mt.EnableKeyword("_VX_STRATA");
                     compiled = true;
                     for (int i = 0; i < mt.passCount; i++) { UnityEditor.ShaderUtil.CompilePass(mt, i, true); compiled &= UnityEditor.ShaderUtil.IsPassCompiled(mt, i); }
                     errs = 0; first = "";
@@ -389,7 +390,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                         if (msg.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) { errs++; if (first.Length == 0) first = msg.message + " @" + msg.file + ":" + msg.line; }
                     UnityEngine.Object.DestroyImmediate(mt);
                 }
-                Check(errs == 0 && compiled, $"geology: the strata debug shader compiles ({errs} errors, passes compiled {compiled}) {first}");
+                    Check(errs == 0 && compiled, $"geology: the pit shader (strata textures) compiles ({errs} errors, passes compiled {compiled}) {first}");
             }
 #endif
             Release(pd);

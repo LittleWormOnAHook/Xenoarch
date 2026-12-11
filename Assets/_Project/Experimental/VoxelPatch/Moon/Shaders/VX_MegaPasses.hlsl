@@ -42,6 +42,10 @@ struct Varyings
     float4 probeOcclusion       : TEXCOORD9;
 #endif
     float4 positionCS           : SV_POSITION;
+#if defined(_VX_STRATA)
+    float4 strataLo             : TEXCOORD10;   // experimental: geology class weights 0..3
+    float4 strataHi             : TEXCOORD11;   // experimental: .x = geology class 4
+#endif
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -68,6 +72,10 @@ Varyings XMForwardVertex(Attributes input)
     output.normalWS = normalInput.normalWS;
     output.tangentWS = half4(normalInput.tangentWS, input.tangentOS.w * GetOddNegativeScale());
     output.color = input.color;
+#if defined(_VX_STRATA)
+    output.strataLo = input.dynamicLightmapUV;
+    output.strataHi = input.strataHi;
+#endif
 
     OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
 #ifdef DYNAMICLIGHTMAP_ON
@@ -106,6 +114,10 @@ void XMForwardFragment(
     fi.tangentWS = float4(normalize(input.tangentWS.xyz), input.tangentWS.w);
     fi.color = input.color;
     fi.viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+#if defined(_VX_STRATA)
+    fi.strataLo = input.strataLo;
+    fi.strataHi = input.strataHi;
+#endif
 
     XMSurface xs;
     XMBuildSurface(fi, xs);
@@ -245,6 +257,10 @@ struct Varyings
     float3 normalWS    : TEXCOORD2;
     half4  tangentWS   : TEXCOORD3;
     half4  color       : TEXCOORD4;
+#if defined(_VX_STRATA)
+    float4 strataLo    : TEXCOORD10;
+    float4 strataHi    : TEXCOORD11;
+#endif
     float4 positionCS  : SV_POSITION;
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -266,6 +282,10 @@ Varyings XMDepthNormalsVertex(Attributes input)
     output.normalWS = normalInput.normalWS;
     output.tangentWS = half4(normalInput.tangentWS, input.tangentOS.w * GetOddNegativeScale());
     output.color = input.color;
+#if defined(_VX_STRATA)
+    output.strataLo = input.dynamicLightmapUV;
+    output.strataHi = input.strataHi;
+#endif
     output.positionCS = TransformWorldToHClip(positionWS);
     return output;
 }
@@ -290,6 +310,10 @@ void XMDepthNormalsFragment(
     fi.tangentWS = float4(normalize(input.tangentWS.xyz), input.tangentWS.w);
     fi.color = input.color;
     fi.viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+#if defined(_VX_STRATA)
+    fi.strataLo = input.strataLo;
+    fi.strataHi = input.strataHi;
+#endif
     XMSurface xs;
     XMBuildSurface(fi, xs);     // the compiler strips everything that does not feed the normal / clip
 
@@ -392,14 +416,14 @@ struct Varyings
 Varyings XMMetaVertex(Attributes input)
 {
     Varyings output = (Varyings)0;
-    output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.staticLightmapUV, input.dynamicLightmapUV);
+    output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.staticLightmapUV, input.dynamicLightmapUV.xy);
     output.uv = XM_TRANSFORM_UV(input.texcoord);
     VertexNormalInputs n = GetVertexNormalInputs(input.normalOS, input.tangentOS);
     output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
     output.normalWS = n.normalWS;
     output.tangentWS = half4(n.tangentWS, input.tangentOS.w);
 #ifdef EDITOR_VISUALIZATION
-    UnityEditorVizData(input.positionOS.xyz, input.texcoord, input.staticLightmapUV, input.dynamicLightmapUV, output.VizUV, output.LightCoord);
+    UnityEditorVizData(input.positionOS.xyz, input.texcoord, input.staticLightmapUV, input.dynamicLightmapUV.xy, output.VizUV, output.LightCoord);
 #endif
     return output;
 }
@@ -412,6 +436,9 @@ half4 XMMetaFragment(Varyings input) : SV_Target
     fi.normalWS = normalize(input.normalWS);
     fi.tangentWS = float4(normalize(input.tangentWS.xyz), input.tangentWS.w);
     fi.color = 1;
+#if defined(_VX_STRATA)
+    fi.strataLo = 0; fi.strataHi = 0;   // meta pass: no class data, keep the material's own look
+#endif
     fi.viewDirWS = fi.normalWS;
     XMSurface xs;
     XMBuildSurface(fi, xs);
