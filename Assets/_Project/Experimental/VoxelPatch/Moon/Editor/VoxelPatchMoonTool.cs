@@ -57,6 +57,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
             if (what == "scene") CreateScene();
             else if (what == "rebuild") RebuildScene();
             else if (what == "shadercheck") ShaderCheck();
+            else if (what == "pitvariants") PitVariants();
+            else if (what == "pitrender") PitRender();
         }
 
         [MenuItem("Tools/Xenoarch/Experimental/Voxel Patch Playtest/Create Tony's Moon Scene")]
@@ -195,6 +197,140 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
                 foreach (var x in msgs) if (x.severity != UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                     sb.Append("\n    warning: ").Append(x.message).Append(" (").Append(System.IO.Path.GetFileName(x.file)).Append(':').Append(x.line).Append(')');
             }
+            // The pit ground material as it is really used (its own keywords, e.g. _VX_STRATA): compile every pass and report.
+            var dm = AssetDatabase.LoadAssetAtPath<Material>(DigMaterialPath);
+            if (dm != null && dm.shader != null)
+            {
+                var m2 = new Material(dm) { hideFlags = HideFlags.HideAndDontSave };
+                try
+                {
+                    for (int i = 0; i < m2.passCount; i++) ShaderUtil.CompilePass(m2, i, true);
+                    sb.Append("\n  pit material ").Append(dm.name).Append(" keywords [").Append(string.Join(" ", m2.shaderKeywords)).Append("] passes:");
+                    for (int i = 0; i < m2.passCount; i++) sb.Append(" ").Append(m2.GetPassName(i)).Append("=").Append(ShaderUtil.IsPassCompiled(m2, i));
+                    foreach (var x in ShaderUtil.GetShaderMessages(dm.shader)) if (x.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                    { sb.Append("\n    ERROR: ").Append(x.message).Append(" (").Append(System.IO.Path.GetFileName(x.file)).Append(":").Append(x.line).Append(")"); Debug.LogError($"[VoxelPatch shadercheck] pit material: {x.message} ({x.file}:{x.line})"); }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(m2); }
+            }
+            Result(sb.ToString());
+        }
+
+        /// <summary>Compiles the pit material's passes with the global keywords a lit Play frame really has (cascade shadows, additional lights,
+        /// SSAO, probe atlas, cookies, DBuffer ...), with and without _VX_STRATA, and reports errors per variant. No Play needed.</summary>
+        static void PitVariants()
+        {
+            if (Busy) { Result("MOON pitvariants SKIPPED: editor busy"); return; }
+            var dm = AssetDatabase.LoadAssetAtPath<Material>(DigMaterialPath);
+            if (dm == null) { Result("MOON pitvariants: pit material missing"); return; }
+            var globals = new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT", "_SHADOWS_SOFT_HIGH", "_ADDITIONAL_LIGHTS", "_ADDITIONAL_LIGHT_SHADOWS", "_CLUSTER_LIGHT_LOOP",
+                                  "_REFLECTION_PROBE_BLENDING", "_REFLECTION_PROBE_BOX_PROJECTION", "_REFLECTION_PROBE_ATLAS", "_SCREEN_SPACE_OCCLUSION", "_LIGHT_COOKIES", "_DBUFFER_MRT3", "EVALUATE_SH_MIXED", "_LIGHT_LAYERS" };
+            var sb = new StringBuilder("MOON pitvariants:");
+            foreach (var g in globals) Shader.EnableKeyword(g);
+            try
+            {
+                foreach (bool strata in new[] { true, false })
+                {
+                    var m = new Material(dm) { hideFlags = HideFlags.HideAndDontSave };
+                    if (strata) m.EnableKeyword("_VX_STRATA"); else m.DisableKeyword("_VX_STRATA");
+                    try
+                    {
+                        for (int i = 0; i < m.passCount; i++) ShaderUtil.CompilePass(m, i, true);
+                        int err = 0;
+                        foreach (var x in ShaderUtil.GetShaderMessages(dm.shader)) if (x.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        { err++; sb.Append("\n    ERROR: ").Append(x.message).Append(" (").Append(System.IO.Path.GetFileName(x.file)).Append(":").Append(x.line).Append(")"); }
+                        sb.Append("\n  strata ").Append(strata).Append(": errors ").Append(err).Append(", passes");
+                        for (int i = 0; i < m.passCount; i++) sb.Append(" ").Append(m.GetPassName(i)).Append("=").Append(ShaderUtil.IsPassCompiled(m, i));
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(m); }
+                }
+            }
+            finally { foreach (var g in globals) Shader.DisableKeyword(g); }
+            Result(sb.ToString());
+        }
+
+        /// <summary>Edit-mode render test of the pit shader (no Play): a lit quad with regolith class data, drawn through the real URP camera with
+        /// a fully "dug" mask, with the strata textures on, off and in the F10 debug view. Reports the share of pixels that are not the clear colour.</summary>
+        static void PitRender()
+        {
+            if (Busy) { Result("MOON pitrender SKIPPED: editor busy"); return; }
+            var dm = AssetDatabase.LoadAssetAtPath<Material>(DigMaterialPath);
+            if (dm == null) { Result("MOON pitrender: pit material missing"); return; }
+            var sb = new StringBuilder("MOON pitrender:");
+            bool dirtyBefore = SceneManager.GetActiveScene().isDirty;
+            GameObject camGo = null; Mesh mesh = null; Material mat = null; RenderTexture rt = null; Texture2D atlas = null, read = null;
+            try
+            {
+                atlas = new Texture2D(320, 320, TextureFormat.RG16, false, true) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+                var px = new byte[320 * 320 * 2]; for (int i = 0; i < px.Length; i++) px[i] = 255;
+                atlas.SetPixelData(px, 0); atlas.Apply(false, false);
+                Shader.SetGlobalTexture("_VX_DigMaskAtlas", atlas);
+                var mats = new Matrix4x4[4]; for (int i = 0; i < 4; i++) mats[i] = Matrix4x4.identity;
+                Shader.SetGlobalMatrixArray("_VX_DigMaskWorldToSite", mats);
+                Shader.SetGlobalVector("_VX_DigMaskSlotOn", new Vector4(1, 0, 0, 0));
+                Shader.SetGlobalVector("_VX_DigMaskParams", new Vector4(4f, 160f, 1f / 320f, 0f));
+                Shader.SetGlobalVector("_VX_DigMaskHeight", new Vector4(-50f, 50f, 0f, 0f));
+                Shader.SetGlobalVector("_VX_DigRim", new Vector4(0f, 1f, 3f, 8f));
+                Shader.SetGlobalVector("_VX_DigRim2", new Vector4(0f, 0f, 1f, 0f));
+                Shader.SetGlobalVector("_VX_DigRim3", new Vector4(0f, 1f, 0f, 0f));
+
+                mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                mesh.SetVertices(new[] { new Vector3(5, 0, 5), new Vector3(5, 0, 35), new Vector3(35, 0, 35), new Vector3(35, 0, 5) });
+                mesh.SetNormals(new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up });
+                mesh.SetTangents(new[] { new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1) });
+                mesh.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) });
+                var cls = new Vector4(0, 1, 0, 0);   // regolith
+                mesh.SetUVs(2, new[] { cls, cls, cls, cls });
+                mesh.SetUVs(3, new[] { Vector4.zero, Vector4.zero, Vector4.zero, Vector4.zero });
+                mesh.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
+                mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+                mesh.RecalculateBounds();
+
+                camGo = new GameObject("pitrender cam") { hideFlags = HideFlags.HideAndDontSave };
+                var cam = camGo.AddComponent<Camera>();
+                var urpData = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+                if (urpData != null) camGo.AddComponent(urpData);
+                cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(1, 0, 1, 1);
+                cam.fieldOfView = 40f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 100f; cam.allowHDR = false; cam.allowMSAA = false;
+                camGo.transform.SetPositionAndRotation(new Vector3(20, 10, 20), Quaternion.Euler(90, 0, 0));
+                rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32) { hideFlags = HideFlags.HideAndDontSave };
+                cam.targetTexture = rt;
+                read = new Texture2D(256, 256, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+
+                foreach (var (label, ready, debug) in new[] { ("strata textures", true, false), ("arrays not bound (old look)", false, false), ("F10 debug colours", true, true) })
+                {
+                    VoxelPatchStrataTextures.Release();
+                    if (ready) VoxelPatchStrataTextures.EnsureBound();
+                    VoxelPatchStrataTextures.SetDebugView(debug);
+                    mat = new Material(dm) { hideFlags = HideFlags.HideAndDontSave };
+                    mat.EnableKeyword("_VX_STRATA");
+                    for (int i = 0; i < mat.passCount; i++) ShaderUtil.CompilePass(mat, i, true);
+                    Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, cam);
+                    cam.Render();
+                    var prev = RenderTexture.active; RenderTexture.active = rt;
+                    read.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); read.Apply(); RenderTexture.active = prev;
+                    var cols = read.GetPixels32(); int shown = 0; double r = 0, g = 0, b = 0; bool nan = false;
+                    foreach (var c in cols) { if (!(c.r > 250 && c.g < 5 && c.b > 250)) { shown++; r += c.r; g += c.g; b += c.b; } }
+                    if (shown > 0) { r /= shown; g /= shown; b /= shown; }
+                    sb.Append("\n  ").Append(label).Append(": drawn ").Append((100.0 * shown / cols.Length).ToString("0.0")).Append("% of pixels, mean RGB ")
+                      .Append(r.ToString("0")).Append(",").Append(g.ToString("0")).Append(",").Append(b.ToString("0")).Append(nan ? " NaN" : "");
+                    if (label == "strata textures") File.WriteAllBytes("Logs/VoxelPatch/pitrender_strata.png", read.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(mat); mat = null;
+                }
+                sb.Append("\n  strata status: ").Append(VoxelPatchStrataTextures.Status);
+            }
+            catch (Exception e) { sb.Append("\n  EXCEPTION ").Append(e); }
+            finally
+            {
+                Shader.SetGlobalVector("_VX_DigMaskSlotOn", Vector4.zero);
+                VoxelPatchStrataTextures.SetDebugView(false);
+                if (camGo != null) UnityEngine.Object.DestroyImmediate(camGo);
+                if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh);
+                if (mat != null) UnityEngine.Object.DestroyImmediate(mat);
+                if (rt != null) { rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+                if (atlas != null) UnityEngine.Object.DestroyImmediate(atlas);
+                if (read != null) UnityEngine.Object.DestroyImmediate(read);
+            }
+            sb.Append("\n  active scene dirty before/after: ").Append(dirtyBefore).Append("/").Append(SceneManager.GetActiveScene().isDirty);
             Result(sb.ToString());
         }
 

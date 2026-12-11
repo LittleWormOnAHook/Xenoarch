@@ -55,7 +55,7 @@ void VX_ApplyStrata(float4 classLo, float4 classHi, float3 positionWS, float3 ge
         normalWS = geomN;
         return;
     }
-    if (_VX_StrataParams.x < 0.5 || sum < 0.5) return;   // arrays not built yet, or rim vertex without class: keep the material's own look
+    if (_VX_StrataParams.x < 0.5 || !(sum >= 0.5)) return;   // arrays not built yet, rim vertex without class (or NaN class data): keep the material's own look
 
     float k = max(_VX_StrataParams.z, 1.0);
     wLo = pow(abs(wLo / sum), k);
@@ -77,7 +77,8 @@ void VX_ApplyStrata(float4 classLo, float4 classHi, float3 positionWS, float3 ge
             aAlb += a * ws[c]; aMask += m * ws[c]; aN += n * ws[c]; wsum += ws[c];
         }
     }
-    float inv = 1.0 / max(wsum, 1e-4);
+    if (!(wsum > 1e-4)) return;   // nothing sampled: keep the material's own look instead of writing a zero normal
+    float inv = 1.0 / wsum;
     albedo = aAlb * inv;
     metallic = saturate(aMask.r * inv);
     occlusion = lerp(1.0, saturate(aMask.g * inv), _OcclusionStrength);

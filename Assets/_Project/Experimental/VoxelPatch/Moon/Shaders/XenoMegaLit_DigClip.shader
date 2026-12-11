@@ -169,7 +169,7 @@ Shader "Xenoarch/Experimental/Mega Lit DigClip"
 
             // material features
             #pragma shader_feature_local_fragment _NORMALMAP
-            #pragma shader_feature_local_fragment _VX_STRATA   // experimental: geology class textures on the pit ground
+            #pragma shader_feature_local _VX_STRATA   // experimental: geology class textures on the pit ground (both stages: the vertex stage must write the class interpolants)
             #pragma shader_feature_local_fragment _MASKMAP
             #pragma shader_feature_local_fragment _SPECGLOSSMAP
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
@@ -293,7 +293,7 @@ Shader "Xenoarch/Experimental/Mega Lit DigClip"
             #pragma vertex XMDepthNormalsVertex
             #pragma fragment XMDepthNormalsFragment
             #pragma shader_feature_local_fragment _NORMALMAP
-            #pragma shader_feature_local_fragment _VX_STRATA   // experimental: geology class textures on the pit ground
+            #pragma shader_feature_local _VX_STRATA   // experimental: geology class textures on the pit ground (both stages: the vertex stage must write the class interpolants)
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma shader_feature_local_fragment _ _XM_PARALLAX _XM_POM
             #pragma shader_feature_local_fragment _ _XM_TRIPLANAR _XM_STOCHASTIC
