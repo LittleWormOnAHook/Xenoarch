@@ -14,6 +14,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
     public static class VoxelPatchTestLoadout
     {
         const string DoneFact = "test.moon_dig.loadout";
+        public const int TestCredits = 1000000;
         static bool IsCapacity(string id) => id == GameSession.UpgradeHold || id == UpgradeCatalog.PackCapacity || id == UpgradeCatalog.ShuttleCargo || id == UpgradeCatalog.RoverCargo;
 
         /// <summary>Applies Test All, resets upgrades to 0 and grants the credits and ingredients for every upgrade recipe to max. Returns a one-line summary.</summary>
@@ -40,7 +41,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     recipes++; credits += r.creditCost;
                     foreach (var i in r.ingredients) { need.TryGetValue(i.itemId, out int n); need[i.itemId] = n + i.count; }
                 }
-            if (credits > 0 && s.Economy != null) s.Economy.Earn((int)System.Math.Min(credits, int.MaxValue / 2), "test_upgrade_points");
+            // 10 Dec 2026 (Anthony): exactly 1,000,000 credits (replaces the summed recipe cost above, which is still reported).
+            if (s.Economy != null) { int have = s.Economy.Credits; if (have < TestCredits) s.Economy.Earn(TestCredits - have, "test_credits"); else if (have > TestCredits) s.Economy.Spend(have - TestCredits, "test_credits"); }
             int topped = 0, short_ = 0;
             if (s.Crafting != null && s.Crafting.Pool != null)
                 foreach (var kv in need)
@@ -52,7 +54,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     foreach (var h in s.Holds.Values) if (left > 0) left = h.Add(kv.Key, left);
                     if (left > 0) short_++;
                 }
-            return $"upgrades reset to 0 ({reset} stored + ship/tool levels), {recipes} upgrade recipes costing {credits} credits granted; {topped} ingredients topped up, {short_} still short";
+            return $"upgrades reset to 0 ({reset} stored + ship/tool levels), {recipes} upgrade recipes (cost {credits} cr), credits set to {s.Economy?.Credits ?? 0}; pack {s.Inventory?.Capacity} slots, hold level {ship.holdLevel}; {topped} ingredients topped up, {short_} still short";
         }
     }
 }

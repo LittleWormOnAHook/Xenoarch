@@ -404,6 +404,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             UpdateBackdrops();
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
+            if (grantAllTools && _granted && _rig != null && _cc != null && _cc.enabled) VoxelPatchTestVendor.TrySpawn();   // test mode: vendor pillar near the player (once)
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
             var kb = Keyboard.current; var mouse = Mouse.current;
             ApplyStrataView();
