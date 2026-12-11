@@ -417,6 +417,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
             TryEquipDefaultTool();   // test mode: hotbar slot 2 (Sonic Excavator) in hand at start, once
             var kb = Keyboard.current; var mouse = Mouse.current;
+            NoteSlot2Press(kb);      // before the DigTool reads the key: slot 2 = the big Sonic Excavator (leaves Fine focus)
             ApplyStrataView();
 
             bool ui = UIState.BlocksGameplay;
@@ -496,6 +497,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Shader.SetGlobalVector(IdSlotOn, on);
             PushRimGlobals();
             CopyMoonDetail();
+            ApplySlot2Press();       // after the DigTool handled the key
+            SyncToolAfterKeys();     // the DigTool reads the slot keys after this component's Update: re-read the hand and stop the old tool's FX on holster / swap
             if (toolEffects && _fxBound && _rig != null && _rig.ViewCamera != null)
                 _fx.Frame(_tool, _aimed, _aimed && _aim.distance <= reach, _fxHeld && _aimed && _fxBlock == null, _fxBlock != null, _aim.point, _aim.normal, _r, _rig.ViewCamera);
             VoxelPatchStrataTextures.EnsureBound();   // geology class texture arrays (globals for the pit shader)
@@ -668,6 +671,67 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             };
         }
 
+        // Slot 2 / 3 (10 Dec 2026, Anthony): slot 3 is the excavator in Fine focus (the hotbar's legacy precision item sets SonicTools.Focus = Fine), and the game's
+        // slot 2 key never leaves Fine, so slot 2 kept digging as the small Fine Focus. Slot 2 now always means the big excavator.
+        bool _slot2Pressed, _slot2WasOut, _slot2WasFine;
+        static bool Slot2IsExcavator()
+        {
+            var bar = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Hotbar;
+            return bar != null && bar.At(1) == SonicTools.ExcavatorId;
+        }
+        int ExcavatorIndex()
+        {
+            var all = DigTools.All;
+            for (int i = 0; i < all.Length; i++) if (all[i].itemId == SonicTools.ExcavatorId) return i;
+            return -1;
+        }
+        bool ExcavatorOut() { int i = ExcavatorIndex(); return i >= 0 && _digTool != null && _digTool.Equipped == i; }
+        void NoteSlot2Press(Keyboard kb)
+        {
+            _slot2Pressed = kb != null && !UIState.BlocksGameplay && kb.digit2Key.wasPressedThisFrame && _digTool != null && Slot2IsExcavator();
+            if (!_slot2Pressed) return;
+            _slot2WasOut = ExcavatorOut();
+            _slot2WasFine = SonicTools.Focus == SonicFocus.Fine;
+        }
+        void ApplySlot2Press()
+        {
+            if (!_slot2Pressed) return;
+            _slot2Pressed = false;
+            if (SonicTools.Focus != SonicFocus.Fine) return;          // not in Fine: the game's own slot 2 behaviour (equip, or holster if it was out)
+            SonicTools.SetFocus(SonicFocus.Wide);
+            if (_slot2WasOut && _slot2WasFine && !ExcavatorOut())
+            {
+                // it was out in Fine: the game holstered it as "same tool again"; bring the big excavator out instead
+                int i = ExcavatorIndex();
+                if (i >= 0 && _digTool.Equipped < 0) _digTool.Equip(i);
+            }
+        }
+
+        int _handSig = int.MinValue;
+        /// <summary>Signature of what is in hand: dig tool index, excavator focus, depth probe, scanner.</summary>
+        int HandSignature()
+        {
+            int e = _digTool != null ? _digTool.Equipped : -1;
+            int f = e >= 0 ? (int)SonicTools.Focus : 0;
+            int p = _probe != null && _probe.Equipped ? 1 : 0;
+            int s = SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped ? 1 : 0;
+            return ((e + 2) * 16) + f * 4 + p * 2 + s;
+        }
+        /// <summary>Runs in LateUpdate, after the DigTool's Update read the hotbar keys. The game's DigTool has no equip / holster event, so the hand is
+        /// compared once per frame here; when it changed (holster, swap, Fine toggle) the previous tool's beam, head ghost, fans and loop are stopped,
+        /// and the dig profile is re-read so nothing of the old tool stays on screen.</summary>
+        void SyncToolAfterKeys()
+        {
+            int sig = HandSignature();
+            if (sig == _handSig) return;
+            bool first = _handSig == int.MinValue;
+            _handSig = sig;
+            if (!first && toolEffects && _fxBound) _fx.HideAll();
+            _tool = ResolveTool();
+            bool toolOut = _tool.kind != VoxelToolKind.FreeBrush;
+            if (!toolOut || !_tool.Digs) { _fxHeld = false; _press.End(); _pressSite = null; _aimed = false; }
+        }
+
         bool _defaultEquipDone;
         /// <summary>Test mode only (10 Dec 2026, Anthony): once, when the player is ready, put hotbar slot 2 (the Sonic Excavator by default) in hand
         /// through the game's own DigTool.Equip, unless something is already in hand. Same key again still holsters, and then nothing digs.</summary>
@@ -678,6 +742,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (s == null || s.Hotbar == null || !DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves) return;
             _defaultEquipDone = true;
             if (_digTool.Equipped >= 0 || (_probe != null && _probe.Equipped) || (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped)) return;
+            if (Slot2IsExcavator() && SonicTools.Focus == SonicFocus.Fine) SonicTools.SetFocus(SonicFocus.Wide);   // slot 2 = the big excavator
             string id = s.Hotbar.At(1); if (string.IsNullOrEmpty(id)) id = SonicTools.ExcavatorId;
             var all = DigTools.All;
             for (int i = 0; i < all.Length; i++)

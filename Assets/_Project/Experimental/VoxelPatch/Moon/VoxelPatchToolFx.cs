@@ -80,6 +80,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
         }
 
+        /// <summary>Holster / swap (10 Dec 2026): hide the beam, head ghost and line fans and stop the loop of the tool that was in hand.</summary>
+        public void HideAll()
+        {
+            if (_beam != null) _beam.Hide();
+            if (_sfx != null) _sfx.StopLoops();
+        }
         /// <summary>After an applied dig stroke at <paramref name="at"/>: suit energy and heat, dust and chunks tinted by the class cut.</summary>
         public void OnStroke(in VoxelToolProfile tool, VoxelPatch patch, Transform patchRoot, Vector3 at, Vector3 normal, float radius, float strokesPerSecond, bool energy)
         {
