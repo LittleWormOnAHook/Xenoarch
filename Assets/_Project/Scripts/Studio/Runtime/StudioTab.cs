@@ -25,6 +25,8 @@ namespace DMI.Xenoarch.Studio
         public string Note;               // shown under the title
         public string ReadOnlyReason;     // forces read-only for every target
         public Action<Object> OnChanged;  // refresh hook for systems that cache values
+        /// <summary>Optional custom content (editor UI): when set, the Studio window draws the heading and note, then this instead of targets/fields.</summary>
+        public Action<UnityEngine.UIElements.VisualElement> DrawCustom;
 
         public List<Object> ResolveTargets()
         {

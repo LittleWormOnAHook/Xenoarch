@@ -189,6 +189,8 @@ namespace DMI.Xenoarch.Studio.EditorTools
 
             if (tab.IsStub) { _content.Add(new HelpBox("Planned system: this tab fills in when the system has settings.", HelpBoxMessageType.Info)); return; }
 
+            if (tab.DrawCustom != null) { tab.DrawCustom(_content); return; }   // custom tab (e.g. Experimental), drawn by its own code
+
             var targets = tab.ResolveTargets();
             if (targets.Count == 0)
             {
