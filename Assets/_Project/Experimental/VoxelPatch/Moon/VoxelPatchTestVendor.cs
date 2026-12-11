@@ -6,10 +6,11 @@ using UnityEngine;
 namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 {
     /// <summary>
-    /// Test moon vendor (10 Dec 2026, Anthony: "add a vendor outside the ship"). Test mode only (TEST: MOON DIG, saves suppressed).
+    /// Test moon vendor (10 Dec 2026, Anthony: "add a vendor outside the ship"). Test mode only (saves suppressed).
     /// Reuses the game's vendor system: the same placeholder pillar the TradeHub_Sol anchors and SpaceStationVisit vendors use
     /// (0.6 x 2 x 0.3 cube) with a <see cref="VendorTerminal"/> bound to the existing Equipment Supplier definition.
-    /// Placed a few metres in front of the player on the ground (snapped by raycast), facing him. Runtime only, no scene edits.
+    /// Placed by the landed test ship's ramp (<see cref="VoxelPatchTestShip"/>), or a few metres in front of the player if the ship
+    /// could not be placed. Runtime only, no scene edits.
     /// </summary>
     public static class VoxelPatchTestVendor
     {
@@ -17,6 +18,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         const float Distance = 5f, Side = 2.5f;
         static bool _spawned;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { _spawned = false; }
+
+        /// <summary>Fallback: in front of and to the right of the player.</summary>
         public static void TrySpawn()
         {
             if (_spawned) return;
@@ -29,18 +34,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (fwd.sqrMagnitude < 0.5f) fwd = Vector3.ProjectOnPlane(player.right, up).normalized;
             Vector3 right = Vector3.Cross(up, fwd);
             Vector3 want = player.position + fwd * Distance + right * Side;
+            Vector3 pos = want;
+            if (!Ground(want, up, player, out pos)) pos = want - up * 0.9f;
+            SpawnAt(pos, player.position, up);
+        }
 
-            Vector3 pos = want; bool hitGround = false;
-            var hits = Physics.RaycastAll(want + up * 20f, -up, 60f, ~0, QueryTriggerInteraction.Ignore);
-            float best = float.MaxValue;
-            foreach (var h in hits)
-            {
-                if (h.collider == null || h.collider.transform.IsChildOf(player)) continue;
-                float d = Mathf.Abs(Vector3.Dot(h.point - player.position, up));
-                if (d < best) { best = d; pos = h.point; hitGround = true; }
-            }
-            if (!hitGround) pos = want - up * 0.9f;
-
+        /// <summary>Spawns the vendor pillar standing on <paramref name="ground"/>, facing <paramref name="faceToward"/>.</summary>
+        public static GameObject SpawnAt(Vector3 ground, Vector3 faceToward, Vector3 up)
+        {
+            if (_spawned) return null;
+            _spawned = true;
             VendorDefinition def = null, any = null;
             foreach (var v in VendorDefinition.All())
             {
@@ -52,7 +55,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Test Moon Vendor (" + (def != null ? def.displayName : "vendor") + ")";
-            go.transform.SetPositionAndRotation(pos + up * 1f, Quaternion.LookRotation(-fwd, up));
+            Vector3 face = Vector3.ProjectOnPlane(faceToward - ground, up);
+            if (face.sqrMagnitude < 1e-4f) face = Vector3.ProjectOnPlane(Vector3.forward, up);
+            go.transform.SetPositionAndRotation(ground + up * 1f, Quaternion.LookRotation(face.normalized, up));
             go.transform.localScale = new Vector3(0.6f, 2f, 0.3f);
             var r = go.GetComponent<Renderer>();
             if (r != null)
@@ -63,8 +68,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
             var term = go.AddComponent<VendorTerminal>();
             term.vendor = def; term.terminalName = def != null ? def.displayName : "Vendor";
-            _spawned = true;
-            Debug.Log($"[VoxelPatch TestVendor] spawned '{go.name}' at {go.transform.position} (ground hit: {hitGround}), {Distance} m ahead of the player.");
+            Debug.Log($"[VoxelPatch TestVendor] spawned '{go.name}' at {go.transform.position}.");
+            return go;
+        }
+
+        static bool Ground(Vector3 at, Vector3 up, Transform ignore, out Vector3 pos)
+        {
+            pos = at; bool hit = false; float best = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(at + up * 20f, -up, 60f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider == null || (ignore != null && h.collider.transform.IsChildOf(ignore))) continue;
+                float d = Mathf.Abs(Vector3.Dot(h.point - at, up));
+                if (d < best) { best = d; pos = h.point; hit = true; }
+            }
+            return hit;
         }
     }
 }

@@ -389,6 +389,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             var rt = DMI.Xenoarch.Core.XenoarchRuntime.Instance; var s = DMI.Xenoarch.Core.XenoarchRuntime.Session;
             if (rt == null || s == null || !rt.SessionActive) return;
             _granted = true;
+#if UNITY_EDITOR
+            // 10 Dec 2026: Play started straight in this experimental scene (no menu) is also test mode. XenoarchRuntime.Start already made a fresh
+            // in-memory New Game for direct Play; saves are switched off first so the test loadout can never be written to a slot. Editor only, this scene only.
+            if (!DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves && gameObject.scene.name == "VoxelPatch_TonysMoon")
+            {
+                DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves = true;
+                Debug.Log("[VoxelPatch DigField] direct Play in the test moon scene: saves suppressed for this session, applying test mode.");
+            }
+#endif
             if (!DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves) { Debug.Log("[VoxelPatch DigField] test loadout skipped: saves are not suppressed (start from the TEST: MOON DIG menu button for a throw-away session)."); return; }
             Debug.Log("[VoxelPatch DigField] test scene mode: New Test All loadout applied (all tools, slots and stock), " + VoxelPatchTestLoadout.Apply(s));
         }
@@ -404,7 +413,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             UpdateBackdrops();
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
             if (_rig != null && _cc == null) _cc = _rig.Root.GetComponent<CharacterController>();
-            if (grantAllTools && _granted && _rig != null && _cc != null && _cc.enabled) VoxelPatchTestVendor.TrySpawn();   // test mode: vendor pillar near the player (once)
+            if (grantAllTools && _granted && _rig != null && _cc != null && _cc.enabled && site.GroundConfirmed) VoxelPatchTestShip.TrySpawn(site);   // test mode: landed ship + vendor by the ramp (once)
             if (_rig != null && _digTool == null) { _digTool = _rig.Root.GetComponent<DigTool>(); _probe = _rig.Root.GetComponent<DepthProbeTool>(); }
             var kb = Keyboard.current; var mouse = Mouse.current;
             ApplyStrataView();

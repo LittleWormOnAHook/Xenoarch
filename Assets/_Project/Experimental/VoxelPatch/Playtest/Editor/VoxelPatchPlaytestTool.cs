@@ -45,11 +45,15 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest.EditorTools
         /// would skip this scene. While the playtest scene (or the Phase 1 Tony's Moon scene) is the active edit scene, Play starts it directly (playModeStartScene = null); the
         /// previous value is restored as soon as another scene becomes active. Nothing in the game's own editor code is changed.
         /// </summary>
+        // = XenoarchPlayFromBootstrap.FromBootstrap (same EditorPrefs key; that class is in an assembly this one does not reference).
+        // 10 Dec 2026 (Anthony): the scene override applies only in Quick Play (Xenoarch > Play Mode); Full Flow keeps Bootstrap -> Main Menu (TEST: MOON DIG).
+        static bool FullFlowOn => EditorPrefs.GetBool("DMI.Xenoarch.PlayFromBootstrap", true);
+
         static void ApplyPlayStart()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             var active = SceneManager.GetActiveScene();
-            bool mine = active.IsValid() && (active.path == ScenePath || active.path == MoonScenePath);
+            bool mine = !FullFlowOn && active.IsValid() && (active.path == ScenePath || active.path == MoonScenePath);   // Full Flow: the else branch restores Bootstrap
             if (mine)
             {
                 var cur = EditorSceneManager.playModeStartScene;
@@ -61,6 +65,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Playtest.EditorTools
                 if (saved.Length > 0 && EditorSceneManager.playModeStartScene == null)
                     EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(saved);
                 SessionState.EraseString(SavedStartKey);
+                if (FullFlowOn && EditorSceneManager.playModeStartScene == null) EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/_Project/Scenes/Bootstrap.unity");
             }
         }
 
