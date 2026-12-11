@@ -36,17 +36,22 @@ namespace DMI.Xenoarch.Ship
         public Transform InteractionTransform => transform;
 
         Vector3 _upPos, _downPos; Collider _col;
+        // Stops live in the platform's parent space, so they follow the ship when it is moved / tilted after Awake
+        // (test moon: the landed copy wakes before it is set down on the surface). No parent = world space (as before).
+        Transform _frame; Vector3 _upLocal, _downLocal; bool _stopsLocal;
         AudioSource _loop, _oneShot;
         public bool UsesDownMarker { get; private set; }
 
         void Awake()
         {
             _upPos = transform.position;
+            _frame = transform.parent; _stopsLocal = _frame != null;
+            Vector3 up = _stopsLocal ? _frame.up : Vector3.up;
             _col = GetComponentInChildren<Collider>();
             if (upConsole == null) upConsole = FindNamed("Up Console");
             if (downConsole == null) downConsole = FindNamed("Down Console");
             if (downPosition == null) downPosition = FindDownMarker();
-            if (downPosition != null && _upPos.y - downPosition.position.y > 0.3f)
+            if (downPosition != null && Vector3.Dot(_upPos - downPosition.position, up) > 0.3f)
             {
                 _downPos = downPosition.position; // cached now: as a child it rides down with the platform
                 UsesDownMarker = true;
@@ -54,11 +59,12 @@ namespace DMI.Xenoarch.Ship
             else
             {
                 if (downPosition != null) Debug.LogWarning("[Xenoarch] Shuttle lift: 'Down Position' is not below the platform; using the console-height estimate.");
-                float t = travel > 0.1f ? travel : upConsole != null && downConsole != null ? Mathf.Abs(downConsole.position.y - upConsole.position.y) : 6f;
+                float t = travel > 0.1f ? travel : upConsole != null && downConsole != null ? Mathf.Abs(Vector3.Dot(downConsole.position - upConsole.position, up)) : 6f;
                 if (t < 0.5f) t = 6f;
-                _downPos = _upPos + Vector3.down * t;
+                _downPos = _upPos - up * t;
             }
             Travel = Vector3.Distance(_upPos, _downPos);
+            if (_stopsLocal) { _upLocal = _frame.InverseTransformPoint(_upPos); _downLocal = _frame.InverseTransformPoint(_downPos); }
             SetupAudio();
             var mr = GetComponent<MeshRenderer>();
             if (mr != null && mr.isPartOfStaticBatch) Debug.LogWarning("[Xenoarch] Shuttle Platform is static-batched, so its mesh can't move. Clear 'Static' on it (Xenoarch ship hookup does this).");
@@ -128,10 +134,13 @@ namespace DMI.Xenoarch.Ship
         public void GoDown() { if (Current == State.Down || Current == State.MovingDown) return; bool was = Moving; Current = State.MovingDown; if (!was) OnMoveStarted(); }
         public void GoUp() { if (Current == State.Up || Current == State.MovingUp) return; bool was = Moving; Current = State.MovingUp; if (!was) OnMoveStarted(); }
 
+        Vector3 UpStop => _stopsLocal && _frame != null ? _frame.TransformPoint(_upLocal) : _upPos;
+        Vector3 DownStop => _stopsLocal && _frame != null ? _frame.TransformPoint(_downLocal) : _downPos;
+
         void Update()
         {
             if (!Moving) return;
-            var target = Current == State.MovingDown ? _downPos : _upPos;
+            var target = Current == State.MovingDown ? DownStop : UpStop;
             var from = transform.position;
             var to = Vector3.MoveTowards(from, target, speed * Time.deltaTime);
             var delta = to - from;
