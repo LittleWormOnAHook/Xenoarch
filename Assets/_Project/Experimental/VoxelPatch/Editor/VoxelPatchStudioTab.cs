@@ -80,6 +80,37 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.EditorTools
                 });
             });
 
+            Section(root, "Seam match (moon / voxel material blend)", s =>
+            {
+                Info(s, "Blends the pit ground toward the moon's own look (Moon_Albedo_8k colour, smoothness, mesh normal, strata normal faded) inside a band at the moon's clip edge, following the real dig / mound contour. Off = the previous look. Applies live in Play (hotkey F1 on the test moon); changes made now are saved in PlayerPrefs and used at the next Play.");
+                var state = Info(s, VoxelPatchSeamMatch.Describe());
+                Action upd = () => state.text = VoxelPatchSeamMatch.Describe();
+                var on = new Toggle("Seam match on (off = old look)") { value = VoxelPatchSeamMatch.Enabled };
+                on.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.Enabled = e.newValue; upd(); });
+                s.Add(on);
+                var band = new Slider("Band width (cm)", VoxelPatchSeamMatch.BandMinM * 100f, VoxelPatchSeamMatch.BandMaxM * 100f) { value = VoxelPatchSeamMatch.BandMeters * 100f, showInputField = true, tooltip = "Measured inward from the moon's clip edge; 25 to 50 cm (default 35)." };
+                band.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.BandMeters = e.newValue / 100f; upd(); });
+                s.Add(band);
+                var str = new Slider("Strength", 0f, 1f) { value = VoxelPatchSeamMatch.Strength, showInputField = true, tooltip = "0 = no blend, 1 = the pit ground reaches the moon's look at the clip edge." };
+                str.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.Strength = e.newValue; upd(); });
+                s.Add(str);
+                var wall = new Slider("Steep walls keep blend", 0f, 1f) { value = VoxelPatchSeamMatch.WallBlend, showInputField = true, tooltip = "Share of the blend applied on steep walls (0 = wall rock untouched, 1 = walls blend like flat ground)." };
+                wall.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.WallBlend = e.newValue; upd(); });
+                s.Add(wall);
+                var smooth = new Slider("Moon smoothness at the edge", 0f, 1f) { value = VoxelPatchSeamMatch.MoonSmoothness, showInputField = true, tooltip = "SGT writes smoothness 0 for the moon unless a biome sets it." };
+                smooth.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.MoonSmoothness = e.newValue; upd(); });
+                s.Add(smooth);
+                var planet = new Toggle("Planet-fixed strata uvs (sub-toggle)") { value = VoxelPatchSeamMatch.PlanetStrata, tooltip = "Strata triplanar uvs live in the moon-fixed frame, so they cannot swim if the moon is re-posed. Same look while it stays put." };
+                planet.RegisterValueChangedCallback(e => { VoxelPatchSeamMatch.PlanetStrata = e.newValue; upd(); });
+                s.Add(planet);
+                Row(s, "Reset to defaults", "On, 35 cm band, strength 1, steep walls 0.3, moon smoothness 0, planet-fixed strata on.", () =>
+                {
+                    VoxelPatchSeamMatch.ResetDefaults();
+                    on.SetValueWithoutNotify(VoxelPatchSeamMatch.Enabled); band.SetValueWithoutNotify(VoxelPatchSeamMatch.BandMeters * 100f); str.SetValueWithoutNotify(VoxelPatchSeamMatch.Strength);
+                    wall.SetValueWithoutNotify(VoxelPatchSeamMatch.WallBlend); smooth.SetValueWithoutNotify(VoxelPatchSeamMatch.MoonSmoothness); planet.SetValueWithoutNotify(VoxelPatchSeamMatch.PlanetStrata); upd();
+                });
+            });
+
             Section(root, "Pit checks", s =>
             {
                 var status = Info(s, LastResultText());

@@ -296,8 +296,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
                 cam.targetTexture = rt;
                 read = new Texture2D(256, 256, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
 
-                foreach (var (label, ready, debug) in new[] { ("strata textures", true, false), ("arrays not bound (old look)", false, false), ("F10 debug colours", true, true) })
+                foreach (var (label, ready, debug) in new[] { ("strata textures", true, false), ("arrays not bound (old look)", false, false), ("F10 debug colours", true, true), ("seam match at the moon edge (band, planet-fixed strata)", true, false) })
                 {
+                    // The seam case puts the mask right at the moon's clip edge (cut distance about 0) with the blend on; the others use a fully dug mask and the blend off.
+                    bool seamCase = label.StartsWith("seam match");
+                    { byte fill = seamCase ? (byte)128 : (byte)255; for (int fi = 0; fi < px.Length; fi++) px[fi] = fill; atlas.SetPixelData(px, 0); atlas.Apply(false, false); }
+                    Shader.SetGlobalTexture("_VX_SeamMoonAlbedo", Texture2D.whiteTexture);
+                    Shader.SetGlobalMatrix("_VX_SeamW2L", Matrix4x4.identity); Shader.SetGlobalMatrix("_VX_SeamStrataM", Matrix4x4.identity);
+                    Shader.SetGlobalVector("_VX_SeamAnchorW", Vector4.zero); Shader.SetGlobalVector("_VX_SeamAnchorL", Vector4.zero); Shader.SetGlobalVector("_VX_SeamStrataA", Vector4.zero);
+                    Shader.SetGlobalVector("_VX_SeamParams2", seamCase ? new Vector4(0f, 1f, 1f, 0f) : Vector4.zero);
+                    Shader.SetGlobalVector("_VX_SeamParams", seamCase ? new Vector4(1f, 1.4f, 1f, 1f) : Vector4.zero);
                     VoxelPatchStrataTextures.Release();
                     if (ready) VoxelPatchStrataTextures.EnsureBound();
                     VoxelPatchStrataTextures.SetDebugView(debug);
@@ -322,6 +330,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon.EditorTools
             finally
             {
                 Shader.SetGlobalVector("_VX_DigMaskSlotOn", Vector4.zero);
+                Shader.SetGlobalVector("_VX_SeamParams", Vector4.zero); Shader.SetGlobalVector("_VX_SeamParams2", Vector4.zero);
                 VoxelPatchStrataTextures.SetDebugView(false);
                 if (camGo != null) UnityEngine.Object.DestroyImmediate(camGo);
                 if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh);

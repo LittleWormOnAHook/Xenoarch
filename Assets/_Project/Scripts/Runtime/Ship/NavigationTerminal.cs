@@ -24,6 +24,7 @@ namespace DMI.Xenoarch.Ship
         bool _sysMenuOpen;
         readonly MapView3D.ViewState _sysView = new MapView3D.ViewState();
         readonly MapView3D.ViewState _galView = new MapView3D.ViewState { pitch = 50f };
+        string _sysViewFor;   // mapbounds: system id the system-map view was last framed for
         MapView3D _liveMap;
         bool _liveGalaxy;
         readonly Dictionary<string, Vector3> _placed = new Dictionary<string, Vector3>();
@@ -104,6 +105,9 @@ namespace DMI.Xenoarch.Ship
             var mid = Col(body, true);
             MapHeader(mid, x, false);
             var map = new MapView3D(_sysView); mid.Add(map);
+            map.LockCenter = true;   // mapbounds: system map stays centred
+            string sysViewId = sys.Id;
+            if (sysViewId != _sysViewFor) { _sysViewFor = sysViewId; _sysView.Reset(); }
             FillSystemMap(map, sys, x);
             _liveMap = map; _liveGalaxy = false;
             map.Clicked += id => { _selectedId = id; _message = null; Refresh(); };
@@ -410,6 +414,7 @@ namespace DMI.Xenoarch.Ship
             var mid = Col(body, true);
             MapHeader(mid, x, true);
             var map = new MapView3D(_galView); mid.Add(map);
+            map.ClampGalaxyView = true;   // mapbounds: no zoom-out past the fit; galaxy stays in view
             _liveMap = map; _liveGalaxy = true;
             float ext = 2f;
             foreach (var s in known) ext = Mathf.Max(ext, (s.galacticPosition - here.galacticPosition).magnitude);

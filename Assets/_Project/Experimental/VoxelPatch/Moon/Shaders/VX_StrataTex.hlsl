@@ -63,7 +63,12 @@ void VX_ApplyStrata(float4 classLo, float4 classHi, float3 positionWS, float3 ge
     float norm = max(dot(wLo, 1.0) + wHi, 1e-4);
     wLo /= norm; wHi /= norm;
 
-    XMTriplanar tri = XMGetTriplanar(positionWS, geomN);
+    // Seam match sub-toggle: uvs in the moon-fixed frame (VX_SeamMatch.hlsl); otherwise the world-space triplanar as before.
+    bool planet = VX_SeamPlanetStrata();
+    float3 geomQ = geomN;
+    XMTriplanar tri;
+    if (planet) tri = VX_SeamStrataTriplanar(positionWS, geomN, geomQ);
+    else tri = XMGetTriplanar(positionWS, geomN);
     half3 aAlb = 0; half4 aMask = 0; float3 aN = 0; float wsum = 0;
     float ws[5] = { wLo.x, wLo.y, wLo.z, wLo.w, wHi };
     UNITY_UNROLL
@@ -73,7 +78,7 @@ void VX_ApplyStrata(float4 classLo, float4 classHi, float3 positionWS, float3 ge
         if (ws[c] > VX_STRATA_MIN)
         {
             half3 a; half4 m; float3 n;
-            VX_StrataSampleClass(c, tri, geomN, a, m, n);
+            VX_StrataSampleClass(c, tri, geomQ, a, m, n);
             aAlb += a * ws[c]; aMask += m * ws[c]; aN += n * ws[c]; wsum += ws[c];
         }
     }
@@ -84,6 +89,7 @@ void VX_ApplyStrata(float4 classLo, float4 classHi, float3 positionWS, float3 ge
     occlusion = lerp(1.0, saturate(aMask.g * inv), _OcclusionStrength);
     smoothness = saturate(aMask.a * inv);
     normalWS = normalize(aN);
+    if (planet) normalWS = normalize(mul(normalWS, (float3x3)_VX_SeamStrataM));   // back from the moon-fixed frame
 }
 
 #endif

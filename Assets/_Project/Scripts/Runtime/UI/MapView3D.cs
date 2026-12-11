@@ -40,6 +40,10 @@ namespace DMI.Xenoarch.UI
         public readonly List<Ring> Rings = new List<Ring>();
         public readonly List<Line> Lines = new List<Line>();
         public float Extent = 1f;
+        /// <summary>mapbounds: system maps stay centred on the star (no pan, zoom about the centre, no double-click focus flights).</summary>
+        public bool LockCenter;
+        /// <summary>mapbounds: galaxy maps can't zoom out past the fitted view, and pan is clamped so the galaxy stays in view.</summary>
+        public bool ClampGalaxyView;
         public ViewState State;
         /// <summary>Decorative 3D galaxy; star-system positions and interactions remain independent.</summary>
         public bool GalaxyBackdrop;
@@ -121,6 +125,47 @@ namespace DMI.Xenoarch.UI
 
         float ScaleFor(float zoom) => Mathf.Min(contentRect.width, contentRect.height) * 0.46f / Mathf.Max(0.0001f, Extent) * zoom;
         float Scale => ScaleFor(State.zoom);
+        // mapbounds: the galaxy view fitted at zoom 1 shows GalaxyRadius * 1.4 as its extent; never zoom out past that fit.
+        float MinZoomNow => ClampGalaxyView ? Mathf.Max(MinZoom, Extent / (Mathf.Max(1f, GalaxyRadius) * 1.4f)) : MinZoom;
+        internal const float GalaxyBoundsScale = 1.1f;   // backdrop clouds reach ~1.05 x GalaxyRadius
+
+        /// <summary>mapbounds: apply the system-map centring / galaxy zoom and pan limits. Returns true if the view changed.</summary>
+        public bool ConstrainView()
+        {
+            if (State == null) return false;
+            bool changed = false;
+            if (LockCenter)
+            {
+                if (State.focus != Vector3.zero || State.focusAnim) { State.focus = Vector3.zero; State.focusAnim = false; changed = true; }
+                return changed;
+            }
+            if (!ClampGalaxyView) return false;
+            float minZ = MinZoomNow;
+            if (State.zoom < minZ) { State.zoom = minZ; changed = true; }
+            if (State.targetZoom > 0f && State.targetZoom < minZ) { State.targetZoom = minZ; changed = true; }
+            var r = contentRect;
+            if (float.IsNaN(r.width) || r.width < 4f || r.height < 4f) return changed;
+            var c = ToScreen(GalaxyCenter, out _);
+            float rad = Scale * GalaxyRadius * GalaxyBoundsScale;
+            float nx = ClampAxis(c.x, r.xMin, r.xMax, rad), ny = ClampAxis(c.y, r.yMin, r.yMax, rad);
+            var shift = new Vector2(nx - c.x, ny - c.y);
+            if (shift.sqrMagnitude > 0.01f)
+            {
+                State.focus -= State.Cam * new Vector3(shift.x, -shift.y, 0f) / Mathf.Max(1e-6f, Scale);
+                if (State.focusAnim) State.focusTarget -= State.Cam * new Vector3(shift.x, -shift.y, 0f) / Mathf.Max(1e-6f, Scale);
+                changed = true;
+            }
+            return changed;
+        }
+
+        // Galaxy bigger than the view on this axis: the view stays inside it. Otherwise: the galaxy stays inside the view.
+        static float ClampAxis(float v, float min, float max, float rad)
+        {
+            float size = max - min;
+            if (2f * rad >= size) return Mathf.Clamp(v, max - rad, min + rad);
+            float m = Mathf.Min(rad, size * 0.5f);
+            return Mathf.Clamp(v, min + m, max - m);
+        }
         Vector2 Centre => contentRect.center;
         public Vector2 ToScreen(Vector3 p, out float depth) => Centre + Project(p - State.focus, State.Cam, out depth) * Scale;
 
@@ -131,7 +176,7 @@ namespace DMI.Xenoarch.UI
             return State.focus + State.Cam * new Vector3(m.x, -m.y, 0f);
         }
 
-        public void Rebuild() { Relayout(); MarkDirtyRepaint(); }
+        public void Rebuild() { ConstrainView(); Relayout(); MarkDirtyRepaint(); }
 
         void Relayout()
         {
@@ -434,6 +479,7 @@ namespace DMI.Xenoarch.UI
                 State.Cam = cam * Quaternion.AngleAxis(dt.x * 0.4f, Vector3.up) * Quaternion.AngleAxis(-dt.y * 0.4f, Vector3.right)
                                 * Quaternion.AngleAxis(roll, Vector3.forward);
             }
+            else if (LockCenter) { /* mapbounds: system map stays centred; no panning */ }
             else if (_ctrl || e.ctrlKey)
                 { State.focus += cam * Vector3.forward * (-d.y / Mathf.Max(1e-6f, Scale)); State.focusAnim = false; } // depth
             else
@@ -482,6 +528,7 @@ namespace DMI.Xenoarch.UI
         /// <summary>Fly the orbit pivot to a world point (rotation then orbits around it); zooms in a little if far out.</summary>
         public void FocusOn(Vector3 world)
         {
+            if (LockCenter) return;
             State.focusTarget = world; State.focusAnim = true;
             if (State.zoom < 2f) { State.targetZoom = 2f; State.zoomAnchor = Centre; }
         }
@@ -492,8 +539,8 @@ namespace DMI.Xenoarch.UI
             float from = State.targetZoom > 0f ? State.targetZoom : State.zoom;
             if (Mathf.Abs(e.delta.y) < 1e-4f) return;
             float step = e.delta.y > 0f ? 1f / 1.2f : 1.2f;
-            State.targetZoom = Mathf.Clamp(from * step, MinZoom, MaxZoom);
-            State.zoomAnchor = (Vector2)e.localMousePosition;
+            State.targetZoom = Mathf.Clamp(from * step, MinZoomNow, MaxZoom);
+            State.zoomAnchor = LockCenter ? Centre : (Vector2)e.localMousePosition;
             e.StopPropagation();
         }
 
@@ -540,6 +587,7 @@ namespace DMI.Xenoarch.UI
                 if ((State.focus - State.focusTarget).sqrMagnitude < 1e-8f * Mathf.Max(1f, Extent * Extent)) { State.focus = State.focusTarget; State.focusAnim = false; }
                 dirty = true;
             }
+            if (ConstrainView()) dirty = true;
             if (dirty) Rebuild();
             else if (HasShip) { PlaceYouLabel(); MarkDirtyRepaint(); }   // gold ring pulse + live YOU label
         }

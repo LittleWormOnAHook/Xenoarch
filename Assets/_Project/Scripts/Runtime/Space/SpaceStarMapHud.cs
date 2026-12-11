@@ -43,6 +43,7 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly MapView3D.ViewState _sysView = new MapView3D.ViewState { pitch = 60f };
         bool _built, _galaxy = true;
         string _selectedSystemId, _selectedBodyId, _viewSystemId;
+        string _sysViewFor;   // mapbounds: system id the system-map view was last framed for
         float _tabHeld, _refreshAt;
         readonly Dictionary<string, Vector3> _placed = new Dictionary<string, Vector3>();
         float _systemMaxAU = 0.1f;
@@ -611,6 +612,16 @@ namespace DMI.Xenoarch.SpaceFlight
             _map.GalaxyBackdrop = false;
             var x = X;
             if (x == null || x.Galaxy == null) { _map.Rebuild(); return; }
+            // mapbounds: a rebuilt panel starts on the galaxy view state; match it to the tab that's showing.
+            _map.State = _galaxy ? _galView : _sysView;
+            _map.LockCenter = !_galaxy;
+            _map.ClampGalaxyView = _galaxy;
+            if (!_galaxy)
+            {
+                var vs = ViewedSystem(x);
+                string vid = vs != null ? vs.Id : null;
+                if (vid != _sysViewFor) { _sysViewFor = vid; _sysView.Reset(); _sysView.pitch = 60f; }
+            }
             if (_galaxy) FillGalaxy(x); else FillSystem(x, ViewedSystem(x));
             _map.Rebuild();
         }

@@ -340,6 +340,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (site == null) site = FindAnyObjectByType<VoxelPatchMoonSite>();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);   // nothing clipped until a pit exists
             Shader.SetGlobalVector(IdVxmFade, Vector4.zero);  // no moon detail on the pit shader until the moon material is read
+            VoxelPatchSeamMatch.Clear();
             Shader.SetGlobalTexture(IdAtlas, Texture2D.blackTexture);   // valid neutral mask from the first frame (black = far outside every pit)
             PushRimGlobals();
         }
@@ -426,6 +427,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 if (kb.leftBracketKey.wasPressedThisFrame) brushRadius = Mathf.Max(minBrush, brushRadius - 0.1f);
                 if (kb.rightBracketKey.wasPressedThisFrame) brushRadius = Mathf.Min(maxBrush, brushRadius + 0.1f);
                 if (kb.f10Key.wasPressedThisFrame) strataView = !strataView;
+                if (kb.f1Key.wasPressedThisFrame) { VoxelPatchSeamMatch.Enabled = !VoxelPatchSeamMatch.Enabled; Say(VoxelPatchSeamMatch.Describe() + "   (F1)", 3f); }   // seam material match on / off (old look = off)
             }
             if (!ui && mouse != null)
             {
@@ -1989,12 +1991,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (m == null || !m.HasProperty(IdXaFade) || !m.HasProperty(IdXa[0]))
             {
                 Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+                VoxelPatchSeamMatch.Push(null, Vector3.zero, null, 0f);
                 return;
             }
             for (int i = 0; i < IdXa.Length; i++)
             {
                 var t = m.HasProperty(IdXa[i]) ? m.GetTexture(IdXa[i]) : null;
-                if (t == null) { Shader.SetGlobalVector(IdVxmFade, Vector4.zero); return; }
+                if (t == null) { Shader.SetGlobalVector(IdVxmFade, Vector4.zero); VoxelPatchSeamMatch.Push(null, Vector3.zero, null, 0f); return; }
                 Shader.SetGlobalTexture(IdVxm[i], t);
             }
             Shader.SetGlobalVector(IdVxmAnchor, m.GetVector(IdXaAnchor));
@@ -2002,6 +2005,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Shader.SetGlobalVector(IdVxmTiles, m.GetVector(IdXaTiles));
             Shader.SetGlobalVector(IdVxmFade, m.GetVector(IdXaFade));
             Shader.SetGlobalVector(IdVxmStrength, m.GetVector(IdXaStrength));
+            // Seam material match (11 Dec 2026): the same anchor / frame the pit shader uses for the moon detail, plus the moon's colour map; only touches globals when something changed.
+            VoxelPatchSeamMatch.Push(site.Landscape.transform, m.GetVector(IdXaAnchor), site.Landscape.AlbedoTex, (float)Cells / SiteSize);
         }
 
         // ------------------------------------------------------------------ preview + readout
@@ -2190,6 +2195,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _sites.Clear();
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
             Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+            VoxelPatchSeamMatch.Clear();
             VoxelPatchStrataTextures.Release();
             RemoveGroundProbe();
             if (_atlas != null) Destroy(_atlas);
