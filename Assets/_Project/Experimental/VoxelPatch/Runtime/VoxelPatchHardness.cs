@@ -1,4 +1,4 @@
-using Digger.Modules.Core.Sources;
+﻿using Digger.Modules.Core.Sources;
 using Digger.Modules.Core.Sources.Jobs;
 using Unity.Burst;
 using Unity.Collections;
@@ -20,16 +20,42 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public VoxelToolKind kind;
         public string label;
         public float power, rating, maxRadius;
+        /// <summary>Hardness window (0 = no limit): the tool only affects voxels whose class hardness is at least hardMin and at most hardMax.</summary>
+        public float hardMin, hardMax;
         public bool Digs => kind != VoxelToolKind.NoDig;
 
         public static VoxelToolProfile NoDig(string label) => new VoxelToolProfile { kind = VoxelToolKind.NoDig, label = label, power = 0f, rating = 0f, maxRadius = 0f };
-        public static VoxelToolProfile Free(float rating) => new VoxelToolProfile { kind = VoxelToolKind.FreeBrush, label = "free-dig brush", power = 1f, rating = rating, maxRadius = float.MaxValue };
+        /// <summary>The empty-hand free dig is the Sonic Excavator's feel (same power scale and head limit), with the debug rating.</summary>
+        public static VoxelToolProfile Free(float rating) { var t = TuningFor(VoxelToolKind.Excavator); return new VoxelToolProfile { kind = VoxelToolKind.FreeBrush, label = "free-dig brush", power = t.powerScale, rating = rating, maxRadius = t.maxRadius }; }
 
         /// <summary>Tool strength: sqrt of its removal relative to the shovel (the reference tool, 1), capped at 1. Shovel 1, burster 1, fine focus 0.27, brush 0.13.</summary>
         public static float PowerFor(float removal, float shovelRemoval) => shovelRemoval <= 0f ? 1f : math.min(1f, math.sqrt(math.max(0f, removal) / shovelRemoval));
 
         /// <summary>Head size limit (m): the excavator keeps the full free-dig range, the burster is narrow, the fine tools are small.</summary>
-        public static float MaxRadiusFor(VoxelToolKind k) => k == VoxelToolKind.Burster ? 0.6f : k == VoxelToolKind.Brush ? 0.8f : k == VoxelToolKind.FineFocus ? 0.3f : float.MaxValue;
+        public static float MaxRadiusFor(VoxelToolKind k) => TuningFor(k).maxRadius;
+
+        /// <summary>Per-tool tuning on top of the DigTool_* asset numbers (rating and base power still come from the asset, so the main game's Power setting and Mk levels carry through).</summary>
+        public readonly struct Tuning
+        {
+            public readonly float powerScale, maxRadius, hardMin, hardMax;
+            public Tuning(float powerScale, float maxRadius, float hardMin = 0f, float hardMax = 0f) { this.powerScale = powerScale; this.maxRadius = maxRadius; this.hardMin = hardMin; this.hardMax = hardMax; }
+        }
+
+        /// <summary>The one table to tune the four dig tools (10 Dec 2026). Excavator: digs anything, weaker than before (x0.4 power, head up to 1.5 m); hard rock still costs effort through its rating (2).
+        /// Fine Focus: unchanged (it was approved). Brush: soft only (class hardness 2 or less: spoil, regolith, sediment; nothing on basalt or ore). Burster: hard only (class hardness 3 or more),
+        /// slightly weaker than the excavator (x0.32) and a narrower head (up to 0.6 m).</summary>
+        public static Tuning TuningFor(VoxelToolKind k)
+        {
+            switch (k)
+            {
+                case VoxelToolKind.Excavator: return new Tuning(0.4f, 1.5f);
+                case VoxelToolKind.FreeBrush: return new Tuning(0.4f, 1.5f);
+                case VoxelToolKind.FineFocus: return new Tuning(1f, 0.3f);
+                case VoxelToolKind.Brush: return new Tuning(1f, 0.8f, 0f, 2f);
+                case VoxelToolKind.Burster: return new Tuning(0.32f, 0.6f, 3f, 0f);
+                default: return new Tuning(1f, float.MaxValue);
+            }
+        }
     }
 
     public static class VoxelPatchHardness
@@ -66,6 +92,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public VoxelModificationJob Inner;
         /// <summary>Tool hardness rating; 0 = no limit.</summary>
         public float Rating;
+        /// <summary>Hardness window of the tool (0 = no limit): voxels outside [HardMin, HardMax] are left untouched.</summary>
+        public float HardMin, HardMax;
         public float VoxelSize;
         public float Intensity;
         /// <summary>Voxel index range [Lo, Hi) of the x-slab the stroke can reach; voxels beyond it change nothing and are skipped.</summary>
@@ -83,8 +111,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 return;
             }
             float rise = after.Value - before.Value;
-            if (rise <= 0f || Rating <= 0f) return;
-            float cap = VoxelPatchHardness.CapMeters(VoxelSize, Intensity, VoxelPatchGeology.HardnessOf((int)before.FirstTextureIndex), Rating);
+            if (rise <= 0f) return;
+            int hardness = VoxelPatchGeology.HardnessOf((int)before.FirstTextureIndex);
+            if ((HardMin > 0f && hardness < HardMin) || (HardMax > 0f && hardness > HardMax)) { Inner.Voxels[index] = before; return; }
+            if (Rating <= 0f) return;
+            float cap = VoxelPatchHardness.CapMeters(VoxelSize, Intensity, hardness, Rating);
             if (rise > cap) { after.SetValue(before.Value + cap, VoxelSize); Inner.Voxels[index] = after; }
         }
     }

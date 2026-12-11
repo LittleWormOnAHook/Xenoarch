@@ -373,8 +373,23 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         // ------------------------------------------------------------------ frame
 
+        [Header("Test scene mode (10 Dec 2026)")]
+        [Tooltip("Start like the main menu's New Test All: the game's own TestAllLoadout (everything unlocked, all tools on the hotbar). Only in a throw-away session (XenoarchRuntime.SuppressSaves, set by the TEST: MOON DIG button), so a real save is never touched.")]
+        public bool grantAllTools = true;
+        bool _granted;
+
+        void GrantTestLoadout()
+        {
+            var rt = DMI.Xenoarch.Core.XenoarchRuntime.Instance; var s = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+            if (rt == null || s == null || !rt.SessionActive) return;
+            _granted = true;
+            if (!DMI.Xenoarch.Core.XenoarchRuntime.SuppressSaves) { Debug.Log("[VoxelPatch DigField] test loadout skipped: saves are not suppressed (start from the TEST: MOON DIG menu button for a throw-away session)."); return; }
+            Debug.Log("[VoxelPatch DigField] test scene mode: New Test All loadout applied (all tools, slots and stock), " + VoxelPatchTestLoadout.Apply(s));
+        }
+
         void Update()
         {
+            if (grantAllTools && !_granted) GrantTestLoadout();
             if (site == null || !site.Ready) return;
             if (!_init) Init();
             PushRimGlobals();   // two vectors per frame: lets the rim sliders and the gap tint toggle apply live in the inspector
@@ -410,7 +425,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _tool = ResolveTool();
             bool toolOut = _tool.kind != VoxelToolKind.FreeBrush;
             bool suppressed = ui || (toolOut && !_tool.Digs);
-            _r = toolOut ? Mathf.Min(brushRadius, _tool.maxRadius) : brushRadius;
+            _r = Mathf.Min(brushRadius, _tool.maxRadius);   // every tool, and the free dig (excavator feel), has a head limit
             AimUpdate(suppressed);
             WarmUpdate(suppressed);
             if (mouse != null) { var md = mouse.delta.ReadValue(); _mouseAccum += md; _hold.NoteMove(md.magnitude, 1f); }
@@ -561,7 +576,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 float digK = VoxelPatchDigAim.DigIntensityFor(Strength01 * _tool.power);
                 var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = _r, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
                 var g = target.patch.Guard(ref e);
-                ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), _r, digK, BrushType.Sphere, _tool.rating);
+                ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), _r, digK, BrushType.Sphere, _tool.rating, _tool.hardMin, _tool.hardMax);
                 float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
                 _lastStrokeAt = now;
                 float view = Vector3.Angle(-camT.forward, n);
@@ -618,13 +633,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (spec.itemId == SonicTools.BursterId) kind = VoxelToolKind.Burster;
             else if (spec.itemId == SonicTools.BrushId) kind = VoxelToolKind.Brush;
             else if (spec.itemId == SonicTools.LegacyPrecisionId) kind = VoxelToolKind.FineFocus;
-            else if (spec.itemId == SonicTools.ExcavatorId && SonicTools.Focus == SonicFocus.Fine) { kind = VoxelToolKind.FineFocus; spec = FineSpec(); }
+            else if (spec.itemId == SonicTools.ExcavatorId && SonicTools.Focus == SonicFocus.Fine) kind = VoxelToolKind.FineFocus;
+            // The main game's own dials and upgrades shape the stroke: Mk level (burster rating), Power (removal, rating), Focus (Wide/Mid/Tight/Fine). The old precision item keeps its asset numbers.
+            spec = spec.itemId == SonicTools.LegacyPrecisionId ? FineSpec() : SonicTools.Effective(spec);
+            var t = VoxelToolProfile.TuningFor(kind);   // per-tool retune table (power scale, head limit, hardness window)
             return new VoxelToolProfile
             {
                 kind = kind, label = kind == VoxelToolKind.FineFocus ? "Excavator Fine Focus" : spec.name,
-                power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal), rating = spec.maxHardness, maxRadius = VoxelToolProfile.MaxRadiusFor(kind)
+                power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal) * t.powerScale, rating = spec.maxHardness, maxRadius = t.maxRadius * HeadScale(kind), hardMin = t.hardMin, hardMax = t.hardMax
             };
         }
+
+        /// <summary>Head size per upgrade level, from the game's existing stats: excavator SizeMaxNow (Mk), brush SpreadMaxNow (Mk), relative to Mk I. Others do not grow.</summary>
+        static float HeadScale(VoxelToolKind k) => k == VoxelToolKind.Excavator ? SonicTools.SizeMaxNow / SonicTools.SizeMax : k == VoxelToolKind.Brush ? SonicTools.SpreadMaxNow / SonicTools.SpreadMax : 1f;
 
         void Say(string m, float seconds = 3f) { _msg = m; _msgUntil = Time.unscaledTime + seconds; }
 
@@ -2019,7 +2040,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 _readoutAt = Time.unscaledTime;
                 _sb.Clear();
                 _sb.Append("DIG ANYWHERE ON TONY'S MOON (experimental copy, step 1)\n");
-                _sb.Append("Tool: ").Append(_tool.label).Append(_tool.Digs ? $" (hardness rating {_tool.rating:0.#}, power {_tool.power:P0}, head max {(_tool.maxRadius > 99f ? "any" : _tool.maxRadius.ToString("0.0"))} m)" : " (does not dig)").Append('\n');
+                _sb.Append("Tool: ").Append(_tool.label).Append(_tool.Digs ? $" (hardness rating {_tool.rating:0.#}{(_tool.hardMin > 0f ? $", only hardness >= {_tool.hardMin:0.#}" : "")}{(_tool.hardMax > 0f ? $", only hardness <= {_tool.hardMax:0.#}" : "")}, power {_tool.power:P0}, head max {(_tool.maxRadius > 99f ? "any" : _tool.maxRadius.ToString("0.0"))} m)" : " (does not dig)").Append('\n');
                 _sb.Append("Free dig: LMB dig, RMB add, wheel or [ ] size ").Append(brushRadius.ToString("0.0")).Append(" m, Ctrl+wheel amount ").Append(brushStrengthPercent.ToString()).Append("%  (with a dig tool held it digs with that tool, LMB only; a pit is " + (2f * InnerHalf).ToString("0") + " x " + (2f * InnerHalf).ToString("0") + " m diggable)\n");
                 long data = 0, mesh = 0, pool = 0;
                 _sb.Append("Pits ").Append(ActiveCount()).Append('/').Append(maxSites).Append(':');

@@ -30,6 +30,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public bool upsideDown;
         /// <summary>Tool hardness rating of a dig stroke (Phase 3): a voxel harder than this loses only a capped share per stroke. 0 = no limit (the old behaviour).</summary>
         public float rating;
+        /// <summary>Hardness window of a dig stroke (tool retune, 10 Dec 2026): voxels whose class hardness is below <see cref="hardMin"/> or above <see cref="hardMax"/> are left untouched (0 = no limit). Burster: min 3 (hard only); brush: max 2 (soft only).</summary>
+        public float hardMin, hardMax;
     }
 
     /// <summary>Tool head shapes offered by the game's swappable heads, mapped onto Digger's brushes.</summary>
@@ -459,8 +461,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             return true;
         }
 
-        public bool Dig(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere, float rating = 0f) =>
-            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Dig, brush = brush, rating = rating });
+        public bool Dig(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere, float rating = 0f, float hardMin = 0f, float hardMax = 0f) =>
+            Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Dig, brush = brush, rating = rating, hardMin = hardMin, hardMax = hardMax });
 
         public bool Add(Vector3 center, float radius, float intensity = 1f, BrushType brush = BrushType.Sphere) =>
             Enqueue(new VoxelEdit { center = center, radius = radius, intensity = intensity, action = ActionType.Add, brush = brush });
@@ -628,13 +630,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             };
             job.PostConstruct();
             // Phase 3: add strokes (new ground becomes spoil) and rated dig strokes (per-voxel hardness cap) run through HardnessDigJob; unrated digs run Digger's plain job.
-            if (e.action == ActionType.Add || (e.action == ActionType.Dig && e.rating > 0f))
+            if (e.action == ActionType.Add || (e.action == ActionType.Dig && (e.rating > 0f || e.hardMin > 0f || e.hardMax > 0f)))
             {
                 // Only the x-slab the stroke can reach is walked (Digger's own job visits every voxel of the chunk; beyond the reach nothing changes, and the hole
                 // counters it bumps there are never read). Layout: index = x * SizeVox2 + y * SizeVox + z.
                 float vs = Config.voxelSize, cx = e.center.x - c.originMeters.x, reach = e.radius * ReachFactor(e) + 2f * vs;
                 int x0 = math.max(0, (int)math.floor((cx - reach) / vs)), x1 = math.min(sv - 1, (int)math.ceil((cx + reach) / vs));
-                c.modHandle = new HardnessDigJob { Inner = job, Rating = e.rating, VoxelSize = vs, Intensity = e.intensity, Lo = x0 * sv * sv, Hi = (x1 + 1) * sv * sv }.Schedule(c.voxels.Length, sv, c.modHandle);
+                c.modHandle = new HardnessDigJob { Inner = job, Rating = e.rating, HardMin = e.hardMin, HardMax = e.hardMax, VoxelSize = vs, Intensity = e.intensity, Lo = x0 * sv * sv, Hi = (x1 + 1) * sv * sv }.Schedule(c.voxels.Length, sv, c.modHandle);
             }
             else
                 c.modHandle = job.Schedule(c.voxels.Length, sv, c.modHandle);

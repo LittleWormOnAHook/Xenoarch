@@ -88,13 +88,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         static int Sum(int[] a) { int s = 0; foreach (int v in a) s += v; return s; }
 
         /// <summary>Removed volume (m3) of <paramref name="strokes"/> full-strength r 1 m strokes at the ground of a flat patch whose solid voxels all have class <paramref name="forceClass"/>.</summary>
-        float ClassHold(int forceClass, float rating, int strokes = 4)
+        float ClassHold(int forceClass, float rating, int strokes = 4, float hardMin = 0f, float hardMax = 0f)
         {
             var cfg = Flat(); cfg.forceGeologyClass = forceClass;
             var p = Generate(Make, cfg);
             var c = new Vector3(16f, cfg.baseHeight - 0.35f, 16f);
             int s0 = Sum(SolidByClass(p, c, 2.5f));
-            for (int i = 0; i < strokes; i++) { p.Dig(c, 1f, VoxelPatchDigAim.FullDigIntensity, BrushType.Sphere, rating); Pump(p); }
+            for (int i = 0; i < strokes; i++) { p.Dig(c, 1f, VoxelPatchDigAim.FullDigIntensity, BrushType.Sphere, rating, hardMin, hardMax); Pump(p); }
             int s1 = Sum(SolidByClass(p, c, 2.5f));
             float vv = cfg.voxelSize * cfg.voxelSize * cfg.voxelSize;
             Release(p);
@@ -116,6 +116,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             Check(regPlain > 1f && Mathf.Abs(regShovel - regPlain) <= 0.05f * regPlain && Mathf.Abs(regBrush - regPlain) <= 0.05f * regPlain, $"hardness: regolith with a rated tool equals the plain job within 5 % ({F(regShovel)} / {F(regBrush)} vs {F(regPlain)} m3)");
             Check(basShovel <= 0.25f * regShovel, $"hardness: basalt with the excavator (rating 2) is {F(basShovel)} m3, at most 25 % of regolith {F(regShovel)}");
             Check(basBrush <= basShovel + 1e-4f && basBurst >= 2f * basShovel && Mathf.Abs(basBurst - regPlain) <= 0.05f * regPlain, $"hardness: basalt burster {F(basBurst)} m3 (like regolith {F(regPlain)}), at least 2x the excavator {F(basShovel)}; weaker rating {F(basBrush)}");
+
+            // (b2) tool retune (10 Dec 2026): per-tool table + hardness windows. Brush = soft only (hardness <= 2), burster = hard only (hardness >= 3).
+            var tEx = VoxelToolProfile.TuningFor(VoxelToolKind.Excavator); var tFr = VoxelToolProfile.TuningFor(VoxelToolKind.FreeBrush); var tFi = VoxelToolProfile.TuningFor(VoxelToolKind.FineFocus);
+            var tBr = VoxelToolProfile.TuningFor(VoxelToolKind.Brush); var tBu = VoxelToolProfile.TuningFor(VoxelToolKind.Burster);
+            Check(tEx.powerScale < 1f && tBu.powerScale < tEx.powerScale && tBu.maxRadius < tEx.maxRadius && tFr.powerScale == tEx.powerScale && tFr.maxRadius == tEx.maxRadius
+                  && tFi.powerScale == 1f && Mathf.Approximately(tFi.maxRadius, 0.3f) && tBr.hardMax == 2f && tBr.hardMin == 0f && tBu.hardMin == 3f && tBu.hardMax == 0f && tEx.hardMin == 0f && tEx.hardMax == 0f,
+                  $"tools: excavator x{tEx.powerScale:0.##} head {tEx.maxRadius:0.#} m, free dig = excavator, burster x{tBu.powerScale:0.##} head {tBu.maxRadius:0.#} m window >= {tBu.hardMin}, brush window <= {tBr.hardMax}, fine focus unchanged");
+            float winBrushBas = ClassHold(3, 1f, 4, 0f, 2f), winBrushOre = ClassHold(4, 1f, 4, 0f, 2f), winBrushReg = ClassHold(1, 4f, 4, 0f, 2f), winBrushSed = ClassHold(2, 4f, 4, 0f, 2f), plainSed = ClassHold(2, 4f);
+            float winBurReg = ClassHold(1, 4f, 4, 3f, 0f), winBurSed = ClassHold(2, 4f, 4, 3f, 0f), winBurBas = ClassHold(3, 4f, 4, 3f, 0f), winBurOre = ClassHold(4, 4f, 4, 3f, 0f);
+            Info($"tools: windows (m3, 4 full strokes): brush on basalt {F(winBrushBas)}, ore {F(winBrushOre)}, regolith {F(winBrushReg)}, sediment {F(winBrushSed)}; burster on regolith {F(winBurReg)}, sediment {F(winBurSed)}, basalt {F(winBurBas)}, ore {F(winBurOre)}");
+            Check(winBrushBas == 0f && winBrushOre == 0f && winBrushReg > 1f && Mathf.Abs(winBrushReg - regPlain) <= 0.05f * regPlain && winBrushSed > 1f && Mathf.Abs(winBrushSed - plainSed) <= 0.05f * plainSed,
+                  $"tools: the brush window (hardness <= 2) leaves basalt ({F(winBrushBas)}) and ore ({F(winBrushOre)}) untouched and digs regolith/sediment like the plain job ({F(winBrushReg)} / {F(winBrushSed)} m3)");
+            Check(winBurReg == 0f && winBurSed == 0f && winBurBas > 1f && Mathf.Abs(winBurBas - basBurst) <= 0.05f * basBurst && winBurOre > 0.5f * basBurst,
+                  $"tools: the burster window (hardness >= 3) leaves regolith ({F(winBurReg)}) and sediment ({F(winBurSed)}) untouched and cuts basalt ({F(winBurBas)}) and ore ({F(winBurOre)}) m3");
 
             // (c) mixed stroke on a soft-over-basalt boundary (real geology): pick a column whose basalt top is 1.4-3 m deep and at least 1 m thick
             var origin = new double3(1234567.5, 987654.25, -2345678.75);
