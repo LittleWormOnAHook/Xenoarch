@@ -22,6 +22,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public float power, rating, maxRadius;
         /// <summary>Hardness window (0 = no limit): the tool only affects voxels whose class hardness is at least hardMin and at most hardMax.</summary>
         public float hardMin, hardMax;
+        /// <summary>The tool asset's strokes per second in the main game (energy and heat are spent at that rate, not at the moon's faster stroke rate).</summary>
+        public float rate;
         public bool Digs => kind != VoxelToolKind.NoDig;
 
         public static VoxelToolProfile NoDig(string label) => new VoxelToolProfile { kind = VoxelToolKind.NoDig, label = label, power = 0f, rating = 0f, maxRadius = 0f };
@@ -38,7 +40,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public readonly struct Tuning
         {
             public readonly float powerScale, maxRadius, hardMin, hardMax;
-            public Tuning(float powerScale, float maxRadius, float hardMin = 0f, float hardMax = 0f) { this.powerScale = powerScale; this.maxRadius = maxRadius; this.hardMin = hardMin; this.hardMax = hardMax; }
+            /// <summary>Effects (VoxelPatchToolFx): chunk count multiplier (0 = dust only), line fans instead of the chisel head and beam, and the effect size relative to the dig head.</summary>
+            public readonly float chunkScale, fxRadius; public readonly bool fanBeam;
+            public Tuning(float powerScale, float maxRadius, float hardMin = 0f, float hardMax = 0f, float chunkScale = 1f, bool fanBeam = false, float fxRadius = 0.45f)
+            { this.powerScale = powerScale; this.maxRadius = maxRadius; this.hardMin = hardMin; this.hardMax = hardMax; this.chunkScale = chunkScale; this.fanBeam = fanBeam; this.fxRadius = fxRadius; }
         }
 
         /// <summary>The one table to tune the four dig tools (10 Dec 2026). Excavator: digs anything, weaker than before (x0.4 power, head up to 1.5 m); hard rock still costs effort through its rating (2).
@@ -51,8 +56,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
                 case VoxelToolKind.Excavator: return new Tuning(0.4f, 1.5f);
                 case VoxelToolKind.FreeBrush: return new Tuning(0.4f, 1.5f);
                 case VoxelToolKind.FineFocus: return new Tuning(1f, 0.3f);
-                case VoxelToolKind.Brush: return new Tuning(1f, 0.8f, 0f, 2f);
-                case VoxelToolKind.Burster: return new Tuning(0.32f, 0.6f, 3f, 0f);
+                case VoxelToolKind.Brush: return new Tuning(1f, 0.8f, 0f, 2f, 0f, true);
+                case VoxelToolKind.Burster: return new Tuning(0.32f, 0.6f, 3f, 0f, 1f, true);
                 default: return new Tuning(1f, float.MaxValue);
             }
         }

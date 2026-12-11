@@ -378,6 +378,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         public bool grantAllTools = true;
         bool _granted;
 
+        [Header("Tool effects (10 Dec 2026)")]
+        [Tooltip("The main game's sonic tool effects on the moon: beam / line fans, dust and chunks, sounds (VoxelPatchToolFx).")] public bool toolEffects = true;
+        [Tooltip("Strokes spend the game's suit energy and heat (SonicTools.Spend); an overheated emitter or empty suit stops digging, like in the main game. Power Cells (X) recharge.")] public bool useEnergyHeat = true;
+        readonly VoxelPatchToolFx _fx = new VoxelPatchToolFx();
+        bool _fxBound, _fxHeld; string _fxBlock;
+
         void GrantTestLoadout()
         {
             var rt = DMI.Xenoarch.Core.XenoarchRuntime.Instance; var s = DMI.Xenoarch.Core.XenoarchRuntime.Session;
@@ -425,13 +431,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _tool = ResolveTool();
             bool toolOut = _tool.kind != VoxelToolKind.FreeBrush;
             bool suppressed = ui || (toolOut && !_tool.Digs);
+            if (toolEffects && !_fxBound && _digTool != null) _fxBound = _fx.Bind(_rig.Root);
+            _fxBlock = toolEffects && useEnergyHeat ? _fx.Blocked(_tool) : null;
+            _fxHeld = !suppressed && mouse != null && mouse.leftButton.isPressed;
+            if (_fxBlock != null) _fx.NoteBlocked(_tool, _fxBlock, _fxHeld);
             _r = Mathf.Min(brushRadius, _tool.maxRadius);   // every tool, and the free dig (excavator feel), has a head limit
             AimUpdate(suppressed);
             WarmUpdate(suppressed);
             if (mouse != null) { var md = mouse.delta.ReadValue(); _mouseAccum += md; _hold.NoteMove(md.magnitude, 1f); }
 
             UpdateProtectZones();
-            Strokes(mouse, suppressed);
+            Strokes(mouse, suppressed || _fxBlock != null);
             for (int i = 0; i < _sites.Count; i++) _sites[i].patch.Tick();
             Advance();
             QueueUpdate(suppressed);
@@ -475,6 +485,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Shader.SetGlobalVector(IdSlotOn, on);
             PushRimGlobals();
             CopyMoonDetail();
+            if (toolEffects && _fxBound && _rig != null && _rig.ViewCamera != null)
+                _fx.Frame(_tool, _aimed, _aimed && _aim.distance <= reach, _fxHeld && _aimed && _fxBlock == null, _fxBlock != null, _aim.point, _aim.normal, _r, _rig.ViewCamera);
             VoxelPatchStrataTextures.EnsureBound();   // geology class texture arrays (globals for the pit shader)
             if (_atlasDirty) { _atlas.SetPixelData(_atlasBytes, 0); _atlas.Apply(false, false); _atlasDirty = false; }
         }
@@ -577,6 +589,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = _r, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
                 var g = target.patch.Guard(ref e);
                 ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), _r, digK, BrushType.Sphere, _tool.rating, _tool.hardMin, _tool.hardMax);
+                if (ok && toolEffects && _fxBound) _fx.OnStroke(_tool, target.patch, p, at, an, _r, strokesPerSecond, useEnergyHeat);
                 float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
                 _lastStrokeAt = now;
                 float view = Vector3.Angle(-camT.forward, n);
@@ -640,7 +653,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return new VoxelToolProfile
             {
                 kind = kind, label = kind == VoxelToolKind.FineFocus ? "Excavator Fine Focus" : spec.name,
-                power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal) * t.powerScale, rating = spec.maxHardness, maxRadius = t.maxRadius * HeadScale(kind), hardMin = t.hardMin, hardMax = t.hardMax
+                power = VoxelToolProfile.PowerFor(spec.removal, DigTools.Shovel.removal) * t.powerScale, rating = spec.maxHardness, maxRadius = t.maxRadius * HeadScale(kind), hardMin = t.hardMin, hardMax = t.hardMax, rate = spec.rate
             };
         }
 
