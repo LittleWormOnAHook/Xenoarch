@@ -502,7 +502,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             ApplySlot2Press();       // after the DigTool handled the key
             SyncToolAfterKeys();     // the DigTool reads the slot keys after this component's Update: re-read the hand and stop the old tool's FX on holster / swap
             if (toolEffects && _fxBound && _rig != null && _rig.ViewCamera != null)
-                _fx.Frame(_tool, _aimed, _aimed && _aim.distance <= reach, _fxHeld && _aimed && _fxBlock == null, _fxBlock != null, _aim.point, _aim.normal, _r, _rig.ViewCamera);
+                _fx.Frame(_tool, _aimed, _aimed && _aim.distance <= reach, _fxHeld && _aimed && _fxBlock == null, _fxBlock != null, _aim.point, _aim.normal, _r, _rig.ViewCamera, Strength01);
+            // Tool popup HARDNESS bar = the Ctrl+wheel amount on the test moon (11 Dec 2026, Anthony).
+            DMI.Xenoarch.Excavation.SonicHud.Hardness01Override = Strength01;
+            DMI.Xenoarch.Excavation.SonicHud.HardnessTextOverride = brushStrengthPercent + "%";
             VoxelPatchStrataTextures.EnsureBound();   // geology class texture arrays (globals for the pit shader)
             if (_atlasDirty) { _atlas.SetPixelData(_atlasBytes, 0); _atlas.Apply(false, false); _atlasDirty = false; }
         }
@@ -544,7 +547,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void Strokes(Mouse mouse, bool suppressed)
         {
             bool dig = !suppressed && mouse != null && (mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame);   // a tap counts
-            bool add = !suppressed && _tool.kind == VoxelToolKind.FreeBrush && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
+            bool add = !suppressed && _tool.kind == VoxelToolKind.Excavator && mouse != null && (mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame);
             if (!dig && !add) { _cancelledThisPress = false; _hold.Release(); }
             if (!add) { _add.End(); _addSite = null; }
             if (!dig) { _press.End(); _pressSite = null; }
@@ -653,7 +656,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         /// <summary>Read only: which tool the player holds, as a dig profile. Power from the DigTool_* removal (relative to the shovel), rating from maxHardness.</summary>
         VoxelToolProfile ResolveTool()
         {
-            if (_probe != null && _probe.Equipped) return VoxelToolProfile.NoDig("Depth Probe");
+            if (_probe != null && _probe.Equipped) return VoxelToolProfile.NoDig("LiDAR 6");
             if (SurfaceScannerTool.Active != null && SurfaceScannerTool.Active.Equipped) return VoxelToolProfile.NoDig("Handheld Surface tool");
             if (_digTool == null || _digTool.Equipped < 0) return VoxelToolProfile.Free(freeDigRating);
             var all = DigTools.All; int idx = _digTool.Equipped;
@@ -1178,6 +1181,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         }
 
         /// <summary>Changes when a pit is added, removed or committed (the refused-warm-up backoff waits for this or for the aim to move).</summary>
+        /// <summary>LiDAR 6 (11 Dec 2026): changes whenever a pit is added/removed or any pit's ground is dug or added to.</summary>
+        public int LidarVersion { get { int v = SitesVersion(); for (int i = 0; i < _sites.Count; i++) if (_sites[i].patch != null) v += _sites[i].patch.AlteredColumnsVersion * 7; return v; } }
         int SitesVersion() => _nextId * 1000 + _sites.Count * 10 + ActiveCount();
         void Activate(DigSite s)
         {
@@ -2202,6 +2207,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_previewMat != null) Destroy(_previewMat);
             if (_ringMat != null) Destroy(_ringMat);
             if (_bg != null) Destroy(_bg);
+            DMI.Xenoarch.Excavation.SonicHud.Hardness01Override = null; DMI.Xenoarch.Excavation.SonicHud.HardnessTextOverride = null;
         }
     }
 }

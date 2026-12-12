@@ -155,6 +155,8 @@ MonoBehaviour:
   searchCandidates: 24
   searchFootprintMeters: 32
   landscapeClipShader: {fileID: 4800000, guid: a5328a82c9f96734b87cb5472136ae3b, type: 3}
+  landingWindowSeconds: 3
+  groundConfirmToleranceMeters: 15
   spawnOffset: {x: 0, y: -6}
   spawnYaw: 0
   moonGravity: 1
@@ -313,6 +315,30 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.2263
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.2263
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.2263
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.0019
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.0399
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220791600439908594, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.0012
+      objectReference: {fileID: 0}
     - target: {fileID: 4439054525628738990, guid: a76e2ed6c6e0c0645b26f16963a90608, type: 3}
       propertyPath: m_Name
       value: XA_Player
@@ -399,18 +425,70 @@ MonoBehaviour:
   digCapMeters: 1500
   revertDistanceMeters: 200
   cutoutMarginMeters: 0.5
+  cutoutTileMarginMeters: 0.25
   cutoutDepthMeters: 12
   removeHoldSeconds: 1
+  rimErodeCells: 0.25
+  rimBandCells: 1
+  rimShowDilateCells: 3
+  rimTuckMeters: 0.04
+  rimHideMeters: 1
+  rimHideRampCells: 1.5
+  rimHideMarginCells: 1
+  rimSkirtMeters: 0.15
+  rimDitherPixels: 1
+  debugGapTint: 0
+  seedFromRenderedMoon: 1
+  pitMoonDetail: 1
+  holdLodAtPits: 1
+  lodObserverSpacingMeters: 6
+  lodObserverHeightMeters: 1
+  lodSettleProbeRadius: 4
+  lodSettleHoldSeconds: 0.5
+  lodSettleFallbackSeconds: 2
+  lodSettleMaxWaitSeconds: 6
+  geology: 1
+  strataView: 0
+  warmPitShader: 1
+  pitShaderBusyGraceSeconds: 10
+  pitShaderWaitCapSeconds: 30
+  installGroundProbe: 1
+  guardPatchDepthMeters: 1.5
+  guardSurfaceDepthMeters: 3
   strokesPerSecond: 15
+  holdRepeatsPerSecond: 4.5
   brushRadius: 1
+  brushStrengthPercent: 10
   minBrush: 0.3
   maxBrush: 3
+  freeDigRating: 2
   reach: 14
   bufferRingMeters: 0.25
   directionalAdd: 1
   addStepFraction: 0.5
   addDirectionSmoothing: 0.15
   addStillPixels: 1
+  warmOnAim: 1
+  warmSteadySeconds: 0.25
+  warmDeadZoneMeters: 0.75
+  standbyGraceSeconds: 2.5
+  queueCancelMeters: 2
+  firstStrokeDelaySeconds: 0.1
+  cutConfirmMaxWaitSeconds: 1.5
+  calibratingPopup: 1
+  matchMoonColliderNearPlayer: 1
+  heightMatchInnerMeters: 0.75
+  heightMatchOuterMeters: 1.75
+  heightMatchToleranceMeters: 0.015
+  pushOutSkinMeters: 0.005
+  cutVerifyAbortSeconds: 1
+  largeMismatchRefuseMeters: 0.3
+  warmRefuseBackoffMeters: 6
+  fallRescue: 1
+  fallSpeedMetersPerSecond: 3
+  grantAllTools: 1
+  toolEffects: 1
+  useEnergyHeat: 1
 --- !u!4 &1948260282
 Transform:
   m_ObjectHideFlags: 0

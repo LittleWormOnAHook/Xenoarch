@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_tool_depth_probe
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Items.ItemDefinition
   id: item.tool.depth_probe
-  displayName: Depth Probe
+  displayName: LiDAR 6
   description: 'Point it at the floor of a pit and pulse (LMB) or hold LMB: shows
     roughly how far below the nearest buried object lies and which way it is offset,
     never what it is. Upgrades track up to 3 objects, deeper and more precisely.'

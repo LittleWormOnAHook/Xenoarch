@@ -39,7 +39,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _aglRead = L(13f, XenoarchPalette.Text, true, TextAnchor.MiddleLeft);
             _aglUnit = L(9f, XenoarchPalette.Highlight, false, TextAnchor.MiddleLeft);
             _aglLandLab = L(8f, XenoarchPalette.Primary, true, TextAnchor.MiddleLeft);
-            _aglLandLab.text = "G";
+            _aglLandLab.text = "LAND";
             foreach (var lab in new[] { _aglTitle, _aglRead, _aglUnit, _aglLandLab })
             {
                 lab.style.position = Position.Absolute;
@@ -124,7 +124,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _aglUnit.style.fontSize = 9f * sc;
             if (_aglUnit.text != unit) _aglUnit.text = unit;
 
-            float landM = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 500f;
+            float landM = TonysMoonLanding.AutoLandTriggerPivotAglM;   // proximity auto-land height (no G press)
             float tLand = Mathf.Clamp01(landM / Mathf.Max(1f, showAt));
             float landY = y + 40f * sc + (th - 52f * sc) * (1f - tLand);
             _aglLandLab.style.display = DisplayStyle.Flex;
@@ -137,7 +137,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var s = SpaceFlightSettings.Active;
             float maxM = s != null && s.approachScale != null ? s.approachScale.aglGaugeMaxM : AglShowM;
-            float landM = s != null && s.approachScale != null ? s.approachScale.autoLandMaxAltitudeM : 500f;
+            float landM = TonysMoonLanding.AutoLandTriggerPivotAglM;   // proximity auto-land height (no G press)
             if (!LandingHeightZone.TryAgl(SpaceFlightDirector.Instance, out float agl)) agl = maxM;
             agl = Mathf.Clamp(agl, 0f, maxM);
 

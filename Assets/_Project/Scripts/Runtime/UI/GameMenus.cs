@@ -27,6 +27,11 @@ namespace DMI.Xenoarch.UI
         public static event Action Applied;
         public static bool Fullscreen { get => PlayerPrefs.GetInt(P + "fullscreen", Screen.fullScreen ? 1 : 0) == 1; set => PlayerPrefs.SetInt(P + "fullscreen", value ? 1 : 0); }
         public static bool VSync { get => PlayerPrefs.GetInt(P + "vsync", 1) == 1; set => PlayerPrefs.SetInt(P + "vsync", value ? 1 : 0); }
+        /// <summary>Global UI size multiplier for all screen-space UI (1 = 100%). Range matches Dark Matter: Genesis (40%-125%).
+        /// Applied to the runtime copy of XenoarchPanelSettings by <see cref="XenoarchUI.ApplyUiSize"/>; world-space / render-texture
+        /// displays (cockpit, rover, handheld scanner screen) use their own Constant Pixel Size copies and are not affected.</summary>
+        public const float UiSizeMin = 0.4f, UiSizeMax = 1.25f;
+        public static float UiSize { get => Mathf.Clamp(PlayerPrefs.GetFloat(P + "uiSize", 1f), UiSizeMin, UiSizeMax); set => PlayerPrefs.SetFloat(P + "uiSize", Mathf.Clamp(value, UiSizeMin, UiSizeMax)); }
 
         public static void Apply()
         {
@@ -35,12 +40,13 @@ namespace DMI.Xenoarch.UI
 #if !UNITY_EDITOR
             Screen.fullScreen = Fullscreen;
 #endif
+            XenoarchUI.ApplyUiSize();
             PlayerPrefs.Save();
             Applied?.Invoke();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void ApplyOnBoot() { AudioListener.volume = MasterVolume; QualitySettings.vSyncCount = VSync ? 1 : 0; }
+        static void ApplyOnBoot() { AudioListener.volume = MasterVolume; QualitySettings.vSyncCount = VSync ? 1 : 0; XenoarchUI.ApplyUiSize(); }
     }
 
     /// <summary>Save slots shown by the menus: autosave (written only by autosave), quick save (F5) and manual slots.</summary>
@@ -310,6 +316,9 @@ namespace DMI.Xenoarch.UI
             Toggle(p, "Mute music", GameSettings.MusicMuted, v => GameSettings.MusicMuted = v);
             Toggle(p, "Fullscreen", GameSettings.Fullscreen, v => GameSettings.Fullscreen = v);
             Toggle(p, "VSync", GameSettings.VSync, v => GameSettings.VSync = v);
+            var uiSize = new SliderInt("UI size (%)", Mathf.RoundToInt(GameSettings.UiSizeMin * 100f), Mathf.RoundToInt(GameSettings.UiSizeMax * 100f)) { value = Mathf.RoundToInt(GameSettings.UiSize * 100f), showInputField = true };
+            uiSize.RegisterValueChangedCallback(e => { GameSettings.UiSize = e.newValue / 100f; GameSettings.Apply(); });
+            p.Add(uiSize);
             foreach (var c in p.Children()) { c.style.color = XenoarchPalette.Text; c.style.marginTop = 6; }
             Button(p, "Back", back);
             return Backdrop(p, "bg_settings");

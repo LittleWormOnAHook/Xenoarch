@@ -62,10 +62,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         }
 
         /// <summary>Every frame (LateUpdate, after the DigTool's own idle tick): beam / fans / head ghost and the loop, in the firing state.</summary>
-        public void Frame(in VoxelToolProfile tool, bool aimed, bool inReach, bool firing, bool locked, Vector3 point, Vector3 normal, float radius, Camera cam)
+        public void Frame(in VoxelToolProfile tool, bool aimed, bool inReach, bool firing, bool locked, Vector3 point, Vector3 normal, float radius, Camera cam, float strength01 = 1f)
         {
             var sk = SonicKindOf(tool.kind);
             if (sk == SonicToolKind.None || _beam == null) return;
+            _beam.Strength01 = Mathf.Clamp01(strength01);   // head ghost / fan fade with the Ctrl+wheel amount
             var tn = VoxelToolProfile.TuningFor(tool.kind);
             var beamKind = tn.fanBeam ? SonicToolKind.Brush : sk;   // the fan of fine lines (the brush's look) for tools that are set to line fans
             _beam.Tick(new SonicBeam.Frame
@@ -83,7 +84,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         /// <summary>Holster / swap (10 Dec 2026): hide the beam, head ghost and line fans and stop the loop of the tool that was in hand.</summary>
         public void HideAll()
         {
-            if (_beam != null) _beam.Hide();
+            if (_beam != null) { _beam.Hide(); _beam.Strength01 = 1f; }
             if (_sfx != null) _sfx.StopLoops();
         }
         /// <summary>After an applied dig stroke at <paramref name="at"/>: suit energy and heat, dust and chunks tinted by the class cut.</summary>

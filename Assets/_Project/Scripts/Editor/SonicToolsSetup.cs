@@ -109,19 +109,13 @@ namespace DMI.Xenoarch.EditorTools
 
             string defPath = XenoarchSetup.ResourcesFolder + "/" + DepthProbeDefinition.ResourceFolder + "/DepthProbe.asset";
             var def = AssetDatabase.LoadAssetAtPath<DepthProbeDefinition>(defPath);
-            if (def != null && def.tiers.Count < 4)
-            {
-                def.tiers.Add(new DepthProbeTier { label = "Mk IV Holo", tracks = 3, range = 4.5f, maxDepth = 4.5f, bandsOnly = false, noise = 0.02f, hologram = true });
-                EditorUtility.SetDirty(def);
-            }
+            // LiDAR 6 (11 Dec 2026): three levels only (Mk I-III, +50% size and depth each); the old Mk IV tier and its recipe are gone.
             sb.AppendLine($"power cell item {(made ? "created" : "updated")}; depth probe tiers: {(def != null ? def.tiers.Count.ToString() : "definition missing")}");
 
             var recipes = new (string id, string name, string desc, CraftCategory cat, (string, int)[] ins, string outId, int outN, string up, int lvl, float secs)[]
             {
                 ("craft.power_cell", "Power Cell x2", "Two sealed energy cells for field recharging the sonic tools (X).", CraftCategory.Consumables,
                     new[] { (XenoarchCraftingSetup.Copper, 1), (XenoarchCraftingSetup.Nickel, 1), (XenoarchCraftingSetup.Wiring, 1) }, SonicTools.PowerCellId, 2, null, 0, 3f),
-                ("craft.depth_probe_3", "Depth Probe Mk IV (Hologram)", "Ground-penetrating hologram scan: a 3D wire view of the scanned volume with a pulsing marker per buried object. 4.5 m across and down.", CraftCategory.Upgrades,
-                    new[] { (XenoarchCraftingSetup.SensorArr, 2), (XenoarchCraftingSetup.Circuit, 3), (XenoarchCraftingSetup.Platinum, 2) }, null, 1, DepthProbeDefinition.UpgradeId, 3, 10f),
             };
             var crafts = config.craftRecipes ?? new System.Collections.Generic.List<CraftRecipe>();
             int added = 0;

@@ -12,9 +12,9 @@ namespace DMI.Xenoarch.UI
     public sealed class UIResolutionGuard : MonoBehaviour
     {
         /// <summary>Screen pixels per panel pixel under the Shrink scale mode.</summary>
-        public static float PanelScale => Mathf.Max(0.01f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
+        public static float PanelScale => Mathf.Max(0.01f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f) * GameSettings.UiSize);
 
-        int _w, _h, _fs, _frames; float _dpi;
+        int _w, _h, _fs, _frames; float _dpi, _ui;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -28,15 +28,16 @@ namespace DMI.Xenoarch.UI
         void Update()
         {
             _frames++;
-            bool changed = Screen.width != _w || Screen.height != _h || !Mathf.Approximately(Screen.dpi, _dpi) || (int)Screen.fullScreenMode != _fs;
+            bool changed = !Mathf.Approximately(GameSettings.UiSize, _ui) || Screen.width != _w || Screen.height != _h || !Mathf.Approximately(Screen.dpi, _dpi) || (int)Screen.fullScreenMode != _fs;
             if (!changed && _frames != 3 && _frames != 30 && _frames != 150) return;
-            _w = Screen.width; _h = Screen.height; _dpi = Screen.dpi; _fs = (int)Screen.fullScreenMode;
+            _w = Screen.width; _h = Screen.height; _dpi = Screen.dpi; _fs = (int)Screen.fullScreenMode; _ui = GameSettings.UiSize;
             Refresh(changed);
         }
 
         static void Refresh(bool changed)
         {
             var ps = XenoarchUI.LoadPanelSettings();
+            XenoarchUI.ApplyUiSize();
             if (ps != null) ps.scale = ps.scale; // setter re-applies the panel settings (scale/ref resolution) to every panel
             int n = 0;
             foreach (var d in FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude))

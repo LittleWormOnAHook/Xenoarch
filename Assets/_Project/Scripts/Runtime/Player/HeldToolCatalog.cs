@@ -23,8 +23,18 @@ namespace DMI.Xenoarch.Player
         public Vector3 slotPosition = new Vector3(0.03f, 0.012f, 0.04f);
         [Tooltip("Local euler angles on HandSlot_R.")]
         public Vector3 slotEuler = new Vector3(0f, 90f, 90f);
-        [Tooltip("Local scale on HandSlot_R.")]
+        [Tooltip("Local scale on HandSlot_R. (The handheld scanner also has a built-in 2x on top of this.)")]
         public Vector3 slotScale = Vector3.one;
+        [Tooltip("Handheld scanner row only. Off = the grip is computed at runtime (screen faces the camera, hand at its lower-right corner) and the pose above is ignored. Tick it to use slotPosition / slotEuler / slotScale instead, like every other tool.")]
+        public bool manualGrip;
+        [Tooltip("Sonic Excavator rows only. On = the excavator has a separate grip while Focus is Fine (the 'Fine focus' tool); off = Fine uses the pose above.")]
+        public bool separateFineGrip = true;
+        [Tooltip("Excavator in Fine focus: local position on HandSlot_R (used when separateFineGrip is on).")]
+        public Vector3 finePosition = new Vector3(0.025f, 0.008f, 0.035f);
+        [Tooltip("Excavator in Fine focus: local euler angles on HandSlot_R.")]
+        public Vector3 fineEuler = new Vector3(0f, 90f, 90f);
+        [Tooltip("Excavator in Fine focus: local scale on HandSlot_R.")]
+        public Vector3 fineScale = Vector3.one;
         [Tooltip("Use-vibration travel in metres (0 = none). Typical 0.001–0.002 (1–2 mm). Range goes up to 5 cm so you can exaggerate it.")]
         [Range(0f, 0.05f)]
         public float vibrationAmplitude = 0.0015f;
@@ -40,17 +50,27 @@ namespace DMI.Xenoarch.Player
             return true;
         }
 
-        public void ApplyTo(Transform t)
+        /// <summary>The grip actually used: the Fine-focus pose when <paramref name="fine"/> and separateFineGrip, else the main pose.</summary>
+        public Vector3 PosFor(bool fine) => fine && separateFineGrip ? finePosition : slotPosition;
+        public Vector3 EulerFor(bool fine) => fine && separateFineGrip ? fineEuler : slotEuler;
+        public Vector3 ScaleFor(bool fine)
         {
-            if (t == null) return;
-            t.localPosition = slotPosition;
-            t.localRotation = Quaternion.Euler(slotEuler);
-            t.localScale = slotScale == Vector3.zero ? Vector3.one : slotScale;
+            var s = fine && separateFineGrip ? fineScale : slotScale;
+            return s == Vector3.zero ? Vector3.one : s;
         }
 
-        public void CopyFrom(Transform t)
+        public void ApplyTo(Transform t, bool fine = false)
         {
             if (t == null) return;
+            t.localPosition = PosFor(fine);
+            t.localRotation = Quaternion.Euler(EulerFor(fine));
+            t.localScale = ScaleFor(fine);
+        }
+
+        public void CopyFrom(Transform t, bool fine = false)
+        {
+            if (t == null) return;
+            if (fine && separateFineGrip) { finePosition = t.localPosition; fineEuler = t.localEulerAngles; fineScale = t.localScale; return; }
             slotPosition = t.localPosition;
             slotEuler = t.localEulerAngles;
             slotScale = t.localScale;

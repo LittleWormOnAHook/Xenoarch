@@ -10,8 +10,13 @@ namespace DMI.Xenoarch.Excavation
     /// </summary>
     public sealed class SonicHud
     {
-        VisualElement _bars, _strip, _eFill, _hFill;
-        Label _ePct, _hPct, _dials, _hint;
+        VisualElement _bars, _strip, _eFill, _hFill, _hardFill, _hardRow;
+        Label _ePct, _hPct, _hardPct, _dials, _hint;
+        /// <summary>Optional override for the HARDNESS bar (0..1 fill, text). The test moon sets it to its Ctrl+wheel tool amount while a dig
+        /// tool is in hand and clears it on disable; null = the equipped tool's hardness rating (DigToolSpec.maxHardness via SonicTools.Effective).</summary>
+        public static float? Hardness01Override;
+        public static string HardnessTextOverride;
+        const float HardnessBarMax = 6f;   // burster 4 + high power 1 + Mk steps; the fill is rating / 6
         readonly Label[] _chips = new Label[4];
         static readonly string[] ChipNames = { "SPHERE", "DISC", "CUBE", "CONE" };
 
@@ -23,6 +28,8 @@ namespace DMI.Xenoarch.Excavation
             h._dials.style.whiteSpace = WhiteSpace.Normal;
             h._bars = new VisualElement { pickingMode = PickingMode.Ignore };
             h._bars.style.marginTop = 3;
+            h._hardRow = Row("HARDNESS", XenoarchPalette.Secondary, out h._hardFill, out h._hardPct);
+            h._bars.Add(h._hardRow);
             h._bars.Add(Row("ENERGY", XenoarchPalette.Highlight, out h._eFill, out h._ePct));
             h._bars.Add(Row("HEAT", XenoarchPalette.Primary, out h._hFill, out h._hPct));
             h._hint = new Label { pickingMode = PickingMode.Ignore };
@@ -44,6 +51,14 @@ namespace DMI.Xenoarch.Excavation
             root.Add(h._strip);
             XenoarchUI.Show(h._bars, false); XenoarchUI.Show(h._strip, false); XenoarchUI.Show(h._dials, false); XenoarchUI.Show(h._hint, false);
             return h;
+        }
+
+        /// <summary>Hardness rating of the equipped sonic tool, with the game's Power / Mk / Fine adjustments (same numbers the test moon reads).</summary>
+        static float HardnessRating(SonicToolKind kind)
+        {
+            string id = kind == SonicToolKind.Brush ? SonicTools.BrushId : kind == SonicToolKind.Burster ? SonicTools.BursterId : SonicTools.ExcavatorId;
+            foreach (var t in DigTools.All) if (t.itemId == id) return SonicTools.Effective(t).maxHardness;
+            return 0f;
         }
 
         static VisualElement Row(string name, Color fill, out VisualElement fillEl, out Label pct)
@@ -72,6 +87,19 @@ namespace DMI.Xenoarch.Excavation
             XenoarchUI.Show(_bars, show); XenoarchUI.Show(_dials, show); XenoarchUI.Show(_hint, show);
             XenoarchUI.Show(_strip, show && kind == SonicToolKind.Excavator && !SonicTools.IsFine(kind));
             if (!show) return;
+
+            if (Hardness01Override.HasValue)
+            {
+                float hv = Mathf.Clamp01(Hardness01Override.Value);
+                _hardFill.style.width = Length.Percent(hv * 100f);
+                _hardPct.text = HardnessTextOverride ?? $"{hv * 100f:0}%";
+            }
+            else
+            {
+                float rating = HardnessRating(kind);
+                _hardFill.style.width = Length.Percent(Mathf.Clamp01(rating / HardnessBarMax) * 100f);
+                _hardPct.text = rating.ToString("0.#");
+            }
 
             float e = SonicTools.Energy01, h = SonicTools.Heat01(kind);
             bool locked = SonicTools.Locked(kind);

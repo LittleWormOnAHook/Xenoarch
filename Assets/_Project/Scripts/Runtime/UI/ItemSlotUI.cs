@@ -16,7 +16,9 @@ namespace DMI.Xenoarch.UI
             g.AddToClassList("xa-item-grid");
             g.style.flexDirection = FlexDirection.Row;
             g.style.flexWrap = Wrap.Wrap;
-            g.style.width = (size + 4) * columns;
+            // Full column width, tiles wrap tightly with their 4px gutters (11 Dec 2026, Anthony: all storage grids match the backpack).
+            // The old fixed (size + 4) * columns width capped the grid to a narrow block.
+            g.style.width = Length.Percent(100);
             return g;
         }
 

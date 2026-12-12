@@ -159,7 +159,7 @@ namespace DMI.Xenoarch.UI
             var legend = E();
             legend.style.position = Position.Absolute; legend.style.left = 0; legend.style.right = 0; legend.style.top = StripTop + StripH + 30f;
             legend.style.flexDirection = FlexDirection.Row; legend.style.justifyContent = Justify.Center; legend.style.alignItems = Align.Center;
-            CompassKind[] order = { CompassKind.Site, CompassKind.Cache, CompassKind.Poi, CompassKind.Shuttle, CompassKind.Rover, CompassKind.Waypoint, CompassKind.Objective };
+            CompassKind[] order = { CompassKind.Site, CompassKind.Cache, CompassKind.Poi, CompassKind.Shuttle, CompassKind.Rover, CompassKind.Waypoint, CompassKind.Objective, CompassKind.Lidar };
             foreach (var k in order)
             {
                 var sw = E(); sw.style.width = 10; sw.style.height = 10; sw.style.marginLeft = 9; sw.style.marginRight = 4;
@@ -272,7 +272,7 @@ namespace DMI.Xenoarch.UI
             if (aligned >= 0)
             {
                 var item = _items[aligned];
-                string name = item.m.id == "mothership" ? "SHIP" : CompassConfig.NameOf(item.m.kind);
+                string name = item.m.id == "mothership" ? "SHIP" : item.m.kind == CompassKind.Lidar ? "LIDAR RETURN" : CompassConfig.NameOf(item.m.kind);
                 _alignedLabel.text = $"{name}  {Mathf.RoundToInt(item.dist)} m";
                 _alignedLabel.style.color = CompassConfig.ColorOf(item.m.kind);
             }

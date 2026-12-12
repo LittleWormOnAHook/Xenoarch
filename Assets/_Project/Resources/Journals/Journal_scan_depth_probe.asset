@@ -15,9 +15,9 @@ MonoBehaviour:
   id: journal.scan_depth_probe
   title: "How Deep Is It?"
   author: "Instrument Tech R. Osei"
-  dateLine: "Equipment note, Depth Probe"
+  dateLine: "Equipment note, LiDAR 6"
   category: 2
-  body: "The handheld scanner finds a site. The Depth Probe tells you what is under your feet once you are in the pit. Craft it aboard the ship (Tools). It sits on hotbar key 6 by default; drag it to another slot in the inventory if you like.
+  body: "The handheld scanner finds a site. The LiDAR 6 tells you what is under your feet once you are in the pit. Craft it aboard the ship (Tools). It sits on hotbar key 6 by default; drag it to another slot in the inventory if you like.
 
 Aim at the floor you have dug and pulse with LMB, or hold LMB for a live reading. It reports roughly how far below that point the nearest buried object lies, and which way it is offset: ahead, left, behind-right and so on. A ring on the surface marks the spot. It never tells you what the object is: a tablet and a lump of platinum read the same.
 

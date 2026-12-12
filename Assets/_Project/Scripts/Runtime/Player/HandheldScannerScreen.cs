@@ -34,6 +34,10 @@ namespace DMI.Xenoarch.Player
         Vector3 _gripOffset;
         bool _gripRotationReady;
         float _gripReadyAt;
+        FirstPersonArms _arms;
+        Quaternion _lastRelToCam;
+        float _stableSince = -1f;
+        HeldToolCatalog _catalog;
         Label _mode, _sigPct, _rng, _brg, _dep, _status;
         VisualElement _sigFill;
         float _nextDraw;
@@ -46,13 +50,49 @@ namespace DMI.Xenoarch.Player
             var animator = _heldRoot.GetComponentInParent<Animator>();
             _gripBone = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightIndexProximal) : null;
             if (_gripBone == null) _gripBone = _heldRoot.parent;
-            _gripReadyAt = Time.unscaledTime + 0.4f;
+            _arms = _heldRoot.GetComponentInParent<FirstPersonArms>(true);
+            if (_arms == null) _arms = Object.FindAnyObjectByType<FirstPersonArms>(FindObjectsInactive.Include);
+            ResetGripCapture();
             foreach (var col in _screen.GetComponentsInChildren<Collider>(true))
                 col.enabled = false;
             Build();
         }
 
         void OnDestroy() => Teardown();
+
+        // Every re-equip re-learns the grip (the tool is deactivated while holstered, so OnEnable fires on each equip).
+        void OnEnable() { if (_screen != null) ResetGripCapture(); }
+
+        void ResetGripCapture()
+        {
+            _gripRotationReady = false;
+            _stableSince = -1f;
+            _gripReadyAt = Time.unscaledTime + 0.4f;
+            _graceEndsAt = Time.unscaledTime + 2f;
+        }
+        float _graceEndsAt;
+
+        /// <summary>HeldToolEntry.manualGrip on the scanner's catalog row: skip the auto alignment and use the catalog pose like every other tool.</summary>
+        bool ManualGrip()
+        {
+            if (_catalog == null) _catalog = HeldToolCatalog.Load();
+            var e = _catalog != null ? _catalog.EntryFor(HeldToolMeshFactory.ScannerId, 1) : null;
+            return e != null && e.manualGrip;
+        }
+
+        /// <summary>True once the arm is fully up and the finger bone has stopped moving relative to the camera, so the grip is learned from the
+        /// finished held pose. It used to be learned 0.4 s after the tool was first spawned, whatever the arm/animator were doing (mid-raise,
+        /// mid-blend into the pistol hold, or lowered), and then kept for the rest of the session: sometimes right, sometimes tilted or huge.</summary>
+        bool GripPoseSettled(Camera cam)
+        {
+            float now = Time.unscaledTime;
+            if (now < _gripReadyAt || _gripBone == null) return false;
+            if (_arms != null && (!_arms.IsHeld(Hand.Right) || _arms.RaiseWeight(Hand.Right) < 0.999f)) { _stableSince = -1f; return false; }
+            var rel = Quaternion.Inverse(cam.transform.rotation) * _gripBone.rotation;
+            if (_stableSince < 0f || Quaternion.Angle(rel, _lastRelToCam) > 0.25f) _stableSince = now;
+            _lastRelToCam = rel;
+            return now - _stableSince >= 0.25f || now >= _graceEndsAt;
+        }
 
         void Teardown()
         {
@@ -138,6 +178,7 @@ namespace DMI.Xenoarch.Player
         void AlignHeldScanner()
         {
             if (_screen == null || _heldRoot == null || _heldRoot.parent == null) return;
+            if (ManualGrip()) return;
             var rig = PlayerRigLocator.Find();
             var cam = rig != null && rig.ViewCamera != null && rig.ViewCamera.isActiveAndEnabled ? rig.ViewCamera : Camera.main;
             if (cam == null) return;
@@ -149,7 +190,7 @@ namespace DMI.Xenoarch.Player
             {
                 var desired = Quaternion.LookRotation(-cam.transform.forward, -cam.transform.up);
                 _heldRoot.rotation = desired * Quaternion.Inverse(current) * _heldRoot.rotation;
-                if (_gripBone != null && Time.unscaledTime >= _gripReadyAt)
+                if (_gripBone != null && GripPoseSettled(cam))
                 {
                     _gripRotation = Quaternion.Inverse(_gripBone.rotation) * _heldRoot.rotation;
                     _gripOffset = Quaternion.Inverse(_gripBone.rotation) * (cam.transform.forward * 0.08f - cam.transform.right * 0.13f + cam.transform.up * 0.06f);

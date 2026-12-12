@@ -47,7 +47,7 @@ namespace DMI.Xenoarch.Crafting
             new UpgradeDefinition { id = "sonic.excavator", title = "Sonic Excavator", branch = CraftBranch.DigTools, effects = new[] { "Mk II: faster, wider dig", "Mk III: faster, wider dig", "Mk IV: fastest dig" } },
             new UpgradeDefinition { id = "sonic.brush", title = "Ultrasonic Brush", branch = CraftBranch.DigTools, effects = new[] { "Mk II: cleans faster", "Mk III: cleans faster", "Mk IV: cleans fastest" } },
             new UpgradeDefinition { id = "sonic.burster", title = "Sonic Burster", branch = CraftBranch.DigTools, effects = new[] { "Mk II: bigger burst", "Mk III: bigger burst", "Mk IV: biggest burst" } },
-            new UpgradeDefinition { id = "scanner.depth_probe", title = "Depth Probe", branch = CraftBranch.DigTools, effects = new[] { "Mk II: deeper reading", "Mk III: deeper reading", "Mk IV: hologram view" } },
+            new UpgradeDefinition { id = "scanner.depth_probe", title = "LiDAR 6", branch = CraftBranch.DigTools, effects = new[] { "Mk II: +50% scan size and depth (16.2 m across, 8.8 m down)", "Mk III: +50% more scan size and depth (24.3 m across, 13.2 m down)" } },
             new UpgradeDefinition { id = "scanner.handheld", title = "Handheld Scanner Range", branch = CraftBranch.Scanners, effects = new[] { "Scan radius 30 to 45 m", "Scan radius 45 to 60 m", "Scan radius 60 to 80 m" } },
             new UpgradeDefinition { id = "scanner.orbital", title = "Orbital Scanner Range", branch = CraftBranch.Scanners, effects = new[] { "Wider orbital coverage", "Wider orbital coverage", "Widest orbital coverage" } },
             new UpgradeDefinition { id = NavComputer, title = "Navigation Computer", branch = CraftBranch.Navigation, storedMax = 3,

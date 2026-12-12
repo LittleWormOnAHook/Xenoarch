@@ -54,7 +54,7 @@ namespace DMI.Xenoarch.EditorTools
                     S("item.consumable.sample_container", 15), S("material.lab_reagent", 20), S("material.fuel_cell", 60),
                     S("item.component.alloy_plate", 40), S("item.component.wiring", 35), S("item.component.circuit", 90, 1),
                     S("item.component.sensor_array", 180, 2), S("item.tool.precision_tool", 250, 1),
-                    S("item.tool.depth_probe", 400, 1, true), S("item.tool.powered_drill", 500, 2, true),
+                    S("item.tool.depth_probe", 7500, 0, true), S("item.tool.powered_drill", 500, 2, true),
                 };
             }, log);
             Make("Vendor_refuelling", "vendor.sol.refuelling", v =>
@@ -72,7 +72,7 @@ namespace DMI.Xenoarch.EditorTools
                     new VendorUpgrade { upgradeId = "ship.hold", label = "Ship storage", priceByLevel = new[] { 800, 1600, 3200 }, minRank = 0 },
                     new VendorUpgrade { upgradeId = "scanner.handheld", label = "Handheld scanner range", priceByLevel = new[] { 600, 1200, 2400 }, minRank = 1 },
                     new VendorUpgrade { upgradeId = "scanner.orbital", label = "Orbital scan radius", priceByLevel = new[] { 900, 1800, 3600 }, minRank = 1 },
-                    new VendorUpgrade { upgradeId = "scanner.depth_probe", label = "Depth probe", priceByLevel = new[] { 700, 1400 }, minRank = 2 },
+                    new VendorUpgrade { upgradeId = "scanner.depth_probe", label = "LiDAR 6", priceByLevel = new[] { 700, 1400 }, minRank = 2 },
                 };
                 EditorUtility.SetDirty(eq);
                 log.AppendLine("added 4 upgrades to Vendor_equipment_supplier");

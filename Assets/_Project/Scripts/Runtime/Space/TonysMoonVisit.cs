@@ -598,7 +598,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _haveGravity = false;
             PlanetaryPerfTelemetry.SetPhase("landed");
             Active = null;
-            if (!silent) Toast.Show(ShuttleFlight.Active ? "Back in the shuttle. Press G to take off when you're ready." : "Back aboard. Press G to take off when you're ready.", 5f);
+            if (!silent) Toast.Show(ShuttleFlight.Active ? "Back in the shuttle. Press Space to take off when you're ready." : "Back aboard. Press R to take the helm, then Space to take off when you're ready.", 5f);
             if (gameObject != null) Destroy(gameObject);
         }
 

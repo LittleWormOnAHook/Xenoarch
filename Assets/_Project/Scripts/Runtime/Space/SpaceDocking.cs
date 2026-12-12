@@ -49,6 +49,10 @@ namespace DMI.Xenoarch.SpaceFlight
         public bool Approaching => _active;
         public string ApproachLabel { get; private set; }
 
+        // Tony's Moon proximity auto-land (replaces G): see TickProximityLanding.
+        string _autoLandHint;
+        float _lowSince = -1f, _autoLandRetryAt;
+
         bool _active, _undock;
         Target _target;
         SpaceVector3d _p0, _hover, _goal, _prev;
@@ -65,7 +69,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (MothershipDock && ShuttleFlight.Instance != null)
                 return $"{KeyName(S.keys.landOrDock)}: Dock with the {ShuttleFlight.MothershipName} ({Dist(ShuttleFlight.Instance.DistanceToMothership)})";
             var c = Candidate;
-            if (c.kind == TargetKind.None) return null;
+            if (c.kind == TargetKind.None) return _autoLandHint;
             string key = KeyName(S.keys.landOrDock);
             string dist = Dist(c.distance);
             switch (c.kind)
@@ -74,10 +78,6 @@ namespace DMI.Xenoarch.SpaceFlight
                 case TargetKind.Port: return $"{key}: Dock at {c.name} port ({dist})";
                 case TargetKind.DataStation: return $"{key}: Dock at {c.name} ({dist})";
                 default:
-                    if (c.body != null && TonysMoonLanding.IsBody(c.body))
-                        return ShuttleFlight.ShouldLandNear(c.body.Id)
-                            ? $"{key}: Auto-land near the parked shuttle ({dist})"
-                            : $"{key}: Auto-land on {c.name} ({dist})";
                     if (ShuttleFlight.IsFlownCraft) return $"{key}: Shuttle descent to {c.name} ({dist})";
                     return $"{key}: Enter orbit of {c.name}{(c.body != null && ShipTravel.UsesShuttle(c.body) ? " (shuttle down)" : "")} ({dist})";
             }
@@ -95,8 +95,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
             {
                 if (D.Pilot != null && D.Pilot.Controlling)
-                    return $"Press [{KeyName(S.keys.landOrDock)}] to take off from {TonysMoonIds.DisplayName}";
-                return $"Press [{KeyName(S.keys.takeControls)}] to take the helm, then [{KeyName(S.keys.landOrDock)}] to take off";
+                    return $"Press [{KeyName(S.keys.moveUp)}] to take off from {TonysMoonIds.DisplayName}";
+                return $"Press [{KeyName(S.keys.takeControls)}] to take the helm, then [{KeyName(S.keys.moveUp)}] to take off";
             }
             if (MothershipDock)
                 return $"Press [{KeyName(S.keys.landOrDock)}] to dock — {ShuttleFlight.MothershipName}";
@@ -104,12 +104,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 return $"Press [{KeyName(S.keys.landOrDock)}] to land the shuttle — {Candidate.name}";
             if (Candidate.kind != TargetKind.None)
             {
-                bool auto = Candidate.body != null && TonysMoonLanding.IsBody(Candidate.body);
-                string verb = auto
-                    ? (ShuttleFlight.ShouldLandNear(Candidate.body.Id) ? "auto-land near the parked shuttle" : "auto-land")
-                    : Verb(Candidate.kind);
-                return $"Press [{KeyName(S.keys.landOrDock)}] to {verb} — {Candidate.name}";
+                return $"Press [{KeyName(S.keys.landOrDock)}] to {Verb(Candidate.kind)} — {Candidate.name}";
             }
+            if (_autoLandHint != null) return _autoLandHint;
             if (ShuttleFlight.CanRecall(out _) && !ShuttleFlight.IsFlownCraft)
             {
                 Key rk = S != null ? S.keys.recallShuttle : Key.None;
@@ -128,6 +125,7 @@ namespace DMI.Xenoarch.SpaceFlight
         void Update()
         {
             var d = D; var s = S;
+            _autoLandHint = null;
             if (d == null || s == null) return;
             var p = d.Pilot; var o = d.Origin; var b = d.Builder;
             MothershipDock = false;
@@ -141,11 +139,18 @@ namespace DMI.Xenoarch.SpaceFlight
             Candidate = default; Nearby = default; SublightBlocking = false;
             var kbTakeoff = Keyboard.current;
             bool blockedTakeoff = UIState.BlocksGameplay || UIState.ConsoleCursor;
-            if (d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.AnyTouchedDown
-                && kbTakeoff != null && !blockedTakeoff && s.keys.landOrDock != Key.None && kbTakeoff[s.keys.landOrDock].wasPressedThisFrame)
+            if (d.Mode == SpaceFlightMode.Docked && TonysMoonLanding.AnyTouchedDown && kbTakeoff != null && !blockedTakeoff)
             {
-                TonysMoonLanding.BeginTakeoff();
-                return;
+                // Space (move-up) lifts off while the helm is held (R). Seated without the helm, Space still stands you up.
+                // Presses within TakeoffCooldownSeconds of touchdown are ignored so a held / tapped key never bounces the craft back up.
+                bool spaceTakeoff = p.Controlling && s.keys.moveUp != Key.None && kbTakeoff[s.keys.moveUp].wasPressedThisFrame
+                    && !TonysMoonLanding.IsDescending && !TonysMoonLanding.IsOnSurface && TonysMoonLanding.TakeoffCooldownOver;
+                bool gTakeoff = s.keys.landOrDock != Key.None && kbTakeoff[s.keys.landOrDock].wasPressedThisFrame;   // legacy fallback
+                if (spaceTakeoff || gTakeoff)
+                {
+                    TonysMoonLanding.BeginTakeoff();
+                    return;
+                }
             }
             if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending) return;
             if (ShuttleFlight.IsFlownCraft)
@@ -162,13 +167,10 @@ namespace DMI.Xenoarch.SpaceFlight
                     return;
                 }
             }
+            if (TickProximityLanding(d, p, o, b, s)) return;
             var found = Find(d, o, b, s);
             if (ShuttleFlight.IsFlownCraft && !ShuttleCanLand(found)) found = default;
-            if (found.kind == TargetKind.None)
-            {
-                MaybeToastTonysMoonTooHigh(s);
-                return;
-            }
+            if (found.kind == TargetKind.None) return;
             Nearby = found;
             if (p.SublightEngaged || p.SublightSpeed > 0f) { SublightBlocking = true; return; }
             Candidate = found;
@@ -194,20 +196,48 @@ namespace DMI.Xenoarch.SpaceFlight
             return ShipTravel.UsesShuttle(t.body) && m != null && t.body.Id == m.bodyId;
         }
 
-        void MaybeToastTonysMoonTooHigh(SpaceFlightSettings s)
+        /// <summary>Tony's Moon, main ship and flown shuttle alike: descending (move-down held, or sinking) with the lowest skid
+        /// within <see cref="TonysMoonLanding.AutoLandClearanceM"/> of the rendered surface, slower than
+        /// <see cref="TonysMoonLanding.AutoLandMaxHorizontalMps"/> sideways, and armed (climbed clear since the last touchdown /
+        /// takeoff) for a quarter second starts the existing <see cref="TonysMoonLanding.BeginDescent"/>. No key press. Uses the same
+        /// surface altitude as the AGL gauge (TonysMoonLanding.TryAltitude). Returns true when the landing started.</summary>
+        bool TickProximityLanding(SpaceFlightDirector d, SpaceShipPilot p, SpaceFloatingOrigin o, SpaceSystemBuilder b, SpaceFlightSettings s)
         {
-            if (!TonysMoonApproach.IsClose) return;
-            if (D != null && D.Pilot != null && (D.Pilot.SublightEngaged || D.Pilot.SublightSpeed > 0f)) return;
+            if (!TonysMoonApproach.IsClose || TonysMoonLanding.AnyTouchedDown || TonysMoonLanding.IsDescending || ShipLanding.Running
+                || p.SublightEngaged || p.SublightSpeed > 0f
+                || !b.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null
+                || !TonysMoonLanding.TryAltitude(a, out float alt))
+            {
+                _lowSince = -1f;
+                return false;
+            }
+            float trigger = TonysMoonLanding.AutoLandTriggerPivotAglM;
+            if (alt >= TonysMoonLanding.AutoLandRearmPivotAglM) TonysMoonLanding.AutoLandArmed = true;
+            if (alt > trigger + 40f) { _lowSince = -1f; return false; }
+
             var kb = Keyboard.current;
-            bool blocked = UIState.BlocksGameplay || UIState.ConsoleCursor;
-            if (kb == null || blocked || s == null || s.keys.landOrDock == Key.None || !kb[s.keys.landOrDock].wasPressedThisFrame)
-                return;
-            var d = D;
-            if (d == null || d.Builder == null || !d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null)
-                return;
-            if (!TonysMoonLanding.TryAltitude(a, out float alt) || alt <= TonysMoonLanding.AutoLandMaxAltitudeM)
-                return;
-            Toast.Show($"Descend below {TonysMoonLanding.AutoLandMaxAltitudeM:0} m to land", 4f);
+            var k = s.keys;
+            bool downHeld = kb != null && k.moveDown != Key.None && kb[k.moveDown].isPressed;
+            bool upHeld = kb != null && k.moveUp != Key.None && kb[k.moveUp].isPressed;
+            var up = (o.Focus - a.position).Normalized.ToVector3();
+            var vel = p.Velocity;
+            float vRad = Vector3.Dot(vel, up);
+            float horiz = (vel - up * vRad).magnitude;
+            bool descending = !upHeld && (downHeld || vRad <= -TonysMoonLanding.AutoLandMinDescentMps);
+            bool slow = horiz <= TonysMoonLanding.AutoLandMaxHorizontalMps;
+            if (alt <= trigger + 40f && TonysMoonLanding.AutoLandArmed)
+                _autoLandHint = !slow ? $"Slow down to auto-land (under {TonysMoonLanding.AutoLandMaxHorizontalMps:0} m/s sideways)"
+                    : $"Descend [{k.moveDown}] to auto-land (below {TonysMoonLanding.AutoLandClearanceM:0} m)";
+
+            if (!(alt <= trigger && TonysMoonLanding.AutoLandArmed && descending && slow)) { _lowSince = -1f; return false; }
+            if (_lowSince < 0f) _lowSince = Time.unscaledTime;
+            if (Time.unscaledTime - _lowSince < 0.25f || Time.unscaledTime < _autoLandRetryAt) return false;
+            var x = XenoarchRuntime.Session?.Exploration;
+            var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
+            if (def == null || !TonysMoonLanding.IsBody(def)) return false;
+            _lowSince = -1f;
+            if (!TonysMoonLanding.BeginDescent(def, a, true)) { _autoLandRetryAt = Time.unscaledTime + 4f; return false; }
+            return true;
         }
 
         // ---------------------------------------------------------------- candidate search
@@ -274,18 +304,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
                 if (TonysMoonLanding.IsBody(a.id) || TonysMoonLanding.IsBody(def))
                 {
-                    // [G] LAND only within autoLandMaxAltitudeM of the rendered surface.
-                    if (!TonysMoonLanding.TryAltitude(a, out float alt) || alt > TonysMoonLanding.AutoLandMaxAltitudeM)
-                        continue;
-                    if (alt >= best.distance) continue;
-                    best = new Target
-                    {
-                        kind = TargetKind.Orbit,
-                        name = def != null ? def.displayName : a.displayName,
-                        distance = System.Math.Max(0.0, alt),
-                        body = def,
-                        anchor = a
-                    };
+                    // Tony's Moon lands by proximity (TickProximityLanding), never through a G prompt.
                     continue;
                 }
                 if (dist > a.radius * s.docking.orbitPromptRadii) continue;
@@ -455,7 +474,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ResetState()
         {
             if (_active && D != null && D.Pilot != null) D.Pilot.EndAutopilot();
-            _active = false; Candidate = default; Nearby = default; SublightBlocking = false;
+            _active = false; Candidate = default; Nearby = default; SublightBlocking = false; _lowSince = -1f; _autoLandHint = null;
             ClearDocked();
         }
     }

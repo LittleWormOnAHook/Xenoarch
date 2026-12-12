@@ -181,7 +181,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 else if (why == "board it (E)")
                     message = "You're next to the shuttle. Aim at it and press E to board.";
                 else if (why == "you're in the shuttle")
-                    message = "You're in the shuttle. Press G to take off, or dock it at the ship.";
+                    message = "You're in the shuttle. Press Space to take off, or dock it at the ship.";
                 else if (why == "refueling")
                     message = "Can't recall the shuttle while Grasshopper Refuel is running.";
                 else

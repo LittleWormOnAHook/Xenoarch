@@ -56,8 +56,8 @@ MonoBehaviour:
     minRank: 1
     unique: 0
   - itemId: item.tool.depth_probe
-    price: 400
-    minRank: 1
+    price: 7500
+    minRank: 0
     unique: 1
   - itemId: item.tool.powered_drill
     price: 500
@@ -85,7 +85,7 @@ MonoBehaviour:
     priceByLevel: 8403000008070000100e0000
     minRank: 1
   - upgradeId: scanner.depth_probe
-    label: Depth probe
+    label: LiDAR 6
     priceByLevel: bc02000078050000
     minRank: 2
   - upgradeId: rover.fuel_tank

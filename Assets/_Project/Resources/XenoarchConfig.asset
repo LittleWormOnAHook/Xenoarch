@@ -232,12 +232,12 @@ MonoBehaviour:
     - rank: 1
       setFact: notoriety.unlock.supplier_tier1
       unlockSystemId: 
-      message: 'Equipment Supplier: circuits, Excavator Fine Focus, depth probe and
+      message: 'Equipment Supplier: circuits, Excavator Fine Focus, LiDAR 6 and
         scanner upgrades now offered.'
     - rank: 2
       setFact: notoriety.unlock.supplier_tier2
       unlockSystemId: 
-      message: 'Equipment Supplier: sensor arrays, Sonic Burster and depth probe
+      message: 'Equipment Supplier: sensor arrays, Sonic Burster and LiDAR 6
         upgrades now offered.'
     - rank: 3
       setFact: notoriety.unlock.renowned

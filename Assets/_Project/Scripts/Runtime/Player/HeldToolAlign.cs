@@ -25,12 +25,12 @@ namespace DMI.Xenoarch.Player
             t.localScale = slotScale == Vector3.zero ? Vector3.one : slotScale;
         }
 
-        public void CopyFrom(HeldToolEntry entry)
+        public void CopyFrom(HeldToolEntry entry, bool fine = false)
         {
             if (entry == null) return;
-            slotPosition = entry.slotPosition;
-            slotEuler = entry.slotEuler;
-            slotScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+            slotPosition = entry.PosFor(fine);
+            slotEuler = entry.EulerFor(fine);
+            slotScale = entry.ScaleFor(fine);
         }
 
         public void CopyFrom(Transform t)

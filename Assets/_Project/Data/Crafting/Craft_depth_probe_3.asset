@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Craft_depth_probe_3
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Crafting.CraftRecipe
   id: craft.depth_probe_3
-  displayName: Depth Probe Mk IV (Hologram)
+  displayName: LiDAR 6 Mk IV
   description: 'Ground-penetrating hologram scan: a 3D wire view of the scanned volume
     with a pulsing marker per buried object. 4.5 m across and down.'
   category: 3

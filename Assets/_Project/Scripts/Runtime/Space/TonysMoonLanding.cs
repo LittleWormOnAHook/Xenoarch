@@ -10,8 +10,8 @@ using UnityEngine.UI;
 namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
-    /// Tony's Moon hybrid landing: G auto-lands only when the ship is within autoLandMaxAltitudeM of the rendered
-    /// surface (default 500 m AGL). Descent samples the Planet Forge / close-up height so the landing skids rest on the
+    /// Tony's Moon hybrid landing: the ship or shuttle auto-lands when it descends to within AutoLandClearanceM of the rendered
+    /// surface (SpaceDocking.TickProximityLanding; no key), and Space lifts off while the helm is held. Descent samples the Planet Forge / close-up height so the landing skids rest on the
     /// visual ground. The entry veil is not replayed. The airlock walks the player out beside the hull onto the real surface.
     /// Takeoff lifts off that same surface. Does not use the shuttle or a fixed pad.
     /// </summary>
@@ -203,6 +203,50 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool IsWithinAutoLandRange(SpaceAnchor anchor) =>
             TryAltitude(anchor, out float alt) && alt <= AutoLandMaxAltitudeM;
 
+        // ---- proximity auto-land (no G press) and Space takeoff. SpaceDocking drives the triggers; the descent / takeoff below are unchanged.
+        /// <summary>Auto-land fires once the lowest landing skid is within this many metres of the rendered surface (while descending and slow).</summary>
+        public const float AutoLandClearanceM = 7f;
+        /// <summary>After a takeoff or touchdown the craft must climb this far above the trigger height before auto-land re-arms (the 12 m takeoff hover never re-lands).</summary>
+        public const float AutoLandRearmMarginM = 4f;
+        /// <summary>Faster than this sideways (m/s) and a low pass never auto-lands.</summary>
+        public const float AutoLandMaxHorizontalMps = 20f;
+        /// <summary>Descent rate (m/s) that counts as "descending" when the move-down key is not held.</summary>
+        public const float AutoLandMinDescentMps = 0.5f;
+        /// <summary>Presses of the takeoff key this soon after touchdown are ignored.</summary>
+        public const float TakeoffCooldownSeconds = 1f;
+
+        /// <summary>True once the craft has been above the re-arm height since its last touchdown / takeoff.</summary>
+        public static bool AutoLandArmed { get; set; }
+        static float _touchdownAt = -100f;
+        static float _gearCacheAt = -100f, _gearCache = 2f;
+        static bool _gearCacheShuttle;
+
+        public static bool TakeoffCooldownOver => Time.unscaledTime - _touchdownAt >= TakeoffCooldownSeconds;
+
+        /// <summary>Pivot-to-skid depth of the craft being flown (existing MeasureSkidOffset / ship belly), cached for a second.</summary>
+        static float CachedGearDepth()
+        {
+            bool sh = ShuttleFlight.IsFlownCraft;
+            if (sh != _gearCacheShuttle || Time.unscaledTime - _gearCacheAt > 1f)
+            {
+                _gearCacheShuttle = sh;
+                _gearCacheAt = Time.unscaledTime;
+                var b = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+                _gearCache = Mathf.Max(MeasureSkidOffset(), b != null ? Mathf.Clamp(b.ShipModelBottom, 0.5f, 12f) : 0.5f);
+            }
+            return _gearCache;
+        }
+
+        /// <summary>Pivot altitude (the AGL the HUD shows) at which auto-land triggers: skid depth + <see cref="AutoLandClearanceM"/>.</summary>
+        public static float AutoLandTriggerPivotAglM => CachedGearDepth() + AutoLandClearanceM;
+        public static float AutoLandRearmPivotAglM => AutoLandTriggerPivotAglM + AutoLandRearmMarginM;
+
+        static void MarkLandedOrLifted()
+        {
+            _touchdownAt = Time.unscaledTime;
+            AutoLandArmed = false;
+        }
+
         public static bool IsBody(CelestialBodyDefinition b) => TonysMoonIds.IsBody(b);
         public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId);
 
@@ -228,7 +272,8 @@ namespace DMI.Xenoarch.SpaceFlight
             Instance = this;
         }
 
-        public static bool BeginDescent(CelestialBodyDefinition body, SpaceAnchor anchor)
+        /// <param name="keepHelm">Proximity auto-land: stay at the helm after touchdown so Space can take off again (R hands the helm back).</param>
+        public static bool BeginDescent(CelestialBodyDefinition body, SpaceAnchor anchor, bool keepHelm = false)
         {
             if (!IsBody(body) || anchor == null) return false;
             var self = Instance;
@@ -248,7 +293,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 Toast.Show($"Descend below {AutoLandMaxAltitudeM:0} m to land", 4f);
                 return false;
             }
-            self.StartCoroutine(self.Descent(body, anchor));
+            self.StartCoroutine(self.Descent(body, anchor, keepHelm));
             return true;
         }
 
@@ -264,7 +309,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Pilot == null || !d.Pilot.Controlling)
             {
-                Toast.Show("Press R to take the helm, then G to take off.", 4f);
+                Toast.Show("Press R to take the helm, then Space to take off.", 4f);
                 return false;
             }
             // t814: do not auto-raise an open (or still-closing) ramp and lift off — ask the player to close it first.
@@ -335,6 +380,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.ShowShipModel(true);
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
                 SettleTouchedCraft(o, d, anchor, dir, landRot, shuttleCraft: true);
+                MarkLandedOrLifted();
                 Debug.Log($"[Shuttle] Touchdown restored on {TonysMoonIds.DisplayName} (lat {lat:0.00}, lon {lon:0.00}, surface radius {surfaceR:0.0} m); mothership landed={x?.Ship.landed}.");
                 return true;
             }
@@ -346,10 +392,11 @@ namespace DMI.Xenoarch.SpaceFlight
             d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
             TonysMoonLandedFrame.Begin();
             d.StoreShipPose();
+            MarkLandedOrLifted();
             return true;
         }
 
-        IEnumerator Descent(CelestialBodyDefinition body, SpaceAnchor anchor)
+        IEnumerator Descent(CelestialBodyDefinition body, SpaceAnchor anchor, bool keepHelm)
         {
             _busy = true;
             _shuttleSeatedClearance = -1f;
@@ -369,7 +416,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var radial = (from - centre);
             if (radial.SqrMagnitude < 1.0) radial = new SpaceVector3d(0, 1, 0);
             var dir = radial.Normalized;
-            // Already inside the close-up shell when G is allowed; never replay the atmosphere/entry veil.
+            // Already inside the close-up shell when auto-land starts; never replay the atmosphere/entry veil.
             TonysMoonApproach.Instance?.EnsureClose(playFx: false);
             PlanetaryPerfTelemetry.SetPhase("descent");
             // Point the LOD observers at this site. Heights come from the authoritative SGT function (LOD-independent),
@@ -467,12 +514,18 @@ namespace DMI.Xenoarch.SpaceFlight
             // t766: pose the close-up moon under Mark_1's landing feet (shared camera, sun and collision frame).
             if (!shuttleCraft) TonysMoonLandedFrame.Begin();   // the shuttle's on-foot frame starts at the hatch (ShuttleFlight), never under the mothership's feet
             p.EndAutopilot();
-            p.ReleaseControls();
+            if (!keepHelm) p.ReleaseControls();
             d.SetMode(SpaceFlightMode.Docked);
             d.StoreShipPose();
-            Toast.Show(shuttleCraft
-                ? $"Touchdown on {TonysMoonIds.DisplayName}. Press E to leave the shuttle, or R then G to take off."
-                : $"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then G to take off.", 6f);
+            MarkLandedOrLifted();
+            if (keepHelm)
+                Toast.Show(shuttleCraft
+                    ? $"Touchdown on {TonysMoonIds.DisplayName}. Press Space to take off, or R then E to leave the shuttle."
+                    : $"Touchdown on {TonysMoonIds.DisplayName}. Press Space to take off, or R to leave the helm (Ramp console, airlock).", 6f);
+            else
+                Toast.Show(shuttleCraft
+                    ? $"Touchdown on {TonysMoonIds.DisplayName}. Press E to leave the shuttle, or R then Space to take off."
+                    : $"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then Space to take off.", 6f);
             _busy = false;
         }
 
@@ -529,6 +582,7 @@ namespace DMI.Xenoarch.SpaceFlight
             p.EndAutopilot();
             d.SetMode(SpaceFlightMode.Flying);
             d.StoreShipPose();
+            MarkLandedOrLifted();
             Toast.Show("You have the controls.", 3f);
             _busy = false;
         }

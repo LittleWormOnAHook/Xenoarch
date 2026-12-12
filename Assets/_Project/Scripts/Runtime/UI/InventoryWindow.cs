@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using DMI.Xenoarch.Audio;
 using DMI.Xenoarch.Artifacts;
@@ -91,8 +91,11 @@ namespace DMI.Xenoarch.UI
             // ---------------- backpack grid + ship crates
             var left = ScrollCol(body, 0, true);
             Text(left, "BACKPACK", "xa-term__h");
+            // Tight contiguous wrap across the full column width (11 Dec 2026, Anthony): the 80px tiles sit side by side with their normal
+            // 4px gutters and reflow with the window size, as many per row as fit. No fixed width cap and no spreading (the earlier
+            // five-per-row SpaceBetween rows left ~3/4 of a tile between them).
             var grid = new VisualElement(); grid.style.flexDirection = FlexDirection.Row; grid.style.flexWrap = Wrap.Wrap;
-            grid.style.width = 84 * CargoCapacity.PackColumns; // five 80px slots with 4px gutters: every pack tier (10/15/20/30) is whole rows
+            grid.style.width = Length.Percent(100);
             left.Add(grid);
             for (int i = 0; i < inv.Slots.Count; i++) grid.Add(Tile(inv.Slots[i], i));
             Text(left, "Drag items to rearrange, onto the hotbar, or onto a crate below. Right-click to inspect, move, split, drop or destroy.", "xa-term__dim");

@@ -20,11 +20,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         /// <summary>Applies Test All, resets upgrades to 0 and grants the credits and ingredients for every upgrade recipe to max. Returns a one-line summary.</summary>
         public static string Apply(GameSession s)
         {
+            // LiDAR 6 (11 Dec 2026, Anthony): available at its highest level (Level 3 / Mk III, DepthProbeDefinition.MaxLevel) in test / God mode.
+            s.Exploration.Ship.depthProbeLevel = DMI.Xenoarch.Excavation.DepthProbeDefinition.Load().MaxLevel;
+            if (s.Inventory != null && s.Inventory.Count(DMI.Xenoarch.Excavation.DepthProbeDefinition.Load().itemId) == 0) s.Inventory.Add(DMI.Xenoarch.Excavation.DepthProbeDefinition.Load().itemId, 1);
             if (s.Discovery != null && s.Discovery.Has(DoneFact)) return "already granted this session";   // re-entering the scene must not reset upgrades bought since
             if (!(s.Cargo != null && s.Cargo.State.testAll)) s.ApplyTestAllLoadout();   // a New Test All session already has it
             s.Discovery?.Publish(DoneFact);
             var ship = s.Exploration.Ship;
-            ship.handheldScannerLevel = 0; ship.orbitalRangeLevel = 0; ship.depthProbeLevel = 0;
+            ship.handheldScannerLevel = 0; ship.orbitalRangeLevel = 0; ship.depthProbeLevel = DMI.Xenoarch.Excavation.DepthProbeDefinition.Load().MaxLevel;
             ship.sonicExcavatorLevel = 0; ship.sonicBrushLevel = 0; ship.sonicBursterLevel = 0;
             ship.emergencyShuttleLevel = 0; ship.emergencyRoverLevel = 0; ship.roverFuelTankLevel = 0; ship.roverFuelEfficiencyLevel = 0;
             int reset = 0;

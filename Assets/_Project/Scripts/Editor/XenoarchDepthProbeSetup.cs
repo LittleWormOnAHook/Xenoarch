@@ -59,9 +59,9 @@ namespace DMI.Xenoarch.EditorTools
                 G = XenoarchCraftingSetup.Gold, Pt = XenoarchCraftingSetup.Platinum;
             var cr = new (string id, string name, string desc, CraftCategory cat, (string, int)[] ins, string outId, string up, int lvl, float secs)[]
             {
-                ("craft.depth_probe", "Depth Probe", "Third scanner: reads how deep the nearest buried object lies below the floor of your pit.", CraftCategory.Tools, new[] { (P, 1), (W, 2), (C, 1) }, def.itemId, null, 0, 6f),
-                ("craft.depth_probe_1", "Depth Probe Mk II", "Tracks 2 objects at once, reads depth in metres (+/-8 cm), 2.5 m across, 2 m down.", CraftCategory.Upgrades, new[] { (C, 2), (G, 1) }, null, DepthProbeDefinition.UpgradeId, 1, 6f),
-                ("craft.depth_probe_2", "Depth Probe Mk III", "Tracks 3 objects at once, +/-3 cm, 3.5 m across, 3 m down.", CraftCategory.Upgrades, new[] { (S, 1), (C, 2), (Pt, 1) }, null, DepthProbeDefinition.UpgradeId, 2, 8f),
+                ("craft.depth_probe", "LiDAR 6", "Third scanner: reads how deep the nearest buried object lies below the floor of your pit.", CraftCategory.Tools, new[] { (P, 1), (W, 2), (C, 1) }, def.itemId, null, 0, 6f),
+                ("craft.depth_probe_1", "LiDAR 6 Mk II", "LiDAR 6 Level 2: +50% scan size and depth (16.2 m across, 8.8 m down).", CraftCategory.Upgrades, new[] { (C, 2), (G, 1) }, null, DepthProbeDefinition.UpgradeId, 1, 6f),
+                ("craft.depth_probe_2", "LiDAR 6 Mk III", "LiDAR 6 Level 3: +50% more scan size and depth (24.3 m across, 13.2 m down).", CraftCategory.Upgrades, new[] { (S, 1), (C, 2), (Pt, 1) }, null, DepthProbeDefinition.UpgradeId, 2, 8f),
             };
             int added = 0;
             var crafts = config.craftRecipes ?? new System.Collections.Generic.List<CraftRecipe>();
@@ -72,6 +72,7 @@ namespace DMI.Xenoarch.EditorTools
                 r.ingredients = d.ins.Select(i => new ItemAmount(i.Item1, i.Item2)).ToList();
                 r.outputItemId = d.outId ?? ""; r.outputAmount = 1; r.upgradeId = d.up ?? ""; r.upgradeLevel = d.lvl;
                 r.craftSeconds = d.secs; r.station = CraftStation.Ship;
+                if (d.id == "craft.depth_probe") r.craftLevel = 3;   // LiDAR 6 (11 Dec 2026): Crafting Level 3 to craft and to operate
                 EditorUtility.SetDirty(r);
                 if (!crafts.Contains(r)) { crafts.Add(r); added++; }
             }

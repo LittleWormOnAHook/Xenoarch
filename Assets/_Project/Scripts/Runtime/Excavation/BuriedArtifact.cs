@@ -24,6 +24,13 @@ namespace DMI.Xenoarch.Excavation
 
         public Transform InteractionTransform => transform;
 
+        /// <summary>LiDAR 6 registry (11 Dec 2026): live buried finds, kept on enable / disable instead of per-scan FindObjectsByType.</summary>
+        public static readonly System.Collections.Generic.List<BuriedArtifact> All = new System.Collections.Generic.List<BuriedArtifact>();
+        public static int RegistryVersion { get; private set; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetRegistry() { All.Clear(); RegistryVersion = 0; }
+        void OnEnable() { All.Add(this); RegistryVersion++; }
+        void OnDisable() { All.Remove(this); RegistryVersion++; }
+
         public static BuriedArtifact Spawn(ExcavationSite site, GridArtifact g, ArtifactDefinition def)
         {
             var go = Visual(def);

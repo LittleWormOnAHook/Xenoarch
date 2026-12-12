@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.UI
 {
-    public enum CompassKind { Site, Cache, Poi, Shuttle, Rover, Waypoint, Objective }
+    public enum CompassKind { Site, Cache, Poi, Shuttle, Rover, Waypoint, Objective, Lidar }
 
     /// <summary>Compass / edge-arrow tuning (approved mockups, t408s1998). Colours are the approved set; they mirror the
     /// map tokens in XenoarchPalette.uss (site, cache, base, secondary, heading, landing-green).</summary>
@@ -25,6 +25,8 @@ namespace DMI.Xenoarch.UI
         public static readonly Color Rover = Hex(0x5CA7A8);
         public static readonly Color Waypoint = Hex(0xFFA967);
         public static readonly Color Objective = Hex(0x59FF8C);
+        /// <summary>LiDAR 6 subsurface return (11 Dec 2026): the scan-grid blue.</summary>
+        public static readonly Color Lidar = Hex(0x4FB8FF);
 
         public static Color ColorOf(CompassKind k)
         {
@@ -36,6 +38,7 @@ namespace DMI.Xenoarch.UI
                 case CompassKind.Shuttle: return Shuttle;
                 case CompassKind.Rover: return Rover;
                 case CompassKind.Waypoint: return Waypoint;
+                case CompassKind.Lidar: return Lidar;
                 default: return Objective;
             }
         }
@@ -50,6 +53,7 @@ namespace DMI.Xenoarch.UI
                 case CompassKind.Shuttle: return "SHUTTLE";
                 case CompassKind.Rover: return "ROVER";
                 case CompassKind.Waypoint: return "WAYPOINT";
+                case CompassKind.Lidar: return "LIDAR";
                 default: return "OBJECTIVE";
             }
         }
@@ -160,6 +164,15 @@ namespace DMI.Xenoarch.UI
             if (s.Waypoints != null)
                 foreach (var w in s.Waypoints.OnBody(body.Id))
                     Marks.Add(new CompassMark { id = w.id, kind = CompassKind.Waypoint, pos = new Vector3(w.x, 0f, w.z) });
+
+            // LiDAR 6 returns (DMI.Xenoarch.Excavation.Lidar.LidarPois): approximate, unidentified; the test moon provider reports "test.moon".
+            var lidar = DMI.Xenoarch.Excavation.Lidar.LidarPois.All;
+            for (int i = 0; i < lidar.Count; i++)
+            {
+                var lp = lidar[i];
+                if (!string.IsNullOrEmpty(lp.bodyId) && lp.bodyId != body.Id && !(lp.bodyId == "test.moon" && TonysMoonIds.IsBody(body.Id))) continue;
+                Marks.Add(new CompassMark { id = "lidar:" + lp.key, kind = CompassKind.Lidar, pos = lp.pos });
+            }
 
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null) Marks.Add(new CompassMark { id = "shuttle", kind = CompassKind.Shuttle, pos = shuttle.transform.position });

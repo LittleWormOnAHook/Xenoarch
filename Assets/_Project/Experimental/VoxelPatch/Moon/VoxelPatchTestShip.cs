@@ -150,6 +150,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Vector3 vendorAt = Ground(edge + rampDir * (RampClearMeters - 2f) + side * 4f);
             if (VoxelPatchTestVendor.SpawnAt(vendorAt, edge + rampDir * 3f, _up) == null) { }
 
+            // 5. Rover + flyable shuttle parked beside the ship; test moon counts as a seamless surface (VoxelPatchTestVehicles).
+            VoxelPatchTestVehicles.Setup(_site, _ship, rampDir, side, reach);
+
             Debug.Log($"[VoxelPatch TestShip] landed '{PrefabPath}' at {_ship.position} (ramp toward the player, {reach + RampClearMeters:0.0} m out; lift {lift:0.00} m); removed {stripped} flight/travel components; ramp {(hinge != null ? "lowering" : "NOT installed")}.");
             Toast.Show("Test moon: ship landed nearby (ramp down). Takeoff is locked in test mode.", 6f);
         }

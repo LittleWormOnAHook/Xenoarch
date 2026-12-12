@@ -153,7 +153,7 @@ namespace DMI.Xenoarch.UI
             if (string.IsNullOrEmpty(id)) return "Empty";
             if (id == RoverId) return "Rover";
             if (id == ScannerId) return "Scanner";
-            if (id == ProbeId) return "Depth probe";
+            if (id == ProbeId) return "LiDAR 6";
             if (id == SampleContainerId) return "Sample jar";
             foreach (var t in DigTools.All) if (t.itemId == id && !string.IsNullOrEmpty(t.shortName)) return char.ToUpperInvariant(t.shortName[0]) + t.shortName.Substring(1);
             return Name(id);
@@ -257,7 +257,7 @@ namespace DMI.Xenoarch.UI
             }
             if (id == ProbeId)
             {
-                if (probe == null) { Toast.Show("The depth probe can't be used here."); return; }
+                if (probe == null) { Toast.Show("LiDAR 6 can't be used here."); return; }
                 bool on = !probe.Equipped;
                 if (on) dig?.Holster();
                 probe.SetEquipped(on);

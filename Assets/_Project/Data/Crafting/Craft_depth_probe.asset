@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Craft_depth_probe
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Crafting.CraftRecipe
   id: craft.depth_probe
-  displayName: Depth Probe
+  displayName: LiDAR 6
   description: 'Third scanner: reads how deep the nearest buried object lies below
     the floor of your pit.'
   category: 1
@@ -33,7 +33,7 @@ MonoBehaviour:
   unlockFact: 
   discoverResources: []
   discoverCount: 0
-  craftLevel: 2
+  craftLevel: 3
   prerequisiteRecipes:
   - craft.circuit
   requiredFacts: []

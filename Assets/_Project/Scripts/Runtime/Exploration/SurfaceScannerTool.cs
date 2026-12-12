@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace DMI.Xenoarch.Exploration
 {
     /// <summary>
-    /// Handheld surface scanner (on the player). Tap 1 / D-pad up to equip, then tap again to pulse; hold 1
-    /// to toggle refined scan at a fenced dig site. LMB / RT also pulses. A pulse reads the strongest archaeological signal within range and depth (stats from
+    /// Handheld surface scanner (on the player). Tap 1 / D-pad up to equip; tap 1 again to put it away; hold 1
+    /// to toggle refined scan at a fenced dig site (releasing after a hold does not put it away). Pulse with LMB / RT. A pulse reads the strongest archaeological signal within range and depth (stats from
     /// <see cref="SurfaceScannerDefinition"/>): strength, approx. distance and bearing, depth; accuracy adds error.
     /// Detected sites reach "surface signal"; within the pinpoint radius they are pinpointed and marked (persisted).
     /// </summary>
@@ -100,8 +100,22 @@ namespace DMI.Xenoarch.Exploration
             if (light != null && light.FlashlightEquipped) return true;
             return false;
         }
+        /// <summary>Hands over from any other tool before the scanner comes up (same pattern as DepthProbeTool.SetEquipped). Without this the
+        /// scanner popped up for a frame and was holstered again by OtherToolEquipped() in Update, or the dig tool's Holster() lowered the arm
+        /// after the scanner had raised it, depending on which Update ran first.</summary>
+        void HolsterOtherTools()
+        {
+            var dig = GetComponent<DMI.Xenoarch.Excavation.DigTool>();
+            if (dig != null && dig.Equipped >= 0) dig.Holster();
+            var probe = GetComponent<DMI.Xenoarch.Excavation.DepthProbeTool>();
+            if (probe != null && probe.Equipped) probe.SetEquipped(false);
+            var light = GetComponent<DMI.Xenoarch.Lighting.PlayerLighting>() ?? GetComponentInParent<DMI.Xenoarch.Lighting.PlayerLighting>();
+            if (light != null && light.FlashlightEquipped) light.SetFlashlightEquipped(false);
+        }
+
         public void SetEquipped(bool on)
         {
+            if (on && !Equipped && HasItem) HolsterOtherTools();
             Equipped = on && HasItem;
             if (!Equipped) { Refined = false; StopSweep(); }
             if (arms != null) arms.SetHeld(hand, Equipped);
@@ -131,7 +145,8 @@ namespace DMI.Xenoarch.Exploration
             if (DMI.Xenoarch.Vehicles.RoverVehicle.AnyOccupied) { if (Equipped) SetEquipped(false); _keyDownAt = -1f; return; }
             if (UIState.BlocksGameplay) { _keyDownAt = -1f; return; }
             var kb = Keyboard.current; var gp = Gamepad.current; var mouse = Mouse.current;
-            // Tap 1 equips the scanner, then pulses on subsequent taps. Hold 1 toggles refined scan.
+            // Tap 1 equips the scanner; tap 1 again puts it away (both on release). Hold 1 toggles refined scan
+            // and its release leaves the scanner in hand (11 Dec 2026, Anthony; the Nov 29 / Dec 6 "tap again = pulse" is undone).
             // Switching to another tool holsters it. LMB / RT still pulse while equipped.
             if ((kb != null && kb.digit1Key.wasPressedThisFrame) || (gp != null && gp.dpad.up.wasPressedThisFrame)) { _keyDownAt = Time.time; _holdHandled = false; }
             bool keyHeld = (kb != null && kb.digit1Key.isPressed) || (gp != null && gp.dpad.up.isPressed);
@@ -149,11 +164,7 @@ namespace DMI.Xenoarch.Exploration
                     {
                         bool wasEquipped = Equipped;
                         if (!wasEquipped) SetEquipped(true);
-                        if (wasEquipped && Equipped)
-                        {
-                            if (Time.time >= _cooldownUntil) Pulse();
-                            else { SetText($"Scanner recharging: tap again in {Mathf.Max(0.1f, _cooldownUntil - Time.time):0.0} s."); Beep(0.6f, 1); }
-                        }
+                        if (wasEquipped && Equipped) SetEquipped(false);   // short tap while in hand: put it away
                     }
                 }
                 _keyDownAt = -1f;
@@ -555,7 +566,7 @@ namespace DMI.Xenoarch.Exploration
             _panel = new VisualElement(); _panel.AddToClassList("xa-scan"); _panel.pickingMode = PickingMode.Ignore; fill.Add(_panel);
             var title = new Label("SURFACE SCANNER"); title.AddToClassList("xa-scan__title"); _panel.Add(title);
             _text = new Label(); _text.AddToClassList("xa-scan__text"); _panel.Add(_text);
-            var hint = new Label("LMB/RT or 1/D-pad up: pulse   scan from different spots to triangulate"); hint.AddToClassList("xa-hint"); _panel.Add(hint);
+            var hint = new Label("LMB/RT: pulse   scan from different spots to triangulate   tap 1/D-pad up: put away   hold 1: refined scan"); hint.AddToClassList("xa-hint"); _panel.Add(hint);
             XenoarchUI.Show(_panel, false);
         }
 

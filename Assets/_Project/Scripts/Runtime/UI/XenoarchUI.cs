@@ -11,12 +11,17 @@ namespace DMI.Xenoarch.UI
     {
         public const string PanelSettingsResource = "UI/XenoarchPanelSettings";
         static PanelSettings _fallback;
+        static PanelSettings _runtime;
+        static Vector2Int _baseRef = new Vector2Int(1920, 1080);
 
+        /// <summary>Returns a runtime copy of XenoarchPanelSettings shared by every screen-space UIDocument, so the UI Size
+        /// setting can change its reference resolution without ever writing to the project asset. Diegetic displays clone
+        /// this copy and switch it to Constant Pixel Size, so they ignore the UI Size.</summary>
         public static PanelSettings LoadPanelSettings()
         {
+            if (_runtime != null) return _runtime; // Unity null check: recreate if it was destroyed
             var ps = Resources.Load<PanelSettings>(PanelSettingsResource);
-            if (ps != null) return ps;
-            if (_fallback == null)
+            if (ps == null && _fallback == null)
             {
                 Debug.LogWarning($"[Xenoarch] UI: Resources/{PanelSettingsResource} missing (run Xenoarch/Setup); using a runtime PanelSettings");
                 _fallback = ScriptableObject.CreateInstance<PanelSettings>();
@@ -24,7 +29,26 @@ namespace DMI.Xenoarch.UI
                 _fallback.referenceResolution = new Vector2Int(1920, 1080);
                 _fallback.match = 0.5f;
             }
-            return _fallback;
+            if (ps == null) ps = _fallback;
+            _runtime = Object.Instantiate(ps);
+            _runtime.name = ps.name + " (runtime)";
+            _runtime.hideFlags = HideFlags.HideAndDontSave;
+            _baseRef = _runtime.referenceResolution;
+            if (_baseRef.x <= 0 || _baseRef.y <= 0) _baseRef = new Vector2Int(1920, 1080);
+            ApplyUiSize();
+            return _runtime;
+        }
+
+        /// <summary>UI Size: same approach as Genesis - divide the reference resolution by the scale (scale mode and Shrink
+        /// match are kept, so the existing aspect behaviour is unchanged). 100% leaves the authored reference untouched.</summary>
+        public static void ApplyUiSize()
+        {
+            if (_runtime == null) return;
+            float s = GameSettings.UiSize;
+            var want = Mathf.Approximately(s, 1f) ? _baseRef : new Vector2Int(Mathf.RoundToInt(_baseRef.x / s), Mathf.RoundToInt(_baseRef.y / s));
+            if (_runtime.referenceResolution == want) return;
+            _runtime.referenceResolution = want;
+            _runtime.scale = _runtime.scale; // setter re-applies the panel settings to every panel using this copy
         }
 
         /// <summary>Adds (or reuses) a UIDocument on <paramref name="host"/> showing Resources/<paramref name="uxmlResource"/>.</summary>

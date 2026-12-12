@@ -28,6 +28,12 @@ namespace DMI.Xenoarch.Excavation
             public Camera cam;
         }
 
+        /// <summary>Tool amount 0..1 (test moon Ctrl+wheel strength). The head ghost, its wire frame, the beam and the fans get fainter as it
+        /// drops, like the old free-dig sphere did (never below a visible minimum). 1 = unchanged (main game).</summary>
+        public float Strength01 = 1f;
+        const float StrengthMinAlpha = 0.08f;
+        float StrengthFade(float a) => Strength01 >= 0.999f ? a : Mathf.Lerp(Mathf.Min(StrengthMinAlpha, a), a, Mathf.Clamp01(Strength01));
+
         const int MaxFan = 11, BeamPoints = 10;
         static readonly Color Teal = new Color(0.41f, 0.875f, 0.84f), Amber = new Color(1f, 0.66f, 0.40f), Coral = new Color(1f, 0.59f, 0.55f);
 
@@ -157,11 +163,11 @@ namespace DMI.Xenoarch.Excavation
                 _headGo.transform.SetPositionAndRotation(pos, rot);
                 _headGo.transform.localScale = scale;
                 float pulse = f.firing ? 0.5f + 0.5f * Mathf.Sin(t * 40f) : 0f;
-                var fill = col; fill.a = f.firing ? 0.26f + 0.1f * pulse : 0.14f;
+                var fill = col; fill.a = StrengthFade(f.firing ? 0.26f + 0.1f * pulse : 0.14f);
                 _mr.GetPropertyBlock(_mpb);
                 _mpb.SetColor("_BaseColor", fill); _mpb.SetColor("_Color", fill);
                 _mr.SetPropertyBlock(_mpb);
-                var wc = col; wc.a = f.firing ? 1f : 0.7f;
+                var wc = col; wc.a = StrengthFade(f.firing ? 1f : 0.7f);
                 for (int i = 0; i < _wire.Length; i++) { _wire[i].startColor = wc; _wire[i].endColor = wc; }
 
                 // beam: wavy line from the emitter to the head
@@ -179,7 +185,7 @@ namespace DMI.Xenoarch.Excavation
                 }
                 _beam.SetPositions(_beamPts);
                 _beam.widthMultiplier = f.firing ? 0.045f : 0.022f;
-                var bc = col; bc.a = f.firing ? 0.9f : 0.5f;
+                var bc = col; bc.a = StrengthFade(f.firing ? 0.9f : 0.5f);
                 _beam.startColor = bc; var ec = bc; ec.a *= 0.5f; _beam.endColor = ec;
             }
 
@@ -261,7 +267,7 @@ namespace DMI.Xenoarch.Excavation
                 float p = Mathf.Repeat(Time.time * 2.6f + i * 0.17f, 1f);
                 float pm = Mathf.Clamp(p, 0.08f, 0.92f);
                 _ck[0] = new GradientColorKey(core, 0f); _ck[1] = new GradientColorKey(Color.white, pm); _ck[2] = new GradientColorKey(core, 1f);
-                _ak[0] = new GradientAlphaKey(0.3f, 0f); _ak[1] = new GradientAlphaKey(1f, pm); _ak[2] = new GradientAlphaKey(0.5f, 1f);
+                _ak[0] = new GradientAlphaKey(StrengthFade(0.3f), 0f); _ak[1] = new GradientAlphaKey(StrengthFade(1f), pm); _ak[2] = new GradientAlphaKey(StrengthFade(0.5f), 1f);
                 _fanGrad[i].SetKeys(_ck, _ak);
                 lr.colorGradient = _fanGrad[i];
             }

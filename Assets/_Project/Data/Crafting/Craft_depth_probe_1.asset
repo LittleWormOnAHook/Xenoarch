@@ -13,9 +13,8 @@ MonoBehaviour:
   m_Name: Craft_depth_probe_1
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Crafting.CraftRecipe
   id: craft.depth_probe_1
-  displayName: Depth Probe Mk II
-  description: Tracks 2 objects at once, reads depth in metres (+/-8 cm), 2.5 m across,
-    2 m down.
+  displayName: LiDAR 6 Mk II
+  description: 'LiDAR 6 Level 2: +50% scan size and depth (16.2 m across, 8.8 m down).'
   category: 3
   ingredients:
   - itemId: item.component.circuit

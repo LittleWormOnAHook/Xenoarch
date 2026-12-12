@@ -82,13 +82,11 @@ namespace DMI.Xenoarch.Player
             var entry = CurrentEntry;
             if (inst == null || entry == null) return null;
             // Prefer the instance's current local pose so a Scene-view drag (including while paused) is what gets saved.
-            var t = inst.transform;
-            entry.slotPosition = t.localPosition;
-            entry.slotEuler = t.localEulerAngles;
-            entry.slotScale = t.localScale;
+            bool fine = IsFineGrip(CurrentId());
+            entry.CopyFrom(inst.transform, fine);
             var align = inst.GetComponent<HeldToolAlign>();
-            if (align != null) align.CopyFrom(entry);
-            entry.ApplyTo(inst.transform);
+            if (align != null) align.CopyFrom(entry, fine);
+            entry.ApplyTo(inst.transform, fine);
             return entry;
         }
 
@@ -129,6 +127,9 @@ namespace DMI.Xenoarch.Player
 
         static string VisualKey(string itemId, int mk) => itemId == null ? null : itemId + "#" + mk;
 
+        /// <summary>The Sonic Excavator while Focus is Fine ("Fine focus"): same model, its own grip (HeldToolEntry.fine*).</summary>
+        static bool IsFineGrip(string itemId) => itemId == SonicTools.ExcavatorId && SonicTools.IsFine(SonicToolKind.Excavator);
+
         void Show(string itemId, int mk)
         {
             string key = VisualKey(itemId, mk);
@@ -148,7 +149,10 @@ namespace DMI.Xenoarch.Player
                 inst.SetActive(true);
                 ApplyPose(inst, itemId, mk);
             }
-            SetHeld(true);
+            // Always push the raise to the arms on a tool change: a tool's own Holster() (e.g. the dig tool handing over to the scanner)
+            // lowers the arm without touching _held, which used to leave the new tool shown with the arm down.
+            _held = true;
+            if (_arms != null) _arms.SetHeld(Hand.Right, true);
             ApplyGripOverride(itemId, mk);
         }
 
@@ -180,7 +184,8 @@ namespace DMI.Xenoarch.Player
             var entry = _catalog.EntryFor(id, HeldToolCatalog.MkFor(id));
             if (entry == null) return;
             if (PoseEditPaused) return;
-            bool catalogChanged = entry.slotPosition != _catalogPos || entry.slotEuler != _catalogEuler || entry.slotScale != _catalogScale;
+            bool fine = IsFineGrip(id);
+            bool catalogChanged = entry.PosFor(fine) != _catalogPos || entry.EulerFor(fine) != _catalogEuler || entry.ScaleFor(fine) != _catalogScale;
             if (catalogChanged) ApplyPose(inst, id, HeldToolCatalog.MkFor(id));
             ApplyUseVibration(inst, entry);
         }
@@ -210,11 +215,12 @@ namespace DMI.Xenoarch.Player
             var align = inst.GetComponent<HeldToolAlign>();
             if (entry != null)
             {
-                entry.ApplyTo(inst.transform);
-                if (align != null) align.CopyFrom(entry);
-                _catalogPos = entry.slotPosition;
-                _catalogEuler = entry.slotEuler;
-                _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                bool fine = IsFineGrip(itemId);
+                entry.ApplyTo(inst.transform, fine);
+                if (align != null) align.CopyFrom(entry, fine);
+                _catalogPos = entry.PosFor(fine);
+                _catalogEuler = entry.EulerFor(fine);
+                _catalogScale = entry.ScaleFor(fine);
                 FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
                 return;
             }
@@ -241,36 +247,44 @@ namespace DMI.Xenoarch.Player
             var rends = inst.GetComponentsInChildren<Renderer>(true);
             if (rends == null || rends.Length == 0) return;
             for (int i = 0; i < rends.Length; i++) if (rends[i] != null) rends[i].enabled = true;
-            var b = rends[0].bounds;
-            bool any = false;
-            for (int i = 0; i < rends.Length; i++)
-            {
-                if (rends[i] == null || !rends[i].enabled) continue;
-                if (!any) { b = rends[i].bounds; any = true; }
-                else b.Encapsulate(rends[i].bounds);
-            }
-            if (!any) return;
-            float size = b.size.magnitude;
+            // Measured in HandSlot space, not world space: a world AABB changes size with the hand's animated rotation, so the
+            // "too big, shrink it" test used to flip between equips (the scanner sometimes came out huge) depending on the arm pose.
+            if (!SlotSpaceBounds(rends, slot, out var b)) return;
+            float k = Mathf.Max(0.0001f, slot.lossyScale.x);
+            float size = b.size.magnitude * k;
             if (size > 0.7f)
             {
                 inst.transform.localScale *= 0.45f / size;
-                any = false;
-                for (int i = 0; i < rends.Length; i++)
-                {
-                    if (rends[i] == null || !rends[i].enabled) continue;
-                    if (!any) { b = rends[i].bounds; any = true; }
-                    else b.Encapsulate(rends[i].bounds);
-                }
-                if (!any) return;
+                if (!SlotSpaceBounds(rends, slot, out b)) return;
             }
-            var desired = slot.TransformPoint(new Vector3(0.03f, -0.01f, 0.06f));
-            var delta = desired - b.center;
-            if (delta.sqrMagnitude > 0.25f * 0.25f) inst.transform.position += delta;
+            var delta = new Vector3(0.03f, -0.01f, 0.06f) - b.center;
+            if (delta.sqrMagnitude * k * k > 0.25f * 0.25f) inst.transform.localPosition += delta;
             if (scanner) inst.transform.localScale *= 2f;
             var t = inst.transform;
             _appliedPos = t.localPosition;
             _appliedEuler = t.localEulerAngles;
             _appliedScale = t.localScale;
+        }
+
+        /// <summary>Union of the visible mesh renderers' bounds in HandSlot space (independent of the hand's animated pose).</summary>
+        static bool SlotSpaceBounds(Renderer[] rends, Transform slot, out Bounds b)
+        {
+            b = default;
+            bool any = false;
+            for (int i = 0; i < rends.Length; i++)
+            {
+                var r = rends[i];
+                if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                var lb = r.localBounds; var tr = r.transform;
+                for (int c = 0; c < 8; c++)
+                {
+                    var corner = lb.center + Vector3.Scale(lb.extents, new Vector3((c & 1) != 0 ? 1f : -1f, (c & 2) != 0 ? 1f : -1f, (c & 4) != 0 ? 1f : -1f));
+                    var p = slot.InverseTransformPoint(tr.TransformPoint(corner));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+            return any;
         }
 
         void ApplyUseVibration(GameObject inst, HeldToolEntry entry)
@@ -336,11 +350,12 @@ namespace DMI.Xenoarch.Player
             if (align == null) align = inst.AddComponent<HeldToolAlign>();
             if (entry != null)
             {
-                align.CopyFrom(entry);
-                entry.ApplyTo(inst.transform);
-                _catalogPos = entry.slotPosition;
-                _catalogEuler = entry.slotEuler;
-                _catalogScale = entry.slotScale == Vector3.zero ? Vector3.one : entry.slotScale;
+                bool fine = IsFineGrip(itemId);
+                align.CopyFrom(entry, fine);
+                entry.ApplyTo(inst.transform, fine);
+                _catalogPos = entry.PosFor(fine);
+                _catalogEuler = entry.EulerFor(fine);
+                _catalogScale = entry.ScaleFor(fine);
                 FitHeldVisual(inst, itemId == HeldToolMeshFactory.ScannerId);
             }
             else
