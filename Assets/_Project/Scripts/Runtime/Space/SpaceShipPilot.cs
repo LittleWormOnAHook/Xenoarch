@@ -1,4 +1,5 @@
 using System;
+using DMI.Xenoarch.Planetary;
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
@@ -177,6 +178,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ReleaseControls()
         {
             if (!Controlling) return;
+            PlanetaryPerfTelemetry.Marker("flight controls released");
             Controlling = false;
             UIState.FlightInputCaptured = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false;

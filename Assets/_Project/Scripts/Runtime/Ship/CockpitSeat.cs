@@ -1,7 +1,9 @@
 using System.Collections;
+using DMI.Xenoarch.Planetary;
 using System.Collections.Generic;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.Player;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -232,8 +234,11 @@ namespace DMI.Xenoarch.Ship
             onSeated?.Invoke();
         }
 
+        readonly Collider[] _exitOverlap = new Collider[16];
+
         IEnumerator StandRoutine()
         {
+            PlanetaryPerfTelemetry.Marker("cockpit stand started");
             Transitioning = true;
             var p = _player;
             InteractionPromptHud.IdlePrompt = null;
@@ -252,6 +257,7 @@ namespace DMI.Xenoarch.Ship
             p.SetSeatPose(to, yaw, 0f, p.StandingEyeHeight);
             p.EndSeat();
             Release();
+            PlanetaryPerfTelemetry.Marker("cockpit stand finished");
         }
 
         /// <summary>Where you sat down from, if the capsule fits there; else beside the chair.</summary>
@@ -262,8 +268,14 @@ namespace DMI.Xenoarch.Ship
             bool Fits(Vector3 pos)
             {
                 Vector3 a = pos + Vector3.up * (r + 0.05f), b = pos + Vector3.up * (h - r);
-                foreach (var col in Physics.OverlapCapsule(a, b, r * 0.95f, ~0, QueryTriggerInteraction.Ignore))
-                    if (!col.transform.IsChildOf(p.Root)) return false;
+                int count = Physics.OverlapCapsuleNonAlloc(a, b, r * 0.95f, _exitOverlap, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                    if (!_exitOverlap[i].transform.IsChildOf(p.Root)) return false;
+
+                // A full buffer may have missed another collider. Check all hits before accepting the exit.
+                if (count == _exitOverlap.Length)
+                    foreach (var col in Physics.OverlapCapsule(a, b, r * 0.95f, ~0, QueryTriggerInteraction.Ignore))
+                        if (!col.transform.IsChildOf(p.Root)) return false;
                 return true;
             }
             var exit = p.SeatExitPosition;

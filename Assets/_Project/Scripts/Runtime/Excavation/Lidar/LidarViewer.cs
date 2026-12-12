@@ -71,7 +71,7 @@ namespace DMI.Xenoarch.Excavation.Lidar
             _status = L("", 17, XenoarchPalette.Highlight, true);
             _detail = L("", 13, XenoarchPalette.Text); _detail.style.marginTop = 4;
             status.Add(_status); status.Add(_detail); card.Add(status);
-            _legend = L("LMB Orbit  ·  MMB Pan  ·  Scroll Zoom  ·  RMB / Esc / 6 Close", 12, XenoarchPalette.SecondaryText); _legend.style.marginTop = 10; _legend.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _legend = L("Amber cross: scan origin  ·  Arrow: scan heading  ·  LMB Orbit  ·  MMB Pan  ·  Scroll Zoom  ·  RMB / Esc / 6 Close", 12, XenoarchPalette.SecondaryText); _legend.style.marginTop = 10; _legend.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(_legend);
             Root.Add(card);
             parent.Add(Root);
@@ -121,7 +121,7 @@ namespace DMI.Xenoarch.Excavation.Lidar
             _viewport.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(_rt));
             if (_mat == null) { _mat = NewMaterial("LiDAR6 Cloud"); }
             if (_lineMat == null) { _lineMat = NewMaterial("LiDAR6 Box"); }
-            if (_cloud == null) { _cloud = new Mesh { name = "LiDAR6 Cloud", hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt16 }; _cloud.MarkDynamic(); }
+            if (_cloud == null) { _cloud = new Mesh { name = "LiDAR6 Cloud", hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32 }; _cloud.MarkDynamic(); }
             if (_box == null) _box = new Mesh { name = "LiDAR6 Box", hideFlags = HideFlags.HideAndDontSave };
             if (_v == null)
             {
@@ -166,6 +166,20 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 Seg(a + Vector3.up * top, a + Vector3.up * bot, edge);
                 for (float y = -1f; y > bot - 0.01f; y -= 1f) { var dir = (Vector3.zero - a).normalized * (s.footprint * 0.025f); Seg(a + Vector3.up * y, a + Vector3.up * y + dir, tick); }
             }
+            // The scan origin is the aimed ground point. Apply the same height offset as the cloud.
+            var origin = Vector3.up * (-s.surfaceTop + 0.05f);
+            float arm = Mathf.Clamp(s.footprint * 0.035f, 0.15f, 1.5f);
+            var amber = new Color(1f, 0.72f, 0.2f);
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear) amber = amber.linear;
+            Seg(origin - Vector3.right * arm, origin + Vector3.right * arm, amber);
+            Seg(origin - Vector3.forward * arm, origin + Vector3.forward * arm, amber);
+            Seg(origin, origin + Vector3.up * arm, amber);
+            // Scan-local +Z is the horizontal camera heading captured at scan start.
+            var tip = origin + Vector3.forward * (arm * 2.5f);
+            var headBase = tip - Vector3.forward * (arm * 0.6f);
+            Seg(origin + Vector3.forward * arm, tip, amber);
+            Seg(tip, headBase + Vector3.right * (arm * 0.35f), amber);
+            Seg(tip, headBase - Vector3.right * (arm * 0.35f), amber);
             _box.Clear();
             _box.SetVertices(verts); _box.SetColors(cols);
             var zeros = new System.Collections.Generic.List<Vector3>(verts.Count); for (int i = 0; i < verts.Count; i++) zeros.Add(Vector3.zero);

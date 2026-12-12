@@ -100,7 +100,7 @@ namespace DMI.Xenoarch.Planetary
         public static void Marker(string what)
         {
             if (!Enabled || Phase == null) return;
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[PlanetPerf] marker {0} phase={1} t={2:0.00}s", what, Phase, Time.unscaledTime);
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[PlanetPerf] marker {0} phase={1} t={2:0.00}s frame={3}", what, Phase, Time.unscaledTime, Time.frameCount);
         }
 
         public static double TicksToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
@@ -133,7 +133,7 @@ namespace DMI.Xenoarch.Planetary
             if (frameMs > HitchMs && _frames > 1)
             {
                 _hitches++;
-                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[PlanetPerf] hitch {0:0.0}ms phase={1}", frameMs, Phase);
+                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[PlanetPerf] hitch {0:0.0}ms phase={1} frame={2}", frameMs, Phase, Time.frameCount);
             }
             if (_mainThread.Valid && _mainThread.Count > 0)
             {

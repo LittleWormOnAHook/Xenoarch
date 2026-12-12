@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Interaction;
 using DMI.Xenoarch.SpaceFlight;
@@ -336,6 +337,7 @@ namespace DMI.Xenoarch.Ship
         /// <summary>After the swing: report the tip's real clearance over the collision ground and any gear contact.</summary>
         void ReportOpened()
         {
+            PlanetaryPerfTelemetry.Marker("ramp finished opening");
             var tipW = plate.TransformPoint(_tipTopLocal);
             if (TonysMoonLandedFrame.TryGroundHeight(tipW, out float gy))
                 Debug.Log($"[Xenoarch] Boarding ramp opened: tip top y {tipW.y:0.000}, collision ground y {gy:0.000}, clearance {tipW.y - gy:+0.000;-0.000} m (target +{TipClearance:0.00}).");
@@ -428,6 +430,7 @@ namespace DMI.Xenoarch.Ship
             _reported = !open;
             if (_audio != null && _audio.clip != null) _audio.Play();
             SetPistons(false);
+            PlanetaryPerfTelemetry.Marker(open ? "ramp started opening" : "ramp started closing");
         }
 
         /// <summary>Snap shut (takeoff fallback).</summary>
