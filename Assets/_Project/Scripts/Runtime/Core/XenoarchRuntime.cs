@@ -181,6 +181,13 @@ namespace DMI.Xenoarch.Core
 
         public void ReturnToMainMenu()
         {
+            var pilot = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance?.Pilot;
+            if (pilot != null)
+            {
+                pilot.ReleaseControls();
+                pilot.EndAutopilot();
+                pilot.ResetMotion();
+            }
             DMI.Xenoarch.SpaceFlight.SpaceShipIntegrity.ClearWreckFlag();
             _sessionActive = false;
             Time.timeScale = 1f;

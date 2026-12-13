@@ -112,7 +112,17 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
             var after = Inner.Voxels[index];
             if (Inner.Action == ActionType.Add)
             {
+                // Refill only: the original height for this column is the same sampled height used to seed the patch.
+                // Preserve existing material above that surface, but never add more there.
+                int x = index / Inner.SizeVox2;
+                int y = (index / Inner.SizeVox) % Inner.SizeVox;
+                int z = index % Inner.SizeVox;
+                float ground = Inner.Heights[Utils.XYZToHeightIndex(new int3(x, 0, z), Inner.SizeVox)];
+                float original = Inner.ChunkAltitude + y * VoxelSize - ground;
+                float limit = math.min(before.Value, original);
+                if (after.Value < limit) after.SetValue(limit, VoxelSize);
                 if (before.Value > 0f && after.Value < 0f) { after.FirstTextureIndex = (uint)VoxelPatchGeology.Spoil; Inner.Voxels[index] = after; }
+                else Inner.Voxels[index] = after;
                 return;
             }
             float rise = after.Value - before.Value;

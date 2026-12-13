@@ -105,13 +105,21 @@ namespace DMI.Xenoarch.UI
         }
 
         // ---------------------------------------------------------------- Surface tab
+        static bool OnCetiSurface => TonysMoonLanding.IsOnSurface || TonysMoonVisit.IsActive;
+
+        static CelestialBodyDefinition SurfaceBody(ExplorationService exploration) => OnCetiSurface
+            ? exploration.Galaxy?.FindBody(TonysMoonIds.BodyId)
+            : exploration.Galaxy?.FindBodyByScene(SceneManager.GetActiveScene().name);
+
         void RenderSurface()
         {
             var s = XenoarchRuntime.Session; if (s == null) return;
             var x = s.Exploration;
-            var body = x.Galaxy != null ? x.Galaxy.FindBodyByScene(SceneManager.GetActiveScene().name) : null;
-            if (body == null || body.surfaceMapRect.width < 10f) { Note(_body, "No surface map here. Land on a body to see its landing region; the Dig Sites tab works anywhere."); return; }
-            _surface = new SurfaceMapView(body.surfaceMap, body.surfaceMapRect, _surfaceView) { AutoSquare = false };
+            var body = SurfaceBody(x);
+            bool ceti = OnCetiSurface;
+            if (body == null || (!ceti && body.surfaceMapRect.width < 10f)) { Note(_body, "No surface map here. Land on a body to see its landing region; the Dig Sites tab works anywhere."); return; }
+            _surface = new SurfaceMapView(ceti ? null : body.surfaceMap, ceti ? MinimapHud.CetiMapBounds() : body.surfaceMapRect, _surfaceView)
+                { AutoSquare = false, PanAtOverview = ceti };
             _surface.style.width = 660; _surface.style.height = 660; _surface.ShowLabels = true;
             FillSurfaceMarkers(body);
             _surface.Clicked += id =>
@@ -136,8 +144,8 @@ namespace DMI.Xenoarch.UI
             if (_surface == null || _info == null) { Render(); return; }
             var s = XenoarchRuntime.Session; if (s == null) return;
             var x = s.Exploration;
-            var body = x.Galaxy != null ? x.Galaxy.FindBodyByScene(SceneManager.GetActiveScene().name) : null;
-            if (body == null || body.surfaceMapRect.width < 10f) { Render(); return; }
+            var body = SurfaceBody(x);
+            if (body == null || (!OnCetiSurface && body.surfaceMapRect.width < 10f)) { Render(); return; }
             FillSurfaceMarkers(body);
             _surface.Rebuild();
             // Gameplay is paused while the map is open, so the info panel stays as built.
@@ -149,6 +157,7 @@ namespace DMI.Xenoarch.UI
             var x = s.Exploration;
             string sel = _surfaceSelected;
             _surface.Markers.Clear();
+            if (OnCetiSurface) MinimapHud.AddCetiMarkers(_surface, body.Id);
             if (body.hasBaseLanding)
                 _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:", kind = SurfaceMapView.Kind.Base, world = new Vector2(body.baseLanding.x, body.baseLanding.z), label = "Base", selected = sel == "landing:" });
             foreach (var k in KnownSites.OnBody(x, body.Id))   // t182u: orbital + handheld reveals, shared with the minimap
@@ -169,8 +178,9 @@ namespace DMI.Xenoarch.UI
                 }
             if (s.Waypoints != null)
                 foreach (var w in s.Waypoints.OnBody(body.Id))
-                    _surface.Markers.Add(new SurfaceMapView.Marker { id = w.id, kind = SurfaceMapView.Kind.Waypoint, world = w.Xz,
-                        label = w.name + (s.Waypoints.IsTracked(w.id) ? " (tracked)" : ""), selected = sel == w.id || s.Waypoints.IsTracked(w.id) });
+                    if (w.TrySurfacePosition(out var waypointPosition))
+                        _surface.Markers.Add(new SurfaceMapView.Marker { id = w.id, kind = SurfaceMapView.Kind.Waypoint, world = waypointPosition,
+                            label = w.name + (s.Waypoints.IsTracked(w.id) ? " (tracked)" : ""), selected = sel == w.id || s.Waypoints.IsTracked(w.id) });
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null) _surface.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(shuttle.transform.position.x, shuttle.transform.position.z), label = "Shuttle" });
             else if (ShuttleFlight.TryGetParkedWorldPose(out var parkedShuttle, out _, out _))
@@ -191,7 +201,7 @@ namespace DMI.Xenoarch.UI
             _info.Add(reset);
             if (string.IsNullOrEmpty(_surfaceSelected))
             {
-                Note(_info, body != null ? $"Landing region {body.surfaceMapRect.width:0} m. Marked dig sites show their code (e.g. {DigSiteMapsService.PrefixFor(body.displayName)}1)." : "");
+                Note(_info, body != null ? $"Landing region {_surface.WorldRect.width:0} m. Marked dig sites show their code (e.g. {DigSiteMapsService.PrefixFor(body.displayName)}1)." : "");
                 AddWaypointList(_info, body);
                 return;
             }
@@ -250,10 +260,10 @@ namespace DMI.Xenoarch.UI
             parent.Add(h);
             var tracked = s.Waypoints.TrackedOn(body.Id);
             var player = MapSiteInfo.PlayerXz();
-            if (tracked != null && player.HasValue)
+            if (tracked != null && player.HasValue && tracked.TrySurfacePosition(out var trackedPosition))
             {
-                string dir = DMI.Xenoarch.Exploration.WaypointService.BearingLabel(player.Value, tracked.Xz, out _);
-                Note(parent, $"Tracked: {tracked.name}  ·  {dir}  {MapSiteInfo.DistanceLabel(player.Value, tracked.Xz)}");
+                string dir = DMI.Xenoarch.Exploration.WaypointService.BearingLabel(player.Value, trackedPosition, out _);
+                Note(parent, $"Tracked: {tracked.name}  ·  {dir}  {MapSiteInfo.DistanceLabel(player.Value, trackedPosition)}");
             }
             foreach (var w in s.Waypoints.OnBody(body.Id))
             {

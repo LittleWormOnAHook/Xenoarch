@@ -213,6 +213,8 @@ namespace DMI.Xenoarch.Core
                 string n = sb != null ? sb.displayName : bodyId;
                 string what = lvl == DMI.Xenoarch.Materials.SurveyLevel.Mapped ? "resource regions mapped"
                     : lvl == DMI.Xenoarch.Materials.SurveyLevel.Surveyed ? "resource abundance recorded" : "surface sampled";
+                if (bodyId == DMI.Xenoarch.Galaxy.ProtoB2130.BodyId && (Survey.Profile(bodyId)?.entries.Count ?? 0) == 0)
+                    what = lvl == DMI.Xenoarch.Materials.SurveyLevel.Sampled ? "landing recorded" : "orbital scan recorded";
                 Notifications.Post(NoticeKind.Discovery, "survey:" + bodyId + ":" + (int)lvl, $"Survey: {n}, {what}", lvl == DMI.Xenoarch.Materials.SurveyLevel.Sampled ? 0f : 5f);
             };
 

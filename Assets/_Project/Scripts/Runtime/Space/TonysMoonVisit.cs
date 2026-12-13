@@ -21,7 +21,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>On-foot Sol intensity (matches the space StarLight).</summary>
         const float SurfaceSunIntensity = 1.6f;
         /// <summary>Flat ambient fill so the night side / shadows stay readable (linear colour).</summary>
-        static readonly Color SurfaceAmbient = new Color(0.07f, 0.072f, 0.08f, 1f);
+        internal static readonly Color SurfaceAmbient = new Color(0.07f, 0.072f, 0.08f, 1f);
 
         public static TonysMoonVisit Active { get; private set; }
         public static bool IsActive => Active != null;

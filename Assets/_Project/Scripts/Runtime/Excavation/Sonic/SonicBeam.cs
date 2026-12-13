@@ -142,7 +142,8 @@ namespace DMI.Xenoarch.Excavation
             float t = Time.time;
 
             // ---- chisel head + beam (excavator, coarse) ----
-            bool head = !fine;
+            // Head ghost: coarse tools, and Fine focus (which can swap heads); the brush alone keeps only its fine fan.
+            bool head = !fine || DigToolProfiles.CanSwapHead(f.kind);
             _headGo.SetActive(head);
             _beam.gameObject.SetActive(head);
             if (head)

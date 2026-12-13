@@ -30,6 +30,7 @@ namespace DMI.Xenoarch.UI
 
         public readonly List<Marker> Markers = new List<Marker>();
         public Rect WorldRect;
+        public bool PanAtOverview { get; set; }
         public ViewState State;
         /// <summary>0..1 while a scan sweeps the map, negative when idle.</summary>
         public float Sweep = -1f;
@@ -157,6 +158,12 @@ namespace DMI.Xenoarch.UI
         {
             if (State == null) return;
             float z = Mathf.Max(0.01f, State.zoom);
+            if (PanAtOverview)
+            {
+                State.pan = new Vector2(Mathf.Clamp(State.pan.x, -WorldRect.width, WorldRect.width),
+                    Mathf.Clamp(State.pan.y, -WorldRect.height, WorldRect.height));
+                return;
+            }
             if (z <= 1.001f) { State.pan = Vector2.zero; return; }
             float maxX = (WorldRect.width - WorldRect.width / z) * 0.5f;
             float maxY = (WorldRect.height - WorldRect.height / z) * 0.5f;

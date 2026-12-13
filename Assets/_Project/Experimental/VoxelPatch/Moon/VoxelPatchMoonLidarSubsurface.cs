@@ -69,9 +69,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return d.sqrMagnitude > 1f ? d.normalized : _site.transform.up;
         }
 
-        Vector3 OriginalSurface(Vector3 p)
+        Vector3 OriginalSurface(Vector3 p) => OriginalSurface(_site, p);
+
+        /// <summary>Undug surface point above / below p from the moon's height function (shared with the Ceti Beta main-game provider).</summary>
+        public static Vector3 OriginalSurface(VoxelPatchMoonSite site, Vector3 p)
         {
-            var land = _site.Landscape; var h = _site.Heights;
+            if (site == null) return p;
+            var land = site.Landscape; var h = site.Heights;
             if (land != null && h != null && h.IsReady)
             {
                 var lt = land.transform;
@@ -82,13 +86,13 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             return p;
         }
 
-        void PlanetSpace(Vector3 p, out double px, out double py, out double pz)
+        static void PlanetSpace(VoxelPatchMoonSite site, Vector3 p, out double px, out double py, out double pz)
         {
-            Vector3 c = _site.MoonCentreWorld, R = _site.AnchorWorld;
-            var lt = _site.Landscape.transform;
+            Vector3 c = site.MoonCentreWorld, R = site.AnchorWorld;
+            var lt = site.Landscape.transform;
             Vector3 upA = (R - c).normalized;
-            Vector3 f = Vector3.ProjectOnPlane(_site.transform.forward, upA);
-            if (f.sqrMagnitude < 1e-6f) f = Vector3.ProjectOnPlane(_site.transform.right, upA);
+            Vector3 f = Vector3.ProjectOnPlane(site.transform.forward, upA);
+            if (f.sqrMagnitude < 1e-6f) f = Vector3.ProjectOnPlane(site.transform.right, upA);
             var rotA = Quaternion.LookRotation(f.normalized, upA);
             Vector3 o = Quaternion.Inverse(lt.rotation) * (R - c);
             Vector3 l = Quaternion.Inverse(rotA) * (p - R);
@@ -106,16 +110,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             }
         }
 
-        public bool SampleColumn(Vector3 surface, Vector3 up, float maxDepth, LidarColumn col)
+        public bool SampleColumn(Vector3 surface, Vector3 up, float maxDepth, LidarColumn col) => SampleSiteColumn(_site, surface, up, maxDepth, col);
+
+        /// <summary>Strata (VoxelPatchGeology) and dug depth under a CURRENT surface point of an adopted / test moon site. Shared by the test moon
+        /// provider and the Ceti Beta main-game provider (CetiBetaBuriedField), so both read the same geology the voxel pits are built from.</summary>
+        public static bool SampleSiteColumn(VoxelPatchMoonSite site, Vector3 surface, Vector3 up, float maxDepth, LidarColumn col)
         {
             col.Clear();
-            if (_site == null || _site.Landscape == null) return false;
-            Vector3 c = _site.MoonCentreWorld;
-            var orig = OriginalSurface(surface);
+            if (site == null || site.Landscape == null) return false;
+            Vector3 c = site.MoonCentreWorld;
+            var orig = OriginalSurface(site, surface);
             float dug = Mathf.Max(0f, (orig - c).magnitude - (surface - c).magnitude);
             col.dugDepth = dug;
             var P = new VoxelPatchGeology.Params { seed = VoxelPatchGeology.DefaultSeed };
-            PlanetSpace(surface, out double sx, out _, out double sz);
+            PlanetSpace(site, surface, out double sx, out _, out double sz);
             var column = VoxelPatchGeology.EvalColumn(P, sx, sz);
             const float step = 0.2f;
             int prev = -1; float start = 0f;
@@ -123,7 +131,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             for (int k = 0; k <= steps; k++)
             {
                 float d = k * step;
-                PlanetSpace(surface - up * d, out double px, out double py, out double pz);
+                PlanetSpace(site, surface - up * d, out double px, out double py, out double pz);
                 int cls = VoxelPatchGeology.Classify(P, column, dug + d, px, py, pz);
                 if (cls != prev) { if (prev >= 0) col.Add(start, d, Mat(prev)); prev = cls; start = d; }
             }

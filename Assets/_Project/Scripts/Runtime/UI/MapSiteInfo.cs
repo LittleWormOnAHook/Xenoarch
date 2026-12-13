@@ -15,7 +15,7 @@ namespace DMI.Xenoarch.UI
     public static class MapSiteInfo
     {
         /// <summary>Fills <paramref name="parent"/> with name, type, distance, status and expected loot for <paramref name="id"/>. Returns false when the id is unknown.</summary>
-        public static bool Fill(VisualElement parent, string id, CelestialBodyDefinition body, Vector2? playerXz, System.Action openDigMap = null, System.Action setWaypoint = null, System.Action track = null, System.Action remove = null)
+        public static bool Fill(VisualElement parent, string id, CelestialBodyDefinition body, Vector2? playerXz, System.Action openDigMap = null, System.Action setWaypoint = null, System.Action track = null, System.Action remove = null, bool waypointTracked = false, bool waypointSaved = false)
         {
             if (parent == null || string.IsNullOrEmpty(id)) return false;
             var session = XenoarchRuntime.Session;
@@ -35,7 +35,7 @@ namespace DMI.Xenoarch.UI
                 type = w.IsCustom ? "Custom waypoint" : "Site waypoint";
                 status = session.Waypoints.IsTracked(id) ? "Tracked" : "Saved";
                 loot = null;
-                world = w.Xz;
+                if (!w.TrySurfacePosition(out world)) playerXz = null;
             }
             else if (id.StartsWith("landing:"))
             {
@@ -101,7 +101,15 @@ namespace DMI.Xenoarch.UI
             }
             if (setWaypoint != null && !isWaypoint)
             {
-                var b = new Button(setWaypoint) { text = "Set waypoint" };
+                var b = new Button(setWaypoint)
+                {
+                    text = waypointTracked ? "Waypoint set" : waypointSaved ? "Track waypoint" : "Set waypoint"
+                };
+                if (waypointTracked)
+                {
+                    b.style.color = XenoarchPalette.Primary;
+                    b.SetEnabled(false);
+                }
                 b.AddToClassList("xa-term__btn");
                 b.style.marginTop = 8;
                 parent.Add(b);

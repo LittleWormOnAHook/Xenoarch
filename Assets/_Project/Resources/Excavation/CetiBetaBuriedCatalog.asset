@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e2ecfc607d88454c8f5ce1e202dfdbb, type: 3}
+  m_Name: CetiBetaBuriedCatalog
+  m_EditorClassIdentifier: DMI.Xenoarch.Experimental.VoxelPatch.Moon::DMI.Xenoarch.Experimental.VoxelPatch.Moon.CetiBetaBuriedCatalog
+  resources:
+  - prefab: {fileID: 2390821462441555414, guid: cf4135d75d9d4b64fb52502c2ad947ed, type: 3}
+    itemId: material.nickel_iron_ore
+    unitsMin: 3
+    unitsMax: 8
+    ore: 1
+  - prefab: {fileID: 5384684464930992694, guid: 3c93128b2eae83e4c9a1f977d7052a8c, type: 3}
+    itemId: material.copper_sulfide
+    unitsMin: 3
+    unitsMax: 8
+    ore: 1
+  - prefab: {fileID: 4886496543874596106, guid: 7a3f6b5af9491384fbdeab1b1054d040, type: 3}
+    itemId: material.auriferous_quartz
+    unitsMin: 3
+    unitsMax: 8
+    ore: 1
+  - prefab: {fileID: 7169213490389212619, guid: 473a960957042b24bbc4f44e4773d8dc, type: 3}
+    itemId: material.platinoid_ore
+    unitsMin: 3
+    unitsMax: 8
+    ore: 1
+  - prefab: {fileID: 9178259490342042047, guid: 71fec33ad91d8ea4bac1429989dba393, type: 3}
+    itemId: item.valuable.starstone
+    unitsMin: 1
+    unitsMax: 3
+    ore: 0
+  - prefab: {fileID: 6971102391835669826, guid: f5887cf984b909744a2d5415be7882a8, type: 3}
+    itemId: material.mineral_salts
+    unitsMin: 1
+    unitsMax: 3
+    ore: 0
+  artifacts:
+  - prefab: {fileID: 615905314524897633, guid: 16dced816f23dda4b875047d648ab3d5, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 5794541633366603160, guid: a66018a594dec6b4aaa0b522229159e4, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 8227573493502444143, guid: f66c159fb58f7f648890b3d4c51d3325, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 852075883636527961, guid: 64e04995b55d5dd4687b185f3c20e142, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 8543318930398053161, guid: 1c62dc61e0599ef448e955554759d8e5, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 8926043390896937878, guid: d931ebf745844784983085dbab83a7d1, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 3112900336619617298, guid: 4d441ae3761766b44970ed44607ccdae, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 9114994003765099501, guid: 231f6c6b74cea3340bc74b1ca07e3878, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 8946475851639057811, guid: 741c56dc6b2f7ad47a6f348100deda4c, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 7325720159713750270, guid: 2dc5b7956799c8444a66c843542144c6, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 6951734451472630521, guid: f534cc590976f294e9d416ae55780311, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 1178837901354902987, guid: 7592bd9355e66c04d9d3fd669bc555a4, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  - prefab: {fileID: 8765034271790062602, guid: bc944cf00c778f444a9c024c72fd3af1, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 9081373056020490073, guid: 6bd9d73e1197dcc4fb259cb08d21dafb, type: 3}
+    definition: {fileID: 11400000, guid: 07c17d9a60be5c24f83e642123f5eed0, type: 2}
+  - prefab: {fileID: 7360170452075599413, guid: f47d9e2a27a46bf4cb7ba92dd5c66a9f, type: 3}
+    definition: {fileID: 11400000, guid: e5ee9f89bd2d00442a2c4ad95ffa1026, type: 2}
+  structures:
+  - {fileID: 166712929033735181, guid: 087edafb8cc21264baf8922df8924345, type: 3}
+  - {fileID: 957358307137679691, guid: 0c2ede277a22c6040a5b90c6fb389799, type: 3}
+  - {fileID: 2693643482094564835, guid: 5dd5591e5334d54498cc51b869e9fd95, type: 3}
+  - {fileID: 5683427955174649631, guid: f8f73b2314b4cb249b48dceb193c0380, type: 3}
+  - {fileID: 2377596272539006565, guid: 95799f28bc16964499842b99588ec3b9, type: 3}
+  - {fileID: 4053167552786672181, guid: 749023989039a0d42b33388147dad1e8, type: 3}
+  - {fileID: 3053414904291840982, guid: aa095829971480744b72de08324f4b39, type: 3}
+  - {fileID: 2134101146777059492, guid: 9d587999621fa2940967207fc7de9461, type: 3}
+  oreCount: 7
+  otherResourceCount: 3
+  artifactCount: 5
+  structureCount: 3
+  minRadius: 9
+  maxRadius: 45
+  minDepth: 0.8
+  maxDepth: 4.5

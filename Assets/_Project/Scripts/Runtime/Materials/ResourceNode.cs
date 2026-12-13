@@ -96,14 +96,14 @@ namespace DMI.Xenoarch.Materials
                 return false;
             }
             int got = Units - left;
-            s.Materials.MarkHarvested(NodeId, s.PlaySeconds);
-            SetAvailable(false);
             if (left > 0)
             {
-                OverflowPrompt.OfferWorld(Def.Id, left, bodyId, NodeId,
-                    $"Backpack is full after collecting x{got}. Send the remaining x{left} to the ship or a nearby vehicle.",
-                    null);
+                Units = left;
+                Toast.Show($"Collected {Def.DisplayNameOrId} x{got}; {left} remain here. Make room to collect the rest.");
+                return true;
             }
+            s.Materials.MarkHarvested(NodeId, s.PlaySeconds);
+            SetAvailable(false);
             Toast.Show($"Collected {Def.DisplayNameOrId} x{got}{(left > 0 ? $" ({left} not in pack)" : "")}. {Hint(Def)}");
             return true;
         }

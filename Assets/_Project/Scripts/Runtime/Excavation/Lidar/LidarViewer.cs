@@ -166,6 +166,20 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 Seg(a + Vector3.up * top, a + Vector3.up * bot, edge);
                 for (float y = -1f; y > bot - 0.01f; y -= 1f) { var dir = (Vector3.zero - a).normalized * (s.footprint * 0.025f); Seg(a + Vector3.up * y, a + Vector3.up * y + dir, tick); }
             }
+            // Providers expose position, orientation and bounds, not the buried object's mesh. Draw those measured
+            // volumes as luminous holographic wireframes rather than implying an exact reconstructed shape.
+            foreach (var ret in s.returns)
+            {
+                var half = ret.size * 0.5f;
+                var center = ret.local - Vector3.up * s.surfaceTop;
+                var wire = new Color(1f, 0.75f, 0.32f, Mathf.Lerp(0.6f, 0.9f, ret.confidence));
+                if (QualitySettings.activeColorSpace == ColorSpace.Linear) { float alpha = wire.a; wire = wire.linear; wire.a = alpha; }
+                var p = new Vector3[8];
+                for (int i = 0; i < 8; i++) p[i] = center + ret.rotation * new Vector3((i & 1) == 0 ? -half.x : half.x, (i & 2) == 0 ? -half.y : half.y, (i & 4) == 0 ? -half.z : half.z);
+                for (int i = 0; i < 8; i++)
+                    for (int bit = 1; bit <= 4; bit <<= 1)
+                        if ((i & bit) == 0) Seg(p[i], p[i | bit], wire);
+            }
             // The scan origin is the aimed ground point. Apply the same height offset as the cloud.
             var origin = Vector3.up * (-s.surfaceTop + 0.05f);
             float arm = Mathf.Clamp(s.footprint * 0.035f, 0.15f, 1.5f);
@@ -174,12 +188,16 @@ namespace DMI.Xenoarch.Excavation.Lidar
             Seg(origin - Vector3.right * arm, origin + Vector3.right * arm, amber);
             Seg(origin - Vector3.forward * arm, origin + Vector3.forward * arm, amber);
             Seg(origin, origin + Vector3.up * arm, amber);
-            // Scan-local +Z is the horizontal camera heading captured at scan start.
-            var tip = origin + Vector3.forward * (arm * 2.5f);
-            var headBase = tip - Vector3.forward * (arm * 0.6f);
-            Seg(origin + Vector3.forward * arm, tip, amber);
-            Seg(tip, headBase + Vector3.right * (arm * 0.35f), amber);
-            Seg(tip, headBase - Vector3.right * (arm * 0.35f), amber);
+            // The map stays in a stable frame; the arrow shows the player's position and heading at scan time.
+            var heading = new Vector3(s.headingLocal.x, 0f, s.headingLocal.z).normalized;
+            if (heading.sqrMagnitude < 0.5f) heading = Vector3.forward;
+            var side = Vector3.Cross(Vector3.up, heading);
+            var player = new Vector3(s.playerLocal.x, origin.y, s.playerLocal.z);
+            var tip = player + heading * (arm * 2.5f);
+            var headBase = tip - heading * (arm * 0.6f);
+            Seg(player, tip, amber);
+            Seg(tip, headBase + side * (arm * 0.35f), amber);
+            Seg(tip, headBase - side * (arm * 0.35f), amber);
             _box.Clear();
             _box.SetVertices(verts); _box.SetColors(cols);
             var zeros = new System.Collections.Generic.List<Vector3>(verts.Count); for (int i = 0; i < verts.Count; i++) zeros.Add(Vector3.zero);

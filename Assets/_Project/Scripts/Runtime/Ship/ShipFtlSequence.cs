@@ -76,6 +76,7 @@ namespace DMI.Xenoarch.Ship
         public float JumpElapsed { get; private set; }
         public float JumpDuration { get; private set; }
         public float JumpProgress => JumpDuration > 0.001f ? Mathf.Clamp01(JumpElapsed / JumpDuration) : 0f;
+        public bool HideDepartureView { get; private set; }
         public float DistanceLy { get; private set; }
         public float DistanceAU { get; private set; }
         public bool InterstellarJump { get; private set; }
@@ -147,6 +148,7 @@ namespace DMI.Xenoarch.Ship
             Running = true;
             Active = this;
             CurrentPhase = Phase.Spool;
+            HideDepartureView = !skipSpool;
             JumpElapsed = 0f;
             var session = XenoarchRuntime.Session;
             var x = session.Exploration;
@@ -232,6 +234,21 @@ namespace DMI.Xenoarch.Ship
             CurrentPhase = Phase.Jump;
             var d = SpaceFlightDirector.Instance;
             if (d != null) { d.SetMode(SpaceFlightMode.FtlJump); d.SetDrive(SpaceDrive.Ftl); }
+            var origin = d != null ? d.Origin : null;
+            var launchPosition = origin != null ? origin.Focus : default;
+            bool useDepartureMotion = skipSpool && origin != null && d.Pilot != null && !x.Ship.landed && !x.Ship.docked;
+            if (useDepartureMotion)
+            {
+                var direction = origin.FocusRotation * Vector3.forward;
+                if (d.Builder != null && d.Builder.TryGetBodyPosition(to.Id, out var target, out _))
+                {
+                    var toward = (target - launchPosition).Normalized.ToVector3();
+                    if (toward.sqrMagnitude > 0.5f) direction = toward;
+                }
+                // Let normal pilot integration move the ship and enforce body clearance.
+                float speed = Mathf.Max(40f, Vector3.Dot(d.Pilot.Velocity, direction));
+                d.Pilot.SetExternalMotion(direction * speed, origin.FocusRotation);
+            }
             float boomLen = Mathf.Clamp(SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.ftl.boomSeconds : 1.25f, 1f, 1.5f);
             AudioSource boomSrc = null;
             if (playBoom)
@@ -243,13 +260,18 @@ namespace DMI.Xenoarch.Ship
                 boomSrc.loop = false; boomSrc.spatialBlend = 0f;
                 boomSrc.pitch = 0.82f; // slight warp
                 boomSrc.volume = 0.95f;
-                boomSrc.Play();
+                if (!skipSpool) boomSrc.Play();
                 audio.volume = 0f; audio.pitch = 0.85f;
             }
             var hud = CountdownHud.Show(interstellar ? $"INTERSTELLAR JUMP: {to.displayName}" : $"FTL: {to.displayName}", jumpSeconds, hum: false); // arrival countdown (beeps + chime)
-            streaks.Play();
-            DMI.Xenoarch.Galaxy.SunDirector.Hidden = true; // no sun / lens flare inside the tunnel
-            if (dust != null) dust.SetActive(true);
+            bool visualsStarted = !skipSpool;
+            if (visualsStarted)
+            {
+                streaks.Play();
+                DMI.Xenoarch.Galaxy.SunDirector.Hidden = true;
+                if (dust != null) dust.SetActive(true);
+            }
+            float movedAt = useDepartureMotion ? -1f : 0f;
             bool arrived = false;
             var holdCfg = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active.arrivalHold;
             bool holdArrival = holdCfg != null && holdCfg.enabled;
@@ -258,15 +280,41 @@ namespace DMI.Xenoarch.Ship
             {
                 JumpElapsed = t;
                 float k = t / jumpSeconds;
+                if (movedAt < 0f && (origin.Focus - launchPosition).SqrMagnitude > 0.01)
+                    movedAt = t;
+                float opening = movedAt < 0f ? 0f : t - movedAt;
+                float audioIn = skipSpool ? Mathf.SmoothStep(0f, 1f, opening / 0.85f) : 1f;
+                float visualIn = skipSpool ? Mathf.SmoothStep(0f, 1f, (opening - 0.25f) / 0.85f) : 1f;
+                if (!visualsStarted && visualIn > 0f)
+                {
+                    visualsStarted = true;
+                    var emission = streaks.emission;
+                    emission.rateOverTime = 0f;
+                    streaks.Play();
+                }
+                if (skipSpool && !HideDepartureView && visualIn >= 0.99f)
+                {
+                    HideDepartureView = true;
+                    DMI.Xenoarch.Galaxy.SunDirector.Hidden = true;
+                    if (dust != null) dust.SetActive(true);
+                    if (boomSrc != null) boomSrc.Play();
+                }
                 float env = Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI); // 0 -> 1 -> 0
-                vol.weight = 0.25f + 0.75f * env;
+                vol.weight = (0.25f + 0.75f * env) * visualIn;
                 lens.intensity.value = -0.55f * env;
                 ca.intensity.value = env;
                 bloom.intensity.value = 2f + 5f * env;
-                if (!CockpitFtlDisplays.ZoomBusy) cam.fieldOfView = baseFov + 14f * env;
+                if (!CockpitFtlDisplays.ZoomBusy) cam.fieldOfView = baseFov + 14f * env * visualIn;
                 float loopVol = 0.35f + 0.45f * env;
                 float loopPitch = 0.9f + 0.5f * env;
-                if (playBoom)
+                if (skipSpool)
+                {
+                    audio.volume = loopVol * audioIn;
+                    audio.pitch = Mathf.Lerp(0.7f, loopPitch, audioIn);
+                    if (boomSrc != null && HideDepartureView)
+                        boomSrc.volume = 0.95f * (1f - Mathf.SmoothStep(0f, 1f, (opening - 1.1f) / boomLen));
+                }
+                else if (playBoom)
                 {
                     float b = Mathf.Clamp01(t / Mathf.Max(0.05f, boomLen));
                     audio.volume = Mathf.Lerp(0f, loopVol, b);
@@ -274,15 +322,15 @@ namespace DMI.Xenoarch.Ship
                     if (boomSrc != null) boomSrc.volume = 0.95f * (1f - Mathf.SmoothStep(0f, 1f, b));
                 }
                 else { audio.volume = loopVol; audio.pitch = loopPitch; }
-                var em = streaks.emission; em.rateOverTime = Mathf.Lerp(600f, 5200f, env);
+                var em = streaks.emission; em.rateOverTime = Mathf.Lerp(600f, 5200f, env) * visualIn;
                 if (hud != null) hud.Tick(t);
                 // t770: with the arrival hold the tunnel eases to a held level instead of out, so it can stay up while the
                 // destination streams in; the drop-out flash below takes it from there.
                 float tin = Mathf.Clamp01(t / 0.8f), tout = Mathf.Lerp(holdLevel, 1f, Mathf.Clamp01((jumpSeconds - t) / 0.5f));
-                float tunnelA = Mathf.Lerp(0.35f, 1f, tin) * Mathf.Lerp(0.7f, 1f, env) * tout;
+                float tunnelA = Mathf.Lerp(0.35f, 1f, tin) * Mathf.Lerp(0.7f, 1f, env) * tout * visualIn;
                 TunnelTick(tunnelMat, tunnelA, tunnelSpinSign, 0.4f + 0.6f * tin);
                 TunnelTick(innerMat, tunnelA * 0.9f, tunnelSpinSign * 1.8f, 0.6f + 0.9f * tin, InnerTint);
-                CoreTick(coreMat, Mathf.Lerp(0.3f, 1f, tin) * Mathf.Lerp(0.75f, 1f, env) * tout, t);
+                CoreTick(coreMat, Mathf.Lerp(0.3f, 1f, tin) * Mathf.Lerp(0.75f, 1f, env) * tout * visualIn, t);
                 if (!arrived && k >= 0.5f)
                 {
                     arrived = true;

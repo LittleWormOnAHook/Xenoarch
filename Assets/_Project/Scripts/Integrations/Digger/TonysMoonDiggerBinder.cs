@@ -17,7 +17,7 @@ namespace DMI.Xenoarch.Integrations.Digger
 
         static void Attach(Terrain terrain, string key)
         {
-            if (terrain == null) return;
+            if (terrain == null || TonysMoonDiggerHook.Suppressed) return;
             var master = Object.FindAnyObjectByType<DiggerMasterRuntime>();
             if (master == null)
             {
@@ -34,6 +34,7 @@ namespace DMI.Xenoarch.Integrations.Digger
 
         static void Persist()
         {
+            if (TonysMoonDiggerHook.Suppressed) return;
             var master = Object.FindAnyObjectByType<DiggerMasterRuntime>();
             try { master?.PersistAll(); }
             catch (System.Exception e) { Debug.LogWarning("[Xenoarch] Tony's Moon: PersistAll failed: " + e.Message); }

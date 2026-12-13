@@ -73,4 +73,21 @@ namespace DMI.Xenoarch.Tools.EditorTools
             EditorGUILayout.HelpBox("Text uses UI Toolkit (world space). Rich text tags like <b>, <i>, <color=#FFA967> work. Size: Font Size (UI px) x World Scale (m per px).", MessageType.None);
         }
     }
+
+    /// <summary>Before a player build, removes the hidden [Scene Text UITK] objects and shared PanelSettings (they point at the
+    /// editor's built-in fonts and trip the "HideFlags.DontSave ... included in the build" error); rebuilds them afterwards.</summary>
+    sealed class XenoarchSceneTextBuildHook : UnityEditor.Build.IPreprocessBuildWithReport, UnityEditor.Build.IPostprocessBuildWithReport
+    {
+        public int callbackOrder => -10000;
+
+        public void OnPreprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+        {
+            XenoarchSceneText.ReleaseForBuild();
+        }
+
+        public void OnPostprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+        {
+            EditorApplication.delayCall += XenoarchSceneText.RestoreAfterBuild;
+        }
+    }
 }

@@ -49,9 +49,18 @@ namespace DMI.Xenoarch.Excavation
             return b;
         }
 
-        /// <summary>Bounding size (m) of the placeholder visual: x, height, z.</summary>
+        /// <summary>Longest side (m) an authored worldPrefab is scaled to: the definition's size, nudged up so small finds stay readable in a pit.</summary>
+        public static float PrefabLongest(ArtifactDefinition def) => Mathf.Max(0.3f, def.size * 1.5f);
+
+        /// <summary>Bounding size (m) of the visual (authored worldPrefab when set, else the placeholder primitive): x, height, z.</summary>
         public static Vector3 Extents(ArtifactDefinition def)
         {
+            if (def.worldPrefab != null)
+            {
+                var pb = PrefabVisuals.Measure(def.worldPrefab).size;
+                float m = Mathf.Max(pb.x, Mathf.Max(pb.y, pb.z));
+                if (m > 1e-4f) return pb * (PrefabLongest(def) / m);
+            }
             Shape(def, out var p, out var scale);
             bool tall = p == PrimitiveType.Cylinder || p == PrimitiveType.Capsule;
             return new Vector3(scale.x, tall ? scale.y * 2f : scale.y, scale.z);
@@ -99,6 +108,22 @@ namespace DMI.Xenoarch.Excavation
 
         static GameObject Visual(ArtifactDefinition def)
         {
+            // 11 Dec 2026 (Ceti Beta step 4): the definition's authored worldPrefab replaces the primitive, centred and sized to the find; the trigger
+            // box (interaction + exposure reveal) wraps its bounds, so recovery and the dig-out behaviour are unchanged.
+            if (def.worldPrefab != null)
+            {
+                var proot = new GameObject();
+                var pb = PrefabVisuals.Attach(def.worldPrefab, proot.transform, PrefabLongest(def), Vector3.one, PrefabVisuals.Pivot.Centre);
+                if (pb.size.sqrMagnitude > 1e-8f)
+                {
+                    var pbox = proot.AddComponent<BoxCollider>();
+                    pbox.isTrigger = true;
+                    pbox.center = pb.center;
+                    pbox.size = Vector3.Max(pb.size, Vector3.one * 0.12f);
+                    return proot;
+                }
+                Object.Destroy(proot);
+            }
             Shape(def, out var p, out var scale);
             var root = new GameObject();
             var vis = GameObject.CreatePrimitive(p);

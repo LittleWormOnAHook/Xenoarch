@@ -19,7 +19,7 @@ namespace DMI.Xenoarch.UI
 
         sealed class ArrowView
         {
-            public VisualElement el; public Label lab; public Color color; public int lastDist = -1; public string lastName;
+            public VisualElement el; public Label lab; public Color color; public int lastDist = -1; public string lastName; public bool ground;
         }
         struct Contact { public CompassKind kind; public Vector3 pos; public float dist0; }
 
@@ -77,6 +77,21 @@ namespace DMI.Xenoarch.UI
             var p = ctx.painter2D;
             p.fillColor = v.color; p.strokeColor = new Color(40f / 255f, 9f / 255f, 14f / 255f, 0.9f);
             p.lineWidth = 2f; p.lineJoin = LineJoin.Round;
+            if (v.ground)
+            {
+                p.strokeColor = v.color; p.lineWidth = 1.5f;
+                p.BeginPath();
+                for (int i = 0; i <= 32; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 32f;
+                    float wobble = 1f + 0.06f * Mathf.Sin(a * 7f);
+                    var point = new Vector2(35f + Mathf.Cos(a) * 32f * wobble, 21f + Mathf.Sin(a) * 10f * wobble);
+                    if (i == 0) p.MoveTo(point); else p.LineTo(point);
+                }
+                p.ClosePath(); p.Stroke();
+                p.BeginPath(); p.MoveTo(new Vector2(29f, 2f)); p.LineTo(new Vector2(41f, 2f)); p.LineTo(new Vector2(35f, 10f)); p.ClosePath(); p.Fill();
+                return;
+            }
             p.BeginPath();
             p.MoveTo(new Vector2(14f, 2f)); p.LineTo(new Vector2(25f, 25f)); p.LineTo(new Vector2(14f, 19f)); p.LineTo(new Vector2(3f, 25f)); p.ClosePath();
             p.Fill(); p.Stroke();
@@ -90,10 +105,12 @@ namespace DMI.Xenoarch.UI
             float range = ScannerStats.HandheldRange() * CompassConfig.PulseRangeMult;
             foreach (var m in CompassSource.Marks)
             {
-                if (m.kind != CompassKind.Site && m.kind != CompassKind.Cache && m.kind != CompassKind.Objective && m.kind != CompassKind.Lidar) continue;
+                if (m.kind != CompassKind.Site && m.kind != CompassKind.Cache && m.kind != CompassKind.Objective && m.kind != CompassKind.Lidar && m.kind != CompassKind.TrackedWaypoint) continue;
                 float d = CompassSource.Flat(pos, m.pos);
                 if (d > range) continue;
-                _contacts.Add(new Contact { kind = m.kind, pos = m.pos, dist0 = d });
+                var target = m.pos;
+                if (m.kind == CompassKind.Lidar && !TryGround(target, out target)) continue;
+                _contacts.Add(new Contact { kind = m.kind, pos = target, dist0 = d });
             }
             _contacts.Sort(NearFirst);
             if (_contacts.Count > CompassConfig.MaxPulseArrows) _contacts.RemoveRange(CompassConfig.MaxPulseArrows, _contacts.Count - CompassConfig.MaxPulseArrows);
@@ -149,6 +166,25 @@ namespace DMI.Xenoarch.UI
 
         static void Place(ArrowView v, CompassKind kind, Vector3 target, Vector3 from, float yaw, float W, float H, float alpha)
         {
+            bool ground = kind == CompassKind.Lidar;
+            if (v.ground != ground) { v.ground = ground; v.lastDist = -1; v.el.MarkDirtyRepaint(); }
+            v.el.style.width = ground ? 70f : Size; v.el.style.height = ground ? 40f : Size;
+            if (ground)
+            {
+                var cam = Camera.main;
+                if (cam == null) { Hide(v); return; }
+                var view = cam.WorldToViewportPoint(target);
+                if (view.z <= 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) { Hide(v); return; }
+                var colGround = CompassConfig.ColorOf(kind);
+                if (v.color != colGround) { v.color = colGround; v.el.MarkDirtyRepaint(); }
+                v.el.style.display = DisplayStyle.Flex; v.lab.style.display = DisplayStyle.Flex;
+                v.el.style.left = view.x * W - 35f; v.el.style.top = (1f - view.y) * H - 21f;
+                v.el.style.rotate = new Rotate(new Angle(0f, AngleUnit.Degree)); v.el.style.opacity = alpha;
+                v.lab.style.left = view.x * W - 45f; v.lab.style.top = (1f - view.y) * H - 55f;
+                v.lab.style.color = colGround; v.lab.style.opacity = alpha;
+                v.lab.text = "LIDAR\n" + Mathf.RoundToInt(CompassSource.Flat(from, target)) + " m";
+                return;
+            }
             float bearing = Mathf.Atan2(target.x - from.x, target.z - from.z) * Mathf.Rad2Deg;
             float rel = Mathf.DeltaAngle(yaw, bearing);
             float rad = rel * Mathf.Deg2Rad;
@@ -172,6 +208,24 @@ namespace DMI.Xenoarch.UI
             int dist = Mathf.RoundToInt(CompassSource.Flat(from, target));
             string name = CompassConfig.NameOf(kind);
             if (dist != v.lastDist || name != v.lastName) { v.lastDist = dist; v.lastName = name; v.lab.text = name + "\n" + dist + " m"; }
+        }
+
+        static bool TryGround(Vector3 point, out Vector3 ground)
+        {
+            ground = default;
+            var provider = DMI.Xenoarch.Excavation.Lidar.LidarSubsurfaceRegistry.For(point);
+            var up = provider != null ? provider.Up(point).normalized : Vector3.up;
+            if (up.sqrMagnitude < 0.5f) up = Vector3.up;
+            var hits = Physics.RaycastAll(point + up * 20f, -up, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            foreach (var hit in hits)
+            {
+                if (Vector3.Dot(hit.normal, up) < 0.3f) continue;
+                float distance = Mathf.Abs(Vector3.Dot(hit.point - point, up));
+                if (distance >= best) continue;
+                best = distance; ground = hit.point + up * 0.05f;
+            }
+            return best < float.MaxValue;
         }
     }
 }

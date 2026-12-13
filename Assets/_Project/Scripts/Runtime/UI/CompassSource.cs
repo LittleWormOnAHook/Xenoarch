@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Exploration;
 using DMI.Xenoarch.SpaceFlight;
@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace DMI.Xenoarch.UI
 {
-    public enum CompassKind { Site, Cache, Poi, Shuttle, Rover, Waypoint, Objective, Lidar }
+    public enum CompassKind { Site, Cache, Poi, Shuttle, Rover, Waypoint, Objective, Lidar, TrackedWaypoint }
 
     /// <summary>Compass / edge-arrow tuning (approved mockups, t408s1998). Colours are the approved set; they mirror the
     /// map tokens in XenoarchPalette.uss (site, cache, base, secondary, heading, landing-green).</summary>
@@ -38,6 +38,7 @@ namespace DMI.Xenoarch.UI
                 case CompassKind.Shuttle: return Shuttle;
                 case CompassKind.Rover: return Rover;
                 case CompassKind.Waypoint: return Waypoint;
+                case CompassKind.TrackedWaypoint: return Cache;
                 case CompassKind.Lidar: return Lidar;
                 default: return Objective;
             }
@@ -53,6 +54,7 @@ namespace DMI.Xenoarch.UI
                 case CompassKind.Shuttle: return "SHUTTLE";
                 case CompassKind.Rover: return "ROVER";
                 case CompassKind.Waypoint: return "WAYPOINT";
+                case CompassKind.TrackedWaypoint: return "WAYPOINT";
                 case CompassKind.Lidar: return "LIDAR";
                 default: return "OBJECTIVE";
             }
@@ -132,10 +134,10 @@ namespace DMI.Xenoarch.UI
             var body = x.Galaxy.FindBodyByScene(SceneManager.GetActiveScene().name);
             bool moonSurface = TonysMoonVisit.IsActive || TonysMoonLanding.IsOnSurface
                 || (TonysMoonLanding.AnyTouchedDown && SeamlessSurface.PlayerOutside);
-            if (body == null && moonSurface)
-                body = x.Galaxy.FindBody(TonysMoonIds.BodyId);
+            if (moonSurface)
+                body = x.CurrentBody;
             if (body == null) return;
-            if (!(TonysMoonIds.IsBody(body.Id) && moonSurface)
+            if (!(TonysMoonLanding.IsBody(body.Id) && moonSurface)
                 && (!ShipTravel.UsesShuttle(body) || body.surfaceMapRect.width < 10f)) return;
             OnSurface = true;
 
@@ -163,7 +165,8 @@ namespace DMI.Xenoarch.UI
 
             if (s.Waypoints != null)
                 foreach (var w in s.Waypoints.OnBody(body.Id))
-                    Marks.Add(new CompassMark { id = w.id, kind = CompassKind.Waypoint, pos = new Vector3(w.x, 0f, w.z) });
+                    if (w.TrySurfacePosition(out var waypointPosition))
+                        Marks.Add(new CompassMark { id = w.id, kind = s.Waypoints.IsTracked(w.id) ? CompassKind.TrackedWaypoint : CompassKind.Waypoint, pos = new Vector3(waypointPosition.x, 0f, waypointPosition.y) });
 
             // LiDAR 6 returns (DMI.Xenoarch.Excavation.Lidar.LidarPois): approximate, unidentified; the test moon provider reports "test.moon".
             var lidar = DMI.Xenoarch.Excavation.Lidar.LidarPois.All;

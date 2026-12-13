@@ -1181,6 +1181,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -1237,6 +1239,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -1441,6 +1450,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -2910,6 +2921,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -2966,6 +2979,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -3170,6 +3190,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -4548,6 +4570,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -4604,6 +4628,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -4808,6 +4839,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -6170,6 +6203,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -6226,6 +6261,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -6430,6 +6472,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -7789,6 +7833,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -7845,6 +7891,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -8049,6 +8102,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -9413,6 +9468,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -9469,6 +9526,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -9673,6 +9737,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -11041,6 +11107,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -11097,6 +11165,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -11301,6 +11376,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -12666,6 +12743,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -12722,6 +12801,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -12926,6 +13012,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -14287,6 +14375,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -14343,6 +14433,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -14547,6 +14644,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -15910,6 +16009,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -15966,6 +16067,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -16170,6 +16278,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -17608,6 +17718,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -17664,6 +17776,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -17868,6 +17987,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -19345,6 +19466,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -19401,6 +19524,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -19605,6 +19735,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -21081,6 +21213,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -21137,6 +21271,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -21341,6 +21482,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -22777,6 +22920,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -22833,6 +22978,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -23037,6 +23189,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -24454,6 +24608,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -24510,6 +24666,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -24714,6 +24877,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -26126,6 +26291,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -26182,6 +26349,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -26386,6 +26560,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -27804,6 +27980,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -27860,6 +28038,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -28064,6 +28249,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -29478,6 +29665,8 @@ float SGT_SampleCloudDensity(float3 wpos)
 	return saturate(dot(tex2D(_SGT_CloudShadowTex, uv), _SGT_CloudShadowOpacity));
 }
 
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
+
 void SSS_Vert(inout SSS_VertexData v)
 {
 	float vertexIndex = v.position.x;
@@ -29534,6 +29723,13 @@ void SSS_Vert(inout SSS_VertexData v)
 	v.extraV2F0.x = pixelX / pixelS.x;
 	v.extraV2F0.y = pixelY / pixelS.y;
 	
+	{
+		// dig-anywhere cutout lip: curve the moon rim down into the pit (see VX_DigLipDipWS)
+		float3 lipWS = mul(_CwObjectToWorld, float4(v.position.xyz, 1.0)).xyz;
+		lipWS = VX_DigLipDipWS(lipWS);
+		v.position.xyz = mul(_CwWorldToObject, float4(lipWS, 1.0)).xyz;
+	}
+
 	#if CW_COMPRESS_POSITIONS
 		float3 wpos = mul(_CwObjectToWorld, float4(v.position, 1.0)).xyz;
 		v.extraV2F0.z = distance(_WorldSpaceCameraPos, wpos);
@@ -29738,6 +29934,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 

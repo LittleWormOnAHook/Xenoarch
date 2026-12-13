@@ -53,12 +53,54 @@ namespace DMI.Xenoarch.Tools
         [Tooltip("Order against other world-space UI Toolkit documents.")] public float sortingOrder;
 
         const string ChildName = "[Scene Text UITK]";
+        const string PanelName = "Xenoarch Scene Text (world space)";
         static PanelSettings _panel;
         static readonly List<XenoarchSceneText> _all = new List<XenoarchSceneText>();
         /// <summary>Editor hook: the camera billboards face in edit mode (set by the editor assembly).</summary>
         public static Func<Camera> EditorCamera;
         public static IReadOnlyList<XenoarchSceneText> All => _all;
 
+        // Build safety (agent, 2026-12-08): the hidden [Scene Text UITK] child and the shared in-memory PanelSettings are
+        // HideAndDontSave editor objects whose text settings resolve to the *editor's* built-in fonts (Microsoft YaHei /
+        // Noto CJK). While the editor scene being built is open they must not exist, otherwise the player build trips
+        // "marked with HideFlags.DontSave but is included in the build". Editor only: players are unaffected, and the
+        // objects are rebuilt normally as soon as the build is over (Update / Refresh / RestoreAfterBuild).
+#if UNITY_EDITOR
+        static bool BuildingPlayerInEditor => !Application.isPlaying && UnityEditor.BuildPipeline.isBuildingPlayer;
+#else
+        static bool BuildingPlayerInEditor => false;   // property (not const) so the early return in EnsureDocument is not flagged unreachable (CS0162)
+#endif
+
+        /// <summary>Editor, before a player build: destroy every hidden Scene Text child and the shared hidden PanelSettings.</summary>
+        public static void ReleaseForBuild()
+        {
+            if (Application.isPlaying) return;
+            foreach (var t in new List<XenoarchSceneText>(_all)) if (t != null) t.ReleaseDocument();
+            // Leftovers from earlier domain reloads (static references are lost, the hidden objects are not).
+            foreach (var doc in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Include))
+                if (doc != null && doc.gameObject.name == ChildName) UnityEngine.Object.DestroyImmediate(doc.gameObject);
+            foreach (var ps in Resources.FindObjectsOfTypeAll<PanelSettings>())
+                if (ps != null && ps.name == PanelName && (ps.hideFlags & HideFlags.DontSave) != 0) UnityEngine.Object.DestroyImmediate(ps);
+            _panel = null;
+        }
+
+        /// <summary>Editor, after a player build: rebuild the hidden documents (they also rebuild themselves on the next Update).</summary>
+        public static void RestoreAfterBuild()
+        {
+            if (Application.isPlaying) return;
+            foreach (var t in new List<XenoarchSceneText>(_all)) if (t != null) { t._dirty = true; t.Refresh(); }
+        }
+
+        void ReleaseDocument()
+        {
+            if (_child != null) UnityEngine.Object.DestroyImmediate(_child);
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var c = transform.GetChild(i);
+                if (c.name == ChildName) UnityEngine.Object.DestroyImmediate(c.gameObject);
+            }
+            _child = null; _doc = null; _box = null; _label = null;
+        }
         GameObject _child;
         UIDocument _doc;
         VisualElement _box;
@@ -72,7 +114,7 @@ namespace DMI.Xenoarch.Tools
             {
                 if (_panel != null) return _panel;
                 _panel = ScriptableObject.CreateInstance<PanelSettings>();
-                _panel.name = "Xenoarch Scene Text (world space)";
+                _panel.name = PanelName;
                 _panel.hideFlags = HideFlags.HideAndDontSave;
                 _panel.renderMode = PanelRenderMode.WorldSpace;
                 var project = Resources.Load<PanelSettings>("UI/XenoarchPanelSettings");
@@ -122,6 +164,7 @@ namespace DMI.Xenoarch.Tools
         void EnsureDocument()
         {
             if (_child != null && _doc != null) return;
+            if (BuildingPlayerInEditor) return;   // no hidden editor objects while a player build is running
             // Leftovers from an older session (not saved, but be safe).
             for (int i = transform.childCount - 1; i >= 0; i--)
             {

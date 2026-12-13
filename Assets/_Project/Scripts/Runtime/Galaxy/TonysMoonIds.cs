@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace DMI.Xenoarch.Galaxy
 {
@@ -6,14 +6,14 @@ namespace DMI.Xenoarch.Galaxy
     public static class TonysMoonIds
     {
         public const string BodyId = "body.sol.tonys_moon";
-        public const string DisplayName = "Tony's Moon";
+        public const string DisplayName = "Ceti Beta Moon";
         public const string SceneName = "TonysMoon_Surface";
         public const string ScenePath = "Assets/_Project/Scenes/Planets/TonysMoon_Surface.unity";
         public const string DigSiteId = "site.sol.tonys_moon.dig";
         public const string CacheSiteId = "site.sol.tonys_moon.cache";
         public const string LookoutId = "poi.sol.tonys_moon.lookout";
-        public const string DigDisplayName = "Tony's Dig";
-        public const string CacheDisplayName = "Tony's Cache";
+        public const string DigDisplayName = "Ceti Beta Dig";
+        public const string CacheDisplayName = "Ceti Beta Cache";
         public const string LookoutDisplayName = "Ridge Lookout";
 
         /// <summary>Heliocentric AU, after Psyche (2.92) and before Jupiter (5.2).</summary>

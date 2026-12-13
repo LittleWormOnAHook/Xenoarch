@@ -14,16 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Artifacts.ArtifactDefinition
   id: artifact.sol.tonys_moon.tablet
   displayName: Belt Tablet
-  description: A pitted alloy tablet recovered from Tony's Moon.
+  description: A pitted alloy tablet recovered from Ceti Beta Moon.
   icon: {fileID: 0}
-  category: 7
+  category: 2
   maxStack: 1
-  uniqueInstance: 0
+  uniqueInstance: 1
   mass: 1
   baseValue: 0
-  worldPrefab: {fileID: 0}
+  worldPrefab: {fileID: 615905314524897633, guid: 16dced816f23dda4b875047d648ab3d5, type: 3}
   unidentifiedName: Unidentified object
-  researchedDescription: A pitted alloy tablet recovered from Tony's Moon.
+  researchedDescription: A pitted alloy tablet recovered from Ceti Beta Moon.
   civilizationId: 
   artifactCategory: 12
   rarity: 0

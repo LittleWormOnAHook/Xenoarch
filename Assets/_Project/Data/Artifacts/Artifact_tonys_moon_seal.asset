@@ -14,16 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Artifacts.ArtifactDefinition
   id: artifact.sol.tonys_moon.seal
   displayName: Belt Seal
-  description: A small stamped seal from a cache on Tony's Moon.
+  description: A small stamped seal from a cache on Ceti Beta Moon.
   icon: {fileID: 0}
-  category: 7
+  category: 2
   maxStack: 1
-  uniqueInstance: 0
+  uniqueInstance: 1
   mass: 1
   baseValue: 0
-  worldPrefab: {fileID: 0}
+  worldPrefab: {fileID: 8227573493502444143, guid: f66c159fb58f7f648890b3d4c51d3325, type: 3}
   unidentifiedName: Unidentified object
-  researchedDescription: A small stamped seal from a cache on Tony's Moon.
+  researchedDescription: A small stamped seal from a cache on Ceti Beta Moon.
   civilizationId: 
   artifactCategory: 12
   rarity: 0

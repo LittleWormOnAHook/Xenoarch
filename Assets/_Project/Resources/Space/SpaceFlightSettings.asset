@@ -423,8 +423,8 @@ MonoBehaviour:
     approachShellRadii: 5
     dropRadii: 6
     parkOrbitRadii: 1.6
-    approachShellAltitudeKm: 240
-    approachExitAltitudeKm: 260
+    approachShellAltitudeKm: 10
+    approachExitAltitudeKm: 20
     dropAltitudeKm: 18
     autoLandMaxAltitudeM: 500
     aglGaugeMaxM: 10000
@@ -520,7 +520,7 @@ MonoBehaviour:
       boostSeconds: 0
       boostRechargeSeconds: 6
     allowBoost: 1
-    dockRangeMeters: 1500
+    dockRangeMeters: 200
     instantDockFuelFraction: 0
     tetherAuto: 1
     tetherMarginMeters: 2000

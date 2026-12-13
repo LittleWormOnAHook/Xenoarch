@@ -13,6 +13,15 @@ namespace DMI.Xenoarch.Exploration
         public float x, z;
         public Vector2 Xz => new Vector2(x, z);
         public bool IsCustom => string.IsNullOrEmpty(siteId);
+
+        public bool TrySurfacePosition(out Vector2 position)
+        {
+            if (!IsCustom && (DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(bodyId) || bodyId == DMI.Xenoarch.Galaxy.ProtoB2130.BodyId) &&
+                DMI.Xenoarch.Galaxy.TonysMoonWorld.TrySurfaceDir(siteId, out _))
+                return DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryLandedSiteMapPosition(siteId, out position);
+            position = Xz;
+            return true;
+        }
     }
 
     [Serializable]

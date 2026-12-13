@@ -1434,6 +1434,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -3160,6 +3162,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -4795,6 +4799,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -6414,6 +6420,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -8030,6 +8038,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -9651,6 +9661,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -11276,6 +11288,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -12898,6 +12912,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -14516,6 +14532,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -16136,6 +16154,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -17831,6 +17851,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -19565,6 +19587,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -21298,6 +21322,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -22991,6 +23017,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -24665,6 +24693,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -26334,6 +26364,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -28009,6 +28041,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 
@@ -29680,6 +29714,8 @@ void SSS_Frag(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 	#endif
 
 	XA_ApplyCloseUpDetail(o, d);
+	// Keep unlit terrain readable without adding ambient light to nearby objects.
+	o.Emission += o.Albedo * 0.035;
 }
 
 

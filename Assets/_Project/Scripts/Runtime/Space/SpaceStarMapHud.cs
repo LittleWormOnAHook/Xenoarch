@@ -967,7 +967,10 @@ namespace DMI.Xenoarch.SpaceFlight
 
             float cost = destBody != null && x != null && away ? x.FuelCost(destBody) : 0f;
             SetFuel(x, cost, true);
-            SetCta(away && CanJump(), "JUMP    [ J ]", JumpNote(x, here, sel, destBody));
+            bool locked = IsCourseLockedToSelection();
+            SetCta(away && (CanSetCourse() || locked), locked ? "COURSE LOCKED" : "SET COURSE",
+                locked ? "Course plotted. Close the map to steer toward it or engage FTL; [ G ] clears. Interstellar arrival requires FTL." :
+                CanSetCourse() ? "Plot the course without engaging FTL. Close the map to take control." : JumpNote(x, here, sel, destBody));
         }
 
         void RefreshTravelSystem(ExplorationService x, StarSystemDefinition sys, CelestialBodyDefinition body)
@@ -1001,7 +1004,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 for (; si < _rightStats.Count; si++) SetStat(_rightStats, si, null, null);
                 float cost = dest != null && x != null ? x.FuelCost(dest) : 0f;
                 SetFuel(x, cost, true);
-                SetCta(CanJump(), "JUMP    [ J ]", JumpNote(x, x.CurrentSystem, sys, dest));
+                bool locked = IsCourseLockedToSelection();
+                SetCta(CanSetCourse() || locked, locked ? "COURSE LOCKED" : "SET COURSE",
+                    locked ? "Course plotted. Close the map to steer toward it or engage FTL; [ G ] clears. Interstellar arrival requires FTL." :
+                    CanSetCourse() ? "Plot the course without engaging FTL. Close the map to take control." : JumpNote(x, x.CurrentSystem, sys, dest));
             }
             else
             {
@@ -1109,6 +1115,8 @@ namespace DMI.Xenoarch.SpaceFlight
         CelestialBodyDefinition CourseTarget()
         {
             var x = X; if (x == null || x.Galaxy == null) return null;
+            var foreign = JumpTarget();
+            if (foreign != null) return foreign;
             var body = !string.IsNullOrEmpty(_selectedBodyId) ? x.Galaxy.FindBody(_selectedBodyId) : null;
             if (body == null) return null;
             var sys = x.Galaxy.SystemOf(body.Id);
@@ -1138,10 +1146,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void OnCta()
         {
-            if (_galaxy || (X != null && ViewedSystem(X) != null && X.CurrentSystem != null && ViewedSystem(X).Id != X.CurrentSystem.Id))
-                DoJump();
-            else
-                DoSetCourse();
+            DoSetCourse();
         }
 
         void DoJump()

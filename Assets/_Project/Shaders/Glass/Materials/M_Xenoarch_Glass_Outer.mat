@@ -136,7 +136,7 @@ Material:
     - _RainEdgeWidth: 0.58
     - _RainOpacity: 0.48
     - _RainRefraction: 0.6
-    - _RainScale: 24.4
+    - _RainScale: 23.3
     - _RainSizeVariation: 0.62
     - _RainSpeed: 1.27
     - _RainStreakAirflow: 6
@@ -162,7 +162,7 @@ Material:
     - _WarpGlow: 1.5
     - _WarpOpacity: 0.35
     - _WarpStreakScale: 16
-    - _Wetness: 0
+    - _Wetness: 0.199
     - _ZWrite: 0
     m_Colors:
     - _AirflowWS: {r: 0, g: 0, b: -1, a: 0}

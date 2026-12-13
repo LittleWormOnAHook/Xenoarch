@@ -108,10 +108,50 @@ namespace DMI.Xenoarch.Galaxy
             // Site assets may also have authored (or applied) surface coords.
             var session = XenoarchRuntime.Session;
             var site = session?.Exploration?.SiteDef(id);
+            if (site != null && site.bodyId == ProtoB2130.BodyId && !site.hasSurfaceCoord)
+            {
+                if (!TryProtoDryDirection(id, out dir)) return false;
+                site.surfaceLatitude = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
+                site.surfaceLongitude = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+                site.hasSurfaceCoord = true;
+                return true;
+            }
             if (site != null && site.hasSurfaceCoord)
             {
                 dir = Dir(site.surfaceLatitude, site.surfaceLongitude);
                 return true;
+            }
+            return false;
+        }
+
+        // Use the very height texture assigned to the close-up sphere, including the same equirectangular mapping.
+        // No fallback to a random ocean direction when a dry footprint cannot be verified.
+        public static bool TryProtoDryDirection(string id, out Vector3 direction)
+        {
+            direction = default;
+            var height = DMI.Xenoarch.SpaceFlight.TonysMoonPlanetForgeHook.LoadProtoHeight?.Invoke();
+            if (height == null || !height.isReadable) return false;
+            int seed = DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(id ?? "") ^ ProtoB2130.Settings.seed;
+            var rng = new System.Random(seed);
+            float radius = Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+            float arc = 25f / radius;
+            for (int i = 0; i < 2048; i++)
+            {
+                float y = (float)rng.NextDouble() * 2f - 1f;
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float ring = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                var d = new Vector3(ring * Mathf.Cos(a), y, ring * Mathf.Sin(a));
+                var tangent = Vector3.Cross(d, Mathf.Abs(d.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                var bitangent = Vector3.Cross(d, tangent).normalized;
+                bool dry = true;
+                for (int x = -1; x <= 1 && dry; x++) for (int z = -1; z <= 1; z++)
+                {
+                    var p = (d + tangent * (x * arc) + bitangent * (z * arc)).normalized;
+                    float u = Mathf.Atan2(p.z, p.x) / (Mathf.PI * 2f) + 0.5f;
+                    float v = Mathf.Asin(Mathf.Clamp(p.y, -1f, 1f)) / Mathf.PI + 0.5f;
+                    if (height.GetPixelBilinear(u, v).r <= 0.56f) { dry = false; break; }
+                }
+                if (dry) { direction = d; return true; }
             }
             return false;
         }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Core;
+using DMI.Xenoarch.Excavation.Lidar;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
 using DMI.Xenoarch.UI;
@@ -60,6 +61,16 @@ namespace DMI.Xenoarch.Exploration
         AudioClip _beep, _lock;
         int _pulseCount;
 
+        const float GuideSeconds = 10f;
+        const float GuideArrowScale = 4f;
+        readonly List<LidarAnomaly> _guideAnomalies = new List<LidarAnomaly>(16);
+        readonly List<(int key, Vector3 ground, Vector3 up)> _guidePoints = new List<(int, Vector3, Vector3)>(8);
+        readonly List<VisualElement> _guideArrows = new List<VisualElement>(8);
+        readonly RaycastHit[] _guideHits = new RaycastHit[16];
+        VisualElement _guideLayer;
+        float _guideUntil;
+        int _guideShownScan;
+
         static SurfaceScannerDefinition Def => XenoarchRuntime.Session?.Config.surfaceScanner;
 
         bool HasItem
@@ -115,9 +126,20 @@ namespace DMI.Xenoarch.Exploration
 
         public void SetEquipped(bool on)
         {
-            if (on && !Equipped && HasItem) HolsterOtherTools();
+            bool wasEquipped = Equipped;
+            if (on && !wasEquipped && HasItem) HolsterOtherTools();
             Equipped = on && HasItem;
-            if (!Equipped) { Refined = false; StopSweep(); }
+            if (!Equipped)
+            {
+                Refined = false;
+                StopSweep();
+                _guideUntil = 0f;
+                XenoarchUI.Show(_guideLayer, false);
+            }
+            else if (!wasEquipped && _guideShownScan != LidarPois.GuideScan)
+            {
+                ShowLidarGuide();
+            }
             if (arms != null) arms.SetHeld(hand, Equipped);
             XenoarchUI.Show(_panel, Equipped && !_sweeping);
             if (Equipped && string.IsNullOrEmpty(LastReading)) SetText(ReadyText, false);
@@ -125,6 +147,7 @@ namespace DMI.Xenoarch.Exploration
 
         void LateUpdate()
         {
+            TickLidarGuide();
             // Stack under the minimap (top-right column) instead of overlapping it.
             if (_panel != null)
             {
@@ -201,7 +224,14 @@ namespace DMI.Xenoarch.Exploration
             bool held = (mouse != null && mouse.leftButton.isPressed) || (gp != null && gp.rightTrigger.isPressed);
             if (down) { _lmbDownAt = Time.time; }
             if (_lmbDownAt >= 0f && held && !_sweeping && Time.time - _lmbDownAt >= SweepHoldSeconds) StartSweep();
-            if (_sweeping && held) Sweep();
+            if (_sweeping && held)
+            {
+                if (HasCetiSubsurface())
+                {
+                    SweepSubsurface();
+                }
+                else Sweep();
+            }
             if (_lmbDownAt >= 0f && !held)
             {
                 if (!_sweeping && Time.time >= _cooldownUntil) Pulse();   // tap: refined pulse, flags the find
@@ -213,6 +243,7 @@ namespace DMI.Xenoarch.Exploration
 
         void StartSweep()
         {
+            if (HasCetiSubsurface()) { _sweeping = true; return; }
             var site = RefinedSite();
             if (site == null) { Refined = false; SetText("Left the fenced site: back to normal scanning."); Beep(0.5f, 1); _lmbDownAt = -1f; return; }
             _sweeping = true; _nextTick = 0f; _sweepText = 0f;
@@ -235,6 +266,58 @@ namespace DMI.Xenoarch.Exploration
             _sweepTargets.Clear();
             _blips.Clear(); SweepSignal = 0f; SweepDistance = 0f; SweepAimed = false;
             SetText(ReadyText, false);
+        }
+
+        void SweepSubsurface()
+        {
+            if (_cam == null) _cam = PlayerRigLocator.Find()?.ViewCamera ?? Camera.main;
+            if (_cam == null) return;
+            var provider = DMI.Xenoarch.Excavation.Lidar.LidarSubsurfaceRegistry.For(_cam.transform.position);
+            if (provider == null) return;
+            var cam = _cam.transform;
+            var up = provider.Up(cam.position).normalized;
+            if (up.sqrMagnitude < 0.5f) up = Vector3.up;
+            var fwd = Vector3.ProjectOnPlane(cam.forward, up).normalized;
+            if (fwd.sqrMagnitude < 0.5f) fwd = Vector3.ProjectOnPlane(cam.up, up).normalized;
+            int n = Physics.RaycastNonAlloc(cam.position, cam.forward, _sweepHits, sweepReach, ~0, QueryTriggerInteraction.Ignore);
+            float hitDistance = float.MaxValue; Vector3 aim = default;
+            for (int i = 0; i < n; i++)
+            {
+                var hit = _sweepHits[i];
+                if (hit.collider == null || hit.distance >= hitDistance || hit.transform.IsChildOf(transform.root)) continue;
+                hitDistance = hit.distance; aim = hit.point;
+            }
+            SweepAimed = hitDistance < float.MaxValue;
+            _subAnoms.Clear(); _blips.Clear();
+            float range = Mathf.Max(1f, refinedRange);
+            float depth = ScannerStats.HandheldMaxDepth();
+            provider.EnumerateAnomalies(new Bounds(cam.position, Vector3.one * (range + depth + 12f) * 2f), _subAnoms);
+            float best = 0f, bestDistance = 0f; int closest = -1;
+            for (int i = 0; i < _subAnoms.Count; i++)
+            {
+                var anomaly = _subAnoms[i];
+                var to = Vector3.ProjectOnPlane(anomaly.position - cam.position, up);
+                float distance = to.magnitude;
+                if (distance > range || Mathf.Max(0f, -Vector3.Dot(anomaly.position - cam.position, up) - 1.3f - anomaly.size.y * 0.5f) > depth + 1f) continue;
+                float aimDistance = SweepAimed ? Vector3.ProjectOnPlane(anomaly.position - aim, up).magnitude : float.PositiveInfinity;
+                bool inBeam = aimDistance <= detectRadius;
+                float signal = inBeam ? Mathf.Clamp01(1f - aimDistance / Mathf.Max(0.01f, detectRadius)) * Mathf.Clamp01(anomaly.strength) : 0f;
+                if (signal > best) { best = signal; bestDistance = aimDistance; closest = _blips.Count; }
+                _blips.Add(new SweepBlip(Vector3.SignedAngle(fwd, to, up), distance, signal, inBeam, false));
+            }
+            if (closest >= 0)
+            {
+                var b = _blips[closest];
+                _blips[closest] = new SweepBlip(b.headingDeg, b.rangeM, b.signal01, b.inBeam, true);
+            }
+            SweepSignal = best; SweepDistance = bestDistance;
+            if (best > 0f && Time.time >= _nextTick && _audio != null)
+            {
+                _nextTick = Time.time + Mathf.Lerp(0.8f, 0.07f, best);
+                _audio.pitch = Mathf.Lerp(0.9f, 1.8f, best);
+                var clip = best > 0.85f && _close != null ? _close : (_tick != null ? _tick : _beep);
+                if (clip != null) _audio.PlayOneShot(clip, Mathf.Lerp(0.5f, 1f, best));
+            }
         }
 
         void Sweep()
@@ -355,6 +438,13 @@ namespace DMI.Xenoarch.Exploration
             if (!HasItem) { Debug.Log("[Xenoarch] No handheld scanner in inventory"); return; }
             var site = RefinedSite();
             if (!Equipped) SetEquipped(true);
+            if (HasCetiSubsurface())
+            {
+                Refined = true;
+                SetText($"REFINED SCAN: tap or hold LMB / RT to pinpoint buried finds within {refinedRange:0} m.", false);
+                Beep(1.6f, 2);
+                return;
+            }
             if (site == null) { SetText("Refined scan needs a marked, fenced dig site. Scan to pinpoint a site, then stand inside its fence."); Beep(0.5f, 1); return; }
             Refined = true;
             var map = XenoarchRuntime.Session.DigMaps.Find(site.Definition.Id);
@@ -365,6 +455,12 @@ namespace DMI.Xenoarch.Exploration
         void RefinedPulse()
         {
             var site = RefinedSite();
+            if (HasCetiSubsurface())
+            {
+                if (!SubsurfaceReading(transform.position, refinedRange, ScannerStats.HandheldMaxDepth(), null, refined: true))
+                    SetText($"No buried find within {refinedRange:0} m.");
+                return;
+            }
             if (site == null) { Refined = false; SetText("Left the fenced site: back to normal scanning."); Beep(0.5f, 1); return; }
             var flags = DMI.Xenoarch.Excavation.DigSiteFlags.Instance;
             if (flags != null && flags.TryPinpoint(site, transform.position, refinedRange, out var map, out var spot, out var find))
@@ -430,6 +526,7 @@ namespace DMI.Xenoarch.Exploration
             _cooldownUntil = Time.time + d.cooldown;
             _pulseT = 0f; _pulseCount++;
             if (arms != null) arms.RaiseTemporarily(hand, 0.5f);
+            if (Equipped) ShowLidarGuide();
             if (Refined) { RefinedPulse(); return; }
 
             var x = s.Exploration;
@@ -452,6 +549,10 @@ namespace DMI.Xenoarch.Exploration
                 float score = site.signalStrength * (1f - Mathf.Clamp01(dist / (range + site.radius))) * Mathf.Max(0.15f, 1f - 0.5f * site.depth / Mathf.Max(0.1f, maxDepth));
                 if (score > bestScore) { best = site; bestScore = score; bestDist = dist; }
             }
+
+            // ZEN-186: no authored dig site in this scene (Ceti Beta Moon is flown to in Ship_Starter, its authored sites live in TonysMoon_Surface):
+            // read the live LiDAR subsurface providers instead, so the handheld finds buried anomalies and logs approximate compass / edge-arrow marks.
+            if (best == null && SubsurfaceReading(me, range, maxDepth, cacheLine)) return;
 
             if (best == null)
             {
@@ -496,6 +597,89 @@ namespace DMI.Xenoarch.Exploration
             // Audio: pitch rises with signal and fix; a pinpoint lock plays a quick rising triple.
             if (pin && !wasPinned && _audio != null) { _audio.pitch = 1f; _audio.PlayOneShot(_lock ??= MakeLock(), 0.9f); }
             else Beep(1f + bestScore * 1.2f + fix.quality * 0.6f, pin ? 2 : 1 + Mathf.RoundToInt(bestScore * 3f));
+        }
+
+        static readonly List<DMI.Xenoarch.Excavation.Lidar.LidarAnomaly> _subAnoms = new List<DMI.Xenoarch.Excavation.Lidar.LidarAnomaly>(16);
+        struct SubHit { public Vector3 pos; public float score, flat, depth; public int key; }
+        static readonly List<SubHit> _subHits = new List<SubHit>(16);
+
+        /// <summary>
+        /// ZEN-186 (11 Dec 2026): handheld pulse over the LiDAR subsurface registry, both directions. Pre-LiDAR: buried anomalies within the handheld's
+        /// range and depth rating give an approximate, non-spoilery SUBSURFACE SIGNAL and are logged to <see cref="DMI.Xenoarch.Excavation.Lidar.LidarPois"/>
+        /// (low confidence, keyed by the anomaly so a later LiDAR 6 scan refines the same marker) for the compass, edge arrows and the scanner screen.
+        /// Post-LiDAR: LiDAR 6 returns already logged on this body are read back here when no fresh contact is in range. False = nothing to report.
+        /// </summary>
+        bool HasCetiSubsurface() =>
+            DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(
+                DMI.Xenoarch.Excavation.Lidar.LidarSubsurfaceRegistry.For(transform.position)?.BodyId);
+
+        bool SubsurfaceReading(Vector3 me, float range, float maxDepth, string cacheLine, bool refined = false)
+        {
+            var prov = DMI.Xenoarch.Excavation.Lidar.LidarSubsurfaceRegistry.For(me);
+            if (prov == null) return false;
+            Vector3 up = prov.Up(me); if (up.sqrMagnitude < 0.5f) up = Vector3.up;
+            string body = prov.BodyId ?? "";
+            float reach = refined ? range : range + 2f, vert = maxDepth + 12f;
+            _subAnoms.Clear(); _subHits.Clear();
+            try { prov.EnumerateAnomalies(new Bounds(me, new Vector3(reach * 2f, vert * 2f, reach * 2f)), _subAnoms); }
+            catch (System.Exception e) { Debug.LogWarning("[Scanner] subsurface provider failed: " + e.Message); }
+            float acc = Mathf.Clamp01(ScannerStats.HandheldAccuracy());
+            for (int i = 0; i < _subAnoms.Count; i++)
+            {
+                var a = _subAnoms[i];
+                var d = a.position - me;
+                float flat = Vector3.ProjectOnPlane(d, up).magnitude;
+                if (flat > reach) continue;
+                float depth = Mathf.Max(0f, -Vector3.Dot(d, up) - 1.3f - a.size.y * 0.5f);   // tool is ~1.3 m above the feet
+                if (depth > maxDepth + 1f) continue;
+                float score = Mathf.Clamp01(a.strength) * (1f - Mathf.Clamp01(flat / reach)) * Mathf.Max(0.15f, 1f - 0.5f * depth / Mathf.Max(0.1f, maxDepth));
+                if (score < 0.03f) continue;
+                // Approximate position: stable hashed offset per object, shrinking with accuracy and closeness (never the exact spot).
+                uint h = (uint)a.seed * 2654435761u; h ^= h >> 15;
+                float ang = (h & 0xFFFF) / 65536f * Mathf.PI * 2f;
+                float rad = (1.5f + (1f - acc) * flat * 0.35f) * (0.5f + 0.5f * ((h >> 16) / 65536f));
+                var ax = Vector3.ProjectOnPlane(Vector3.right, up); if (ax.sqrMagnitude < 1e-4f) ax = Vector3.ProjectOnPlane(Vector3.forward, up);
+                ax.Normalize(); var az = Vector3.Cross(up, ax);
+                var p = refined ? a.position : a.position + ax * (Mathf.Cos(ang) * rad) + az * (Mathf.Sin(ang) * rad);
+                _subHits.Add(new SubHit { pos = p, score = score, flat = Vector3.ProjectOnPlane(p - me, up).magnitude, depth = depth, key = a.seed });
+            }
+            _subHits.Sort((x, y) => y.score.CompareTo(x.score));
+            int marked = 0;
+            for (int i = 0; i < _subHits.Count && i < 4; i++)
+                if (DMI.Xenoarch.Excavation.Lidar.LidarPois.Mark(_subHits[i].key, body, _subHits[i].pos, up, refined ? 1f : 0.2f * _subHits[i].score)) marked++;
+
+            bool fromLidar = false;
+            SubHit best = default;
+            if (_subHits.Count > 0) best = _subHits[0];
+            else
+            {
+                if (refined) return false;
+                // Post-LiDAR: nearest LiDAR 6 return already logged on this body (the compass and arrows show it too).
+                var pois = DMI.Xenoarch.Excavation.Lidar.LidarPois.All; float bd = range * 1.5f;
+                for (int i = 0; i < pois.Count; i++)
+                {
+                    var q = pois[i];
+                    if (!string.IsNullOrEmpty(body) && !string.IsNullOrEmpty(q.bodyId) && q.bodyId != body) continue;
+                    float f = Vector3.ProjectOnPlane(q.pos - me, up).magnitude;
+                    if (f < bd) { bd = f; best = new SubHit { pos = q.pos, score = Mathf.Clamp01(q.confidence), flat = f, depth = -1f, key = q.key }; fromLidar = true; }
+                }
+                if (!fromLidar) return false;
+            }
+
+            var to = best.pos - me; to = Vector3.ProjectOnPlane(to, up);
+            float bearing = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            float rel = Mathf.DeltaAngle(ViewYaw(), bearing);
+            HasLastFix = true;
+            LastSignal01 = Mathf.Clamp01(best.score);
+            LastDistanceM = best.flat;
+            LastBearingRel = rel;
+            LastDepthM = Mathf.Max(0f, best.depth);
+            string text = refined ? $"REFINED RETURN {best.flat:0.0} m {Direction(rel)}\nDepth ~{best.depth:0.0} m. Marked on compass and minimap." : fromLidar
+                ? $"LIDAR RETURN ~{best.flat:0} m {Direction(rel)}\nLogged by LiDAR 6 ({Mathf.RoundToInt(best.score * 100f)}% confidence). Dig there."
+                : $"SUBSURFACE SIGNAL {Mathf.RoundToInt(best.score * 100f)}%   ~{best.flat:0} m {Direction(rel)}\nDepth ~{best.depth:0.0} m. {_subHits.Count} contact{(_subHits.Count == 1 ? "" : "s")}{(marked > 0 ? ", marked on compass" : "")}. Narrow it down with LiDAR 6.";
+            SetText(text + (cacheLine != null ? "\n" + cacheLine : ""));
+            Beep(1f + best.score * 1.2f, 1 + Mathf.RoundToInt(best.score * 3f));
+            return true;
         }
 
         /// <summary>Random valuable caches: a pulse reveals the nearest uncollected cache within the scan radius (marked
@@ -568,21 +752,125 @@ namespace DMI.Xenoarch.Exploration
             _text = new Label(); _text.AddToClassList("xa-scan__text"); _panel.Add(_text);
             var hint = new Label("LMB/RT: pulse   scan from different spots to triangulate   tap 1/D-pad up: put away   hold 1: refined scan"); hint.AddToClassList("xa-hint"); _panel.Add(hint);
             XenoarchUI.Show(_panel, false);
+            _guideLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _guideLayer.AddToClassList("xa-fill");
+            fill.Add(_guideLayer);
+            XenoarchUI.Show(_guideLayer, false);
+        }
+
+        void ShowLidarGuide()
+        {
+            _guidePoints.Clear();
+            _guideUntil = 0f;
+            var provider = LidarPois.GuideProvider;
+            if (provider == null || LidarPois.GuideKeys.Count == 0 ||
+                LidarSubsurfaceRegistry.For(transform.position) != provider) return;
+
+            // Read the same scanned area again so recovered objects drop out of the guide.
+            _guideAnomalies.Clear();
+            provider.EnumerateAnomalies(LidarPois.GuideBounds, _guideAnomalies);
+            foreach (var anomaly in _guideAnomalies)
+            {
+                if (!LidarPois.GuideKeys.Contains(anomaly.seed)) continue;
+                var up = provider.Up(anomaly.position).normalized;
+                if (up.sqrMagnitude < 0.5f) continue;
+                var above = anomaly.position + up * (LidarPois.GuideBounds.extents.x + 2f);
+                int count = Physics.RaycastNonAlloc(above, -up, _guideHits, LidarPois.GuideBounds.extents.x + 3f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float nearest = float.PositiveInfinity;
+                Vector3 ground = default;
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = _guideHits[i];
+                    if (hit.distance >= nearest || hit.transform.IsChildOf(transform)) continue;
+                    nearest = hit.distance;
+                    ground = hit.point;
+                }
+                if (!float.IsInfinity(nearest)) _guidePoints.Add((anomaly.seed, ground, up));
+            }
+
+            _guideShownScan = LidarPois.GuideScan;
+            if (_guidePoints.Count > 0) _guideUntil = Time.time + GuideSeconds;
+        }
+
+        void TickLidarGuide()
+        {
+            if (_guideLayer?.panel == null) return;
+            float remaining = _guideUntil - Time.time;
+            bool visible = Equipped && remaining > 0f && !UIState.BlocksGameplay &&
+                _guideShownScan == LidarPois.GuideScan && LidarPois.GuideKeys.Count > 0;
+            XenoarchUI.Show(_guideLayer, visible);
+            if (!visible) return;
+
+            var cam = ScannerViewCamera();
+            if (cam == null) { XenoarchUI.Show(_guideLayer, false); return; }
+            _guideLayer.style.opacity = Mathf.Clamp01(remaining / 1.5f);
+            float hover = 0.05f;
+            int used = 0;
+            foreach (var point in _guidePoints)
+            {
+                if (!LidarPois.GuideKeys.Contains(point.key)) continue;
+                var world = point.ground + point.up * hover;
+                var viewport = cam.WorldToViewportPoint(world);
+                if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) continue;
+
+                if (used == _guideArrows.Count)
+                {
+                    var arrow = new VisualElement { pickingMode = PickingMode.Ignore };
+                    arrow.style.position = Position.Absolute;
+                    arrow.style.width = 16f * GuideArrowScale;
+                    arrow.style.height = 22f * GuideArrowScale;
+                    arrow.generateVisualContent += PaintGuideArrow;
+                    _guideArrows.Add(arrow);
+                    _guideLayer.Add(arrow);
+                }
+
+                var marker = _guideArrows[used++];
+                Vector2 position = _guideLayer.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(_guideLayer.panel, world, cam));
+                marker.style.left = position.x - 8f * GuideArrowScale;
+                marker.style.top = position.y - 20f * GuideArrowScale;
+                XenoarchUI.Show(marker, true);
+            }
+            for (int i = used; i < _guideArrows.Count; i++) XenoarchUI.Show(_guideArrows[i], false);
+        }
+
+        static void PaintGuideArrow(MeshGenerationContext context)
+        {
+            var p = context.painter2D;
+            p.fillColor = new Color(1f, 0.72f, 0.2f);
+            p.strokeColor = new Color(0.15f, 0.08f, 0.02f);
+            p.lineWidth = 0.2f * GuideArrowScale;
+            p.BeginPath();
+            p.MoveTo(new Vector2(7f, 2f) * GuideArrowScale);
+            p.LineTo(new Vector2(9f, 2f) * GuideArrowScale);
+            p.LineTo(new Vector2(9f, 12f) * GuideArrowScale);
+            p.LineTo(new Vector2(13f, 12f) * GuideArrowScale);
+            p.LineTo(new Vector2(8f, 20f) * GuideArrowScale);
+            p.LineTo(new Vector2(3f, 12f) * GuideArrowScale);
+            p.LineTo(new Vector2(7f, 12f) * GuideArrowScale);
+            p.ClosePath();
+            p.Fill();
+            p.Stroke();
         }
 
         Camera _viewCam;
+
+        Camera ScannerViewCamera()
+        {
+            if (_viewCam == null || !_viewCam.isActiveAndEnabled)
+            {
+                var rig = PlayerRigLocator.Find();
+                _viewCam = rig != null && rig.ViewCamera != null ? rig.ViewCamera : Camera.main;
+            }
+            return _viewCam;
+        }
 
         /// <summary>Heading (deg) the player is looking, from the view camera's flattened forward. Uses the camera's up
         /// vector when looking almost straight down (scanning the ground), where Euler yaw is unreliable.</summary>
         float ViewYaw()
         {
             if (!float.IsNaN(_yawOverride)) return _yawOverride;
-            if (_viewCam == null || !_viewCam.isActiveAndEnabled)
-            {
-                var rig = DMI.Xenoarch.Player.PlayerRigLocator.Find();
-                _viewCam = rig != null && rig.ViewCamera != null ? rig.ViewCamera : Camera.main;
-            }
-            var cam = _viewCam;
+            var cam = ScannerViewCamera();
             var t = cam != null ? cam.transform : transform;
             var f = t.forward; f.y = 0f;
             if (f.sqrMagnitude < 0.04f) { f = t.up; f.y = 0f; }

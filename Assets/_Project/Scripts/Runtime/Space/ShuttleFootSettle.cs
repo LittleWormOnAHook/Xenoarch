@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DMI.Xenoarch.Player;
+using DMI.Xenoarch.Planetary;
 using UnityEngine;
 
 namespace DMI.Xenoarch.SpaceFlight
@@ -72,7 +73,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// Smallest pad-to-ground gap along <paramref name="up"/> (positive = hovering).
         /// False if no ground was hit under any pad.
         /// </summary>
-        public static bool TryMeasureMinGap(Transform shuttle, Vector3 up, out float minGap, out int hits, out int feet)
+        public static bool TryMeasureMinGap(Transform shuttle, Vector3 up, out float minGap, out int hits, out int feet, PlanetaryLocalCollider terrain = null)
         {
             minGap = 0f;
             hits = 0;
@@ -87,12 +88,19 @@ namespace DMI.Xenoarch.SpaceFlight
             for (int i = 0; i < Feet.Count; i++)
             {
                 var foot = Feet[i];
-                if (!TryGround(foot + up * ProbeUp, -up, ProbeUp + ProbeDown, shuttle, out var point))
+                Vector3 point;
+                if (terrain != null)
+                {
+                    if (!terrain.RaycastPatches(new Ray(foot + up * ProbeUp, -up), ProbeUp + ProbeDown, out var hit))
+                        continue;
+                    point = hit.point;
+                }
+                else if (!TryGround(foot + up * ProbeUp, -up, ProbeUp + ProbeDown, shuttle, out point))
                     continue;
                 hits++;
                 best = Mathf.Min(best, Vector3.Dot(foot - point, up));
             }
-            if (hits == 0) return false;
+            if (hits == 0 || (terrain != null && hits != feet)) return false;
             minGap = best;
             return true;
         }
@@ -102,10 +110,10 @@ namespace DMI.Xenoarch.SpaceFlight
         /// Drop is clamped to <see cref="MaxDrop"/>, lift to <see cref="MaxLift"/>.
         /// <paramref name="movedAlongUp"/> is the translation along <paramref name="up"/> (negative = dropped).
         /// </summary>
-        public static bool TrySettle(Transform shuttle, Vector3 up, out float movedAlongUp)
+        public static bool TrySettle(Transform shuttle, Vector3 up, out float movedAlongUp, PlanetaryLocalCollider terrain = null)
         {
             movedAlongUp = 0f;
-            if (!TryMeasureMinGap(shuttle, up, out float minGap, out int hits, out int feet))
+            if (!TryMeasureMinGap(shuttle, up, out float minGap, out int hits, out int feet, terrain))
                 return false;
             if (up.sqrMagnitude < 1e-8f) up = Vector3.up;
             up.Normalize();
@@ -115,12 +123,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 Debug.Log($"[Shuttle] Foot settle: {hits}/{feet} pads already flush (min gap {minGap:0.000} m).");
                 return true;
             }
+            float requested = delta;
             delta = Mathf.Clamp(delta, -MaxLift, MaxDrop);
             shuttle.position -= up * delta;
             Physics.SyncTransforms();
             movedAlongUp = -delta;
             Debug.Log($"[Shuttle] Foot settle: {hits}/{feet} pads hit, min gap was {minGap:0.000} m, moved {movedAlongUp:+0.000;-0.000} m along up.");
-            return true;
+            return terrain == null || Mathf.Abs(requested - delta) <= 0.005f;
         }
 
         public static bool IsHullRenderer(Renderer r, bool requireActive = true)

@@ -28,10 +28,15 @@ namespace DMI.Xenoarch.Excavation
         public const float SizeMin = 0.15f, SizeMax = 0.8f, ReachMin = 1.2f, ReachMax = 3f, SpreadMin = 0.25f, SpreadMax = 0.7f;
         public const float EnergyMax = 100f;
 
-        public static SonicHead Head = SonicHead.Sphere;
+        // Head shape per tool slot (1 excavator, 2 brush, 3 burster, 4 excavator Fine focus). Q cycles the active tool's head where the tool allows it.
+        static readonly SonicHead[] _heads = { SonicHead.Sphere, SonicHead.Sphere, SonicHead.Sphere, SonicHead.Cone, SonicHead.Sphere };
+        // Reach per tool slot (SHIFT+WHEEL), clamped to the tool's own range in DigToolProfiles.
+        static readonly float[] _reach = { 3f, 3f, 2.4f, 3f, 2.4f };
+        public static SonicHead Head { get => HeadFor(ActiveKind); set => _heads[DigToolProfiles.Slot(ActiveKind)] = value; }
+        public static SonicHead HeadFor(SonicToolKind k) => k == SonicToolKind.None ? SonicHead.Sphere : _heads[DigToolProfiles.Slot(k)];
         public static SonicPower Power = SonicPower.Med;
         public static SonicFocus Focus = SonicFocus.Wide;
-        public static float Size = 0.45f, Reach = 3f, Spread = 0.45f;
+        public static float Size = 0.45f, Spread = 0.45f;
         /// <summary>The sonic tool most recently equipped (HUD Mk read-out).</summary>
         public static SonicToolKind ActiveKind = SonicToolKind.Excavator;
         public static string MkText => Roman(Mk(ActiveKind));
@@ -47,9 +52,9 @@ namespace DMI.Xenoarch.Excavation
         static float Eff(SonicToolKind k) => 1f - 0.1f * (Mk(k) - 1);                    // energy and heat saved per Mk
         public static float SizeMaxNow => SizeMax + 0.15f * (Mk(SonicToolKind.Excavator) - 1);
         public static float SpreadMaxNow => SpreadMax + 0.1f * (Mk(SonicToolKind.Brush) - 1);
-        public static float ReachMaxNow(SonicToolKind k) => ReachMax + 0.4f * (Mk(k) - 1);
+        public static float ReachMaxNow(SonicToolKind k) => DigToolProfiles.For(k).reachMax + 0.4f * (Mk(k) - 1);
         /// <summary>The reach actually used: the dial, capped by the tool's Mk.</summary>
-        public static float ReachFor(SonicToolKind k) => Mathf.Min(Reach, ReachMaxNow(k));
+        public static float ReachFor(SonicToolKind k) => k == SonicToolKind.None ? ReachMin : Mathf.Clamp(_reach[DigToolProfiles.Slot(k)], ReachMin, ReachMaxNow(k));
 
         // Suit energy (shared by all sonic tools) and per-tool heat (0..100).
         public static float Energy = EnergyMax;
@@ -61,8 +66,9 @@ namespace DMI.Xenoarch.Excavation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            Head = SonicHead.Sphere; Power = SonicPower.Med; Focus = SonicFocus.Wide;
-            Size = 0.45f; Reach = 3f; Spread = 0.45f; Energy = EnergyMax; _lastSpendAt = -10f; _lastDrainAt = -10f;
+            for (int i = 1; i < DigToolProfiles.Slots; i++) { _heads[i] = DigToolProfiles.ForSlot(i).defaultHead; _reach[i] = DigToolProfiles.ForSlot(i).reachDefault; }
+            Power = SonicPower.Med; Focus = SonicFocus.Wide;
+            Size = 0.45f; Spread = 0.45f; Energy = EnergyMax; _lastSpendAt = -10f; _lastDrainAt = -10f;
             for (int i = 0; i < 4; i++) { _heat[i] = 0f; _locked[i] = false; }
         }
 
@@ -84,12 +90,12 @@ namespace DMI.Xenoarch.Excavation
         public static float Energy01 => Mathf.Clamp01(Energy / EnergyMax);
 
         // ---- dials ----
-        public static void CycleHead() => Head = (SonicHead)(((int)Head + 1) % 4);
+        public static void CycleHead() { if (DigToolProfiles.CanSwapHead(ActiveKind)) Head = (SonicHead)(((int)Head + 1) % 4); }
         public static void CyclePower() => Power = (SonicPower)(((int)Power + 1) % 3);
         public static void CycleFocus() => Focus = (SonicFocus)(((int)Focus + 1) % 4);
         public static void SetFocus(SonicFocus f) => Focus = f;
         public static void AdjustSize(int dir) => Size = Mathf.Clamp(Mathf.Round((Size + dir * 0.05f) * 100f) / 100f, SizeMin, SizeMaxNow);
-        public static void AdjustReach(int dir) => Reach = Mathf.Clamp(Mathf.Round((Reach + dir * 0.2f) * 10f) / 10f, ReachMin, ReachMaxNow(ActiveKind));
+        public static void AdjustReach(int dir) { int s = DigToolProfiles.Slot(ActiveKind); _reach[s] = Mathf.Clamp(Mathf.Round((_reach[s] + dir * 0.2f) * 10f) / 10f, ReachMin, ReachMaxNow(ActiveKind)); }
         public static void AdjustSpread(int dir) => Spread = Mathf.Clamp(Mathf.Round((Spread + dir * 0.05f) * 100f) / 100f, SpreadMin, SpreadMaxNow);
 
         static float PowerFactor => Power == SonicPower.Low ? 0.65f : Power == SonicPower.High ? 1.5f : 1f;
@@ -114,12 +120,13 @@ namespace DMI.Xenoarch.Excavation
                 t.removal *= pw;
                 t.damage *= pw;
                 t.maxHardness = (Power == SonicPower.High ? t.maxHardness + 1f : Power == SonicPower.Low ? t.maxHardness - 0.5f : t.maxHardness) + 0.5f * (Mk(kind) - 1);
-                t.brush = ExcavationBrush.Cone;
+                t.brush = BrushFor(HeadFor(kind));        // Cone by default; Q swaps it
                 return t;
             }
             if (kind == SonicToolKind.Brush)
             {
                 t.radius = Mathf.Min(Spread, SpreadMaxNow);
+                t.brush = BrushFor(HeadFor(kind));
                 t.removal *= 0.7f + 0.3f * pw;
                 return t;
             }
@@ -131,7 +138,7 @@ namespace DMI.Xenoarch.Excavation
                 t.removal = p.removal * pw;
                 t.maxHardness = pw > 1f ? 3f : p.maxHardness;
                 t.damage = 0f; t.crude = false; t.rate = p.rate; t.cells = 1; t.minBite = p.minBite;
-                t.brush = ExcavationBrush.Sphere;
+                t.brush = BrushFor(HeadFor(kind));
                 return t;
             }
             float f = Focus == SonicFocus.Wide ? 1f : Focus == SonicFocus.Mid ? 0.5f : 0.22f;       // chunk size / risk
@@ -140,7 +147,7 @@ namespace DMI.Xenoarch.Excavation
             t.removal = t.removal * pw * f;
             t.damage = t.damage * pw * f;
             t.maxHardness = Power == SonicPower.High ? t.maxHardness + 1f : Power == SonicPower.Low ? t.maxHardness - 0.5f : t.maxHardness;
-            t.brush = BrushFor(Head);
+            t.brush = BrushFor(HeadFor(kind));
             return t;
         }
 

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Body_tonys_moon
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.CelestialBodyDefinition
   id: body.sol.tonys_moon
-  displayName: Tony's Moon
+  displayName: Ceti Beta Moon
   kind: 3
   parentId: 
   orbitAU: 3.05

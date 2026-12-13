@@ -378,6 +378,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Start like the main menu's New Test All: the game's own TestAllLoadout (everything unlocked, all tools on the hotbar). Only in a throw-away session (XenoarchRuntime.SuppressSaves, set by the TEST: MOON DIG button), so a real save is never touched.")]
         public bool grantAllTools = true;
         bool _granted;
+        [Tooltip("The debug readout overlay (OnGUI). Off in the main game (CetiBetaVoxelDigHost).")] public bool showReadout = true;
 
         [Header("Tool effects (10 Dec 2026)")]
         [Tooltip("The main game's sonic tool effects on the moon: beam / line fans, dust and chunks, sounds (VoxelPatchToolFx).")] public bool toolEffects = true;
@@ -403,6 +404,30 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Debug.Log("[VoxelPatch DigField] test scene mode: New Test All loadout applied (all tools, slots and stock), " + VoxelPatchTestLoadout.Apply(s));
         }
 
+        bool _allowDigging = true;
+        internal bool AllowDigging
+        {
+            get => _allowDigging;
+            set
+            {
+                if (_allowDigging && !value && _fxBound) _fx.HideAll();
+                _allowDigging = value;
+            }
+        }
+
+        internal bool HasEditedGroundNear(Vector3 point, float margin)
+        {
+            var pit = AllowDigging ? SiteContaining(point, margin) : null;
+            return pit != null && pit.state == SiteState.Live && pit.patch.AlteredColumnsVersion > 0;
+        }
+
+        internal void SuspendForExteriorView()
+        {
+            AllowDigging = false;
+            CancelQueue("returned to the helm");
+            Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
+        }
+
         void Update()
         {
             if (grantAllTools && !_granted) GrantTestLoadout();
@@ -410,6 +435,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (!_init) Init();
             PushRimGlobals();   // two vectors per frame: lets the rim sliders and the gap tint toggle apply live in the inspector
             TickPitWarm();
+            if (!AllowDigging) return;
             TickPending();
             UpdateBackdrops();
             if (_rig == null) _rig = site.Rig ?? PlayerRigLocator.Find();
@@ -469,6 +495,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         void LateUpdate()
         {
+            if (!AllowDigging) return;
             // Keep the sites on the moon if it is ever re-posed (static in this scene), then push the mask frames for this frame's render.
             if (!_init) return;
             var lt = site.Landscape != null ? site.Landscape.transform : null;
@@ -1319,17 +1346,30 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         // Passes of the material's own variant (Editor). Passes that never compile in this pipeline (built-in-only passes of the copied shader)
         // are skipped once the compiler has been idle for 2 s with them still pending, as the game's loading screen does.
-        bool[] _passSkip; float _compilerIdleSince = -1f; public int PitPassesSkipped { get; private set; }
+        bool[] _passSkip;
+        int _nextPitPass;
+        float _compilerIdleSince = -1f;
+        public int PitPassesSkipped { get; private set; }
         bool PassesCompiled(Material m, bool busy, float now)
         {
 #if UNITY_EDITOR
-            if (_passSkip == null || _passSkip.Length != m.passCount) _passSkip = new bool[m.passCount];
+            if (_passSkip == null || _passSkip.Length != m.passCount)
+            {
+                _passSkip = new bool[m.passCount];
+                _nextPitPass = 0;
+            }
+            while (_nextPitPass < m.passCount)
+            {
+                int pass = _nextPitPass++;
+                if (UnityEditor.ShaderUtil.IsPassCompiled(m, pass)) continue;
+                UnityEditor.ShaderUtil.CompilePass(m, pass, false);
+                return false;
+            }
             bool all = true;
             for (int i = 0; i < m.passCount; i++)
             {
                 if (_passSkip[i] || UnityEditor.ShaderUtil.IsPassCompiled(m, i)) continue;
                 all = false;
-                UnityEditor.ShaderUtil.CompilePass(m, i, false);
             }
             if (all || busy) { _compilerIdleSince = -1f; return all; }
             if (_compilerIdleSince < 0f) _compilerIdleSince = now;
@@ -1454,6 +1494,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
             var s2 = new DigSite { id = _nextId++, slot = free, state = SiteState.Preparing, gen = gen, autoCommit = autoCommit };
             s2.frame = new GameObject($"VoxelPatch Dig Site #{s2.id} (runtime)") { hideFlags = HideFlags.DontSave };
+            s2.frame.AddComponent<PlanetaryExcavationTransient>();
             s2.frame.transform.SetParent(transform, false);
             s2.frame.transform.SetPositionAndRotation(basePoint, rot);
 
@@ -2137,7 +2178,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         void OnGUI()
         {
-            if (site == null) return;
+            if (!showReadout || site == null) return;
             if (_style == null)
             {
                 _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false, wordWrap = false };
@@ -2194,16 +2235,20 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         static string Mb(long b) => (b / (1024.0 * 1024.0)).ToString("0.0");
 
+        void OnDisable() { if (_fxBound) _fx.HideAll(); }   // switched off (back aboard): stop the beam and its loop
+
         void OnDestroy()
         {
             foreach (var s in _sites) Dispose(s);
             _sites.Clear();
+            _lodHold?.Apply(new List<Transform>());   // give the moon's SGT observers back to the game (pit observers are gone)
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
             Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
             VoxelPatchSeamMatch.Clear();
             VoxelPatchStrataTextures.Release();
             RemoveGroundProbe();
             if (_atlas != null) Destroy(_atlas);
+            if (_warmQuad != null) Destroy(_warmQuad);
             if (_previewMat != null) Destroy(_previewMat);
             if (_ringMat != null) Destroy(_ringMat);
             if (_bg != null) Destroy(_bg);

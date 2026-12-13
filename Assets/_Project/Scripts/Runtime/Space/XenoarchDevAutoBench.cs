@@ -148,7 +148,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 while (SceneLoader.Busy) yield return null;
                 yield return Wait(0.5f);
                 if (SceneLoader.Busy) continue;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 started = rt.DevStartAboard(TonysMoonIds.BodyId, out info);
+#else
+                info = "release player: dev start is not available";   // XenoarchRuntime.DevStartAboard exists only in editor / development builds
+#endif
             }
             Say("start aboard: " + started + " " + info);
             if (started) SetPhase("boarding");

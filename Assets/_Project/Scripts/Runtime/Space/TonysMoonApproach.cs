@@ -16,11 +16,20 @@ namespace DMI.Xenoarch.SpaceFlight
         public static TonysMoonApproach Instance { get; private set; }
         public static bool IsClose { get; private set; }
         public static string CloseUpSource { get; private set; }
+        public static string ActiveBodyId
+        {
+            get
+            {
+                var b = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
+                return b != null && b.Bodies.ContainsKey(ProtoB2130.BodyId) ? ProtoB2130.BodyId : TonysMoonIds.BodyId;
+            }
+        }
 
         public static float CloseUpRadiusMeters
         {
             get
             {
+                if (ActiveBodyId == ProtoB2130.BodyId) return Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
                 var s = SpaceFlightSettings.Active;
                 float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 60f;
                 return Mathf.Max(1000f, km * 1000f);
@@ -32,7 +41,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 240f;
+                float km = s != null && s.approachScale != null ? s.approachScale.approachShellAltitudeKm : 10f;
                 return Mathf.Max(1000f, km * 1000f);
             }
         }
@@ -46,7 +55,7 @@ namespace DMI.Xenoarch.SpaceFlight
             get
             {
                 var s = SpaceFlightSettings.Active;
-                float km = s != null && s.approachScale != null ? s.approachScale.approachExitAltitudeKm : 260f;
+                float km = s != null && s.approachScale != null ? s.approachScale.approachExitAltitudeKm : 20f;
                 float alt = Mathf.Max(0f, km * 1000f);
                 return Mathf.Max(alt, ApproachShellAltitudeMeters + 10000f);
             }
@@ -76,7 +85,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return float.PositiveInfinity;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return float.PositiveInfinity;
+            if (!d.Builder.TryGetBodyPosition(ActiveBodyId, out var centre, out _)) return float.PositiveInfinity;
             var radial = d.Origin.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return float.PositiveInfinity;
             float surface = TonysMoonLanding.SampledSurfaceRadius(radial.Normalized.ToVector3());
@@ -86,7 +95,7 @@ namespace DMI.Xenoarch.SpaceFlight
         static DMI.Xenoarch.Galaxy.CelestialBodyDefinition BodyDef()
         {
             var x = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Exploration;
-            return x != null && x.Galaxy != null ? x.Galaxy.FindBody(TonysMoonIds.BodyId) : null;
+            return x != null && x.Galaxy != null ? x.Galaxy.FindBody(ActiveBodyId) : null;
         }
 
         static float EntryDuration
@@ -121,8 +130,8 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Radius used for drop, park, and landing math. Tony's Moon always uses the close-up radius so arrival is sized for the large sphere.</summary>
         public static float NavigationRadius(string bodyId, float farRadius)
         {
-            if (!TonysMoonIds.IsBody(bodyId)) return farRadius;
-            return CloseUpRadiusMeters;
+            if (bodyId == ProtoB2130.BodyId) return Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+            return TonysMoonIds.IsBody(bodyId) ? CloseUpRadiusMeters : farRadius;
         }
 
         public static float NavigationRadius(SpaceAnchor a)
@@ -192,7 +201,7 @@ namespace DMI.Xenoarch.SpaceFlight
         // t770/t771: lets FTL / sublight arrivals wait for (and pre-stream) the Planet Forge close-up.
         static readonly SpaceArrivalGate.CloseUpProvider s_arrival = new SpaceArrivalGate.CloseUpProvider
         {
-            handles = id => TonysMoonIds.IsBody(id),
+            handles = id => TonysMoonIds.IsBody(id) || id == ProtoB2130.BodyId,
             expected = id => IsClose || (Instance != null && Instance.InsideShell()),
             loaded = id => !IsClose ? 0
                 : TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null ? TonysMoonPlanetForgeHook.CloseUpBuiltChunks()
@@ -224,7 +233,7 @@ namespace DMI.Xenoarch.SpaceFlight
             d = SpaceFlightDirector.Instance;
             dist = double.MaxValue;
             if (d == null || d.Builder == null || d.Origin == null) return false;
-            if (!d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null) return false;
+            if (!d.Builder.Bodies.TryGetValue(ActiveBodyId, out var a) || a == null) return false;
             _anchor = a;
             dist = SpaceVector3d.Distance(d.Origin.Focus, a.position);
             return true;
@@ -232,14 +241,16 @@ namespace DMI.Xenoarch.SpaceFlight
 
         bool InsideShell() => TryDistance(out _, out var dist) && dist <= ApproachShellMeters;
 
-        /// <summary>Start streaming the close-up a little before the swap shell (sublight ETA / FTL arrival) and keep it
-        /// for <paramref name="seconds"/> even above the exit altitude. Refused beyond 1.25x the swap shell or the space
-        /// camera's far clip, where the true-scale close-up would be clipped and the far impostor must stay.</summary>
+        /// <summary>Prepare assets ahead of arrival and stream the visible close-up once inside the approach shell.</summary>
         public bool Prewarm(float seconds)
         {
             if (!TryDistance(out var d, out var dist)) return false;
             float far = d.CameraRig != null && d.CameraRig.SpaceCamera != null ? d.CameraRig.SpaceCamera.farClipPlane : float.MaxValue;
-            if (dist > ApproachShellMeters * 1.25 || dist > far) return false;
+            if (dist > ApproachShellMeters || dist > far)
+            {
+                if (!IsClose) StepAssetPrewarm();
+                return false;
+            }
             _prewarmUntil = Mathf.Max(_prewarmUntil, Time.unscaledTime + seconds);
             EnsureClose(playFx: false);
             return IsClose;
@@ -255,7 +266,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Builder == null || d.Origin == null) return;
-            if (!d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a) || a == null)
+            if (!d.Builder.Bodies.TryGetValue(ActiveBodyId, out var a) || a == null)
             {
                 if (IsClose) RestoreFar(playFx: false);
                 return;
@@ -278,18 +289,20 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Builder == null) return;
-            if (_anchor == null && d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var a)) _anchor = a;
+            if (_anchor == null && d.Builder.Bodies.TryGetValue(ActiveBodyId, out var a)) _anchor = a;
             if (_anchor == null) return;
 
             IsClose = true;
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase("approach");
+            DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker("Ceti close-up creation started");
+            double closeStart = Time.realtimeSinceStartupAsDouble;
             if (_farRadius < 0f) _farRadius = _anchor.radius;
             _anchor.radius = CloseUpRadiusMeters;
             HideFar(true);
 
             var parent = d.Builder.transform;
             _closeRoot = TryCreatePlanetForge(parent, CloseUpRadiusMeters);
-            if (_closeRoot == null) _closeRoot = CreateFallbackMesh(parent, CloseUpRadiusMeters);
+            if (_closeRoot == null && ActiveBodyId != ProtoB2130.BodyId) _closeRoot = CreateFallbackMesh(parent, CloseUpRadiusMeters);
             if (_closeRoot == null)
             {
                 Debug.LogWarning("[Xenoarch] Tony's Moon: close-up sphere could not be created. Keeping the far impostor.");
@@ -303,6 +316,8 @@ namespace DMI.Xenoarch.SpaceFlight
             _follower = _closeRoot.GetComponent<CloseUpFollower>();
             if (_follower == null) _follower = _closeRoot.AddComponent<CloseUpFollower>();
             _follower.body = _anchor;
+            double closeMs = (Time.realtimeSinceStartupAsDouble - closeStart) * 1000.0;
+            DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker($"Ceti close-up created ({closeMs:0.0} ms CPU)");
 
             // Close-up swap is not atmosphere entry. Never play the entry veil here — that used to fire
             // at the same moment as (or right after) a Sublight/FTL drop-out. Airless moons stay clear.
@@ -310,11 +325,13 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 _swapFx = true;
             }
-            Debug.Log($"[Xenoarch] Tony's Moon: swapped to close-up ({CloseUpSource}, radius {CloseUpRadiusMeters:0} m).");
+            double altitude = SpaceVector3d.Distance(d.Origin.Focus, _anchor.position) - CloseUpRadiusMeters;
+            Debug.Log($"[Xenoarch] Tony's Moon: swapped to close-up ({CloseUpSource}) at {altitude / 1000.0:0.00} km above base radius.");
         }
 
         void RestoreFar(bool playFx)
         {
+            DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker("Ceti close-up release");
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase(null);
             if (_closeRoot != null)
             {

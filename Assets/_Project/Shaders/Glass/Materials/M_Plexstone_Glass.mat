@@ -66,7 +66,7 @@ Material:
     - _CrackShimmer: 1.5
     - _CrackStrength: 1
     - _Cull: 0
-    - _Dirt: 0.12
+    - _Dirt: 0.059
     - _DirtEdgeBias: 0.4
     - _DirtEdgeMode: 0
     - _DirtEdgeSoft: 0.3
@@ -76,8 +76,8 @@ Material:
     - _DirtScale: 5
     - _DirtStreakLength: 5
     - _DirtStreaks: 0.5
-    - _DropTexBlend: 0
-    - _DropTexNormal: 1
+    - _DropTexBlend: 0.556
+    - _DropTexNormal: 2
     - _Dust: 0.15
     - _DustEdgeMode: 0
     - _DustEdgeSoft: 0.3
@@ -92,14 +92,14 @@ Material:
     - _FresnelMin: 0
     - _FresnelOpacity: 0.1
     - _FresnelPower: 5
-    - _FrostBlur: 3
+    - _FrostBlur: 6.02
     - _FrostEdgeMode: 0
-    - _FrostEdgeReach: 0.6
-    - _FrostEdgeSoft: 0.3
-    - _FrostEdgeWidth: 0.4
-    - _FrostOpacity: 0.7
-    - _FrostScale: 16
-    - _FrostSparkle: 1.5
+    - _FrostEdgeReach: 0.349
+    - _FrostEdgeSoft: 0.826
+    - _FrostEdgeWidth: 0.414
+    - _FrostOpacity: 0.127
+    - _FrostScale: 27.7
+    - _FrostSparkle: 2.67
     - _FxEnabled: 1
     - _Heat: 0.18
     - _HeatDistort: 0.35
@@ -113,19 +113,19 @@ Material:
     - _HudScan: 0.4
     - _InsideReflection: 1
     - _LightClamp: 3
-    - _MicroDropBlend: 0
-    - _MicroDropScale: 1.6
-    - _MicroDropStrength: 0.6
-    - _Moisture: 0.19
-    - _MoistureAnim: 0.25
-    - _MoistureBlur: 2.5
-    - _MoistureDrip: 0.35
-    - _MoistureDripSpeed: 0.15
-    - _MoistureDropOpacity: 0.6
-    - _MoistureDropScale: 14
-    - _MoistureDropSize: 0.6
-    - _MoistureDropVariation: 0.5
-    - _MoistureEdgeWidth: 0.3
+    - _MicroDropBlend: 0.094
+    - _MicroDropScale: 8.5
+    - _MicroDropStrength: 0.71
+    - _Moisture: 0.24
+    - _MoistureAnim: 0.229
+    - _MoistureBlur: 3.75
+    - _MoistureDrip: 0.606
+    - _MoistureDripSpeed: 0.52
+    - _MoistureDropOpacity: 0.756
+    - _MoistureDropScale: 37.2
+    - _MoistureDropSize: 0.507
+    - _MoistureDropVariation: 0.344
+    - _MoistureEdgeWidth: 0.173
     - _MoistureFog: 0.55
     - _MoistureOpacity: 0.6
     - _Opacity: 0.005
@@ -154,7 +154,7 @@ Material:
     - _Scratches: 0.22
     - _Smoothness: 0.97
     - _Specular: 0.24
-    - _StreakTexTiling: 2
+    - _StreakTexTiling: 2.27
     - _Thickness: 0.012
     - _TintBody: 0.5
     - _TintStrength: 2
@@ -176,15 +176,15 @@ Material:
     - _DirtColor: {r: 0.2, g: 0.17, b: 0.12, a: 1}
     - _DirtStreakColor: {r: 0.2, g: 0.17, b: 0.12, a: 1}
     - _DustColor: {r: 0.92, g: 0.9, b: 0.85, a: 1}
-    - _FrostColor: {r: 0.86, g: 0.94, b: 1, a: 1}
+    - _FrostColor: {r: 0.3754716, g: 0.7397797, b: 1, a: 1}
     - _GravityDirWS: {r: 0, g: -1, b: 0, a: 0}
     - _HeatColor: {r: 1, g: 0.45, b: 0.15, a: 1}
     - _HudColor: {r: 0.2, g: 0.9, b: 1, a: 1}
     - _HudRect: {r: 0.2, g: 0.15, b: 0.6, a: 0.45}
     - _InsideTint: {r: 1, g: 1, b: 1, a: 1}
     - _MoistureColor: {r: 0.86, g: 0.93, b: 1, a: 1}
-    - _MoistureDropColor: {r: 0.93, g: 0.965, b: 1, a: 1}
-    - _MoistureTrailColor: {r: 0.93, g: 0.965, b: 1, a: 1}
+    - _MoistureDropColor: {r: 0, g: 0.48490575, b: 0.96981126, a: 1}
+    - _MoistureTrailColor: {r: 1, g: 0.9999878, b: 0, a: 1}
     - _OutsideTint: {r: 1, g: 1, b: 1, a: 1}
     - _RainColor: {r: 0.85, g: 0.93, b: 1, a: 1}
     - _RainTrailColor: {r: 0.85, g: 0.93, b: 1, a: 1}

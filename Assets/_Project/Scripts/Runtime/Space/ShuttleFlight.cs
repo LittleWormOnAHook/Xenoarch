@@ -114,9 +114,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             get
             {
-                var d = D; var p = d != null ? d.Pilot : null;
-                if (ParkedOnSurface && !TonysMoonVisit.IsActive && !Busy && (p == null || !p.Controlling)) return "E: Exit shuttle";
-                return "Shuttle";
+                if (ParkedOnSurface && !TonysMoonVisit.IsActive && !Busy) return "E: Exit shuttle";
+                return null;
             }
         }
         public static string MothershipName
@@ -739,16 +738,16 @@ namespace DMI.Xenoarch.SpaceFlight
             if (touched && _useShuttleModel && !_refuelBorrowed && !_exiting && !TonysMoonLandedFrame.IsAttached) CaptureParkedPose();
             if (touched && _useShuttleModel) TickSurfaceWatch();
             if (!touched || !_useShuttleModel || _boarding || _exiting || _restoring || _refuelBorrowed || TonysMoonVisit.IsActive || TonysMoonLanding.IsDescending) return;
-            // Landed, seated, off the controls: E or Space leaves the seat (E is roll while flying, so never while controlling).
+            // At touchdown E exits from either camera view; Space remains takeoff while controlling.
             var p = d.Pilot; var seat = CockpitSeat.Occupied;
-            if (p == null || p.Controlling || seat == null || seat.Transitioning) return;
-            if (UIState.BlocksGameplay || UIState.FlightInputCaptured || UIState.ConsoleCursor) return;
+            if (p == null || seat == null || seat.Transitioning) return;
+            if (UIState.BlocksGameplay || UIState.ConsoleCursor) return;
             var player = PlayerRigLocator.Find() as FirstPersonController;
-            if (player == null || !player.Seated || !player.InputEnabled) return;
+            if (player == null || !player.Seated) return;
             if (_exitInputOwner != player) { _exitInputOwner = player; _exitInput = player.GetComponentInChildren<IInteractionInput>(); }
             var kb = Keyboard.current;
-            bool space = kb != null && kb.spaceKey.wasPressedThisFrame;
-            bool e = _exitInput != null && _exitInput.InteractPressed;
+            bool space = !p.Controlling && kb != null && kb.spaceKey.wasPressedThisFrame;
+            bool e = (kb != null && kb.eKey.wasPressedThisFrame) || (_exitInput != null && _exitInput.InteractPressed);
             if (space || e) ExitShuttle();
         }
 
@@ -970,7 +969,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _surfaceStandIn = go;
             var up = TonysMoonLandedFrame.UpWorld;
             if (up.sqrMagnitude < 0.01f) up = Vector3.up;
-            ShuttleFootSettle.TrySettle(go.transform, up, out _);
+            TonysMoonLandedFrame.TrySettleSurfaceShuttle(go.transform, up);
             if (TryStandInBounds(out var b))
             {
                 _surfaceBlocker = new GameObject("Landed Shuttle Blocker");

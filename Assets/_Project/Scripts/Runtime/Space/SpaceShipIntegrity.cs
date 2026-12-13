@@ -25,6 +25,11 @@ namespace DMI.Xenoarch.SpaceFlight
             WreckInProgress = false;
             ImpactJolt = 0f;
             _impactGraceUntil = 0f;
+            if (Instance != null)
+            {
+                Instance._wreckStarted = false;
+                Instance._nextImpact = -999f;
+            }
         }
 
         /// <summary>Skip terrain-impact damage until this unscaled time (used after a Sublight drop-out clamp).</summary>

@@ -41,10 +41,24 @@ namespace DMI.Xenoarch.Artifacts
         public static ResearchOp? Prerequisite(ResearchOp op) => op switch
         {
             ResearchOp.Cleaning => null,
-            ResearchOp.Identification => ResearchOp.Cleaning,
-            ResearchOp.Restoration => ResearchOp.Cleaning,
+            ResearchOp.MaterialAnalysis => ResearchOp.Cleaning,
+            ResearchOp.AgeEstimation => ResearchOp.MaterialAnalysis,
+            ResearchOp.Identification => ResearchOp.AgeEstimation,
+            ResearchOp.Restoration or ResearchOp.TechnologyAnalysis => ResearchOp.CivilizationIdentification,
             ResearchOp.Translation => ResearchOp.CivilizationIdentification,
             _ => ResearchOp.Identification,
+        };
+
+        public static int Order(ResearchOp op) => op switch
+        {
+            ResearchOp.Cleaning => 0,
+            ResearchOp.MaterialAnalysis => 1,
+            ResearchOp.AgeEstimation => 2,
+            ResearchOp.Identification => 3,
+            ResearchOp.CivilizationIdentification => 4,
+            ResearchOp.Restoration => 5,
+            ResearchOp.Translation => 6,
+            _ => 7,
         };
 
         public static bool Repeatable(ResearchOp op) => op == ResearchOp.Translation;

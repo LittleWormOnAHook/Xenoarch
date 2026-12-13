@@ -56,6 +56,8 @@ namespace DMI.Xenoarch.Player
         float _airTime, _centerCorr, _baseX, _baseZ, _back, _zCorr, _neckIdleBack;
         int _stiffLayer = -1;
         bool _neckBackValid;
+        Mesh _visibleBody;
+        SkinnedMeshRenderer _fullBodyShadow;
         public float SprintExtraBack => sprintExtraBack;
         public float StiffWeightRun => stiffWeightRun;
 
@@ -80,12 +82,19 @@ namespace DMI.Xenoarch.Player
         {
             firstPersonView = fp;
             if (headRenderer != null) headRenderer.shadowCastingMode = fp ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            if (_visibleBody != null && _fullBodyShadow != null)
+            {
+                bodyRenderer.sharedMesh = fp ? _visibleBody : _fullBodyShadow.sharedMesh;
+                _fullBodyShadow.enabled = fp;
+            }
         }
 
         void Awake()
         {
             if (controller == null) controller = GetComponentInParent<FirstPersonController>();
             if (animator == null) animator = GetComponentInChildren<Animator>();
+            // Visual body only: keep the character controller, tools and world at their original metre scale.
+            if (animator != null) animator.transform.localScale *= 1.03f;
             if (animator != null) animator.applyRootMotion = false;
             if (animator != null && animator.isHuman)
             {
@@ -101,8 +110,63 @@ namespace DMI.Xenoarch.Player
                 _neckIdleBack = r.InverseTransformPoint(controller.ViewCamera.transform.position).z - r.InverseTransformPoint(neck.position).z;
                 _neckBackValid = _neckIdleBack > 0f;
             }
+            PrepareArmHiddenBody();
             SetFirstPersonView(firstPersonView);
         }
+
+        void PrepareArmHiddenBody()
+        {
+            if (bodyRenderer == null || bodyRenderer.sharedMesh == null || !bodyRenderer.sharedMesh.isReadable || animator == null || !animator.isHuman) return;
+            var left = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var right = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            if (left == null || right == null) return;
+            var bones = bodyRenderer.bones;
+            var arms = new bool[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+                arms[i] = bones[i] != null && (bones[i] == left || bones[i].IsChildOf(left) || bones[i] == right || bones[i].IsChildOf(right));
+            var source = bodyRenderer.sharedMesh;
+            var counts = source.GetBonesPerVertex();
+            var weights = source.GetAllBoneWeights();
+            if (!counts.IsCreated || counts.Length != source.vertexCount) return;
+            var armVertex = new bool[source.vertexCount];
+            int wi = 0;
+            for (int v = 0; v < counts.Length; v++)
+            {
+                float weight = 0f;
+                for (int k = 0; k < counts[v]; k++, wi++)
+                {
+                    var influence = weights[wi];
+                    if (influence.boneIndex >= 0 && influence.boneIndex < arms.Length && arms[influence.boneIndex]) weight += influence.weight;
+                }
+                armVertex[v] = weight >= 0.1f;
+            }
+            _visibleBody = Instantiate(source);
+            _visibleBody.name = source.name + " (first person without arms)";
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                if (source.GetTopology(sub) != MeshTopology.Triangles) continue;
+                var triangles = source.GetTriangles(sub);
+                var kept = new System.Collections.Generic.List<int>(triangles.Length);
+                for (int i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    if (armVertex[triangles[i]] || armVertex[triangles[i + 1]] || armVertex[triangles[i + 2]]) continue;
+                    kept.Add(triangles[i]); kept.Add(triangles[i + 1]); kept.Add(triangles[i + 2]);
+                }
+                _visibleBody.SetTriangles(kept, sub, false);
+            }
+            var shadow = new GameObject("Full body shadow (runtime)");
+            shadow.transform.SetParent(bodyRenderer.transform, false);
+            _fullBodyShadow = shadow.AddComponent<SkinnedMeshRenderer>();
+            _fullBodyShadow.sharedMesh = source;
+            _fullBodyShadow.bones = bones;
+            _fullBodyShadow.rootBone = bodyRenderer.rootBone;
+            _fullBodyShadow.sharedMaterials = bodyRenderer.sharedMaterials;
+            _fullBodyShadow.localBounds = bodyRenderer.localBounds;
+            _fullBodyShadow.updateWhenOffscreen = true;
+            _fullBodyShadow.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+        }
+
+        void OnDestroy() { if (_visibleBody != null) Destroy(_visibleBody); }
 
         void OnEnable() { if (controller != null) controller.Jumped += OnJump; }
         void OnDisable() { if (controller != null) controller.Jumped -= OnJump; }

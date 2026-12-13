@@ -253,7 +253,9 @@ namespace DMI.Xenoarch.Player
             if (_reachWeight <= 0.0001f || rightUpperArm == null || _rightHand == null) return;
             // Lean the rig toward the target (a press has some push), then swing the upper arm so shoulder->hand points at it.
             var view = transform.parent != null ? transform.parent : transform;
-            Vector3 lean = view.InverseTransformDirection((_reachTarget - transform.position).normalized) * reachLean;
+            Vector3 lean = view.InverseTransformDirection((_reachTarget - transform.position).normalized) * Mathf.Min(reachLean, 0.08f);
+            // Targets close to or behind the shoulder must never pull the sleeve back into the camera.
+            lean.z = Mathf.Max(0f, lean.z);
             transform.localPosition += lean * _reachWeight;
             Vector3 cur = _rightHand.position - rightUpperArm.position;
             Vector3 want = _reachTarget - rightUpperArm.position;

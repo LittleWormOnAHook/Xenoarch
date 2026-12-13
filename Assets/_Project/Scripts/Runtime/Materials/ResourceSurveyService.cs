@@ -147,7 +147,7 @@ namespace DMI.Xenoarch.Materials
             if (announce && _saves != null && _saves.Applying) announce = false; // no toasts for state restored by a load
             if (lvl == SurveyLevel.None) return false;
             var p = Profile(bodyId);
-            if (p == null || p.entries.Count == 0) return false; // nothing to survey (star, station, gas giant)
+            if (p == null || (p.entries.Count == 0 && bodyId != ProtoB2130.BodyId)) return false; // Proto's resource content is not populated yet.
             var r = Record(bodyId);
             float now = announce && Clock != null ? Clock() : -1f;
             if (r == null) { r = new SurveyRecord { bodyId = bodyId, level = 0, firstAt = now }; State.records.Add(r); }

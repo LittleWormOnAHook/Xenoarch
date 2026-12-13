@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -80,7 +80,11 @@ namespace DMI.Xenoarch.SpaceFlight
             StarLight.shadows = LightShadows.None;
             // Space-layer + SpaceLit rendering layer only, so it can never light cabin meshes.
             StarLight.cullingMask = 1 << _layer;
-            SetLightLayers(StarLight, SpaceLitRenderingLayer);
+            // moonlight2 2026-12-09: also the default rendering layer (1). The Planet Forge / SGT close-up moon is drawn with
+            // Graphics.RenderMeshPrimitives (SgtLandscape.DrawTriangles), whose RenderParams use the default rendering layer;
+            // there is no Renderer to put on SpaceLit, so a SpaceLit-only star left the approach moon unlit. Star Light still
+            // only reaches the space layer (cullingMask above), so the cabin is unaffected.
+            SetLightLayers(StarLight, SpaceLitRenderingLayer | 1);
             if (RenderSettings.sun == StarLight) RenderSettings.sun = null;
 
             // Orbits from the shared layout (same phase + heliocentric radius as the system map).
@@ -141,6 +145,12 @@ namespace DMI.Xenoarch.SpaceFlight
                             ov != null ? ov.atmosphereMaterial : null, ov != null ? ov.atmosphereScale : 1f);
                         if (ov != null) a.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, ov.tiltDeg);
                         if (TonysMoonIds.IsBody(b)) ApplyTonysMoonFarAlbedo(a);
+                        if (b.Id == ProtoB2130.BodyId)
+                        {
+                            ApplyProtoFarAlbedo(a);
+                            ProtoCloudShell.AttachWater(a.transform, a.radius + ProtoB2130.Settings.maxReliefMeters * 0.05f);
+                            ProtoCloudShell.Attach(a.transform, a.radius);
+                        }
                         PlanetRingBuilder.TryAttach(a, b, ov, s, _layer); // rings + debris for ringed planets (RingSystemDefinition)
                         Bodies[b.Id] = a;
                         break;
@@ -197,6 +207,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var dir = (o.Focus - Star.position).Normalized.ToVector3();
                 if (dir.sqrMagnitude > 0.5f) StarLight.transform.rotation = Quaternion.LookRotation(dir);
             }
+            PublishStarDirection();
             SyncCabinSun();
             TickExteriorLighting(s);
         }
@@ -206,6 +217,17 @@ namespace DMI.Xenoarch.SpaceFlight
         /// uses), so sunlight and its shadows move through the windows as the ship turns, in every system. Direction only: colour and
         /// intensity already come from SunDirector's per-system physics. Orbit view (art-directed sun offset) and the moon visits keep
         /// their own sun. Directional light only, so the shadow budget (spots / points) is not involved.</summary>
+        static readonly int XenoStarDirId = Shader.PropertyToID("_XenoStarDir");
+
+        /// <summary>ZEN-194: the planet shader lights from the real star direction (space-world frame), not the URP main light. In 1P the main light is the cabin sun, whose rotation SyncCabinSun expresses in the INTERIOR frame, so planets were lit relative to the ship and the terminator swung / snapped as the ship or camera turned. Orbit-view sun offset and the moon visit keep their own sun (w = 0 falls back to the main light).</summary>
+        void PublishStarDirection()
+        {
+            var d = SpaceFlightDirector.Instance;
+            bool ok = StarLight != null && d != null && d.Builder == this && !DMI.Xenoarch.Galaxy.OrbitViewDirector.HasSunOffset && !TonysMoonVisit.IsActive && !TonysMoonLandedFrame.IsActive;
+            if (ok) { var t = -StarLight.transform.forward; Shader.SetGlobalVector(XenoStarDirId, new Vector4(t.x, t.y, t.z, 1f)); }
+            else Shader.SetGlobalVector(XenoStarDirId, Vector4.zero);
+        }
+
         void SyncCabinSun()
         {
             var sd = DMI.Xenoarch.Galaxy.SunDirector.Instance;
@@ -256,6 +278,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         public static double BodyRadius(CelestialBodyDefinition b, SpaceFlightSettings.ScaleSettings sc)
         {
+            if (b != null && b.Id == ProtoB2130.BodyId) return Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
             if (b != null && TonysMoonIds.IsBody(b))
             {
                 // Far impostor and Planet Forge close-up share this radius so the NMS swap has zero size jump.
@@ -280,6 +303,21 @@ namespace DMI.Xenoarch.SpaceFlight
                 inst.hideFlags = HideFlags.HideAndDontSave;
                 TonysMoonPlanetForgeHook.ApplyMoonAlbedo(inst);
                 mr.sharedMaterial = inst;
+            }
+        }
+
+        static void ApplyProtoFarAlbedo(SpaceAnchor a)
+        {
+            var texture = TonysMoonPlanetForgeHook.LoadProtoAlbedo?.Invoke();
+            if (a == null || texture == null) return;
+            foreach (var renderer in a.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (renderer == null || renderer.sharedMaterial == null || renderer.name.IndexOf("Atmosphere", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                var mat = new Material(renderer.sharedMaterial) { name = "Proto B2130 orbital (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                foreach (var property in new[] { "_BaseMap", "_MainTex", "_Albedo", "_BaseColorMap" }) if (mat.HasProperty(property)) mat.SetTexture(property, texture);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+                renderer.sharedMaterial = mat;
             }
         }
 
@@ -887,6 +925,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void OnDestroy()
         {
+            Shader.SetGlobalVector(XenoStarDirId, Vector4.zero);
             RestoreExteriorMainLight();
             MainShadowRange.Restore();
         }

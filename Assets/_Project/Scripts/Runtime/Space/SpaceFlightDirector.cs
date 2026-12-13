@@ -66,6 +66,7 @@ namespace DMI.Xenoarch.SpaceFlight
             gameObject.AddComponent<SpaceFtlPilotJump>(); // hold F while piloting to jump
             gameObject.AddComponent<SpaceEmergencyFuel>(); // H: emergency fuel freighter
             gameObject.AddComponent<SpaceSolarHeat>();     // star proximity heat, shields, buzzer
+            gameObject.AddComponent<SpaceTerrainWarning>(); // closing too fast on a planetary surface
             gameObject.AddComponent<SpaceStarTracers>();   // 1P helm star streaks
             gameObject.AddComponent<ShuttleFlight>();      // flyable bay shuttle (E in the bay while holding orbit, G docks)
         }
@@ -147,7 +148,8 @@ namespace DMI.Xenoarch.SpaceFlight
             // 1P FTL still hides the space view so the tunnel only shows through the windows. 3P must keep the
             // chase camera and the exterior ship model up for the whole spool / jump / drop-out.
             bool thirdPerson = Pilot != null && Pilot.Controlling && SpaceShipPilot.ThirdPerson;
-            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !(ftlRunning && s.general.hideDuringFtlSequence && !SpaceArrivalGate.FtlPreloadActive && !thirdPerson);
+            bool hideDeparture = ftlRunning && ftl.HideDepartureView && s.general.hideDuringFtlSequence && !SpaceArrivalGate.FtlPreloadActive && !thirdPerson;
+            bool want = x != null && s.general.enabled && aboard && (s.general.spaceViewWhileParked || PreviewSpaceView || flying) && !hideDeparture;
             // t770: from the FTL midpoint the destination system is built (space layer culled, tunnel in front) so its
             // planets / close-ups are loaded by the time the drop-out flash reveals them.
 
@@ -304,7 +306,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Already flying free near this body (or inside Tony's Moon close-up): update the orbit
             // record but do not Park() / ResetTo, which would yank the ship out to the arrival orbit
             // (and make the moon appear to jump tens of AU away).
-            bool alreadyNear = TonysMoonApproach.IsClose && DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(bodyId);
+            bool alreadyNear = TonysMoonApproach.IsClose && bodyId == TonysMoonApproach.ActiveBodyId;
             if (!alreadyNear && _origin != null)
             {
                 var s = Settings;

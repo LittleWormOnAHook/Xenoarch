@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Site_site_sol_tonys_moon_dig
   m_EditorClassIdentifier: DMI.Xenoarch.Runtime::DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition
   id: site.sol.tonys_moon.dig
-  displayName: Tony's Dig
+  displayName: Ceti Beta Dig
   bodyId: body.sol.tonys_moon
   sceneName: TonysMoon_Surface
   position: {x: 0, y: 0, z: 0}
@@ -24,7 +24,7 @@ MonoBehaviour:
   signalStrength: 0.75
   seed: 77001
   artifactTableId: 
-  description: The main dig on Tony's Moon. Its map position is rolled from the per-save
+  description: The main dig on Ceti Beta Moon. Its map position is rolled from the per-save
     world seed.
   cellSize: 0.25
   style: {fileID: 11400000, guid: d108ad1e1fdf7ef46944c53edee0976a, type: 2}

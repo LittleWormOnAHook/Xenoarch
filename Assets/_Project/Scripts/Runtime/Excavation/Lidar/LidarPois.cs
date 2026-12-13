@@ -18,16 +18,71 @@ namespace DMI.Xenoarch.Excavation.Lidar
 
         public const float DedupeMetres = 6f;
         public static readonly List<Poi> All = new List<Poi>(8);
+        // The temporary handheld guide uses individual detections, separate from the approximate compass POIs.
+        internal static readonly HashSet<int> GuideKeys = new HashSet<int>();
+        internal static ILidarSubsurface GuideProvider { get; private set; }
+        internal static Bounds GuideBounds { get; private set; }
+        internal static int GuideScan { get; private set; }
+
         static int _stamp;
         static bool _hooked;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { All.Clear(); _stamp = 0; _hooked = false; }
+        static void ResetStatics()
+        {
+            SceneManager.activeSceneChanged -= OnSceneChanged;
+            ClearScene();
+            _stamp = 0;
+            _hooked = false;
+        }
 
-        static void OnSceneChanged(Scene a, Scene b) => All.Clear();
+        static void OnSceneChanged(Scene a, Scene b) => ClearScene();
+
+        static void ClearScene()
+        {
+            All.Clear();
+            GuideKeys.Clear();
+            GuideProvider = null;
+            GuideScan = 0;
+        }
 
         static uint H(uint a) { unchecked { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16; return a; } }
         static float Flat(Vector3 a, Vector3 b, Vector3 up) { var d = Vector3.ProjectOnPlane(b - a, up); return d.magnitude; }
+
+        public static void Remove(string bodyId, int key)
+        {
+            All.RemoveAll(p => p.bodyId == bodyId && p.key == key);
+            if (GuideProvider?.BodyId == bodyId) GuideKeys.Remove(key);
+        }
+
+        /// <summary>Handheld scanner hand-off (ZEN-186, 11 Dec 2026): a pulse that picks up a subsurface anomaly logs an approximate POI here
+        /// (same key = the anomaly's seed, so a later LiDAR 6 scan of the same object refines this marker instead of adding a second one).
+        /// A weaker handheld fix never overwrites a stronger LiDAR one. Returns true when a marker was added or moved.</summary>
+        public static bool Mark(int key, string bodyId, Vector3 approxPos, Vector3 up, float confidence, int maxPerBody = 12)
+        {
+            if (!_hooked) { SceneManager.activeSceneChanged += OnSceneChanged; _hooked = true; }
+            string body = bodyId ?? "";
+            int stamp = ++_stamp;
+            Poi hit = null;
+            for (int i = 0; i < All.Count; i++)
+            {
+                var q = All[i];
+                if (q.bodyId != body) continue;
+                if (q.key == key || (!DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(body) && Flat(q.pos, approxPos, up) < DedupeMetres)) { hit = q; break; }
+            }
+            if (hit != null && hit.confidence > confidence) { hit.stamp = stamp; return false; }
+            if (hit == null) { hit = new Poi { bodyId = body }; All.Add(hit); }
+            hit.key = key; hit.pos = approxPos; hit.confidence = confidence; hit.stamp = stamp;
+            int n = 0, oldest = -1;
+            for (int i = 0; i < All.Count; i++)
+            {
+                if (All[i].bodyId != body) continue;
+                n++;
+                if (All[i] != hit && (oldest < 0 || All[i].stamp < All[oldest].stamp)) oldest = i;
+            }
+            if (n > Mathf.Max(1, maxPerBody) && oldest >= 0) All.RemoveAt(oldest);
+            return true;
+        }
 
         /// <summary>Logs / refreshes the POIs of a finished scan. Returns how many returns are currently marked.</summary>
         public static int Report(LidarScan s, float minConfidence, float approxRadius, int maxPerBody)
@@ -36,6 +91,10 @@ namespace DMI.Xenoarch.Excavation.Lidar
             if (!_hooked) { SceneManager.activeSceneChanged += OnSceneChanged; _hooked = true; }
             string body = s.bodyId ?? "";
             int stamp = ++_stamp, marked = 0;
+            GuideKeys.Clear();
+            GuideProvider = s.provider;
+            GuideBounds = s.AnomalyBounds;
+            GuideScan = stamp;
             var up = s.up;
             var ax = Vector3.ProjectOnPlane(Vector3.right, up); if (ax.sqrMagnitude < 1e-4f) ax = Vector3.ProjectOnPlane(Vector3.forward, up);
             ax.Normalize(); var az = Vector3.Cross(up, ax);
@@ -44,6 +103,7 @@ namespace DMI.Xenoarch.Excavation.Lidar
             {
                 var ret = s.returns[r];
                 if (ret.confidence < minConfidence) continue;
+                GuideKeys.Add(ret.seed);
                 uint h = H((uint)ret.seed ^ 0x51ED270Bu);
                 float ang = (h & 0xFFFF) / 65536f * Mathf.PI * 2f;
                 float rad = Mathf.Max(0f, approxRadius) * Mathf.Lerp(1f, 0.35f, ret.confidence) * (0.5f + 0.5f * ((h >> 16) / 65536f));
@@ -54,7 +114,7 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 {
                     var q = All[i];
                     if (q.bodyId != body) continue;
-                    if (q.key == ret.seed || Flat(q.pos, p, up) < DedupeMetres) { hit = q; break; }
+                    if (q.key == ret.seed || (!DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(body) && Flat(q.pos, p, up) < DedupeMetres)) { hit = q; break; }
                 }
                 if (hit != null && hit.stamp == stamp && hit.confidence >= ret.confidence) continue;   // two returns merged into one marker: keep the stronger
                 if (hit == null) { hit = new Poi { bodyId = body }; All.Add(hit); }

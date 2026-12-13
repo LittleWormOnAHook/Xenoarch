@@ -13,5 +13,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Action<Terrain, string> Attach;
         public static Action Persist;
         public static bool Ready => Attach != null;
+        /// <summary>Set while the hybrid voxel dig field (CetiBetaVoxelDigHost) owns digging on Ceti Beta Moon: the binder then neither attaches nor persists Digger.</summary>
+        public static bool Suppressed;
     }
 }

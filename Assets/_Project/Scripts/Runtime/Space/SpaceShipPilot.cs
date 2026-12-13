@@ -619,7 +619,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 // Close-up Tony's Moon: keep-out is a few metres above the displaced visual surface, not 1.02 * 500 km
                 // (that would park the ship 10 km up and undo a 12 m takeoff / 500 m landing gate).
                 double min = a.radius * clearance + 5.0;
-                if (TonysMoonIds.IsBody(a.id) && TonysMoonApproach.IsClose)
+                if (a.id == TonysMoonApproach.ActiveBodyId && TonysMoonApproach.IsClose)
                 {
                     float surface = TonysMoonLanding.SampledSurfaceRadius(n.ToVector3());
                     float belly = 2f;
@@ -882,6 +882,21 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = D;
             var o = d != null ? d.Origin : null;
             if (o == null) return false;
+            var x = XenoarchRuntime.Session?.Exploration;
+            var pb = x != null ? x.PlottedBody : null;
+            // A destination in another system has no local SpaceAnchor. Use exactly the galactic direction used by
+            // the star HUD, independent of which authored or procedurally generated system owns the arrival body.
+            if (pb != null && x.IsInterstellar(pb) &&
+                (Drive == SpaceDrive.Ftl || d.Mode == SpaceFlightMode.FtlSpool || d.Mode == SpaceFlightMode.FtlJump))
+            {
+                var from = x.CurrentSystem;
+                var targetSystem = x.Galaxy != null ? x.Galaxy.SystemOf(pb.Id) : null;
+                if (from != null && targetSystem != null)
+                {
+                    dir = (targetSystem.galacticPosition - from.galacticPosition).normalized;
+                    if (dir.sqrMagnitude > 0.5f) return true;
+                }
+            }
             if (_subTargetId != null && TrySubTarget(out var tgt, out _))
             {
                 dir = (tgt - o.Focus).Normalized.ToVector3();
@@ -895,8 +910,6 @@ namespace DMI.Xenoarch.SpaceFlight
                     if (dir.sqrMagnitude > 0.5f) return true;
                 }
             }
-            var x = XenoarchRuntime.Session?.Exploration;
-            var pb = x != null ? x.PlottedBody : null;
             if (pb != null && d.Builder != null && d.Builder.TryGetBodyPosition(pb.Id, out var bodyPos, out _))
             {
                 dir = (bodyPos - o.Focus).Normalized.ToVector3();

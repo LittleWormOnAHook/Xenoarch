@@ -869,7 +869,7 @@ namespace DMI.Xenoarch.SpaceFlight
             float agl = float.PositiveInfinity;
             bool hasAgl = d != null && LandingHeightZone.TryAgl(d, out agl) && !float.IsInfinity(agl) && !float.IsNaN(agl);
             string body = "OPEN SPACE";
-            if (hasAgl) body = "TONY'S MOON";
+            if (hasAgl) body = "CETI BETA MOON";
             Txt(_status, $"{state}  ·  GEAR {gear}  ·  {body}");
 
             float main = ShuttleTanks.Main, mainCap = ShuttleTanks.MainCapacity;

@@ -43,6 +43,8 @@ namespace DMI.Xenoarch.SpaceFlight
         readonly List<Painted> _markerPool = new List<Painted>();
         readonly List<Painted> _poiArrowPool = new List<Painted>();
         int _poiArrowUsed;
+        readonly System.Collections.Generic.HashSet<string> _markedLandingIds = new System.Collections.Generic.HashSet<string>();
+        readonly System.Collections.Generic.Dictionary<string, Vector3> _protoBaseDirections = new System.Collections.Generic.Dictionary<string, Vector3>();
 
         SpaceTarget _popupFor; float _popupAt;
         static Color Teal => XenoarchPalette.Highlight;
@@ -213,11 +215,24 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var p = ctx.painter2D; float s = MarkerSize, c = s * 0.5f, o = c - 2.5f;
             p.strokeColor = v.color; p.lineWidth = 1.2f; p.lineJoin = LineJoin.Miter;
+            if (v.progress == SurfacePin)
+            {
+                p.BeginPath();
+                p.MoveTo(new Vector2(c, s - 2f));
+                p.LineTo(new Vector2(c - o, c - 2f));
+                p.LineTo(new Vector2(c, 2f));
+                p.LineTo(new Vector2(c + o, c - 2f));
+                p.ClosePath();
+                p.Stroke();
+                return;
+            }
             p.BeginPath(); p.MoveTo(new Vector2(c, c - o)); p.LineTo(new Vector2(c + o, c)); p.LineTo(new Vector2(c, c + o)); p.LineTo(new Vector2(c - o, c)); p.ClosePath(); p.Stroke();
             p.fillColor = v.color;
             float i = 3.2f;
             p.BeginPath(); p.MoveTo(new Vector2(c, c - i)); p.LineTo(new Vector2(c + i, c)); p.LineTo(new Vector2(c, c + i)); p.LineTo(new Vector2(c - i, c)); p.ClosePath(); p.Fill();
         }
+
+        const float SurfacePin = -2f;
 
         // ---------------------------------------------------------------- update
 
@@ -504,12 +519,27 @@ namespace DMI.Xenoarch.SpaceFlight
             float r = a.radius * a.ImpostorFactor;
             var centre = a.transform.position;
             var camPos = cam.transform.position;
-            bool moon = TonysMoonIds.IsBody(near.body.Id);
+            bool moon = TonysMoonIds.IsBody(near.body.Id) || near.body.Id == ProtoB2130.BodyId;
             bool closeMoon = moon && TonysMoonApproach.IsClose;
-            void Mark(string id, string label)
+            _markedLandingIds.Clear();
+            void Mark(string id, string label, bool tracked = false)
             {
+                if (string.IsNullOrEmpty(id) || !_markedLandingIds.Add(id)) return;
                 if (used + _poiArrowUsed >= s.targeting.maxLandingMarkers) return;
-                var dir = SurfaceDir(id);
+                Vector3 dir;
+                if (near.body.Id == ProtoB2130.BodyId)
+                {
+                    if (id == near.body.Id + ".base")
+                    {
+                        if (!_protoBaseDirections.TryGetValue(id, out dir))
+                        {
+                            if (!TonysMoonWorld.TryProtoDryDirection(id, out dir)) return;
+                            _protoBaseDirections[id] = dir;
+                        }
+                    }
+                    else if (!TonysMoonWorld.TrySurfaceDir(id, out dir)) return;
+                }
+                else dir = SurfaceDir(id);
                 Vector3 wp, c0 = centre;
                 // Tony's Moon: anchor POIs to the live 60 km moon frame (close-up rotation incl. on-foot alignment)
                 // and its live displaced surface, or the far impostor's current radius.
@@ -530,18 +560,21 @@ namespace DMI.Xenoarch.SpaceFlight
                     wp = centre + worldDir * rad;
                 }
                 var nrm = (wp - c0).normalized;
-                bool farSide = Vector3.Dot(nrm, (camPos - wp).normalized) < 0.15f;
+                bool farSide = Vector3.Dot(nrm, (camPos - wp).normalized) < (moon ? 0f : 0.15f);
                 float dist = Vector3.Distance(camPos, wp);
                 string text = label + "\n" + FormatRange(dist);
-                var col = farSide ? XenoarchPalette.A(Teal, 0.45f) : Teal;
+                var markerColor = tracked ? XenoarchPalette.Primary : Teal;
+                var col = farSide ? XenoarchPalette.A(markerColor, 0.45f) : markerColor;
                 Vector2 sp = default;
                 bool onScreen = false;
                 if (!farSide) onScreen = ProjectWorld(cam, wp, W, H, out sp);
+                else if (moon) onScreen = ProjectMoonRim(cam, c0, wp, W, H, out sp);
                 if (onScreen)
                 {
                     var v = Pool(_markerPool, used++, MarkerSize, PaintMarker);
-                    Place(v, sp, MarkerSize, col, -1f);
-                    ShowLabel(v, sp + new Vector2(12f, -16f), col, text);
+                    var markerCentre = moon ? sp - Vector2.up * (MarkerSize * 0.5f - 2f) : sp;
+                    Place(v, markerCentre, MarkerSize, col, moon ? SurfacePin : -1f);
+                    ShowLabel(v, markerCentre + new Vector2(12f, -16f), col, text);
                     if (v.lab != null) v.lab.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 0f, color = new Color(0f, 0f, 0f, 0.9f) };
                 }
                 else
@@ -575,9 +608,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             if (near.body.hasBaseLanding) Mark(near.body.Id + ".base", "Base landing");
+            var trackedSite = moon ? XenoarchRuntime.Session?.Waypoints?.TrackedOn(near.body.Id) : null;
+            if (trackedSite != null && !trackedSite.IsCustom) Mark(trackedSite.siteId, "Waypoint: " + trackedSite.name, tracked: true);
             foreach (var site in x.SitesOnBody(near.body.Id))
             {
-                if (site == null) continue;
+                if (site == null || site.Id == trackedSite?.siteId) continue;
                 if (!Revealed(x, site.Id) && !TonysMoonWorld.ShowOnHud(near.body.Id, site.Id)) continue;
                 Mark(site.Id, site.isSurveyCache ? "Cache site" : (string.IsNullOrEmpty(site.displayName) ? "Site" : site.displayName));
             }
@@ -628,6 +663,37 @@ namespace DMI.Xenoarch.SpaceFlight
             else if (c.anchor != null) wp = c.anchor.transform.position;
             else { sp = default; return false; }
             return ProjectWorld(cam, wp, W, H, out sp);
+        }
+
+        static bool ProjectMoonRim(Camera cam, Vector3 centre, Vector3 site, float width, float height, out Vector2 point)
+        {
+            point = default;
+            var toCamera = cam.transform.position - centre;
+            float distance = toCamera.magnitude;
+            float radius = (site - centre).magnitude;
+            if (distance <= radius || radius <= 0f) return false;
+
+            // The silhouette lies on the circle where rays from the camera are tangent to the sphere.
+            Vector3 axis = toCamera / distance;
+            float along = radius / distance;
+            var rimCentre = centre + axis * (radius * along);
+            float rimRadius = radius * Mathf.Sqrt(1f - along * along);
+            Vector3 bearing = Vector3.ProjectOnPlane(site - centre, axis);
+            if (bearing.sqrMagnitude < 0.001f) bearing = Vector3.ProjectOnPlane(cam.transform.up, axis);
+            bearing.Normalize();
+            if (ProjectWorld(cam, rimCentre + bearing * rimRadius, width, height, out point)) return true;
+
+            // If this section of the rim is off-screen, use the closest visible section.
+            Vector3 sideways = Vector3.Cross(axis, bearing);
+            for (int step = 1; step <= 12; step++)
+            {
+                float angle = step * Mathf.PI / 12f;
+                Vector3 offset = bearing * (Mathf.Cos(angle) * rimRadius);
+                Vector3 turn = sideways * (Mathf.Sin(angle) * rimRadius);
+                if (ProjectWorld(cam, rimCentre + offset + turn, width, height, out point) ||
+                    ProjectWorld(cam, rimCentre + offset - turn, width, height, out point)) return true;
+            }
+            return false;
         }
 
         static bool ProjectWorld(Camera cam, Vector3 wp, float W, float H, out Vector2 sp)

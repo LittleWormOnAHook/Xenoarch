@@ -26,6 +26,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public static bool IsActive => Instance != null;
         /// <summary>The moon is currently posed into Ship_Starter world (false while the helm view is in F2 3P).</summary>
         public static bool IsAttached => Instance != null && Instance._attached;
+        public static bool IsGroundSeated => IsAttached && Instance._grounded;
         /// <summary>The walking player is off the ship's deck (on the ramp's lower half or on the ground).</summary>
         public static bool PlayerOffShip => Instance != null && Instance._offShip;
         /// <summary>Ship_Starter-world point under Mark_1's landing feet (centre of the gear, feet height).</summary>
@@ -198,6 +199,9 @@ namespace DMI.Xenoarch.SpaceFlight
         int _sunLayers;
         Color _sunColor;
         bool _sunTaken;
+        UnityEngine.Rendering.AmbientMode _ambientModeBefore;
+        Color _ambientBefore;
+        bool _ambientTaken;
 
         Camera _viewCam;
         float _farBefore;
@@ -289,9 +293,12 @@ namespace DMI.Xenoarch.SpaceFlight
         void Attach()
         {
             if (_attached) return;
+            double attachStart = Time.realtimeSinceStartupAsDouble;
             var d = SpaceFlightDirector.Instance;
             _closeUp = TonysMoonPlanetForgeHook.CloseUpRoot;
             if (d == null || d.Origin == null || d.Builder == null || d.CameraRig == null || _closeUp == null) return;
+            var nextLocal = TonysMoonPlanetForgeHook.LocalCollider;
+            if (_local != null && _local != nextLocal) _local.RemoveAnchor(SiteAnchor);
             if (_fpc == null) _fpc = Object.FindAnyObjectByType<FirstPersonController>();
             int layer = ChooseWalkLayer();
             if (layer != _walkLayer) { Debug.Log($"[Xenoarch] Landed frame: walk layer {_walkLayer} -> {layer} (re-chosen in 1P)."); _walkLayer = layer; }
@@ -301,23 +308,29 @@ namespace DMI.Xenoarch.SpaceFlight
             _attached = true;
             Place();
             Stamp(force: true);
-            _local = TonysMoonPlanetForgeHook.LocalCollider;
+            double placedAt = Time.realtimeSinceStartupAsDouble;
+            _local = nextLocal;
             if (_local != null)
             {
                 _local.CollisionLayer = _walkLayer;
                 // t789: the patches must live in the PLAYER's physics scene (the space scene has its own), or the
                 // CharacterController / Physics.Raycast can never touch them.
                 var physScene = _fpc != null ? _fpc.gameObject.scene : _ship != null ? _ship.gameObject.scene : UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                double hostStart = Time.realtimeSinceStartupAsDouble;
                 _local.HostPatchesInScene(physScene);
                 Debug.Log($"[Xenoarch] Landed frame: collision patches hosted in physics scene '{physScene.name}' (planet frame scene '{(_local.Frame != null ? _local.Frame.gameObject.scene.name : "?")}').");
                 if (_fpc != null)
                     Debug.Log($"[Xenoarch] Landed frame: collision patches on layer {_walkLayer}; player layer {_fpc.gameObject.layer} ignores it: {Physics.GetIgnoreLayerCollision(_fpc.gameObject.layer, _walkLayer)}.");
                 Physics.SyncTransforms();
+                double groundStart = Time.realtimeSinceStartupAsDouble;
                 // Pre-cook the ground under the feet now (normally already warm from the 1P ship anchor in descent).
-                _local.EnsureGroundNow(_contact, SiteAnchor);
+                bool groundReady = _local.EnsureGroundNow(_contact, SiteAnchor);
+                double groundEnd = Time.realtimeSinceStartupAsDouble;
+                Debug.Log($"[Xenoarch] Landed collision handoff: host + sync {(groundStart - hostStart) * 1000.0:0.0} ms; ensure ground {(groundEnd - groundStart) * 1000.0:0.0} ms, ready={groundReady}.");
                 _local.SetPinned(SiteAnchor, _contact);
                 if (_fpc != null) _local.SetAnchor(PlanetaryLocalCollider.PlayerAnchor, _fpc.transform);
             }
+            double lightingStart = Time.realtimeSinceStartupAsDouble;
             TakeSun();
             _viewCam = _fpc != null && _fpc.ViewCamera != null ? _fpc.ViewCamera : Camera.main;
             if (_viewCam != null)
@@ -326,10 +339,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_viewCam.farClipPlane < ExtraFarClip) _viewCam.farClipPlane = ExtraFarClip;
             }
             d.Builder.ShowShipModel(false);
+            double attachedAt = Time.realtimeSinceStartupAsDouble;
+            Debug.Log($"[Xenoarch] Cabin handoff CPU: pose and layers {(placedAt - attachStart) * 1000.0:0.0} ms, " +
+                      $"collision stage {(lightingStart - placedAt) * 1000.0:0.0} ms, lighting and view {(attachedAt - lightingStart) * 1000.0:0.0} ms.");
             PlanetaryPerfTelemetry.Marker("landed frame attached");
         }
 
-        void Detach()
+        void Detach(bool keepLandingPatch = false)
         {
             SetProbe(false);
             if (!_attached) return;
@@ -342,7 +358,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _local.UnhostPatches();
                 _local.CollisionLayer = -1;
                 _local.RemoveAnchor(PlanetaryLocalCollider.PlayerAnchor);
-                _local.RemoveAnchor(SiteAnchor);
+                if (!keepLandingPatch) _local.RemoveAnchor(SiteAnchor);
                 _local.RemoveAnchor(ExitAnchor);
             }
             RestoreSun();
@@ -361,7 +377,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null || _closeUp == null) return;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return;
             var o = d.Origin;
             var radial = o.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return;
@@ -401,7 +417,9 @@ namespace DMI.Xenoarch.SpaceFlight
             // F2 3P at the helm draws the space layer only: hand the moon back to the space view until 1P returns.
             // The shuttle's frame only exists while the player is on foot beside it, so it stays attached.
             bool want = _shuttle || !d.CameraRig.ThirdPerson;
-            if (want != _attached) { if (want) Attach(); else Detach(); }
+            // A camera change is temporary. Keep the baked landing patch in the space scene
+            // so returning to the cabin can rehost it without rebuilding the pinned ground.
+            if (want != _attached) { if (want) Attach(); else Detach(keepLandingPatch: true); }
             if (!_attached) { UpdateGravity(); return; }
             if (TonysMoonPlanetForgeHook.CloseUpRoot != _closeUp) { Detach(); Attach(); if (!_attached) return; }
             Place();
@@ -582,7 +600,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _nextSnap = Time.unscaledTime + (_grounded ? 2f : 0.25f);
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return;
             var radial = d.Origin.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return;
             var up = (SpaceToInterior(d) * radial.Normalized.ToVector3()).normalized;
@@ -613,13 +631,20 @@ namespace DMI.Xenoarch.SpaceFlight
             _grounded = true;
         }
 
+        internal static bool TrySettleSurfaceShuttle(Transform shuttle, Vector3 up)
+        {
+            var frame = Instance;
+            if (frame == null || !frame._shuttle || !frame._grounded || frame._local == null) return false;
+            frame._shuttleFeetSettled = ShuttleFootSettle.TrySettle(shuttle, up, out _, frame._local);
+            return frame._shuttleFeetSettled;
+        }
+
         void TickShuttleFootSettle()
         {
             if (_shuttleFeetSettled || !_grounded) return;
             if (!ShuttleFlight.TryGetParkedSurfaceShuttle(out var model) || model == null) return;
             var up = _up.sqrMagnitude > 0.01f ? _up.normalized : Vector3.up;
-            if (ShuttleFootSettle.TrySettle(model, up, out _))
-                _shuttleFeetSettled = true;
+            TrySettleSurfaceShuttle(model, up);
         }
 
         /// <summary>t778: safety net for the ramp-and-walk flow (the old EmergencyClamp only ran in the airlock-era TonysMoonVisit).
@@ -712,6 +737,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 RestoreGravity();
                 PlanetaryPerfTelemetry.SetPhase("landed");
+                PlanetaryPerfTelemetry.Marker("returned aboard");
             }
         }
 
@@ -755,6 +781,14 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void TakeSun()
         {
+            if (!TonysMoonVisit.IsActive)
+            {
+                _ambientModeBefore = RenderSettings.ambientMode;
+                _ambientBefore = RenderSettings.ambientLight;
+                _ambientTaken = true;
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = TonysMoonVisit.SurfaceAmbient;
+            }
             var sd = SunDirector.Instance;
             var l = sd != null && sd.SunLight != null ? sd.SunLight : RenderSettings.sun;
             if (l == null || l.type != LightType.Directional) return;
@@ -787,6 +821,12 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void RestoreSun()
         {
+            if (_ambientTaken)
+            {
+                RenderSettings.ambientMode = _ambientModeBefore;
+                RenderSettings.ambientLight = _ambientBefore;
+                _ambientTaken = false;
+            }
             if (_sunTaken && _sun != null)
             {
                 _sun.transform.rotation = _sunRot;
@@ -804,7 +844,11 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             SetProbe(false);
             if (Instance == this) { Instance = null; Detach(); RestoreGravity(); }
-            if (_local != null) _local.UnhostPatches();
+            if (_local != null)
+            {
+                _local.RemoveAnchor(SiteAnchor);
+                _local.UnhostPatches();
+            }
         }
     }
 }

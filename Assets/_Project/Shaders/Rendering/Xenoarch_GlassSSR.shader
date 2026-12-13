@@ -69,12 +69,12 @@ Shader "Hidden/Xenoarch/GlassSSR"
 
             float3 SampleSSRColor(float2 uv)
             {
-                return SAMPLE_TEXTURE2D_X(_XenoSSRColor, sampler_XenoSSRColor, uv).rgb;
+                return SAMPLE_TEXTURE2D_X_LOD(_XenoSSRColor, sampler_XenoSSRColor, uv, 0).rgb;
             }
 
             float SampleSSRDepth(float2 uv)
             {
-                return SAMPLE_TEXTURE2D_X(_XenoSSRDepth, sampler_XenoSSRDepth, uv).r;
+                return SAMPLE_TEXTURE2D_X_LOD(_XenoSSRDepth, sampler_XenoSSRDepth, uv, 0).r;
             }
 
             float2 ClipToUV(float4 clip)

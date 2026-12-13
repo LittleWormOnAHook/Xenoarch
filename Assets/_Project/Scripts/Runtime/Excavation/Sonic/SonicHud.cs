@@ -85,7 +85,7 @@ namespace DMI.Xenoarch.Excavation
             if (_bars == null) return;
             bool show = visible && kind != SonicToolKind.None;
             XenoarchUI.Show(_bars, show); XenoarchUI.Show(_dials, show); XenoarchUI.Show(_hint, show);
-            XenoarchUI.Show(_strip, show && kind == SonicToolKind.Excavator && !SonicTools.IsFine(kind));
+            XenoarchUI.Show(_strip, show && DigToolProfiles.CanSwapHead(kind));   // the same head chips, now for every tool that can swap heads
             if (!show) return;
 
             if (Hardness01Override.HasValue)
@@ -100,7 +100,6 @@ namespace DMI.Xenoarch.Excavation
                 _hardFill.style.width = Length.Percent(Mathf.Clamp01(rating / HardnessBarMax) * 100f);
                 _hardPct.text = rating.ToString("0.#");
             }
-
             float e = SonicTools.Energy01, h = SonicTools.Heat01(kind);
             bool locked = SonicTools.Locked(kind);
             _eFill.style.width = Length.Percent(e * 100f);
@@ -113,8 +112,8 @@ namespace DMI.Xenoarch.Excavation
             string cellHint = "    X power cell (" + cells + ")";
             if (kind == SonicToolKind.Burster)
             {
-                _dials.text = $"SHOCK CONE {radius:0.00} m   REACH {SonicTools.ReachFor(kind):0.0} m   POWER {pw}   Mk {SonicTools.MkText}";
-                _hint.text = "SHIFT+WHEEL reach    R power" + cellHint;
+                _dials.text = $"{(SonicTools.HeadFor(kind) == SonicHead.Cone ? "SHOCK CONE" : SonicTools.HeadFor(kind).ToString().ToUpperInvariant())} {radius:0.00} m   REACH {SonicTools.ReachFor(kind):0.0} m   POWER {pw}   Mk {SonicTools.MkText}";
+                _hint.text = "SHIFT+WHEEL reach    Q head    R power" + cellHint;
             }
             else if (kind == SonicToolKind.Brush)
             {
@@ -123,12 +122,12 @@ namespace DMI.Xenoarch.Excavation
             }
             else
             {
-                string head = SonicTools.IsFine(kind) ? "FINE WAVE" : SonicTools.Head.ToString().ToUpperInvariant();
+                string head = SonicTools.IsFine(kind) ? (DigToolProfiles.CanSwapHead(kind) ? $"FINE WAVE {SonicTools.HeadFor(kind).ToString().ToUpperInvariant()}" : "FINE WAVE") : SonicTools.Head.ToString().ToUpperInvariant();
                 _dials.text = $"{head} {radius:0.00} m   REACH {SonicTools.ReachFor(kind):0.0} m   POWER {pw}   FOCUS {SonicTools.Focus.ToString().ToUpperInvariant()}   Mk {SonicTools.MkText}";
                 _hint.text = "WHEEL size    SHIFT+WHEEL reach    Q head    R power    T focus (Fine = precision)" + cellHint;
                 for (int i = 0; i < 4; i++)
                 {
-                    bool on = i == (int)SonicTools.Head;
+                    bool on = i == (int)SonicTools.HeadFor(kind);
                     var c = _chips[i];
                     c.style.color = on ? XenoarchPalette.Primary : XenoarchPalette.SecondaryText;
                     var b = on ? XenoarchPalette.Primary : XenoarchPalette.A(XenoarchPalette.Secondary, 0.6f);

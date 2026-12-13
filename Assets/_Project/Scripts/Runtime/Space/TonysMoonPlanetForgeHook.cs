@@ -17,6 +17,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Action PrepareSurfaceQuery;
         /// <summary>Load Moon_Albedo_8k for the close-up landscape and the far impostor.</summary>
         public static Func<Texture2D> LoadMoonAlbedo;
+        public static Func<Texture2D> LoadProtoAlbedo;
+        /// <summary>The same readable height texture used by Proto's landscape and collision.</summary>
+        public static Func<Texture2D> LoadProtoHeight;
         /// <summary>Assign Moon_Albedo_8k onto a material using the shader's real texture slots.</summary>
         public static Action<Material> ApplyMoonAlbedo;
         public static string LastError;

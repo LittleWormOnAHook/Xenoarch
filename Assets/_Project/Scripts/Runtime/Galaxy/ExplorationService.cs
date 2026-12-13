@@ -248,6 +248,7 @@ namespace DMI.Xenoarch.Galaxy
         public bool IsNavSystemUnlocked(string systemId)
         {
             if (string.IsNullOrEmpty(systemId)) return false;
+            if (systemId == ProtoB2130.SystemId) return true;
             if (systemId == NavSystems[0].id || systemId == Ship.currentSystemId) return true;
             var sys = Galaxy != null ? Galaxy.FindSystem(systemId) : null;
             if (sys == null) return false;

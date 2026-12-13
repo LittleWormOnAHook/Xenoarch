@@ -32,8 +32,8 @@ namespace DMI.Xenoarch.Player
         public float stickSensitivity = 140f;
         [Tooltip("Max look-up angle (degrees).")]
         public float pitchLimit = 85f;
-        [Tooltip("Max look-down angle (degrees). Kept at 65-70 so the full body's neck/collar never comes into view.")]
-        [Range(30f, 89f)] public float pitchDownLimit = 68f;
+        [Tooltip("Max look-down angle (degrees).")]
+        [Range(30f, 89f)] public float pitchDownLimit = 60f;
 
         CharacterController _cc;
         InputAction _move, _sprint, _jump;
@@ -91,6 +91,8 @@ namespace DMI.Xenoarch.Player
         {
             _cc = GetComponent<CharacterController>();
             if (head == null && ViewCamera != null) head = ViewCamera.transform;
+            // A small standing eye-height adjustment keeps the body below the camera without changing collision scale.
+            if (head != null) head.localPosition += Vector3.up * 0.03f;
             _standEyeY = head != null ? head.localPosition.y : 1.6f;
             _move = new InputAction("Move", InputActionType.Value);
             _move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
@@ -359,7 +361,7 @@ namespace DMI.Xenoarch.Player
         {
             Vector2 delta = LookDelta(dt);
             transform.Rotate(0f, delta.x, 0f, Space.Self);
-            _pitch = Mathf.Clamp(_pitch - delta.y, -pitchLimit, pitchDownLimit); // +pitch = looking down
+            _pitch = Mathf.Clamp(_pitch - delta.y, -pitchLimit, Mathf.Min(pitchDownLimit, 60f)); // +pitch = looking down
             if (head != null) head.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
         }
     }

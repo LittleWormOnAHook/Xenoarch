@@ -30,6 +30,8 @@ namespace DMI.Xenoarch.SpaceFlight
         SpaceFlightSettings.ThrusterFxSettings _cfg;
         float _level, _seed;
         float _sizeMul = 1f;
+        bool _shuttle;
+        float _shuttleSublight;
 
         static readonly Color IonColor = new Color(1f, 0.55f, 0.18f, 1f);
         static readonly Color SublightColor = new Color(0.25f, 0.85f, 1f, 1f);
@@ -45,6 +47,7 @@ namespace DMI.Xenoarch.SpaceFlight
         public void Bind(GameObject shipCopy, SpaceFlightSettings.ThrusterFxSettings cfg, string nameContainsOverride = null, float sizeMul = 1f)
         {
             _cfg = cfg;
+            _shuttle = !string.IsNullOrEmpty(nameContainsOverride);
             _sizeMul = sizeMul > 0.001f ? sizeMul : 1f;
             string key = string.IsNullOrEmpty(nameContainsOverride) && cfg != null ? cfg.nameContains : nameContainsOverride;
             _burners.Clear();
@@ -61,6 +64,8 @@ namespace DMI.Xenoarch.SpaceFlight
                 {
                     if (!ps.gameObject.activeSelf) ps.gameObject.SetActive(true);
                     var main = ps.main; var em = ps.emission;
+                    // The shuttle's authored orange colour-over-life would otherwise mask its drive tint.
+                    if (_shuttle) { var colors = ps.colorOverLifetime; colors.enabled = false; }
                     var r = ps.GetComponent<ParticleSystemRenderer>();
                     if (r != null)
                     {
@@ -95,7 +100,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             _level = cfg.idleLevel;
-            Apply(_level, 0f, IonColor);
+            Apply(_level, 0f, _shuttle ? new Color(0.35f, 0.4f, 1f) : IonColor);
         }
 
         void LateUpdate()
@@ -111,6 +116,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!p.Controlling) target = Mathf.Min(target, idle);
             _level = c.response > 0f ? Mathf.Lerp(_level, target, 1f - Mathf.Exp(-Time.deltaTime / c.response)) : target;
             Color want = DriveColor(p, d);
+            _shuttleSublight = _shuttle ? Mathf.Clamp01(Mathf.Max(p.SublightLevel, (p.SublightEngaged || p.CruiseLocked) ? 1f : 0f)) : 0f;
+            if (_shuttle) want = Color.Lerp(new Color(0.35f, 0.4f, 1f), new Color(1f, 0.24f, 0.05f), _shuttleSublight);
             float blend = ColorBlendSeconds > 0.05f ? 1f - Mathf.Exp(-Time.deltaTime / ColorBlendSeconds) : 1f;
             _driveColor = _haveDriveColor ? Color.Lerp(_driveColor, want, blend) : want;
             _haveDriveColor = true;
@@ -139,6 +146,14 @@ namespace DMI.Xenoarch.SpaceFlight
             float size = Mathf.Lerp(c.sizeAtIdle, 1f, Mathf.Clamp01(level)) * flare;
             float speed = Mathf.Lerp(c.speedAtIdle, 1f, Mathf.Clamp01(level)) * flare;
             float length = Mathf.Lerp(c.lengthAtIdle, 1f, Mathf.Clamp01(level)) * flare;
+            float stretch = length;
+            if (_shuttle)
+            {
+                // Ion lengths are measured against the former unboosted flame; sublight retains the old tuning.
+                float ion = Mathf.Lerp(0.5f, 0.75f, Mathf.Clamp01(boost));
+                length = Mathf.Lerp(Mathf.Lerp(c.lengthAtIdle, 1f, Mathf.Clamp01(level)) * ion, length, _shuttleSublight);
+                speed = Mathf.Lerp(Mathf.Lerp(c.speedAtIdle, 1f, Mathf.Clamp01(level)), speed, _shuttleSublight);
+            }
             foreach (var b in _burners)
             {
                 if (b.ps == null) continue;
@@ -149,7 +164,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 main.startSizeMultiplier = b.size * size * c.sizeScale * _sizeMul;
                 main.startLifetimeMultiplier = b.life * length;
                 if (b.r != null) b.r.maxParticleSize = c.maxScreenSize;
-                if (b.r != null && b.r.renderMode == ParticleSystemRenderMode.Stretch) { b.r.lengthScale = b.length * length; b.r.velocityScale = b.velScale * length; }
+                if (b.r != null && b.r.renderMode == ParticleSystemRenderMode.Stretch) { b.r.lengthScale = b.length * stretch; b.r.velocityScale = b.velScale * stretch; }
                 if (!b.ps.isPlaying) b.ps.Play(false);
             }
         }

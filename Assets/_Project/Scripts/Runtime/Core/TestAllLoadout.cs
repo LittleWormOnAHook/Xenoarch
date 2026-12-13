@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DMI.Xenoarch.Artifacts;
 using DMI.Xenoarch.Discovery;
 using DMI.Xenoarch.Crafting;
@@ -48,8 +48,32 @@ namespace DMI.Xenoarch.Core
 
             FillPlayerInventory(session);
             FillCrates(session);
+            EnsureGodModeExtras(session);
 
             Debug.Log("[Xenoarch] New Test All: unlocked travel/tech/recipes, maxed upgrades, granted tools/equipment and filled every stackable item in the backpack and crates to max (250).");
+        }
+
+        /// <summary>
+        /// God mode parity (11 Dec 2026, Anthony t1611u): everything the test-moon God mode grants is also in New Test All, even when no recipe /
+        /// item category covers it: LiDAR 6 owned and at its top tier (Mk III, DepthProbeDefinition.MaxLevel), the sonic tool and scanner upgrades
+        /// maxed, crafting level maxed, and the testAll flag that lifts the LiDAR 6 crafting-level gate. Only raises, never lowers.
+        /// </summary>
+        static void EnsureGodModeExtras(GameSession session)
+        {
+            var probe = DMI.Xenoarch.Excavation.DepthProbeDefinition.Load();
+            var ship = session.Exploration != null ? session.Exploration.Ship : null;
+            if (probe != null && ship != null && ship.depthProbeLevel < probe.MaxLevel) ship.depthProbeLevel = probe.MaxLevel;
+            if (probe != null && !string.IsNullOrEmpty(probe.itemId) && session.Inventory != null && session.Inventory.Count(probe.itemId) <= 0)
+            {
+                var inv = session.Inventory;
+                if (inv.FreeSlots <= 0) inv.SetCapacity(inv.Capacity + CargoCapacity.PackColumns);
+                if (inv.Add(probe.itemId, 1) != 0) Debug.LogWarning("[Xenoarch] New Test All: could not add LiDAR 6 to the backpack.");
+                else session.Hotbar.ShelveFrom(inv);
+            }
+            foreach (var id in new[] { DMI.Xenoarch.Excavation.SonicTools.UpgradeExcavator, DMI.Xenoarch.Excavation.SonicTools.UpgradeBrush, DMI.Xenoarch.Excavation.SonicTools.UpgradeBurster, GameSession.UpgradeHandheldScanner, GameSession.UpgradeOrbitalScanner, GameSession.UpgradeDepthProbe })
+                while (session.ApplyUpgrade(id)) { }
+            session.CraftProgress?.UnlockAll();
+            if (session.Cargo != null) session.Cargo.State.testAll = true;
         }
 
         static void UnlockTravelAndRecipes(GameSession session)

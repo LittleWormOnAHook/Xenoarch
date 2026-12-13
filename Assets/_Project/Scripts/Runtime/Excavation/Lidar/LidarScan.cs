@@ -11,18 +11,19 @@ namespace DMI.Xenoarch.Excavation.Lidar
     /// </summary>
     public sealed class LidarScan
     {
-        public const int MaxPoints = 16000;
+        public const int MaxPoints = 48000;   // 11 Dec 2026: denser cloud (viewer mesh uses 32-bit indices)
         public readonly Vector3[] pos = new Vector3[MaxPoints];
         public readonly Color32[] col = new Color32[MaxPoints];
         public readonly float[] size = new float[MaxPoints];
         public int count;
 
         /// <summary>local = scan-frame offset from the aimed point (origin frame, not rebased); world / seed identify the anomaly for the compass hand-off.</summary>
-        public struct Return { public Vector3 local, world; public float depth, confidence, across; public LidarAnomalyKind kind; public int seed; }
+        public struct Return { public Vector3 local, world, size; public Quaternion rotation; public float depth, confidence, across; public LidarAnomalyKind kind; public int seed; }
         public readonly List<Return> returns = new List<Return>(8);
         readonly List<LidarAnomaly> _anoms = new List<LidarAnomaly>(16);
 
         public Vector3 origin, up, fwd;
+        public Vector3 playerLocal, headingLocal;
         public Quaternion rot;
         public float footprint, depth, noise, levelFactor;
         /// <summary>Rebase done when sampling ends: points are shifted so the highest UNDUG surface in the footprint sits at y = 0 (box top). boxBottom = lowest ground - depth, relative to that (negative).</summary>
@@ -38,6 +39,7 @@ namespace DMI.Xenoarch.Excavation.Lidar
 
         int _side, _total, _next, _strataPer;
         float _cell;
+        float _lowestBottom = -1f;   // depth (m) of the bottom of the deepest detected item below its local ground; < 0 = none
         Transform _ignore;
         readonly RaycastHit[] _hits = new RaycastHit[16];
         readonly LidarColumn _col = new LidarColumn();
@@ -46,19 +48,24 @@ namespace DMI.Xenoarch.Excavation.Lidar
 
         // Palette (gamma-space; converted for linear projects).
         static readonly Color Grid = new Color(0.36f, 0.66f, 1f, 0.85f);
-        static readonly Color Gold = new Color(1f, 0.74f, 0.32f, 1f);
 
         public void Begin(ILidarSubsurface p, Vector3 o, Vector3 u, Vector3 f, float foot, float dep, int pointBudget, int columnsPerSide, float tierNoise, float levelF, Transform ignoreRoot)
         {
-            provider = p; origin = o; up = u.normalized; fwd = Vector3.ProjectOnPlane(f, up).normalized; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(Vector3.forward, up).normalized;
+            provider = p; origin = o; up = u.normalized;
+            fwd = Vector3.ProjectOnPlane(Vector3.forward, up).normalized;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(Vector3.right, up).normalized;
             rot = Quaternion.LookRotation(fwd, up);
+            var heading = Vector3.ProjectOnPlane(f, up).normalized;
+            if (heading.sqrMagnitude < 1e-4f) heading = fwd;
+            headingLocal = Quaternion.Inverse(rot) * heading;
+            playerLocal = ignoreRoot != null ? Quaternion.Inverse(rot) * (ignoreRoot.position - origin) : Vector3.zero;
             footprint = foot; depth = dep; noise = tierNoise; levelFactor = Mathf.Clamp01(levelF); _ignore = ignoreRoot;
-            budget = Mathf.Clamp(pointBudget, 1000, MaxPoints);
+            budget = Mathf.Clamp(pointBudget * 3, 1000, MaxPoints);   // ~3x density budget (surface down to 10 m below the lowest detected item)
             _side = Mathf.Clamp(columnsPerSide, 8, 48); _total = _side * _side; _cell = footprint / _side;
             if (_groundY.Length != _total) { _groundY = new float[_total]; _dug = new float[_total]; }
             surfaceTop = 0f; boxBottom = -dep;
             if (_cols.Length != _total) { _cols = new LidarColumn[_total]; for (int i = 0; i < _total; i++) _cols[i] = new LidarColumn(); }
-            _strataPer = Mathf.Clamp((int)(budget * 0.55f / _total), 2, 14);
+            _strataPer = Mathf.Clamp((int)(budget * 0.55f / _total), 2, 14);   // base (old even) density; strata are placed after the anomalies are known
             count = 0; _next = 0; returns.Clear(); _anoms.Clear(); centreBandCount = 0; centreDug = 0f; Done = false;
             version = p != null ? p.Version : 0; bodyId = p != null ? p.BodyId : "";
         }
@@ -121,7 +128,6 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 if (!Ground(top, lift * 2f + 2f, out var g)) { _groundY[_next] = float.NaN; _dug[_next] = 0f; _cols[_next].Clear(); continue; }
                 float gy = Vector3.Dot(g - origin, up);
                 _groundY[_next] = gy; _dug[_next] = 0f;
-                uint q = Q(g);
                 // Surface grid: clean cool-blue lines along x and z.
                 var gc = C(Grid, 0.8f);
                 for (int k = 0; k < 3; k++) Add(new Vector3(x + k * _cell / 3f, gy, z), gc, 0.9f);
@@ -130,20 +136,8 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 if (provider == null || !provider.SampleColumn(g, up, depth, c)) { c.Clear(); continue; }
                 _dug[_next] = c.dugDepth;
                 if (i == _side / 2 && j == _side / 2) { centreBandCount = c.count; centreDug = c.dugDepth; for (int b = 0; b < c.count; b++) centreBands[b] = c.bands[b]; }
-                for (int k = 0; k < _strataPer; k++)
-                {
-                    uint hk = q + (uint)k * 2654435761u;
-                    float d = depth * (k + F01(hk)) / _strataPer;
-                    var m = c.At(d);
-                    if (m == LidarMaterial.Air) continue;
-                    bool iface = d > 0.08f && c.At(d - 0.12f) != m;   // band interfaces return brighter
-                    float att = Mathf.Exp(-c.AttenuationTo(d) * 0.8f);
-                    float a = Mathf.Lerp(0.12f, 0.5f, att) * (iface ? 1.8f : 1f);
-                    float jx = (F01(hk ^ 0x9E37u) - 0.5f) * _cell, jz = (F01(hk ^ 0x7F4Au) - 0.5f) * _cell;
-                    Add(new Vector3(x + jx, gy - d, z + jz), C(MaterialColor(m), Mathf.Clamp01(a)), iface ? 0.9f : 0.75f);
-                }
             }
-            if (_next >= _total) { Anomalies(); Rebase(); Done = true; }
+            if (_next >= _total) { Anomalies(); Strata(); Rebase(); Done = true; }
         }
 
         /// <summary>
@@ -167,6 +161,45 @@ namespace DMI.Xenoarch.Excavation.Lidar
             if (top != 0f) for (int i = 0; i < count; i++) pos[i].y -= top;
         }
 
+
+        /// <summary>
+        /// Subsurface strata points (11 Dec 2026, Ceti polish B): dense (about 3x the old even density) from the surface down to 10 m below the
+        /// bottom of the lowest detected item (clamped to the scan depth; no items: the upper 10 m), sparse below that down to the scan depth.
+        /// Points still respect the budget, so the anomaly silhouettes added before are never displaced.
+        /// </summary>
+        void Strata()
+        {
+            float denseEnd = _lowestBottom >= 0f ? _lowestBottom + 10f : 10f;
+            denseEnd = Mathf.Min(denseEnd, depth);
+            float below = Mathf.Max(0f, depth - denseEnd);
+            int denseN = Mathf.Clamp(Mathf.CeilToInt(_strataPer * 3f * denseEnd / Mathf.Max(depth, 0.01f)), 3, 48);
+            int sparseN = below > 0.05f ? Mathf.Max(1, Mathf.RoundToInt(_strataPer * 0.35f * below / Mathf.Max(depth, 0.01f))) : 0;
+            for (int idx = 0; idx < _total; idx++)
+            {
+                float gy = _groundY[idx];
+                if (float.IsNaN(gy) || _cols[idx].count == 0) continue;
+                int i = idx % _side, j = idx / _side;
+                float x = (-0.5f + (i + 0.5f) / _side) * footprint, z = (-0.5f + (j + 0.5f) / _side) * footprint;
+                var c = _cols[idx];
+                uint q = Q(origin + rot * new Vector3(x, gy, z));
+                int total = denseN + sparseN;
+                for (int k = 0; k < total; k++)
+                {
+                    if (count >= budget) return;
+                    uint hk = q + (uint)k * 2654435761u;
+                    float d = k < denseN ? denseEnd * (k + F01(hk)) / denseN
+                                         : denseEnd + below * ((k - denseN) + F01(hk)) / sparseN;
+                    var m = c.At(d);
+                    if (m == LidarMaterial.Air) continue;
+                    bool iface = d > 0.08f && c.At(d - 0.12f) != m;
+                    float att = Mathf.Exp(-c.AttenuationTo(d) * 0.8f);
+                    float a = Mathf.Lerp(0.12f, 0.5f, att) * (iface ? 1.8f : 1f);
+                    float jx = (F01(hk ^ 0x9E37u) - 0.5f) * _cell, jz = (F01(hk ^ 0x7F4Au) - 0.5f) * _cell;
+                    Add(new Vector3(x + jx, gy - d, z + jz), C(MaterialColor(m), Mathf.Clamp01(a)), iface ? 0.9f : 0.75f);
+                }
+            }
+        }
+
         float GroundAtLocal(float x, float z)
         {
             int i = Mathf.Clamp(Mathf.FloorToInt((x / footprint + 0.5f) * _side), 0, _side - 1), j = Mathf.Clamp(Mathf.FloorToInt((z / footprint + 0.5f) * _side), 0, _side - 1);
@@ -174,12 +207,14 @@ namespace DMI.Xenoarch.Excavation.Lidar
             return float.IsNaN(g) ? 0f : g;
         }
 
+        internal Bounds AnomalyBounds => new Bounds(origin - up * (depth * 0.5f),
+            Vector3.one * ((footprint * 0.75f + depth) * 2f));
+
         void Anomalies()
         {
             if (provider == null) return;
-            var centre = origin - up * (depth * 0.5f);
-            float ext = footprint * 0.75f + depth;
-            provider.EnumerateAnomalies(new Bounds(centre, Vector3.one * (ext * 2f)), _anoms);
+            _lowestBottom = -1f;
+            provider.EnumerateAnomalies(AnomalyBounds, _anoms);
             var inv = Quaternion.Inverse(rot);
             for (int a = 0; a < _anoms.Count; a++)
             {
@@ -195,33 +230,9 @@ namespace DMI.Xenoarch.Excavation.Lidar
                 float att = _cols[ci].AttenuationTo(over);
                 float conf = Mathf.Clamp01(an.strength * Mathf.Exp(-att) * Mathf.Lerp(0.75f, 1f, levelFactor));
                 if (conf < 0.08f) continue;
-                float vol = Mathf.Clamp(an.size.x * an.size.y + an.size.y * an.size.z + an.size.x * an.size.z, 0.05f, 12f);
-                int n = Mathf.Clamp((int)(Mathf.Lerp(40f, 260f, conf) * Mathf.Sqrt(vol) * 2f), 30, 900);
                 var lrot = inv * an.rotation;
-                Vector3 hs = an.size * 0.5f;
-                uint seed = (uint)an.seed;
-                float jit = Mathf.Max(0.01f, noise) * (1.5f - conf);
-                for (int i = 0; i < n; i++)
-                {
-                    uint h = H(seed + (uint)i * 747796405u);
-                    if (F01(h ^ 0xABCDu) > conf + 0.25f) continue;   // obscured returns drop out (stable per object)
-                    int face = (int)(H(h) % 6u);
-                    float u = F01(h ^ 0x1234u) * 2f - 1f, v = F01(h ^ 0x5678u) * 2f - 1f;
-                    Vector3 o;
-                    switch (face)
-                    {
-                        case 0: o = new Vector3(hs.x, u * hs.y, v * hs.z); break;
-                        case 1: o = new Vector3(-hs.x, u * hs.y, v * hs.z); break;
-                        case 2: o = new Vector3(u * hs.x, hs.y, v * hs.z); break;
-                        case 3: o = new Vector3(u * hs.x, -hs.y, v * hs.z); break;
-                        case 4: o = new Vector3(u * hs.x, v * hs.y, hs.z); break;
-                        default: o = new Vector3(u * hs.x, v * hs.y, -hs.z); break;
-                    }
-                    o += new Vector3(F01(h ^ 0x1111u) - 0.5f, F01(h ^ 0x2222u) - 0.5f, F01(h ^ 0x3333u) - 0.5f) * jit;
-                    var c = Color.Lerp(Gold, Color.white, conf * 0.6f * F01(h ^ 0x4444u));
-                    Add(l + lrot * o, C(c, Mathf.Lerp(0.45f, 1f, conf)), 1.35f);
-                }
-                returns.Add(new Return { local = l, world = an.position, seed = an.seed, depth = over, confidence = conf, across = Mathf.Max(an.size.x, an.size.z), kind = an.kind });
+                _lowestBottom = Mathf.Max(_lowestBottom, over + an.size.y);
+                returns.Add(new Return { local = l, world = an.position, size = an.size, rotation = lrot, seed = an.seed, depth = over, confidence = conf, across = Mathf.Max(an.size.x, an.size.z), kind = an.kind });
             }
             returns.Sort((p, q) => q.confidence.CompareTo(p.confidence));
         }

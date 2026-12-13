@@ -57,7 +57,7 @@ namespace DMI.Xenoarch.Excavation
             bool exc = _kind == SonicToolKind.Excavator;
             if (kb != null)
             {
-                if (exc && kb[Key.Q].wasPressedThisFrame) { SonicTools.CycleHead(); _sfx?.Shot(SonicSfx.Change); }
+                if (DigToolProfiles.CanSwapHead(_kind) && kb[Key.Q].wasPressedThisFrame) { SonicTools.CycleHead(); _sfx?.Shot(SonicSfx.Change); }   // heads: excavator, Fine focus and burster; the brush has none
                 if (kb[Key.R].wasPressedThisFrame) { SonicTools.CyclePower(); _sfx?.Shot(SonicSfx.Change); }
                 if (exc && kb[Key.T].wasPressedThisFrame) { SonicTools.CycleFocus(); _sfx?.Shot(SonicSfx.Change); }
                 if (kb[Key.X].wasPressedThisFrame)
@@ -95,15 +95,16 @@ namespace DMI.Xenoarch.Excavation
             _ => new Color(0.30f, 0.30f, 0.32f)
         };
 
-        /// <summary>Dust and chunks where a stroke landed, tinted by the band that was cut.</summary>
+        /// <summary>Dust and chunks where a stroke landed, tinted by the band that was cut. Chunk size, count and speed come from the
+        /// tool's <see cref="DigToolProfiles"/> entry (capped at the burster's size) and the shape follows the active head.</summary>
         void SonicFx(ExcavationSite site, in RaycastHit hit, in DigToolSpec tool)
         {
             var lay = site.LayerAtPoint(hit.point, out _, out _);
             var tint = LayerTint(lay.kind);
-            bool fine = SonicTools.IsFine(_kind);
-            int dust = fine ? 2 : Mathf.RoundToInt(4f + tool.radius * 14f);
-            int chunks = _kind == SonicToolKind.Brush ? 0 : fine ? 0 : (Random.value < 0.6f ? 1 : 2) + (SonicTools.Power == SonicPower.High ? 1 : 0) + (_kind == SonicToolKind.Burster ? 1 : 0);
-            SonicDebris.Burst(hit.point, hit.normal, tint, tool.radius, dust, chunks);
+            int dust = DigToolProfiles.DustCount(_kind, tool.radius);
+            int chunks = DigToolProfiles.ChunkCount(_kind);
+            var style = DigToolProfiles.Debris(_kind, SonicTools.HeadFor(_kind), tool.radius);
+            SonicDebris.Burst(hit.point, hit.normal, tint, tool.radius, dust, chunks, style);
         }
 
         /// <summary>The brush sweeps dust off an exposed find: its cleaned share rises towards 100%.</summary>
@@ -134,7 +135,7 @@ namespace DMI.Xenoarch.Excavation
                     kind = _kind, aimed = aimed && !UIState.BlocksGameplay, inReach = inReach, firing = firing,
                     nearFind = _nearFind != null || _beam.HeadNear, locked = lockWhy != null,
                     point = hit.point, normal = hit.normal, radius = rad, spread = tool.radius, cam = cam,
-                    head = _kind == SonicToolKind.Burster ? SonicHead.Cone : SonicTools.Head
+                    head = SonicTools.HeadFor(_kind)
                 });
             }
             if (_sfx != null)

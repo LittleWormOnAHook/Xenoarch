@@ -22,6 +22,7 @@ namespace DMI.Xenoarch.UI
 
         UIDocument _doc; VisualElement _frame; SurfaceMapView _map; Label _title;
         CelestialBodyDefinition _body; bool _large; float _next;
+        bool _cetiSurface;
 
         void OnEnable() => SceneManager.sceneLoaded += OnLoaded;
         void OnDisable() => SceneManager.sceneLoaded -= OnLoaded;
@@ -47,8 +48,8 @@ namespace DMI.Xenoarch.UI
             var x = XenoarchRuntime.Session?.Exploration;
             if (x != null && x.Galaxy != null)
             {
-                var b = x.Galaxy.FindBodyByScene(scene.name);
-                if (ShipTravel.UsesShuttle(b) && b.surfaceMapRect.width >= 10f) _body = b;
+                var b = _cetiSurface ? x.Galaxy.FindBody(TonysMoonIds.BodyId) : x.Galaxy.FindBodyByScene(scene.name);
+                if (_cetiSurface || (ShipTravel.UsesShuttle(b) && b.surfaceMapRect.width >= 10f)) _body = b;
             }
             EnsureDoc();
             var root = _doc.rootVisualElement; XenoarchUI.FillRoot(root);
@@ -64,11 +65,29 @@ namespace DMI.Xenoarch.UI
             _title = new Label { pickingMode = PickingMode.Ignore };
             _title.style.color = XenoarchPalette.Highlight; _title.style.fontSize = 11; _title.style.marginBottom = 3;
             _frame.Add(_title);
-            _map = new SurfaceMapView(_body.surfaceMap, _body.surfaceMapRect) { AutoSquare = false, Interactive = false, pickingMode = PickingMode.Ignore };
+            var bounds = _body.surfaceMapRect;
+            if (_cetiSurface) bounds = CetiMapBounds();
+            _map = new SurfaceMapView(_cetiSurface ? null : _body.surfaceMap, bounds) { AutoSquare = false, Interactive = false, pickingMode = PickingMode.Ignore };
             _map.style.marginBottom = 0;
             _frame.Add(_map);
             root.Add(_frame);
             Resize();
+        }
+
+        internal static Rect CetiMapBounds()
+        {
+            var contact = TonysMoonLandedFrame.ShipContactWorld;
+            return new Rect(contact.x - 250f, contact.z - 250f, 500f, 500f);
+        }
+
+        internal static void AddCetiMarkers(SurfaceMapView map, string bodyId)
+        {
+            var contact = TonysMoonLandedFrame.ShipContactWorld;
+            map.Markers.Add(new SurfaceMapView.Marker { id = "ceti_ship", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(contact.x, contact.z), label = "Ship" });
+            foreach (var hit in DMI.Xenoarch.Excavation.Lidar.LidarPois.All)
+                if (hit.bodyId == bodyId)
+                    map.Markers.Add(new SurfaceMapView.Marker { id = "subsurface_" + hit.key, kind = SurfaceMapView.Kind.Site,
+                        world = new Vector2(hit.pos.x, hit.pos.z), label = "Subsurface signal" });
         }
 
         void Resize()
@@ -86,16 +105,22 @@ namespace DMI.Xenoarch.UI
             var session = XenoarchRuntime.Session;
             var tracked = session?.Waypoints != null ? session.Waypoints.TrackedOn(_body.Id) : null;
             var player = MapSiteInfo.PlayerXz();
-            if (tracked != null && player.HasValue)
+            if (tracked != null && player.HasValue && tracked.TrySurfacePosition(out var trackedPosition))
             {
-                string dir = DMI.Xenoarch.Exploration.WaypointService.BearingLabel(player.Value, tracked.Xz, out _);
-                baseTitle += $"   ·  {tracked.name} {dir} {MapSiteInfo.DistanceLabel(player.Value, tracked.Xz)}";
+                string dir = DMI.Xenoarch.Exploration.WaypointService.BearingLabel(player.Value, trackedPosition, out _);
+                baseTitle += $"   ·  {tracked.name} {dir} {MapSiteInfo.DistanceLabel(player.Value, trackedPosition)}";
             }
             _title.text = baseTitle;
         }
 
         void Update()
         {
+            bool cetiSurface = TonysMoonLanding.IsOnSurface || TonysMoonVisit.IsActive;
+            if (cetiSurface != _cetiSurface)
+            {
+                _cetiSurface = cetiSurface;
+                Bind(SceneManager.GetActiveScene());
+            }
             if (_frame == null) return;
             bool show = !UIState.BlocksGameplay && !(DMI.Xenoarch.Scenes.SceneLoader.Busy);
             _frame.style.right = HudLayout.MinimapRight;
@@ -120,6 +145,7 @@ namespace DMI.Xenoarch.UI
             var rig = PlayerRigLocator.Find();
             var viewer = rig != null ? rig.Root.position : Vector3.zero;
             float scanRange = ScannerStats.HandheldRange();
+            if (_cetiSurface) AddCetiMarkers(_map, _body.Id);
             var dest = session.Objectives != null ? session.Objectives.Destination() : null;
             string focusSite = dest != null ? dest.siteId : null;
             foreach (var k in KnownSites.OnBody(x, _body.Id))
@@ -133,7 +159,8 @@ namespace DMI.Xenoarch.UI
                         _map.Markers.Add(new SurfaceMapView.Marker { id = v.id, kind = SurfaceMapView.Kind.Cache, world = new Vector2(v.position.x, v.position.z), label = "Cache" });
             if (session.Waypoints != null)
                 foreach (var w in session.Waypoints.OnBody(_body.Id))
-                    _map.Markers.Add(new SurfaceMapView.Marker { id = w.id, kind = SurfaceMapView.Kind.Waypoint, world = w.Xz, label = w.name, selected = session.Waypoints.IsTracked(w.id) });
+                    if (w.TrySurfacePosition(out var waypointPosition))
+                        _map.Markers.Add(new SurfaceMapView.Marker { id = w.id, kind = SurfaceMapView.Kind.Waypoint, world = waypointPosition, label = w.name, selected = session.Waypoints.IsTracked(w.id) });
             var shuttle = ShuttleDirector.Instance != null ? ShuttleDirector.Instance.Shuttle : null;
             if (shuttle != null)
                 _map.Markers.Add(new SurfaceMapView.Marker { id = "shuttle", kind = SurfaceMapView.Kind.Shuttle, world = new Vector2(shuttle.transform.position.x, shuttle.transform.position.z), label = "Shuttle" });

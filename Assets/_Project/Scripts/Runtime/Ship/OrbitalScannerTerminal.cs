@@ -29,11 +29,20 @@ namespace DMI.Xenoarch.Ship
         const string DefaultHint = "Esc / Tab / B: close";
         const string OverlayHint = "O: overlay   F: next filter   R: reset view   Esc: close";
         readonly SurfaceMapView.ViewState _mapView = new SurfaceMapView.ViewState();
+        Texture2D _surveyBackdrop;
+        CelestialBodyDefinition _backdropBody;
+        Rect _mapBounds;
 
         void Reset() => terminalName = "Orbital Scanning Terminal";
 
         protected override void OnOpened() { _message = null; _landMsg = null; _scanT = -1f; _selRegion = null; }
-        protected override void OnClosed() { _scanT = -1f; }
+        protected override void OnClosed()
+        {
+            _scanT = -1f;
+            if (_surveyBackdrop != null) Destroy(_surveyBackdrop);
+            _surveyBackdrop = null;
+            _backdropBody = null;
+        }
 
         protected override void Tick()
         {
@@ -63,6 +72,8 @@ namespace DMI.Xenoarch.Ship
             var left = Col(body);
             var right = Col(body, true);
             if (b == null) { Text(left, "No body in range.", "xa-term__warn"); return; }
+            bool globeSurvey = TonysMoonIds.IsBody(b.Id);
+            float metresPerDegree = DMI.Xenoarch.SpaceFlight.TonysMoonApproach.CloseUpRadiusMeters * Mathf.Deg2Rad;
 
             var bd = x.Body(b.Id);
             Text(left, $"TARGET: {b.displayName.ToUpperInvariant()}", "xa-term__h");
@@ -85,7 +96,7 @@ namespace DMI.Xenoarch.Ship
             if (!string.IsNullOrEmpty(_message)) Text(left, _message, "xa-term__good");
             var survey = Session.Survey;
             var surveyLvl = survey != null ? survey.Level(b.Id) : SurveyLevel.None;
-            bool overlayOn = survey != null && surveyLvl >= SurveyLevel.Mapped && survey.ShowOverlay;
+            bool overlayOn = !globeSurvey && survey != null && surveyLvl >= SurveyLevel.Mapped && survey.ShowOverlay;
             if (survey != null && b.kind != CelestialKind.Station && b.kind != CelestialKind.Star)
             {
                 var lsc = new ScrollView(ScrollViewMode.Vertical); lsc.style.flexGrow = 1; lsc.style.minHeight = 0; left.Add(lsc);
@@ -96,12 +107,26 @@ namespace DMI.Xenoarch.Ship
             Text(right, "SIGNATURES", "xa-term__h");
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; right.Add(scroll);
             var col = scroll.contentContainer;
-            _surface = new SurfaceMapView(b.surfaceMap, b.surfaceMapRect, _mapView);
+            var bounds = b.surfaceMapRect;
+            if (globeSurvey || b.surfaceMap == null || bounds.width <= 1f || bounds.height <= 1f)
+            {
+                bounds = globeSurvey
+                    ? new Rect(-180f * metresPerDegree, -90f * metresPerDegree, 360f * metresPerDegree, 180f * metresPerDegree)
+                    : SurveyBounds(x, b);
+                if (_backdropBody != b || _mapBounds != bounds) _mapView.Reset();
+                _surface = new SurfaceMapView(SurveyBackdrop(b), bounds, _mapView);
+                _mapBounds = bounds;
+                Text(right, "Illustrated terrain · scan positions shown over the survey grid", "xa-term__dim");
+            }
+            else
+            {
+                _surface = new SurfaceMapView(b.surfaceMap, bounds, _mapView);
+            }
             if (_scanT >= 0f) _surface.Sweep = Mathf.Clamp01(_scanT / passSeconds);
             col.Add(_surface);
             if (overlayOn) AddOverlay(_surface, x, b, survey);
             string shuttleSite = x.Ship.shuttleSiteId ?? "";
-            if (b.hasBaseLanding) _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:", kind = SurfaceMapView.Kind.Base, world = new Vector2(b.baseLanding.x, b.baseLanding.z), label = "Base", selected = shuttleSite == "" });
+            if (!globeSurvey && b.hasBaseLanding) _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:", kind = SurfaceMapView.Kind.Base, world = new Vector2(b.baseLanding.x, b.baseLanding.z), label = "Base", selected = shuttleSite == "" });
             int hidden = 0, shown = 0;
             var rows = new VisualElement();
             ArchaeologicalSiteDefinition sel = null;
@@ -111,13 +136,22 @@ namespace DMI.Xenoarch.Ship
                 if (st.revealLevel <= 0) { hidden++; continue; }
                 shown++;
                 var est = site.position + ExplorationService.EstimateOffset(site, st.revealLevel);
+                var mapPosition = new Vector2(est.x, est.z);
+                string where = st.revealLevel >= 3 ? $"marked at ({site.position.x:0}, {site.position.z:0})" : $"near ({est.x:0}, {est.z:0}) +/- {ExplorationService.Uncertainty(st.revealLevel):0} m";
+                if (globeSurvey && TonysMoonWorld.TryGet(site.Id, out var poi))
+                {
+                    var offset = ExplorationService.EstimateOffset(site, st.revealLevel);
+                    float lon = Mathf.Repeat(poi.longitude + offset.x / metresPerDegree + 180f, 360f) - 180f;
+                    float lat = Mathf.Clamp(poi.latitude + offset.z / metresPerDegree, -90f, 90f);
+                    mapPosition = new Vector2(lon, lat) * metresPerDegree;
+                    where = $"near {lat:0.00}° lat, {lon:0.00}° lon";
+                }
                 string what = (st.revealLevel >= 3 ? site.displayName : st.revealLevel == 2 ? $"Subsurface structure ({site.displayName})" : $"Unresolved anomaly {shown}")
                     + (KnownSites.IsCleared(x, site) ? " (cleared)" : "");
-                string where = st.revealLevel >= 3 ? $"marked at ({site.position.x:0}, {site.position.z:0})" : $"near ({est.x:0}, {est.z:0}) +/- {ExplorationService.Uncertainty(st.revealLevel):0} m";
                 bool isSel = site.Id == _selectedSite;
                 if (isSel) sel = site;
-                _surface.Markers.Add(new SurfaceMapView.Marker { id = site.Id, kind = SurfaceMapView.Kind.Site, world = new Vector2(est.x, est.z), uncertainty = ExplorationService.Uncertainty(st.revealLevel), label = isSel ? what : null, selected = isSel });
-                if (site.hasLandingHint)
+                _surface.Markers.Add(new SurfaceMapView.Marker { id = site.Id, kind = SurfaceMapView.Kind.Site, world = mapPosition, uncertainty = ExplorationService.Uncertainty(st.revealLevel), label = isSel ? what : null, selected = isSel });
+                if (!globeSurvey && site.hasLandingHint)
                     _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:" + site.Id, kind = SurfaceMapView.Kind.Landing, world = new Vector2(site.landingHint.x, site.landingHint.z), label = "Landing site", selected = shuttleSite == site.Id });
                 var id = site.Id;
                 var row = new Button(() => { _selectedSite = id; Refresh(); }) { text = "" };
@@ -127,7 +161,7 @@ namespace DMI.Xenoarch.Ship
                 row.Add(new Label($"{where}  |  depth ~{(st.revealLevel >= 2 ? $"{site.depth:0.#} m" : "?")}"));
                 rows.Add(row);
             }
-            if (Session.Waypoints != null)
+            if (!globeSurvey && Session.Waypoints != null)
                 foreach (var w in Session.Waypoints.OnBody(b.Id))
                     _surface.Markers.Add(new SurfaceMapView.Marker { id = w.id, kind = SurfaceMapView.Kind.Waypoint, world = w.Xz,
                         label = w.name + (Session.Waypoints.IsTracked(w.id) ? " (tracked)" : ""), selected = w.id == _selectedSite || Session.Waypoints.IsTracked(w.id) });
@@ -141,13 +175,15 @@ namespace DMI.Xenoarch.Ship
             _surface.RegionClicked += rid => { _selRegion = rid; _selectedSite = null; _landMsg = null; Refresh(); };
             _surface.Dropped += world =>
             {
+                if (globeSurvey) return;
                 var w = Session.Waypoints?.AddCustom(b.Id, world);
                 if (w == null) { _landMsg = Session.Waypoints != null && Session.Waypoints.CountOn(b.Id) >= DMI.Xenoarch.Exploration.WaypointService.MaxPerBody ? $"Waypoint list is full ({DMI.Xenoarch.Exploration.WaypointService.MaxPerBody})." : ""; Refresh(); return; }
                 _selectedSite = w.id; _landMsg = $"Waypoint set: {w.name}"; Refresh();
             };
-            Text(col, "Red: dig-site signatures (circle = position uncertainty). Green: shuttle landing sites; click one to set the shuttle's destination. Wheel zooms, drag or WASD pans, R resets. Right-click to drop a waypoint.", "xa-term__dim");
+            Text(col, globeSurvey ? "Click a signature for details. Wheel zooms, drag or WASD pans, R resets."
+                : "Red: dig-site signatures (circle = position uncertainty). Green: shuttle landing sites; click one to set the shuttle's destination. Wheel zooms, drag or WASD pans, R resets. Right-click to drop a waypoint.", "xa-term__dim");
             if (overlayOn && _selRegion != null) RegionPanel(col, x, b, survey);
-            if (DMI.Xenoarch.Exploration.WaypointService.IsId(_selectedSite))
+            if (!globeSurvey && DMI.Xenoarch.Exploration.WaypointService.IsId(_selectedSite))
             {
                 var info = new VisualElement(); info.AddToClassList("xa-ctx"); info.style.marginBottom = 8;
                 MapSiteInfo.Fill(info, _selectedSite, b, MapSiteInfo.PlayerXz(),
@@ -159,25 +195,81 @@ namespace DMI.Xenoarch.Ship
             {
                 Text(col, $"Selected: {(x.Site(sel.Id).revealLevel >= 3 ? sel.displayName : "signature")}", "xa-term__h");
                 var info = new VisualElement(); info.AddToClassList("xa-ctx"); info.style.marginBottom = 8;
-                MapSiteInfo.Fill(info, sel.Id, b, MapSiteInfo.PlayerXz(),
+                var known = KnownSites.Get(x, sel);
+                var waypoint = Session.Waypoints?.FindForSite(b.Id, sel.Id);
+                bool waypointTracked = waypoint != null && Session.Waypoints.IsTracked(waypoint.id);
+                MapSiteInfo.Fill(info, sel.Id, b, globeSurvey ? null : MapSiteInfo.PlayerXz(),
                     setWaypoint: () =>
                     {
-                        var st = x.Site(sel.Id);
-                        var est = sel.position + ExplorationService.EstimateOffset(sel, st.revealLevel);
-                        var w = Session.Waypoints?.AddOrTrackSite(b.Id, sel.Id, sel.displayName, new Vector2(est.x, est.z));
+                        var w = Session.Waypoints?.AddOrTrackSite(b.Id, sel.Id,
+                            globeSurvey ? known?.Label() ?? "Signature" : sel.displayName, known?.Map ?? Vector2.zero);
                         _landMsg = w == null ? $"Waypoint list is full ({DMI.Xenoarch.Exploration.WaypointService.MaxPerBody})." : $"Waypoint set: {w.name}";
-                        if (w != null) _selectedSite = w.id;
+                        if (w != null && !globeSurvey) _selectedSite = w.id;
                         Refresh();
-                    });
+                    }, waypointTracked: waypointTracked, waypointSaved: waypoint != null);
                 col.Add(info);
-                bool already = shuttleSite == sel.Id;
-                Btn(col, already ? "Shuttle will land here" : "Land the shuttle near this site", () => SetShuttleSite(sel.Id), !already);
+                if (globeSurvey)
+                {
+                    if (waypoint != null)
+                        Btn(info, "Remove waypoint", () => { Session.Waypoints.Remove(waypoint.id); _landMsg = null; Refresh(); });
+                }
+                else
+                {
+                    bool already = shuttleSite == sel.Id;
+                    Btn(col, already ? "Shuttle will land here" : "Land the shuttle near this site", () => SetShuttleSite(sel.Id), !already);
+                }
             }
             if (!string.IsNullOrEmpty(_landMsg)) Text(col, _landMsg, "xa-term__good");
             col.Add(rows);
             if (shown == 0) Text(col, bd.orbitalScanPasses == 0 ? "No scan data. Run an orbital scan." : "No anomalies resolved.", "xa-term__dim");
             if (hidden > 0 && bd.orbitalScanPasses > 0) Text(col, "Faint signals remain below the resolution threshold.", "xa-term__dim");
-            Text(col, "Positions are landing-zone coordinates. Use the handheld scanner on the surface to pinpoint.", "xa-term__dim");
+            Text(col, globeSurvey ? "Use the flight HUD to approach a signature and the handheld scanner on the surface to pinpoint it."
+                : "Positions are landing-zone coordinates. Use the handheld scanner on the surface to pinpoint.", "xa-term__dim");
+        }
+
+        static Rect SurveyBounds(ExplorationService exploration, CelestialBodyDefinition body)
+        {
+            var rect = body.surfaceMapRect;
+            if (rect.width <= 1f || rect.height <= 1f)
+                rect = new Rect(-150f, -150f, 300f, 300f);
+            foreach (var site in KnownSites.OnBody(exploration, body.Id))
+            {
+                float margin = Mathf.Max(20f, site.Uncertainty);
+                rect.xMin = Mathf.Min(rect.xMin, site.Map.x - margin);
+                rect.xMax = Mathf.Max(rect.xMax, site.Map.x + margin);
+                rect.yMin = Mathf.Min(rect.yMin, site.Map.y - margin);
+                rect.yMax = Mathf.Max(rect.yMax, site.Map.y + margin);
+            }
+            return rect;
+        }
+
+        Texture2D SurveyBackdrop(CelestialBodyDefinition body)
+        {
+            if (_surveyBackdrop != null && _backdropBody == body) return _surveyBackdrop;
+            if (_surveyBackdrop != null) Destroy(_surveyBackdrop);
+            const int size = 96;
+            var pixels = new Color32[size * size];
+            var random = new System.Random(body.seed);
+            float offsetX = (float)random.NextDouble() * 100f;
+            float offsetY = (float)random.NextDouble() * 100f;
+            Color tint = Color.Lerp(body.mapColor, new Color(0.32f, 0.31f, 0.29f), 0.3f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = offsetX + x * 0.055f;
+                float v = offsetY + y * 0.055f;
+                float relief = Mathf.PerlinNoise(u, v) - Mathf.PerlinNoise(u + 0.08f, v + 0.08f);
+                float grain = Mathf.PerlinNoise(u * 5f, v * 5f) - 0.5f;
+                var color = tint * (0.72f + relief * 0.8f + grain * 0.18f);
+                color.a = 1f;
+                pixels[y * size + x] = color;
+            }
+            _surveyBackdrop = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                { name = body.displayName + " survey backdrop", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+            _surveyBackdrop.SetPixels32(pixels);
+            _surveyBackdrop.Apply(false, true);
+            _backdropBody = body;
+            return _surveyBackdrop;
         }
 
         string _landMsg;
@@ -189,6 +281,12 @@ namespace DMI.Xenoarch.Ship
             var row = new VisualElement(); row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; row.style.flexShrink = 0; row.style.marginTop = 6; left.Add(row);
             var lab = new Label("SURVEY"); lab.AddToClassList("xa-svy__blevel"); lab.style.marginRight = 8; row.Add(lab);
             row.Add(SurveyWidgets.LevelChip(lvl));
+            if (b.Id == ProtoB2130.BodyId && (sv.Profile(b.Id)?.entries.Count ?? 0) == 0 && lvl != SurveyLevel.None)
+            {
+                var pending = new Label(" SCAN RECORDED · RESOURCE DATA NOT YET AVAILABLE");
+                pending.AddToClassList("xa-svy__blevel"); pending.style.whiteSpace = WhiteSpace.Normal; row.Add(pending);
+                return;
+            }
             int inside = sv.VisibleRegions(b.Id).Count, outside = sv.OutsideCoverage(b.Id).Count;
             string detail = lvl >= SurveyLevel.Mapped ? $" {inside} of {inside + outside} regions in coverage"
                 : lvl == SurveyLevel.Surveyed ? " one more pass maps resource regions"

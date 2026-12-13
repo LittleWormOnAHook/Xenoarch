@@ -71,6 +71,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         [Tooltip("Regolith detail texture on the pit material (used for the tint's mean colour).")]
         public Texture2D regolithAlbedo;
 
+        [Header("Main game (Ceti Beta Moon)")]
+        [Tooltip("Adopt the game's own close-up moon (TonysMoonPlanetForgeHook.CloseUpRoot, already posed by the landed frame / airlock visit with local up = world +Y) instead of building a copy. Set by CetiBetaVoxelDigHost before this starts; this object's transform is the anchor (feet on the ground, up = +Y). The game owns gravity, camera, layers and the landing: nothing is posed, held or changed here except the moon material's shader (restored on destroy).")]
+        public bool adoptGameCloseUp;
+
         // ---- state (read by the dig field / readout) ----
         public string Status { get; private set; } = "starting";
         public bool Ready { get; private set; }
@@ -108,6 +112,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         float _gravityBefore; Vector3 _physGravityBefore; bool _gravitySet;
         Camera _cam; float _farBefore = -1f;
         int _picked = -1;
+        Material _swappedMat; Shader _origShader; string[] _origKeywords;
         bool _settingsApplied;
 
         void Awake()
@@ -118,12 +123,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         void Update()
         {
             if (_rig == null) _rig = PlayerRigLocator.Find();
+            if (adoptGameCloseUp) return;   // the game moves the player: never held here
             // Until the moon exists the player is held in the air at the spawn point (Teleport zeroes his fall speed).
             if (_holding && _rig != null) _rig.Teleport(_holdPos, Quaternion.Euler(0f, spawnYaw, 0f));
         }
 
         IEnumerator Start()
         {
+            if (adoptGameCloseUp) { yield return Adopt(); yield break; }
             if (!TonysMoonPlanetForgeHook.Ready) { Fail("the Planet Forge binder is not bound (Integrations.PlanetForge did not load)"); yield break; }
 
             // 1. The real close-up moon (game code, public hook). Radius = the game's close-up flight radius.
@@ -213,11 +220,92 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Debug.Log("[VoxelPatch Moon] ground confirmed after " + LandingWaitedSeconds.ToString("0.0") + " s. " + Readout());
         }
 
+        /// <summary>Main game: bind to the close-up moon the game already built and posed (local up = world +Y at the anchor = this transform).</summary>
+        IEnumerator Adopt()
+        {
+            _holding = false;
+            Status = "adopting the game's close-up moon...";
+            _root = TonysMoonPlanetForgeHook.CloseUpRoot;
+            if (_root == null) { Fail("no close-up moon to adopt"); yield break; }
+            _landscape = _root.GetComponentInChildren<SgtSphereLandscape>();
+            _heights = _root.GetComponentInChildren<SgtPlanetHeightSource>();
+            _local = TonysMoonPlanetForgeHook.LocalCollider != null ? TonysMoonPlanetForgeHook.LocalCollider : _root.GetComponentInChildren<PlanetaryLocalCollider>();
+            if (_landscape == null || _heights == null || _local == null) { Fail("close-up has no SGT landscape / height source / rolling collider"); yield break; }
+            MoonRadiusMeters = _landscape.Radius * MoonScale;
+            float giveUp = Time.realtimeSinceStartup + 30f;
+            while (!_heights.IsReady || !_local.Ready)
+            {
+                if (Time.realtimeSinceStartup > giveUp) { Fail("the close-up moon was not ready within 30 s"); yield break; }
+                yield return null;
+            }
+            var dir = _landscape.transform.InverseTransformPoint(transform.position).normalized;
+            AnchorDirLocal = dir;
+            double surfR = _heights.SampleSurfaceRadius(new double3(dir.x, dir.y, dir.z));
+            SurfaceAboveBaseMeters = surfR > _landscape.Radius * 0.5 ? (float)(surfR - _landscape.Radius) : 0f;
+            // Ceti polish A (11 Dec 2026): in the Editor the swap makes the moon draw shader variants that were never compiled, and while
+            // they compile Unity draws nothing for them (moon missing, stars below, on ship exit). Ask for those passes asynchronously on a
+            // proxy copy while the moon keeps its own (compiled) shader, and swap only once they are compiled (or after a wait cap).
+            yield return WaitClipShaderCompiled();
+            if (_landscape == null || _root == null) { Fail("the close-up moon went away while its clip shader compiled"); yield break; }
+            SwapClipShader();
+            PrepareMaterial(dir);
+            _rig = PlayerRigLocator.Find();
+            GroundConfirmed = true;   // the game confirmed ground before the player walked out (airlock exit / ramp)
+            Ready = true;
+            Status = "ready (game close-up)";
+            Debug.Log("[VoxelPatch Moon] adopted the game's close-up moon. " + Readout());
+        }
+
         void Fail(string why)
         {
             Status = "FAILED: " + why;
             _holding = false;
             Debug.LogWarning("[VoxelPatch Moon] " + Status);
+        }
+
+        /// <summary>Editor: async-compile the clip shader passes of a proxy copy of the moon material (same properties / keywords as the
+        /// swap) and wait until they are compiled, the compiler goes idle, or <see cref="ClipCompileWaitCapSeconds"/>. Build: returns at once.</summary>
+        const float ClipCompileWaitCapSeconds = 40f;
+        Material _clipProxy;
+
+        IEnumerator WaitClipShaderCompiled()
+        {
+#if UNITY_EDITOR
+            var sh = landscapeClipShader != null ? landscapeClipShader : Shader.Find("Xenoarch/Experimental/Landscape Close-Up Detail DigClip");
+            var src = _landscape != null ? _landscape.Material : null;
+            if (sh == null || !sh.isSupported || src == null || src.shader == sh) yield break;
+            _clipProxy = new Material(src) { name = "Ceti Beta moon clip shader prewarm (proxy)", hideFlags = HideFlags.DontSave };
+            var keywords = src.shaderKeywords;
+            _clipProxy.shader = sh;
+            _clipProxy.shaderKeywords = keywords;
+            _clipProxy.EnableKeyword("_SGT_SHAPE_SPHERE");
+            float t0 = Time.realtimeSinceStartup;
+            int requested = 0;
+            for (int i = 0; i < _clipProxy.passCount; i++)
+            {
+                if (UnityEditor.ShaderUtil.IsPassCompiled(_clipProxy, i)) continue;
+                UnityEditor.ShaderUtil.CompilePass(_clipProxy, i, false);
+                requested++;
+                yield return null;
+            }
+            if (requested > 0)
+            {
+                yield return null;
+                while (Time.realtimeSinceStartup - t0 < ClipCompileWaitCapSeconds)
+                {
+                    bool pending = false;
+                    for (int i = 0; i < _clipProxy.passCount; i++)
+                        if (!UnityEditor.ShaderUtil.IsPassCompiled(_clipProxy, i)) { pending = true; break; }
+                    if (!pending) break;
+                    yield return null;
+                }
+            }
+            Debug.Log($"[VoxelPatch Moon] clip shader prewarm before the swap: {requested} pass(es) requested, {Time.realtimeSinceStartup - t0:0.0} s waited.");
+            Destroy(_clipProxy);
+            _clipProxy = null;
+#else
+            yield break;
+#endif
         }
 
         void SwapClipShader()
@@ -230,6 +318,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 return;
             }
             var keywords = m.shaderKeywords;
+            if (adoptGameCloseUp) { _swappedMat = m; _origShader = m.shader; _origKeywords = keywords; }   // the game's own material: put it back on destroy
             m.shader = sh;
             m.shaderKeywords = keywords;
             m.EnableKeyword("_SGT_SHAPE_SPHERE");
@@ -364,14 +453,65 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 // Same equirectangular UV the close-up uses for the macro map (landscape-local direction).
                 float u = Mathf.Atan2(dirLocal.z, dirLocal.x) / (Mathf.PI * 2f) + 0.5f;
                 float v = Mathf.Asin(Mathf.Clamp(dirLocal.y, -1f, 1f)) / Mathf.PI + 0.5f;
-                var macro = AverageColour(albedo, new Vector2(u, v), new Vector2(6f / albedo.width, 6f / albedo.height));
-                var mean = AverageColour(regolithAlbedo, new Vector2(0.5f, 0.5f), Vector2.one);
-                var t = new Color(Ratio(macro.r, mean.r), Ratio(macro.g, mean.g), Ratio(macro.b, mean.b), 1f);
-                GroundTint = Color.Lerp(Color.white, t, tintStrength);
-                var baseCol = _matInstance.HasProperty("_BaseColor") ? _matInstance.GetColor("_BaseColor") : Color.white;
-                _matInstance.SetColor("_BaseColor", new Color(baseCol.r * GroundTint.r, baseCol.g * GroundTint.g, baseCol.b * GroundTint.b, baseCol.a));
+                var macroCentre = new Vector2(u, v);
+                var macroSize = new Vector2(6f / albedo.width, 6f / albedo.height);
+                var regolithCentre = new Vector2(0.5f, 0.5f);
+                if (adoptGameCloseUp)
+                {
+                    if (!SystemInfo.supportsAsyncGPUReadback) return;
+                    var material = _matInstance;
+                    RequestAverageColour(albedo, macroCentre, macroSize, macro =>
+                    {
+                        if (this == null || material == null || !macro.HasValue) return;
+                        RequestAverageColour(regolithAlbedo, regolithCentre, Vector2.one, mean =>
+                        {
+                            if (this != null && material != null && mean.HasValue)
+                                ApplyGroundTint(material, macro.Value, mean.Value);
+                        });
+                    });
+                    return;
+                }
+                ApplyGroundTint(_matInstance, AverageColour(albedo, macroCentre, macroSize), AverageColour(regolithAlbedo, regolithCentre, Vector2.one));
             }
             catch (System.Exception e) { Debug.LogWarning("[VoxelPatch Moon] ground tint skipped: " + e.Message); }
+        }
+
+        void ApplyGroundTint(Material material, Color macro, Color mean)
+        {
+            var tint = new Color(Ratio(macro.r, mean.r), Ratio(macro.g, mean.g), Ratio(macro.b, mean.b), 1f);
+            GroundTint = Color.Lerp(Color.white, tint, tintStrength);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", material.GetColor("_BaseColor") * GroundTint);
+        }
+
+        static void RequestAverageColour(Texture source, Vector2 centre, Vector2 size, System.Action<Color?> complete)
+        {
+            var rt = RenderTexture.GetTemporary(8, 8, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var previous = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(source, rt, size, centre - size * 0.5f);
+                UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request =>
+                {
+                    Color? result = null;
+                    try
+                    {
+                        if (!request.hasError)
+                        {
+                            var pixels = request.GetData<Color32>();
+                            var sum = Color.clear;
+                            foreach (var pixel in pixels) sum += (Color)pixel;
+                            if (pixels.Length > 0) result = sum / pixels.Length;
+                        }
+                    }
+                    finally { RenderTexture.ReleaseTemporary(rt); }
+                    complete(result);
+                });
+            }
+            catch
+            {
+                RenderTexture.ReleaseTemporary(rt);
+            }
+            finally { RenderTexture.active = previous; }
         }
 
         static float Ratio(float a, float b) => Mathf.Clamp(a / Mathf.Max(0.02f, b), 0.15f, 3f);
@@ -411,7 +551,11 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (MoonRadiusMeters > 0f) _sb.Append("   radius ").Append((MoonRadiusMeters / 1000f).ToString("0.0")).Append(" km");
             if (Ready || AnchorDirLocal != Vector3.zero)
             {
-                _sb.Append("   anchor lat ").Append(latitude.ToString("0.0")).Append(" lon ").Append(longitude.ToString("0.0"));
+                if (adoptGameCloseUp)
+                    _sb.Append("   touchdown lat ").Append(TonysMoonLanding.LandingLatitude.ToString("0.00"))
+                        .Append(" lon ").Append(TonysMoonLanding.LandingLongitude.ToString("0.00"));
+                else
+                    _sb.Append("   anchor lat ").Append(latitude.ToString("0.0")).Append(" lon ").Append(longitude.ToString("0.0"));
                 if (_picked > 0) _sb.Append(" (flattest of ").Append(searchCandidates).Append(" nearby, #").Append(_picked).Append(')');
                 _sb.Append(", relief over 32 m ").Append(SiteSpreadMeters.ToString("0.0")).Append(" m");
             }
@@ -433,6 +577,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 Physics.gravity = _physGravityBefore;
             }
             if (_cam != null && _farBefore > 0f) _cam.farClipPlane = _farBefore;
+            if (_clipProxy != null) { Destroy(_clipProxy); _clipProxy = null; }
+            if (_swappedMat != null && _origShader != null) { _swappedMat.shader = _origShader; _swappedMat.shaderKeywords = _origKeywords; }
             if (_moonParent != null) Destroy(_moonParent);
             if (_matInstance != null) Destroy(_matInstance);
         }

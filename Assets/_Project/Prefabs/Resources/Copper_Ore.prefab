@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &5078745553614638951
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.912973
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.6149857
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.7543986
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 3.067
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.142
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -47.918
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.8002028
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.5066707
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.15971325
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.2783022
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 64.129
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 363.47
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 40.528
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: f6b8b793e4fcb75458522c1df44a9717, type: 2}
+    - target: {fileID: 919132149155446097, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}
+      propertyPath: m_Name
+      value: Copper_Ore (4)
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3c97228957ecd164b97d4d2af8a5edda, type: 3}

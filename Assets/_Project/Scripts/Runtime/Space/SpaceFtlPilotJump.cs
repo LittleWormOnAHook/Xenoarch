@@ -10,8 +10,7 @@ namespace DMI.Xenoarch.SpaceFlight
 {
     /// <summary>
     /// While piloting, hold F (keys.ftlJump) for ftl.holdSeconds (default 3) to jump to the plotted
-    /// or T-tagged body. Releasing early cancels the windup. On completion a warped boom crossfades
-    /// into the existing FTL warp loop and <see cref="CockpitHelm.Engage"/> runs the usual travel sequence.
+    /// or T-tagged body. Releasing early cancels the charge. The committed jump starts the travel and effects sequence.
     /// </summary>
     [DefaultExecutionOrder(160)]
     public sealed class SpaceFtlPilotJump : MonoBehaviour
@@ -21,8 +20,8 @@ namespace DMI.Xenoarch.SpaceFlight
 
         float _held;
         bool _started;
-        AudioSource _whoosh, _hum;
-        GameObject _audioRoot;
+        AudioSource _windupWhoosh, _windupHum;
+        GameObject _windupAudio;
 
         static SpaceFlightSettings S => SpaceFlightSettings.Active;
         static SpaceFlightDirector D => SpaceFlightDirector.Instance;
@@ -68,8 +67,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
                 _started = true;
                 _held = 0f;
-                BeginAudio();
-                EnsureSeq().BeginWindupPreview(PlayerRigLocator.Find());
+                StartWindupAudio();
                 d.SetMode(SpaceFlightMode.FtlSpool);
                 d.SetDrive(SpaceDrive.Ftl);
                 var dest = NameOf(out var to) ? to.displayName : "destination";
@@ -80,8 +78,10 @@ namespace DMI.Xenoarch.SpaceFlight
             float need = Mathf.Max(0.5f, s.ftl.holdSeconds);
             Windup01 = Mathf.Clamp01(_held / need);
             Winding = true;
-            TickAudio(Windup01);
-            EnsureSeq().TickWindupPreview(Windup01);
+            _windupWhoosh.volume = 0.15f + Windup01 * 0.7f;
+            _windupWhoosh.pitch = 0.7f + Windup01 * 0.7f;
+            _windupHum.volume = 0.1f + Windup01 * 0.45f;
+            _windupHum.pitch = 0.8f + Windup01 * 0.5f;
 
             if (_held >= need)
             {
@@ -128,65 +128,32 @@ namespace DMI.Xenoarch.SpaceFlight
             return false;
         }
 
-        void BeginAudio()
-        {
-            StopAudio();
-            _audioRoot = new GameObject("[FTL Pilot Windup]");
-            Object.DontDestroyOnLoad(_audioRoot);
-            _whoosh = _audioRoot.AddComponent<AudioSource>();
-            _whoosh.clip = FtlPilotSfx.WhooshOrSynth();
-            _whoosh.loop = true; _whoosh.spatialBlend = 0f; _whoosh.volume = 0f; _whoosh.pitch = 0.7f;
-            _whoosh.Play();
-            var humGo = new GameObject("hum");
-            humGo.transform.SetParent(_audioRoot.transform, false);
-            _hum = humGo.AddComponent<AudioSource>();
-            _hum.clip = FtlPilotSfx.HumOrSynth();
-            _hum.loop = true; _hum.spatialBlend = 0f; _hum.volume = 0f; _hum.pitch = 0.8f;
-            _hum.Play();
-        }
-
-        void TickAudio(float k)
-        {
-            if (_whoosh != null) { _whoosh.volume = 0.15f + 0.7f * k; _whoosh.pitch = 0.7f + 0.7f * k; }
-            if (_hum != null) { _hum.volume = 0.1f + 0.45f * k; _hum.pitch = 0.8f + 0.5f * k; }
-        }
-
-        void StopAudio()
-        {
-            if (_audioRoot != null) Object.Destroy(_audioRoot);
-            _audioRoot = null; _whoosh = null; _hum = null;
-        }
-
         void Cancel(bool toast)
         {
             if (!Winding && !_started) return;
             Winding = false; Windup01 = 0f; _started = false; _held = 0f;
-            StopAudio();
+            StopWindupAudio();
             var d = D;
             if (d != null && (d.Mode == SpaceFlightMode.FtlSpool))
             {
                 d.SetMode(SpaceFlightMode.Flying);
                 d.SetDrive(SpaceDrive.Ion);
             }
-            var seqCancel = ShipFtlSequence.Active ?? Object.FindAnyObjectByType<ShipFtlSequence>();
-            if (seqCancel != null) seqCancel.CancelWindupPreview();
             if (toast) Toast.Show("FTL cancelled.", 2f);
         }
 
         void Commit()
         {
-            Winding = false; Windup01 = 1f;
-            // Leave windup audio running a moment; Engage starts the warp loop and boom.
             if (!TryGetDestination(out var to))
             {
                 Cancel(false);
                 return;
             }
+            Winding = false; Windup01 = 1f;
+            StopWindupAudio();
             var d = D;
             var p = d != null ? d.Pilot : null;
             if (p != null && p.SublightEngaged) p.DropSublightForFtl();
-            var seqEnd = ShipFtlSequence.Active ?? Object.FindAnyObjectByType<ShipFtlSequence>();
-            if (seqEnd != null) seqEnd.CancelWindupPreview();
 
             var helm = Object.FindAnyObjectByType<CockpitHelm>(FindObjectsInactive.Include);
             bool ok = false;
@@ -200,7 +167,6 @@ namespace DMI.Xenoarch.SpaceFlight
                 var dir = rig != null ? rig.ViewCamera.transform.forward : Vector3.forward;
                 ok = seq.Play(rig, to, dir, skipSpool: true, playBoom: true);
             }
-            StopAudio();
             if (!ok)
             {
                 if (d != null) { d.SetMode(SpaceFlightMode.Flying); d.SetDrive(SpaceDrive.Ion); }
@@ -209,12 +175,30 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
 
-        ShipFtlSequence EnsureSeq()
+        void StartWindupAudio()
         {
-            var d = D;
-            var host = d != null ? d.gameObject : gameObject;
-            var seq = host.GetComponent<ShipFtlSequence>() ?? host.AddComponent<ShipFtlSequence>();
-            return seq;
+            _windupAudio = new GameObject("[FTL Pilot Windup]");
+            _windupAudio.transform.SetParent(transform, false);
+            _windupWhoosh = PlayWindupLoop(_windupAudio, FtlPilotSfx.WhooshOrSynth(), 0.15f, 0.7f);
+            _windupHum = PlayWindupLoop(_windupAudio, FtlPilotSfx.HumOrSynth(), 0.1f, 0.8f);
+        }
+
+        static AudioSource PlayWindupLoop(GameObject root, AudioClip clip, float volume, float pitch)
+        {
+            var source = root.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = true;
+            source.spatialBlend = 0f;
+            source.volume = volume;
+            source.pitch = pitch;
+            source.Play();
+            return source;
+        }
+
+        void StopWindupAudio()
+        {
+            if (_windupAudio != null) Destroy(_windupAudio);
+            _windupAudio = null;
         }
 
         void OnDisable() => Cancel(false);

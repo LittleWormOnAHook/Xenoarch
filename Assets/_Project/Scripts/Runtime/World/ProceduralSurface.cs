@@ -62,6 +62,7 @@ namespace DMI.Xenoarch.World
             Terrain.drawInstanced = true;
             Terrain.heightmapPixelError = 4f;
             Terrain.basemapDistance = 400f;
+            ProceduralFoliage.Apply(Terrain, rec);
             Terrain.Flush();
 
             if (PlayerSpawnPoint.Find(PlayerSpawnIds.Default) == null)

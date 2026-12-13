@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace DMI.Xenoarch.Galaxy
 {
-    public enum ProceduralPlanetType { Rocky, Desert, Ice, Barren, Volcanic, GasGiant }
+    public enum ProceduralPlanetType { Rocky, Desert, Ice, Barren, Volcanic, GasGiant, Earthlike }
 
     /// <summary>Everything needed to rebuild a generated planet's surface identically every session (terrain, map, sites).</summary>
     public sealed class ProceduralPlanetRecipe
@@ -15,6 +15,8 @@ namespace DMI.Xenoarch.Galaxy
         public float frequency;   // noise frequency (1/m)
         public Color low, high, rock;
         public Vector2 noiseOffset;
+        /// <summary>Creator inputs retained with the runtime recipe so later visual, water and scatter passes share the seed.</summary>
+        public PlanetCreatorSettings creator;
         /// <summary>Flat pads (world x, z, radius): base zone, dig sites, landing hints.</summary>
         public readonly List<Vector3> pads = new List<Vector3>();
         /// <summary>Square terrain holes (world x, z, half size) over each dig site; the dig grid's trench mesh fills them.</summary>
@@ -153,8 +155,19 @@ namespace DMI.Xenoarch.Galaxy
                 g.generatedSystems.Add(sys);
             }
 
+            // Proto B2130 is deliberately a runtime-only system: no scene, prefab, terrain, biome or texture asset is
+            // authored for it.  It is a compact integration target for the planet creator and remains resizeable because
+            // the configured radius is expressed in metres, not baked mesh scale.
+            var proto = ProtoB2130.CreateSystem();
+            g.generatedSystems.Add(proto);
+            // Register its deterministic coarse surface immediately; unlike general systems it already supplied a
+            // star and body above, so it must not enter Populate and receive a second random system.
+            var protoBody = proto.FindBody(ProtoB2130.BodyId);
+            if (protoBody != null) BuildSurface(protoBody, ProceduralPlanetType.Earthlike,
+                Stream(ProtoB2130.BodyId, "surface", ProtoB2130.Seed), artifactPool, g.seed);
+
             foreach (var s in g.AllSystems)
-                if (s.bodies == null || s.bodies.Count == 0) Populate(g, s, artifactPool, envs, views);
+                if (s != proto && (s.bodies == null || s.bodies.Count == 0)) Populate(g, s, artifactPool, envs, views);
             Debug.Log($"[Xenoarch] Procedural galaxy: {_recipes.Count} generated planet(s), {_sites.Count} dig site(s), {g.generatedSystems.Count} uncharted system(s)");
         }
 
@@ -217,6 +230,8 @@ namespace DMI.Xenoarch.Galaxy
                 idx++;
             }
         }
+
+        static bool IsProto(CelestialBodyDefinition body) => body != null && body.Id == ProtoB2130.BodyId;
 
         static ProceduralPlanetType PickType(float au, string cls, System.Random r)
         {
@@ -312,6 +327,18 @@ namespace DMI.Xenoarch.Galaxy
             };
             var c = b.mapColor;
             rec.low = Color.Lerp(c, Color.black, 0.25f); rec.high = Color.Lerp(c, Color.white, 0.2f); rec.rock = Color.Lerp(c, new Color(0.3f, 0.3f, 0.32f), 0.6f);
+            if (IsProto(b))
+            {
+                rec.type = ProceduralPlanetType.Earthlike;
+                rec.creator = ProtoB2130.Settings.Clone();
+                rec.relief = rec.creator.maxReliefMeters;
+                rec.frequency = 0.0016f;
+                // The first playable pass intentionally starts on a deterministic dry continental pad.  Ocean meshes,
+                // rivers, lakes, material biomes and streamed vegetation consume the same recipe in later passes.
+                rec.low = new Color(0.16f, 0.42f, 0.18f);
+                rec.high = new Color(0.52f, 0.46f, 0.30f);
+                rec.rock = new Color(0.28f, 0.27f, 0.24f);
+            }
             _recipes[b.Id] = rec;
 
             b.sceneName = SurfaceScene;

@@ -258,6 +258,8 @@ namespace DMI.Xenoarch.Artifacts
             if (op == ResearchOp.Translation && !d.HasTranslation) { reason = "No text to translate."; return false; }
             if (!ResearchRules.Repeatable(op) && a.Done(op)) { reason = "Done."; return false; }
             var pre = ResearchRules.Prerequisite(op);
+            while (pre.HasValue && !d.researchOps.Contains(pre.Value))
+                pre = ResearchRules.Prerequisite(pre.Value);
             if (pre.HasValue && !a.Done(pre.Value)) { reason = $"Needs {ResearchRules.Label(pre.Value)}."; return false; }
             if (op == ResearchOp.Translation && a.translation >= TranslationCap - 1e-3f) { reason = $"Lab limit reached ({TranslationCap:P0}). Needs a better translator."; return false; }
             if (op == ResearchOp.Restoration && a.condition >= 0.999f) { reason = "Already pristine."; return false; }

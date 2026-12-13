@@ -32,7 +32,7 @@ namespace DMI.Xenoarch.Ship
 
         void Reset() => terminalName = "Navigation Terminal";
 
-        protected override void OnOpened() { _message = null; _selectedId ??= Session?.Exploration.Ship.currentBodyId; }
+        protected override void OnOpened() { _message = null; Session?.Survey?.SyncAll(false); _selectedId ??= Session?.Exploration.Ship.currentBodyId; }
         protected override void OnClosed() { _liveMap = null; }
 
         void RefreshLiveShipMarker()

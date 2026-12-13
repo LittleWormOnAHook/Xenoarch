@@ -144,7 +144,7 @@ namespace DMI.Xenoarch.Ship
             Text(col, "OPERATIONS", "xa-term__h");
             var ops = d.researchOps.ToList();
             if (d.HasTranslation && !ops.Contains(ResearchOp.Translation)) ops.Add(ResearchOp.Translation);
-            foreach (var op in ops)
+            foreach (var op in ops.OrderBy(ResearchRules.Order))
             {
                 bool done = a.Done(op) && !ResearchRules.Repeatable(op);
                 if (done) { Text(col, $"Done: {ResearchRules.Label(op)}"); continue; }

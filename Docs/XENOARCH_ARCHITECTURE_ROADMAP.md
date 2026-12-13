@@ -4,13 +4,17 @@ _Approved by Anthony and Rook, 2026-12-02. This is the single living plan for th
 
 Related docs: [Development Roadmap](XENOARCH_Development_Roadmap.md) (original Phase 1A-3E history), [System Architecture](XENOARCH_System_Architecture.md), [Excavation Design](XENOARCH_Excavation_Design.md), [Galaxy Architecture](XENOARCH_Galaxy_Architecture.md), [Discovery Chains](XENOARCH_Discovery_Chain_System.md), [System Reuse Audit](XENOARCH_System_Reuse_Audit.md), [Changelog](XENOARCH_Changelog.md).
 
+Planet and moon creator integration and delivery plan: [Planet_Moon_Generator_Plan.md](Planet_Moon_Generator_Plan.md). Seamless spherical worlds are the primary target; flat procedural terrain remains a legacy test fallback.
+
+_2026-12-08 update (t1294u): Anthony approved an **experimental** hybrid voxel excavation direction (Option B, section 15) for localized planetary digging only. The zero-voxel rule below is superseded for that scope only; the non-voxel Tier A/B plan and the current working implementation stay as the fallback._
+
 _Status legend: Done (verified) · Implemented (compiles, not yet validated in play) · In progress · Planned · Deferred._
 
 ## 1. Goals and rules
 
 Goal: a stable, scalable, seamless planetary exploration and archaeology framework (flight, approach, landing, walking, rovers, excavation, takeoff) with no lag, stutter, excess memory or uneven frame pacing, while keeping visual quality and gameplay. Tony's Moon is the prototype that proves the universal architecture; nothing is hardcoded to it.
 
-Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excavation and no new Digger dependencies; preserve existing working systems and uncommitted user changes; avoid unnecessary packages and overengineering; deterministic procedural generation; stable identifiers; versioned persistence; data-driven reusable systems; stable frame pacing first; never trade collision reliability for performance; keep seamless transitions and avoid loading screens; no performance claims without measurements; delete legacy content only after its replacement is validated.
+Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excavation and no new Digger dependencies (**superseded 2026-12-08, t1294u, for localized planetary excavation only**: an experimental project-owned voxel patch host may reuse Digger Pro's Burst jobs without modifying Digger source; planets are never converted to voxels; see section 15); preserve existing working systems and uncommitted user changes; avoid unnecessary packages and overengineering; deterministic procedural generation; stable identifiers; versioned persistence; data-driven reusable systems; stable frame pacing first; never trade collision reliability for performance; keep seamless transitions and avoid loading screens; no performance claims without measurements; delete legacy content only after its replacement is validated.
 
 ## 2. Approved architecture
 
@@ -18,7 +22,7 @@ Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excava
 |---|---|
 | Rendering | URP 17.4, **Forward+** (not Deferred), GPU Resident Drawer **on** (SGT landscape renderers excluded), SRP Batcher, SSAO, Decals, HDR, depth + opaque textures on; 4 cascades, 50 m shadow distance. |
 | Prototype world | Tony's Moon is the universal planetary prototype. Every system takes body parameters (size, gravity, geology, atmosphere, materials, hazards, asset library) from data. |
-| Excavation | **Zero voxel** (t836u/t839u: the project is moving off voxel terrain entirely; the deformable spherical terrain is part of the Foundation base work right after the performance fixes, and it is this two-tier design, not the ASH snow/ash approach). Tier A: local high-resolution patch with synchronized visual mesh and collider (authoritative until persisted). Tier B: compacted persistent deformation folded into planetary terrain through the Geo-Journal (`XA_GeoJournalFeature`, an `SgtLandscapeFeature` subclass outside `Assets/Plugins/CW`). Regional (not global) cutout invalidation; the 64-hole SGT cap limits simultaneously active openings only. Caves and chambers use separate mesh environments (`ChamberDirector`). Impact craters reuse the same deformation profiles. |
+| Excavation | **Experimental (2026-12-08, t1294u):** localized hybrid voxel patches (Option B, section 15) on top of Planet Forge/SGT, Phase 0 only. **Fallback / current plan:** zero voxel (t836u/t839u: the project is moving off voxel terrain entirely; the deformable spherical terrain is part of the Foundation base work right after the performance fixes, and it is this two-tier design, not the ASH snow/ash approach). Tier A: local high-resolution patch with synchronized visual mesh and collider (authoritative until persisted). Tier B: compacted persistent deformation folded into planetary terrain through the Geo-Journal (`XA_GeoJournalFeature`, an `SgtLandscapeFeature` subclass outside `Assets/Plugins/CW`). Regional (not global) cutout invalidation; the 64-hole SGT cap limits simultaneously active openings only. Caves and chambers use separate mesh environments (`ChamberDirector`). Impact craters reuse the same deformation profiles. |
 | Spatial addressing | Permanent address = body `StableId` + 64-bit cell key. The key is evaluated against cube-face addressing, lat/lon precision, polar distortion and body size before it is frozen; irregular bodies use body-local coordinates without a spherical terrain assumption. Used by excavation, deformation, sites, scanner hits, Codex landmarks, impacts and Temporal Echoes. |
 | Upgrades | Generic `(upgradeId, level)` table replaces hard-coded tool-level fields in `ShipState`; one `v1 -> v2` save migration that preserves progression. |
 | Progression | `DiscoveryService` facts are the single progression and unlock store (Codex, objectives, nav unlocks, blueprints). Reuse `ArtifactProgression.StoryCritical`, `ArtifactEligibility`, `ArtifactRecoveryService`, `CraftRecipe`, `ISaveSection`. Specialised runtime state stays in its own save section. |
@@ -35,6 +39,7 @@ Development rules (approved): do not modify `Assets/Plugins/CW`; no voxel excava
 | **0 Benchmarking** | `enableFrameTimingStats` on; `XenoarchBenchmarkHarness` (Editor + Development Player), per-phase avg/p95/p99/spikes, CPU/render/GPU, GC, RAM/VRAM, collider + excavation counters, JSON + Markdown output; capture **baseline before any optimization**. | **Done** (`0a8ff8b`, approved t835u). Editor baseline captured; Development Player baseline still pending. |
 | **1 Performance** | Stream the 20 large music WAVs and drop audio preloading; remove unused `com.unity.visualscripting`; strip/optimize the 3rd-person flight ship clone (987 renderers, 59 lights); remove interior rendering/lighting outside the sealed ship (Pocket Interior visibility); evaluate GRD occlusion; investigate combining the 624-renderer cockpit prop. Preserve cockpit visibility, exterior lighting, ramps, ship look and interior function. Benchmark each change individually. | **In progress**: Stage 1A audit and Stage 1B implemented (see sections 8 and 13); music streaming added via a committed Editor import script (vendor files unchanged); Stage 1B re-benchmarked (`de78aa56`, section 9); Stage 1C implemented (`5fccfdf`, section 14.1) and benchmarked (`6dc8bd11`, section 9); walking hiccup root cause fixed and seamless-surface helmet/rover/shuttle wired (14.2, not yet re-benchmarked). **Checkpoint: Foundation Phase 1 complete except the Approach spike watch item (section 10); Phase 2 not started.** |
 | **2 Tony's Moon** | Non-voxel excavation vertical slice (Tier A + B), regional cutout invalidation, universal spatial addressing, extended `IExcavationSurface`, generic upgrade persistence + v1->v2 migration, geological layers, buried chambers, rover compatibility. | Planned (not before Phase 0-1 review). |
+| **2X Hybrid voxel excavation (experimental)** | Project-owned voxel patch host reusing Digger Pro's voxel generation, modification and marching-cubes Burst jobs; 0.25 m voxels (configurable), 32 x 32 x 16 m patch; planetary prototype later near the ship's landing point. See section 15. | **Phase 0 approved only** (t1294u); planetary integration waits for Phase 0 review. |
 | **3 Streaming and expansion** | Resolve hard `Resources` refs, incremental Addressables (no duplicates), Arrival Readiness, collision-first predictive landing, Surface Lock, GPU-instanced scatter, spherical surface maps, validate on a second world, convert Earth's Moon, Mars, Ceres, Europa (in that order), then remaining suitable bodies. | Planned |
 
 ## 4. Expanded gameplay phases
@@ -194,6 +199,7 @@ Galaxy-wide Velocity-Cone Director; station/ruin HLOD baking; octahedral imposto
 7. 2026-12-02 (t836u-t839u): Zero voxels. The deformable spherical terrain (Tier A local deformable mesh + collider + pooled `SgtLandscapeCave` cutout + regional invalidation + atomic A/B swap; Tier B `XA_GeoJournalFeature` deltas folded in hidden windows) is Foundation base work right after the performance fixes. It is not the ASH snow/ash approach. t835u's "preserve voxel excavation compatibility" is superseded: Phase 1 work must stay compatible with this non-voxel system, and existing Digger content stays until its replacement is validated.
 8. 2026-12-02: Detailed terrain texturing and excavation material blending are deferred until the new terrain architecture exists; texture streaming and visual quality stay as they are in Phase 1.
 9. 2026-12-02: The 3P flight-ship copy is an exterior-only view (cabin stripped at runtime); the real cabin is culled by Pocket Interior when unseen. Neither edits `Mark_1_StandMode` or `Ship_Starter`.
+10. 2026-12-08 (t1294u): Hybrid voxel excavation (Option B) is approved as an experimental direction (section 15). It supersedes decision 7 for localized planetary excavation only; decision 7's non-voxel Tier A/B design remains the fallback.
 
 ## 13. Stage 1A audit findings (2026-12-02, static code audit; no Play mode)
 
@@ -285,3 +291,41 @@ Deferred: an explicit horizon cull for SGT chunks (needs plugin-side support or 
 - Shuttle: Emergency Shuttle Call / dev F7 on a seamless surface builds the shuttle on demand, picks clear ground near the player on the patches (`LandingZonePicker` with a patch-raycast height function), descends from 140 m over 9 s and lands level on its gear; E on the shuttle sends it back to orbit; it is removed at liftoff. No auto-spawn at the ship's landing; flat-scene shuttle behaviour is unchanged.
 
 Limitations: local up is taken as world +Y near the landed site (true for the re-posed landed frame); not yet verified in Play mode by the agent.
+
+## 15. Experimental: hybrid planetary voxel excavation (approved 2026-12-08, t1294u)
+
+Source: [Architecture audit page](https://cursor.com/canvas/store-c6c24833-c70a-4672-bcf5-bef8196b8de1/72f49fa7-b075-4d73-aacd-1fdbd7fb0b3b) (read-only audit, 2026-12-08). Status: **Phase 0 approved only.** Planetary integration does not start until Phase 0 has been reviewed and approved.
+
+**Direction (Option B).** A project-owned voxel patch host, parented to the planet frame in a local tangent frame, runs Digger Pro's existing voxel generation, modification and marching-cubes Burst jobs. Digger's Terrain-bound components (`DiggerSystem`, `DiggerMaster`, runtime terrain setup) are not used on the sphere. Planet Forge and SGT stay the planetary terrain and rendering architecture; planets are never converted to voxels.
+
+**Decisions (t1294u).**
+- Reuse Digger's jobs without modifying third-party source (`Assets/Digger`, `Assets/Plugins/CW` untouched).
+- The planetary assembly reference is approved, provided it introduces no circular dependency.
+- 0.25 m voxels (configurable); 32 x 32 x 16 m experimental patch.
+- Eventual planetary prototype near the ship's landing point.
+- Hiding the SGT surface: investigate both SGT holes (64-hole cap) and a project-owned shader clip; favour the shader if it is reliable and scalable.
+- Selective tunnel shadows allowed, subject to performance tests.
+- Investigate regional collider invalidation and deterministic voxel-edit persistence (planet-frame coordinates).
+- Preserve all existing gravity, flight, landing, rover and terrain behaviour. The fixed-gravity limitation is documented separately: [Fixed-Gravity Limitation](XENOARCH_Fixed_Gravity_Limitation.md).
+
+**Fallback.** The current working implementation (seamless Tony's Moon, `PlanetaryLocalCollider`, stepped trench fallback at dig sites, legacy flat Digger scenes) and the non-voxel Tier A/B plan (section 2, decision 7) remain in place and are not removed. If Phase 0 or later phases fail their acceptance criteria, the project continues on that path.
+
+**Phase 0 scope.** (1) Development Player baseline; (2) isolated experimental test scene under `Assets/_Project/Experimental/VoxelPatch/`, not in the build list; (3) prove the Digger jobs run without Unity Terrain; (4) voxel mesh and collider; (5) a hole and a horizontal tunnel; (6) generation, modification, meshing and collider-bake timings; (7) report results, limits, memory and recommendations. No production scenes, SGT, Planet Forge, Digger source or existing planetary systems are modified.
+
+| Phase 0 step | Status |
+|---|---|
+| 1 Development Player baseline | Pending (full Development build in progress 2026-12-08) |
+| 2-6 Experimental scene and Digger-job proof | Pending (code prepared off-project; waits for the build to finish) |
+| 7 Report | Pending |
+
+### 15.1 Dig anywhere (Anthony, 2026-12-09; replaces the single fixed slab of the Phase 1 test)
+
+Goal: the moon becomes diggable only around the player, so he can walk anywhere and start digging. Core rules: the planet is never converted to voxels; preparation is invisible; never call `MarkForRebuild` (no SGT flatten, sink or holes). Decisions: hide the moon surface with an experimental copy of `XA_LandscapeCloseUpDetail.shader` that clips through a 0.25 m R8 dig mask in every pass, swapped on at runtime in the experimental scene only; pits more than about 200 m from the player may show the plain moon; digging is capped at 1-2 km from the landing anchor and the moon is not re-posed (fixed gravity).
+
+- **Dig site.** The first stroke at a new spot creates a 32 x 32 x 16 m voxel patch in that spot's own tangent frame, ground sampled from the moon's authoritative height function. The middle 16 x 16 m is diggable; the outer 8 m chunk ring is collider-only.
+- **Untouched voxels never render.** The full surface is meshed only as the walking collider. Chunk renderers stay off until a stroke touches the chunk, and the pit material (experimental Mega Lit copy) draws only the 0.25 m cells whose voxels were altered, exactly the cells the moon shader copy hides.
+- **Collision hand-off.** Voxel colliders go live first; the next frame adds one `PlanetaryCutout` cone (r 11.8 m) to the moon's rolling collider. Removal reverses the order with a 1 s hold.
+- **Limits now.** At most 2 sites (a new one replaces the farthest); no new site beyond 1.5 km (configurable 1-2 km) from the landing anchor; pits are not persisted.
+- **Backlog — excavation persistence (Anthony):** Save voxel excavation and refill edits with the game save and autosave, keyed by save slot, body ID and stable planet-relative location. Restore the terrain and collision when loading or revisiting the same body; preserve collected-object state and avoid writing temporary excavation meshes into the ship scene. Verify manual save, autosave, reload, departure and return in Play Mode. The experimental runtime pits are not currently saved.
+- **Generated-body excavation cleanup:** Runtime excavation roots on any planet or moon must use the shared `PlanetaryExcavationTransient` marker and be released with their owning excavation host when leaving the body or returning to the main menu. Editor Play Mode exit also cleans marked, non-saved objects. New generator integrations must register their own excavation roots; the marker alone does not provide excavation support for a new body.
+- **Status.** Step 0 (clip shader copies, slab/flatten removed) and step 1 (free dig anywhere) are implemented on `experimental/hybrid-voxel-excavation`, compile clean and pass the edit-mode regression; Anthony's Play test is pending. Later (not started): larger or merging pits, persistence in planet-frame coordinates, real tools with a roaming `ExcavationSite` (step 4).

@@ -137,9 +137,77 @@ namespace DMI.Xenoarch.SpaceFlight
 
         /// <summary>World radius of the ship pivot at touchdown: max footprint surface + skid offset + contact tolerance.</summary>
         static float _shuttleSeatedClearance = -1f;
+        readonly System.Collections.Generic.List<Vector3> _naturalGear = new System.Collections.Generic.List<Vector3>(4);
+        bool _naturalLanding;
+
+        bool TryFitNaturalLanding(Vector3 up, ref Quaternion rotation)
+        {
+            const float maxSlope = 12f;
+            const float maxGearGap = 0.35f;
+            var ship = TonysMoonLandedFrame.FindShip();
+            if (TonysMoonPlanetForgeHook.SampleSurfaceRadius == null ||
+                ShipRampGeometry.GearFeet(ship, _naturalGear) < 3) return false;
+            var inverse = Quaternion.Inverse(ship.rotation);
+            var right = rotation * Vector3.right;
+            var forward = rotation * Vector3.forward;
+            float radius = SampledSurfaceRadius(up);
+            Vector3 centre = up * radius;
+            float meanX = 0f, meanZ = 0f, meanH = 0f;
+            var heights = new float[_naturalGear.Count];
+            for (int i = 0; i < _naturalGear.Count; i++)
+            {
+                var foot = inverse * (_naturalGear[i] - ship.position);
+                _naturalGear[i] = foot;
+                var sample = (centre + right * foot.x + forward * foot.z).normalized;
+                heights[i] = Vector3.Dot(sample * SampledSurfaceRadius(sample) - centre, up) - foot.y;
+                meanX += foot.x; meanZ += foot.z; meanH += heights[i];
+            }
+            meanX /= heights.Length; meanZ /= heights.Length; meanH /= heights.Length;
+            float xx = 0f, xz = 0f, zz = 0f, xh = 0f, zh = 0f;
+            for (int i = 0; i < heights.Length; i++)
+            {
+                float x = _naturalGear[i].x - meanX, z = _naturalGear[i].z - meanZ, h = heights[i] - meanH;
+                xx += x * x; xz += x * z; zz += z * z; xh += x * h; zh += z * h;
+            }
+            float determinant = xx * zz - xz * xz;
+            if (determinant <= 0.001f) return false;
+            float slopeX = (zz * xh - xz * zh) / determinant;
+            float slopeZ = (xx * zh - xz * xh) / determinant;
+            var normal = (up - right * slopeX - forward * slopeZ).normalized;
+            float slope = Vector3.Angle(up, normal);
+            if (slope > maxSlope) return false;
+
+            var fitted = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal);
+            NaturalGearRadii(up, fitted, out float low, out float high);
+            if (high - low > maxGearGap) return false;
+            rotation = fitted;
+            Debug.Log($"[Xenoarch] Natural landing: fitted {heights.Length} gear points, slope {slope:0.0}°, gear height spread {high - low:0.00} m.");
+            return true;
+        }
+
+        void NaturalGearRadii(Vector3 up, Quaternion rotation, out float low, out float high)
+        {
+            low = float.PositiveInfinity;
+            high = float.NegativeInfinity;
+            float radius = SampledSurfaceRadius(up);
+            foreach (var foot in _naturalGear)
+            {
+                var offset = rotation * foot;
+                var horizontal = Vector3.ProjectOnPlane(offset, up);
+                var ray = (up * radius + horizontal).normalized;
+                float pivot = Vector3.Dot(ray, up) * SampledSurfaceRadius(ray) - Vector3.Dot(offset, up);
+                low = Mathf.Min(low, pivot);
+                high = Mathf.Max(high, pivot);
+            }
+        }
 
         public static float TouchdownRadius(Vector3 dir, Quaternion landRot)
         {
+            if (Instance != null && Instance._naturalLanding)
+            {
+                Instance.NaturalGearRadii(dir.normalized, landRot, out _, out float high);
+                return high + SkidContactToleranceM;
+            }
             float surface = FootprintSurfaceRadius(dir, landRot);
             if (ShuttleTouchedDown && _shuttleSeatedClearance >= 0f)
                 return surface + _shuttleSeatedClearance;
@@ -247,8 +315,8 @@ namespace DMI.Xenoarch.SpaceFlight
             AutoLandArmed = false;
         }
 
-        public static bool IsBody(CelestialBodyDefinition b) => TonysMoonIds.IsBody(b);
-        public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId);
+        public static bool IsBody(CelestialBodyDefinition b) => b != null && IsBody(b.Id);
+        public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId) || bodyId == ProtoB2130.BodyId;
 
         bool _busy;
         float _nextClamp;
@@ -344,6 +412,7 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             TonysMoonLandedFrame.End();
             IsTouchedDown = false;
+            if (Instance != null) Instance._naturalLanding = false;
             LandingSurfaceRadius = 0f;
             XenoarchRuntime.Session?.Exploration?.SetLanded(false, false);
         }
@@ -357,8 +426,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (!IsBody(XenoarchRuntime.Session?.Exploration?.CurrentBody)) return false;
             if (Instance == null) Boot();
             if (Instance == null || Instance._busy) return false;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return false;
-            d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var anchor);
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return false;
+            d.Builder.Bodies.TryGetValue(TonysMoonApproach.ActiveBodyId, out var anchor);
             var radial = o.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return false;
             var dir = radial.Normalized.ToVector3();
@@ -402,6 +471,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _shuttleSeatedClearance = -1f;
             // t1052u: which craft is landing? The shuttle must never mark the MOTHERSHIP landed (state, pose, frame, IsTouchedDown).
             bool shuttleCraft = ShuttleFlight.IsFlownCraft;
+            _naturalLanding = false;
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
@@ -423,11 +493,10 @@ namespace DMI.Xenoarch.SpaceFlight
             // so no synchronous LOD passes are needed here any more.
             var prepare = TonysMoonPlanetForgeHook.PrepareSurfaceQuery;
             if (prepare != null) prepare();
-            // t778: flatten a landing pad under the touchdown point (SGT Landscape Flatten) BEFORE any height is measured, so the
-            // footprint, the gear seat, the ramp tip and the walking ground all read the same flat surface.
+            // The shuttle retains its existing pad path. The ship fits its gear to the natural ground.
             bool padRebuilt = false;
             var padCfg = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.approachScale : null;
-            if (padCfg != null && padCfg.landingPadEnabled && TonysMoonPlanetForgeHook.EnsureLandingPad != null)
+            if (shuttleCraft && padCfg != null && padCfg.landingPadEnabled && TonysMoonPlanetForgeHook.EnsureLandingPad != null)
             {
                 try { padRebuilt = TonysMoonPlanetForgeHook.EnsureLandingPad(dir.ToVector3(), padCfg.landingPadFlatRadiusM, padCfg.landingPadBlendRadiusM); }
                 catch (System.Exception e) { Debug.LogWarning("[Xenoarch] Landing pad failed: " + e.Message); }
@@ -441,6 +510,12 @@ namespace DMI.Xenoarch.SpaceFlight
             LandingLatitude = lat;
             LandingLongitude = lon;
             float surfaceR = SampledSurfaceRadius(dir.ToVector3());
+            if (body != null && body.Id == ProtoB2130.BodyId && !ProtoDryFootprint(dir.ToVector3()))
+            {
+                Toast.Show("Water below. Find dry ground to land.", 5f);
+                _busy = false;
+                yield break;
+            }
             LandingSurfaceRadius = surfaceR;
             TonysMoonWorld.Ensure();
 
@@ -449,6 +524,16 @@ namespace DMI.Xenoarch.SpaceFlight
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(fromRot * Vector3.right, up);
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.right);
             var landRot = Quaternion.LookRotation(fwd.normalized, up);
+            if (!shuttleCraft)
+            {
+                if (!TryFitNaturalLanding(up, ref landRot))
+                {
+                    Toast.Show("Ground is too steep or uneven for the landing gear. Try a nearby spot.", 5f);
+                    _busy = false;
+                    yield break;
+                }
+                _naturalLanding = true;
+            }
             if (d.Builder != null) d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
             // Sit the measured lowest skid on the highest surface under the hull footprint (0-0.25 m contact).
             float surfaceFoot = FootprintSurfaceRadius(up, landRot);
@@ -501,6 +586,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
                 }
                 IsTouchedDown = true;
+                Debug.Log($"[Xenoarch] Mark-1 touchdown on {TonysMoonIds.DisplayName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m.");
             }
             // Keep the 3P hull posed tangent to the surface (up = radial) even after leaving the seat,
             // so the landed ship isn't left world-upright at a stale chase pose.
@@ -529,9 +615,22 @@ namespace DMI.Xenoarch.SpaceFlight
             _busy = false;
         }
 
+        static bool ProtoDryFootprint(Vector3 up)
+        {
+            float sea = ProtoB2130.Settings.radiusMeters + ProtoB2130.Settings.maxReliefMeters * 0.05f;
+            Vector3 tangent = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            Vector3 bitangent = Vector3.Cross(up, tangent).normalized;
+            float arc = 20f / Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+            for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                    if (SampledSurfaceRadius((up + tangent * (x * arc) + bitangent * (z * arc)).normalized) < sea) return false;
+            return true;
+        }
+
         IEnumerator Takeoff()
         {
             _busy = true;
+            _naturalLanding = false;
             var d = SpaceFlightDirector.Instance;
             var o = d.Origin;
             var p = d.Pilot;
@@ -545,9 +644,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var fromRot = o != null ? o.FocusRotation : Quaternion.identity;
             SpaceVector3d hover = from;
             Quaternion look = fromRot;
-            if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out float r))
+            if (o != null && d.Builder != null && d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out float r))
             {
-                d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var moonAnchor);
+                d.Builder.Bodies.TryGetValue(TonysMoonApproach.ActiveBodyId, out var moonAnchor);
                 var dir = (MoonFrameRotation(moonAnchor) * SurfaceDir(LandingLatitude, LandingLongitude)).normalized;
                 float R = LandingSurfaceRadius > 1000f ? LandingSurfaceRadius : SampledSurfaceRadius(dir);
                 // Straight up, 0° pitch, about two to three ship heights, then the player takes over.
@@ -595,6 +694,14 @@ namespace DMI.Xenoarch.SpaceFlight
             if (o == null || p == null) yield break;
             const float dur = 0.22f;
             const float amp = 0.22f;
+            if (_naturalLanding)
+            {
+                o.Focus = pos;
+                o.FocusRotation = rot;
+                p.HaltMotion();
+                if (d != null) d.StoreShipPose();
+                yield break;
+            }
             float t = 0f;
             while (t < dur)
             {
@@ -689,6 +796,18 @@ namespace DMI.Xenoarch.SpaceFlight
         static readonly System.Collections.Generic.Dictionary<string, float> _poiRadius = new System.Collections.Generic.Dictionary<string, float>();
         static readonly System.Collections.Generic.Dictionary<string, float> _poiAt = new System.Collections.Generic.Dictionary<string, float>();
         static GameObject _poiRoot;
+
+        internal static bool TryLandedSiteMapPosition(string siteId, out Vector2 position)
+        {
+            position = default;
+            var root = TonysMoonPlanetForgeHook.CloseUpRoot;
+            if (root == null || !IsOnSurface || !TonysMoonWorld.TrySurfaceDir(siteId, out var localDir)) return false;
+            var direction = root.transform.rotation * localDir;
+            var world = root.transform.position + direction * SampledSurfaceRadius(direction);
+            if ((world - TonysMoonLandedFrame.ShipContactWorld).sqrMagnitude > 1500f * 1500f) return false;
+            position = new Vector2(world.x, world.z);
+            return true;
+        }
 
         /// <summary>World position of a POI (moon-frame direction <paramref name="localDir"/>) on the live surface:
         /// close-up = live displaced radius (collider + GetLocalPoint), far = the impostor's current radius.</summary>
@@ -821,7 +940,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _nextClamp = Time.unscaledTime + 1f;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return;
             var o = d.Origin;
             var radial = o.Focus - centre;
             if (radial.SqrMagnitude < 1.0) return;
@@ -829,7 +948,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var up = dir.ToVector3();
             var rot = o.FocusRotation;
             var fwd = Vector3.ProjectOnPlane(rot * Vector3.forward, up);
-            if (fwd.sqrMagnitude > 1e-4f)
+            if (!_naturalLanding && Vector3.Angle(rot * Vector3.up, up) > 0.2f && IsTouchedDown && !ShuttleTouchedDown)
+                return; // Restored sloped landing: the landed frame seats the gear against live collision.
+            if (!_naturalLanding && fwd.sqrMagnitude > 1e-4f)
                 rot = Quaternion.LookRotation(fwd.normalized, up);
             float surface = FootprintSurfaceRadius(up, rot);
             if (surface > 1000f) LandingSurfaceRadius = Mathf.Max(LandingSurfaceRadius, surface);

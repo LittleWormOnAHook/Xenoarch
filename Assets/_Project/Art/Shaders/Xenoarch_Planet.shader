@@ -1,4 +1,4 @@
-// URP port of PlanetPack02 "Custom/Planet_Base" (+ its cloud layer) for orbit views: lat-long albedo, normal,
+﻿// URP port of PlanetPack02 "Custom/Planet_Base" (+ its cloud layer) for orbit views: lat-long albedo, normal,
 // smoothness, AO and water mask maps, a scrolling cloud layer, sun lighting from the URP main light with a soft
 // terminator, water glint and a thin atmospheric rim. Unlit pass with its own lighting (planets are far from local lights).
 Shader "Xenoarch/Space/Planet"
@@ -44,6 +44,8 @@ Shader "Xenoarch/Space/Planet"
                 float4 _MainTex_ST; float4 _Color; float _BumpScale; float _SmoothnessShift; float _AOintensity;
                 float4 _WaterChannel; float4 _CloudChannel; float _CloudOpacity; float _CloudSpeed; float4 _RimColor; float _RimPower; float _RimIntensity; float _Ambient; float _Exposure;
             CBUFFER_END
+            // ZEN-194: system-star direction (towards the star, world space) published by SpaceSystemBuilder. w = 0 -> use the URP main light.
+            float4 _XenoStarDir;
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 posWS : TEXCOORD1; float3 nWS : TEXCOORD2; float4 tWS : TEXCOORD3; };
@@ -62,7 +64,7 @@ Shader "Xenoarch/Space/Planet"
             {
                 float2 uv = i.uv;
                 float3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb * _Color.rgb;
-                float ao = pow(SAMPLE_TEXTURE2D(_AOMap, sampler_MainTex, uv).g, _AOintensity);
+                float ao = pow(max(SAMPLE_TEXTURE2D(_AOMap, sampler_MainTex, uv).g, 0.0), _AOintensity);
                 float smooth = saturate(SAMPLE_TEXTURE2D(_Glossiness, sampler_MainTex, uv).g + _SmoothnessShift);
                 float water = saturate(dot(SAMPLE_TEXTURE2D(_WaterMask, sampler_MainTex, uv), _WaterChannel));
                 float3 tn = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_MainTex, uv), _BumpScale);
@@ -71,10 +73,10 @@ Shader "Xenoarch/Space/Planet"
                 float3 n = normalize(tn.x * t + tn.y * b + tn.z * nG);
 
                 Light L = GetMainLight();
-                float3 l = normalize(L.direction);
+                float3 l = normalize(_XenoStarDir.w > 0.5 ? _XenoStarDir.xyz : L.direction);
                 float3 v = normalize(GetWorldSpaceViewDir(i.posWS));
                 float ndl = saturate(dot(n, l));
-                float term = smoothstep(-0.08, 0.2, dot(nG, l));           // soft terminator on the geometric normal
+                float term = smoothstep(-0.3, 0.45, dot(nG, l));            // wide soft terminator on the geometric normal (ZEN-194: fades into night)
                 float3 h = normalize(l + v);
                 float spec = pow(saturate(dot(n, h)), lerp(16, 256, smooth)) * smooth * (0.15 + 0.85 * water) * 1.5;
 
@@ -82,7 +84,7 @@ Shader "Xenoarch/Space/Planet"
                 float cloud = saturate(dot(SAMPLE_TEXTURE2D(_CloudTex, sampler_MainTex, cuv), _CloudChannel) * _CloudOpacity);
                 float3 lit = albedo * ao * (ndl * term) + spec * term;
                 float3 cloudLit = cloud.xxx * saturate(dot(nG, l) * 1.1 + 0.05) * term;
-                float3 c = lerp(lit, cloudLit, cloud) * L.color * _Exposure + albedo * _Ambient;
+                float3 c = lerp(lit, cloudLit, cloud) * L.color * _Exposure + albedo * max(_Ambient, 0.035);
 
                 float rim = pow(1 - saturate(dot(nG, v)), _RimPower) * _RimIntensity;
                 c += _RimColor.rgb * rim * saturate(dot(nG, l) * 1.5 + 0.3) * L.color;

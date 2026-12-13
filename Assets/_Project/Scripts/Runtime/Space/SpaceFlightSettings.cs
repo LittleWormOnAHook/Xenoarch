@@ -591,7 +591,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Ion boost allowed in the shuttle.")] public bool allowBoost = true;
 
             [Header("Dock (G near the mothership)")]
-            [Tooltip("G docks when the shuttle is within this distance (m) of the mothership.")] [Range(50f, 50000f)] public float dockRangeMeters = 1500f;
+            [Tooltip("G docks when the shuttle is within this distance (m) of the mothership.")] [Range(50f, 50000f)] public float dockRangeMeters = 200f;
 
             [Header("Quick Transfer (Inventory > Return to Ship while in the shuttle)")]
             [Tooltip("Fraction of the flight-to-ship fuel cost charged to the shuttle main tank (then topped up from the ship on dock). 0 = free. The transfer is always allowed, even if the tank is empty.")]
@@ -660,9 +660,9 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Park / ArriveInView distance from Tony's Moon, in close-up radii.")]
             [Range(1.05f, 20f)] public float parkOrbitRadii = 1.6f;
             [Tooltip("Swap to the Planet Forge close-up when the ship is this many kilometres above the surface (default 240 km = 5x radius minus radius on a 60 km moon, while it is still a medium disc). Independent of Sublight drop-out.")]
-            [Range(1f, 2000f)] public float approachShellAltitudeKm = 240f;
+            [Range(1f, 2000f)] public float approachShellAltitudeKm = 10f;
             [Tooltip("Leave the close-up sphere once altitude exceeds this (hysteresis, default 260 km AGL).")]
-            [Range(1f, 2500f)] public float approachExitAltitudeKm = 260f;
+            [Range(1f, 2500f)] public float approachExitAltitudeKm = 20f;
             [Tooltip("Drop out of sublight / FTL this many kilometres above the close-up surface (default 18 km). Independent of the far close-up swap shell.")]
             [Range(2f, 1000f)] public float dropAltitudeKm = 18f;
             [Tooltip("G auto-lands only when the ship's altitude above the rendered lunar surface is at or below this many metres (500 m).")]

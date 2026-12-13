@@ -136,4 +136,21 @@ float3 VX_DigTuckWS(float3 positionWS)
     deep = deep * deep * (3.0 - 2.0 * deep);
     return positionWS - up * (_VX_DigRim2.x * kept + _VX_DigRim2.y * skirt + _VX_DigRim3.x * deep);
 }
+
+// Moon cutout lip (11 Dec 2026, Ceti polish B): within ~0.3 m outside the moon's clip edge (and just inside it) the moon surface is
+// curved smoothly down, up to ~6 cm at the edge, so its rim dips into the voxel pit wall and hides the thin dark seam along the rim.
+// Visual only; terrain farther than the band from any dug edge is untouched. Called from SSS_Vert in every pass.
+float3 VX_DigLipDipWS(float3 positionWS)
+{
+    if (!VX_DigAnySlot()) return positionWS;
+    float2 sd; float3 up;
+    VX_DigNearest(positionWS, sd, up);
+    float cpm = max(_VX_DigMaskParams.x, 1e-3);            // cells per metre (4)
+    float edge = -(_VX_DigRim.x + 0.5 * _VX_DigRim.y);     // the hard clip edge (middle of the dither band), cells
+    float wOut = 0.30 * cpm, wIn = 0.20 * cpm;
+    float d = sd.x - edge;                                 // > 0 outside the cut
+    float t = d >= 0.0 ? saturate(1.0 - d / wOut) : saturate(1.0 + d / wIn);
+    t = t * t * (3.0 - 2.0 * t);
+    return positionWS - up * (0.06 * t);
+}
 #endif

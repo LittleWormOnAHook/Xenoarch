@@ -142,6 +142,7 @@ namespace DMI.Xenoarch.Ship
                 case SurveyLevel.Sampled: return "Landed once · no orbital scan";
                 default:
                     int n = sv.Profile(b.Id)?.entries.Count ?? 0;
+                    if (n == 0 && b.Id == ProtoB2130.BodyId) return "Scan recorded · resource data not yet available";
                     return lvl == SurveyLevel.Mapped ? $"{n} materials · {sv.VisibleRegions(b.Id).Count} regions mapped" : $"{n} materials · regions need 1 more pass";
             }
         }
@@ -215,12 +216,13 @@ namespace DMI.Xenoarch.Ship
             var barRow = new VisualElement(); barRow.style.flexDirection = FlexDirection.Row; barRow.style.alignItems = Align.Center; panel.Add(barRow);
             var bar = Bar(barRow, n / 3f); bar.parent.style.flexGrow = 1;
             var pct = new Label($"{Mathf.RoundToInt(n / 3f * 100f)}%"); pct.AddToClassList("xa-svy__blevel"); pct.style.marginLeft = 8; barRow.Add(pct);
-            Text(panel, LevelDescription(lvl), "xa-term__text");
+            bool pendingResources = sel.Id == ProtoB2130.BodyId && (sv.Profile(sel.Id)?.entries.Count ?? 0) == 0;
+            Text(panel, pendingResources && lvl != SurveyLevel.None ? "Scan recorded · resource data not yet available" : LevelDescription(lvl), "xa-term__text");
             var rec = sv.Record(sel.Id);
             if (rec != null && rec.firstAt >= 0f) Text(panel, $"First record {SurveyWidgets.Clock(rec.firstAt)} · last {SurveyWidgets.Clock(rec.lastAt)} play time", "xa-term__dim");
 
             var prof = sv.Profile(sel.Id);
-            if (prof != null && lvl >= SurveyLevel.Sampled)
+            if (prof != null && prof.entries.Count > 0 && lvl >= SurveyLevel.Sampled)
             {
                 SurveyWidgets.Head(right, "Top resources");
                 var slots = new VisualElement(); slots.style.flexDirection = FlexDirection.Row; slots.style.flexWrap = Wrap.Wrap; slots.style.flexShrink = 0; right.Add(slots);
@@ -229,14 +231,14 @@ namespace DMI.Xenoarch.Ship
                 for (int i = 0; i < entries.Count && i < 4; i++)
                     slots.Add(SurveyWidgets.Slot(entries[i].itemId, lvl >= SurveyLevel.Surveyed ? ResourceProfiles.BandText(entries[i].Band) : null));
             }
-            Text(right, NextStep(lvl, sv.VisibleRegions(sel.Id).Count), "xa-svy__next");
+            Text(right, pendingResources && lvl != SurveyLevel.None ? "Resource generation for this prototype is not yet available." : NextStep(lvl, sv.VisibleRegions(sel.Id).Count), "xa-svy__next");
             if (!string.IsNullOrEmpty(_message)) Text(right, _message, "xa-term__good");
             var spacer = new VisualElement(); spacer.style.flexGrow = 1; right.Add(spacer);
 
             bool here = sel.Id == x.Ship.currentBodyId;
             if (!here) PlotRow(right, x, sel, false);
             else Text(right, "You are orbiting this body.", "xa-term__dim");
-            bool mapped = lvl >= SurveyLevel.Mapped;
+            bool mapped = lvl >= SurveyLevel.Mapped && !pendingResources;
             Btn(right, sv.ShowOverlay ? "Hide regions on map" : "Show regions on map", () => { sv.ShowOverlay = !sv.ShowOverlay; Refresh(); }, mapped);
             if (mapped) Text(right, "The overlay is drawn on the orbital scanner map.", "xa-term__dim");
             bool pinned = sv.IsPinned(sel.Id);

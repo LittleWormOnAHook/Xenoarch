@@ -7,7 +7,9 @@ namespace DMI.Xenoarch.Excavation
     /// <summary>
     /// Dust puffs (one ParticleSystem) and a small pool of physics rock chunks thrown from the dig spot, tinted by the soil
     /// layer being cut. Dust drift and chunk flight use the planet's gravity, so digging on a low-g moon looks floaty.
-    /// Chunks sit on the Ignore Raycast layer and never collide with the player rig.
+    /// Chunks sit on the Ignore Raycast layer and never collide with the player rig. Every dig tool uses this one pool (24 live chunks
+    /// at most, oldest recycled, no allocation per stroke); a tool's <see cref="DebrisStyle"/> sets chunk size (hard cap
+    /// <see cref="DigToolProfiles.MaxChunk"/>), speed and lifetime, and the active head shapes the throw.
     /// </summary>
     public sealed class SonicDebris : MonoBehaviour
     {
@@ -110,12 +112,12 @@ namespace DMI.Xenoarch.Excavation
         }
 
         /// <summary>Throw dust and chunks from a dig point. radius scales the cloud and chunk size.</summary>
-        public static void Burst(Vector3 point, Vector3 normal, Color tint, float radius, int dust, int chunks)
+        public static void Burst(Vector3 point, Vector3 normal, Color tint, float radius, int dust, int chunks, in DebrisStyle style)
         {
             var d = Instance;
             float g = d.Gravity();
             d.EmitDust(point, normal, tint, radius, dust, g);
-            for (int i = 0; i < chunks; i++) d.Throw(point, normal, tint, radius, g);
+            for (int i = 0; i < chunks; i++) d.Throw(point, normal, tint, radius, g, style);
         }
 
         void EmitDust(Vector3 p, Vector3 n, Color tint, float radius, int count, float g)
@@ -140,23 +142,34 @@ namespace DMI.Xenoarch.Excavation
             }
         }
 
-        void Throw(Vector3 p, Vector3 n, Color tint, float radius, float g)
+        void Throw(Vector3 p, Vector3 n, Color tint, float radius, float g, in DebrisStyle st)
         {
             var c = _pool[_next]; _next = (_next + 1) % PoolSize;
             if (_player != null && _playerCols == null) _playerCols = _player.GetComponentsInChildren<Collider>(true);
             var go = c.t.gameObject;
             go.SetActive(true);
-            // 3-12 cm rocks (longest side), random per-axis scale
-            float s = Mathf.Clamp(Random.Range(0.03f, 0.12f) * Mathf.Lerp(0.85f, 1.1f, Mathf.Clamp01(radius)), 0.03f, 0.12f) * c.unit;
-            c.t.localScale = new Vector3(s * Random.Range(0.8f, 1.25f), s * Random.Range(0.7f, 1.15f), s * Random.Range(0.8f, 1.25f));
+            // Size comes from the tool (grit for the brush up to the burster's 14 cm cap); the active head shapes the rock:
+            // Disc = flat, wide scatter; Cube = blocky, even sides; Cone = narrow tall throw; Sphere = the classic mix.
+            float s = Random.Range(st.chunkMin, st.chunkMax), lat = 1f, up = 1f;
+            Vector3 sc;
+            switch (st.head)
+            {
+                case SonicHead.Disc: s *= 0.85f; sc = new Vector3(s * Random.Range(0.9f, 1.4f), s * Random.Range(0.35f, 0.6f), s * Random.Range(0.9f, 1.4f)); lat = 1.6f; up = 0.7f; break;
+                case SonicHead.Cube: sc = new Vector3(s * Random.Range(0.9f, 1.1f), s * Random.Range(0.9f, 1.1f), s * Random.Range(0.9f, 1.1f)); break;
+                case SonicHead.Cone: sc = new Vector3(s * Random.Range(0.8f, 1.25f), s * Random.Range(0.7f, 1.15f), s * Random.Range(0.8f, 1.25f)); lat = 0.5f; up = 1.4f; break;
+                default: sc = new Vector3(s * Random.Range(0.8f, 1.25f), s * Random.Range(0.7f, 1.15f), s * Random.Range(0.8f, 1.25f)); break;
+            }
+            float longest = Mathf.Max(sc.x, Mathf.Max(sc.y, sc.z));
+            if (longest > DigToolProfiles.MaxChunk) sc *= DigToolProfiles.MaxChunk / longest;   // hard cap, whatever the tool or head
+            c.t.localScale = sc * c.unit;
             var rnd = Random.insideUnitSphere; rnd.y = Mathf.Abs(rnd.y);
             c.t.SetPositionAndRotation(p + n * 0.08f + rnd * radius * 0.4f, Random.rotation);
             if (_playerCols != null) foreach (var pc in _playerCols) if (pc != null && c.col != null) Physics.IgnoreCollision(c.col, pc, true);
             var t1 = Vector3.Cross(n, Vector3.right); if (t1.sqrMagnitude < 0.01f) t1 = Vector3.Cross(n, Vector3.forward);
-            var dir = (n * Random.Range(0.8f, 1.4f) + t1.normalized * Random.Range(-1f, 1f) + Vector3.Cross(n, t1.normalized) * Random.Range(-1f, 1f)).normalized;
-            c.rb.linearVelocity = dir * Random.Range(1.6f, 3.4f);
+            var dir = (n * Random.Range(0.8f, 1.4f) * up + (t1.normalized * Random.Range(-1f, 1f) + Vector3.Cross(n, t1.normalized) * Random.Range(-1f, 1f)) * lat).normalized;
+            c.rb.linearVelocity = dir * Random.Range(st.speedMin, st.speedMax);
             c.rb.angularVelocity = Random.insideUnitSphere * 8f;
-            c.life = Random.Range(1.4f, 2.2f); c.until = Time.time + c.life;
+            c.life = Random.Range(1.4f, 2.2f) * st.life; c.until = Time.time + c.life;
             var col = Color.Lerp(Color.white, Color.Lerp(tint, Color.black, Random.Range(0.05f, 0.35f)), 0.25f); col.a = 1f;   // keep the rock texture, only a hint of the soil colour
             _mpb.SetColor("_BaseColor", col); _mpb.SetColor("_Color", col);
             c.r.SetPropertyBlock(_mpb);

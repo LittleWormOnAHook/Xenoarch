@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -224,9 +224,9 @@ namespace DMI.Xenoarch.EditorTools
             EnsureFolder(folder);
             var style = FindStyle();
             var digArt = EnsureArtifact(folder, "Artifact_tonys_moon_tablet.asset", "artifact.sol.tonys_moon.tablet",
-                "Belt Tablet", "A pitted alloy tablet recovered from Tony's Moon.", log);
+                "Belt Tablet", "A pitted alloy tablet recovered from Ceti Beta Moon.", log);
             var cacheArt = EnsureArtifact(folder, "Artifact_tonys_moon_seal.asset", "artifact.sol.tonys_moon.seal",
-                "Belt Seal", "A small stamped seal from a cache on Tony's Moon.", log);
+                "Belt Seal", "A small stamped seal from a cache on Ceti Beta Moon.", log);
 
             var dig = EnsureSite(folder, "Site_site_sol_tonys_moon_dig.asset", TonysMoonIds.DigSiteId, TonysMoonIds.DigDisplayName,
                 false, 4f, 1.6f, 2, style, digArt, new Vector3Int(6, 2, 8), log);
@@ -275,8 +275,8 @@ namespace DMI.Xenoarch.EditorTools
             s.isSurveyCache = cache;
             s.hasSurfaceCoord = true; // lat/lon overwritten from worldSeed at runtime
             s.description = cache
-                ? "A small cache on Tony's Moon. Its map position is rolled from the per-save world seed."
-                : "The main dig on Tony's Moon. Its map position is rolled from the per-save world seed.";
+                ? "A small cache on Ceti Beta Moon. Its map position is rolled from the per-save world seed."
+                : "The main dig on Ceti Beta Moon. Its map position is rolled from the per-save world seed.";
             if (style.style != null) s.style = style.style;
             if (art != null)
             {
