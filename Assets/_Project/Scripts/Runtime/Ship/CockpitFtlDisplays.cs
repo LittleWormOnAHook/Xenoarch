@@ -304,7 +304,9 @@ namespace DMI.Xenoarch.Ship
             r.gameObject.layer = IgnoreRaycastLayer;
             face.collider = col;
 
-            face.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = left ? "FTL_NavRT" : "FTL_SysRT", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4 };
+            // UI Toolkit repaints these targets on its own schedule. Sampling only the painted level avoids
+            // switching between current and stale automatically generated mip levels while the ship moves.
+            face.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = left ? "FTL_NavRT" : "FTL_SysRT", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false };
             face.rt.Create();
 
             var src = XenoarchUI.LoadPanelSettings();
@@ -326,7 +328,9 @@ namespace DMI.Xenoarch.Ship
             // (Clicks work with the helmet on a planet because these displays are not in that scene.)
             face.panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
 
-            face.instance = face.original != null ? new Material(face.original) { name = (face.original.name) + " (FTL RT)" } : new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture"));
+            var screenShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+            face.instance = screenShader != null ? new Material(screenShader) { name = "Cockpit live screen (runtime)" }
+                : new Material(face.original) { name = face.original.name + " (FTL RT)" };
             AssignTex(face.instance, face.rt);
             if (face.instance.HasProperty(EmissionColorId))
             {

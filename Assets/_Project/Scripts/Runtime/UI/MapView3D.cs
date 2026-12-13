@@ -44,6 +44,8 @@ namespace DMI.Xenoarch.UI
         public bool LockCenter;
         /// <summary>mapbounds: galaxy maps can't zoom out past the fitted view, and pan is clamped so the galaxy stays in view.</summary>
         public bool ClampGalaxyView;
+        /// <summary>Keep the system's central star within the viewport while allowing pan and zoom.</summary>
+        public bool ClampSystemView;
         public ViewState State;
         /// <summary>Decorative 3D galaxy; star-system positions and interactions remain independent.</summary>
         public bool GalaxyBackdrop;
@@ -137,6 +139,25 @@ namespace DMI.Xenoarch.UI
             if (LockCenter)
             {
                 if (State.focus != Vector3.zero || State.focusAnim) { State.focus = Vector3.zero; State.focusAnim = false; changed = true; }
+                return changed;
+            }
+            if (ClampSystemView)
+            {
+                var bounds = contentRect;
+                if (float.IsNaN(bounds.width) || bounds.width < 4f || bounds.height < 4f) return changed;
+                var star = ToScreen(Vector3.zero, out _);
+                float marginX = Mathf.Min(48f, bounds.width * 0.25f);
+                float marginY = Mathf.Min(48f, bounds.height * 0.25f);
+                var constrained = new Vector2(Mathf.Clamp(star.x, bounds.xMin + marginX, bounds.xMax - marginX),
+                    Mathf.Clamp(star.y, bounds.yMin + marginY, bounds.yMax - marginY));
+                var delta = constrained - star;
+                if (delta.sqrMagnitude > 0.01f)
+                {
+                    var adjustment = State.Cam * new Vector3(delta.x, -delta.y, 0f) / Mathf.Max(1e-6f, Scale);
+                    State.focus -= adjustment;
+                    if (State.focusAnim) State.focusTarget -= adjustment;
+                    changed = true;
+                }
                 return changed;
             }
             if (!ClampGalaxyView) return false;

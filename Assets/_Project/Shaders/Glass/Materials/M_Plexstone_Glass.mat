@@ -60,25 +60,25 @@ Material:
     - _Airflow: 0.248
     - _BackFaceReflection: 0.321
     - _BumpScale: 0.05
-    - _Cold: 0.23
+    - _Cold: 0.037
     - _CrackLineWidth: 0.01
     - _CrackOpacity: 0.9
     - _CrackShimmer: 1.5
     - _CrackStrength: 1
     - _Cull: 0
-    - _Dirt: 0.059
+    - _Dirt: 0.024
     - _DirtEdgeBias: 0.4
     - _DirtEdgeMode: 0
     - _DirtEdgeSoft: 0.3
     - _DirtEdgeWidth: 0.4
-    - _DirtMapStrength: 0
-    - _DirtOpacity: 0.7
+    - _DirtMapStrength: 0.105
+    - _DirtOpacity: 0.432
     - _DirtScale: 5
     - _DirtStreakLength: 5
     - _DirtStreaks: 0.5
     - _DropTexBlend: 0.556
     - _DropTexNormal: 2
-    - _Dust: 0.15
+    - _Dust: 0.06
     - _DustEdgeMode: 0
     - _DustEdgeSoft: 0.3
     - _DustEdgeWidth: 0.4
@@ -89,9 +89,9 @@ Material:
     - _EffectsIntensity: 1
     - _FlipOutsideFace: 1
     - _FresnelMax: 1
-    - _FresnelMin: 0
+    - _FresnelMin: 0.058
     - _FresnelOpacity: 0.1
-    - _FresnelPower: 5
+    - _FresnelPower: 3.74
     - _FrostBlur: 6.02
     - _FrostEdgeMode: 0
     - _FrostEdgeReach: 0.349
@@ -101,33 +101,33 @@ Material:
     - _FrostScale: 27.7
     - _FrostSparkle: 2.67
     - _FxEnabled: 1
-    - _Heat: 0.18
-    - _HeatDistort: 0.35
+    - _Heat: 0.158
+    - _HeatDistort: 0.804
     - _HeatEdgeMode: 0
-    - _HeatEdgeSoft: 0.3
-    - _HeatEdgeWidth: 0.4
-    - _HeatOpacity: 0.3
+    - _HeatEdgeSoft: 0.634
+    - _HeatEdgeWidth: 0.541
+    - _HeatOpacity: 0.258
     - _Hud: 0
-    - _HudLines: 140
-    - _HudOpacity: 0.4
-    - _HudScan: 0.4
+    - _HudLines: 262
+    - _HudOpacity: 0.444
+    - _HudScan: 0.429
     - _InsideReflection: 1
     - _LightClamp: 3
     - _MicroDropBlend: 0.094
     - _MicroDropScale: 8.5
     - _MicroDropStrength: 0.71
-    - _Moisture: 0.24
+    - _Moisture: 0.1
     - _MoistureAnim: 0.229
     - _MoistureBlur: 3.75
     - _MoistureDrip: 0.606
     - _MoistureDripSpeed: 0.52
-    - _MoistureDropOpacity: 0.756
+    - _MoistureDropOpacity: 0.426
     - _MoistureDropScale: 37.2
     - _MoistureDropSize: 0.507
-    - _MoistureDropVariation: 0.344
+    - _MoistureDropVariation: 0.834
     - _MoistureEdgeWidth: 0.173
-    - _MoistureFog: 0.55
-    - _MoistureOpacity: 0.6
+    - _MoistureFog: 0.211
+    - _MoistureOpacity: 0.258
     - _Opacity: 0.005
     - _OutsideReflection: 1
     - _PaneMode: 1
@@ -142,17 +142,17 @@ Material:
     - _RainSizeVariation: 0.5
     - _RainSpeed: 1
     - _RainStreakAirflow: 6
-    - _ReflectionMax: 1.95
+    - _ReflectionMax: 0.8
     - _ReflectionSource: 1
-    - _ReflectionStrength: 2.92
+    - _ReflectionStrength: 0.24
     - _ScratchEdgeMode: 0
     - _ScratchEdgeSoft: 0.3
     - _ScratchEdgeWidth: 0.4
     - _ScratchGlint: 2.5
     - _ScratchOpacity: 0.5
     - _ScratchScale: 14
-    - _Scratches: 0.22
-    - _Smoothness: 0.97
+    - _Scratches: 0.048
+    - _Smoothness: 0.287
     - _Specular: 0.24
     - _StreakTexTiling: 2.27
     - _Thickness: 0.012
@@ -161,10 +161,10 @@ Material:
     - _UseNormalMap: 0
     - _UseSceneColor: 1
     - _Warp: 0
-    - _WarpGlow: 1.5
-    - _WarpOpacity: 0.35
-    - _WarpStreakScale: 16
-    - _Wetness: 0.61
+    - _WarpGlow: 3.28
+    - _WarpOpacity: 0.496
+    - _WarpStreakScale: 10.8
+    - _Wetness: 0.118
     - _ZWrite: 0
     m_Colors:
     - _AirflowWS: {r: 0, g: 0, b: -1, a: 0}
@@ -178,7 +178,7 @@ Material:
     - _DustColor: {r: 0.92, g: 0.9, b: 0.85, a: 1}
     - _FrostColor: {r: 0.3754716, g: 0.7397797, b: 1, a: 1}
     - _GravityDirWS: {r: 0, g: -1, b: 0, a: 0}
-    - _HeatColor: {r: 1, g: 0.45, b: 0.15, a: 1}
+    - _HeatColor: {r: 2.2520685, g: 0.115264736, b: 0, a: 1}
     - _HudColor: {r: 0.2, g: 0.9, b: 1, a: 1}
     - _HudRect: {r: 0.2, g: 0.15, b: 0.6, a: 0.45}
     - _InsideTint: {r: 1, g: 1, b: 1, a: 1}
@@ -193,6 +193,6 @@ Material:
     - _ReflectTop: {r: 0.29999998, g: 0.41999996, b: 0.62, a: 1}
     - _ScratchColor: {r: 0.9, g: 0.95, b: 1, a: 1}
     - _SpecColor: {r: 0.2905661, g: 0.2905661, b: 0.2905661, a: 1}
-    - _WarpColor: {r: 0.45, g: 0.75, b: 1, a: 1}
+    - _WarpColor: {r: 3.031433, g: 0, b: 2.8645887, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -13,12 +13,15 @@ Shader "Xenoarch/Space/PlanetAtmosphere"
         _Innerouterlimit ("Inner outer limit", Range(0, 1)) = 0.665
         _Inneroutersmoothness ("Inner outer smoothness", Range(0, 1)) = 0.43
         _Brightness ("Brightness", Range(0, 4)) = 1.2
+        _CloudDensity ("Cloud density", Range(0, 1)) = 0
+        _CloudSeed ("Cloud seed", Float) = 0
     }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" "RenderPipeline"="UniversalPipeline" }
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
+        Cull Off
         Pass
         {
             Tags { "LightMode"="UniversalForward" }
@@ -31,32 +34,63 @@ Shader "Xenoarch/Space/PlanetAtmosphere"
                 float4 _Highatmospherecolor; float4 _Lowatmospherecolor; float4 _Inneratmosphere;
                 float _Outeratmospherelimit; float _Outeratmopsheredensity; float _Inneratmopsheredensity;
                 float _Innerouterlimit; float _Inneroutersmoothness; float _Brightness;
+                float _CloudDensity; float _CloudSeed;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 posWS : TEXCOORD0; float3 nWS : TEXCOORD1; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 posWS : TEXCOORD0; float3 nWS : TEXCOORD1; float3 posOS : TEXCOORD2; };
             Varyings vert(Attributes i)
             {
                 Varyings o;
                 o.posWS = TransformObjectToWorld(i.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.posWS);
                 o.nWS = TransformObjectToWorldNormal(i.normalOS);
+                o.posOS = i.positionOS.xyz;
                 return o;
             }
-            half4 frag(Varyings i) : SV_Target
+            float hash31(float3 p) { return frac(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453); }
+            float noise3(float3 p)
             {
-                float3 n = normalize(i.nWS);
-                float3 v = normalize(GetWorldSpaceViewDir(i.posWS));
+                float3 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(lerp(hash31(i), hash31(i + float3(1,0,0)), f.x), lerp(hash31(i + float3(0,1,0)), hash31(i + float3(1,1,0)), f.x), f.y),
+                            lerp(lerp(hash31(i + float3(0,0,1)), hash31(i + float3(1,0,1)), f.x), lerp(hash31(i + float3(0,1,1)), hash31(i + float3(1,1,1)), f.x), f.y), f.z);
+            }
+            half4 frag(Varyings i, bool frontFace : SV_IsFrontFace) : SV_Target
+            {
+                // The mesh is a sphere of radius 0.5; integrate from the camera through its atmosphere.
+                float3 origin = TransformWorldToObject(GetCameraPositionWS());
+                if ((length(origin) > 0.5 && !frontFace) || (length(origin) <= 0.5 && frontFace)) discard;
+                float3 ray = normalize(i.posOS - origin);
+                float b = dot(origin, ray), c = dot(origin, origin) - 0.25;
+                float disc = b * b - c;
+                if (disc <= 0) discard;
+                float start = max(0, -b - sqrt(disc)), end = -b + sqrt(disc);
+                // Stop at the opaque planetary surface rather than accumulating its far atmosphere.
+                float inner = 0.5 / 1.12;
+                float ground = b * b - (dot(origin, origin) - inner * inner);
+                if (ground > 0) { float hit = -b - sqrt(ground); if (hit > start) end = min(end, hit); }
+                float stepSize = max(0, end - start) / 12.0;
+                float optical = 0, cloud = 0;
                 Light L = GetMainLight();
-                float3 l = normalize(L.direction);
-                float ndl = dot(n, l);
-                float w = 0.125;
-                float3 diffuse = max(0, ndl * (1 - w) + w) * L.color;
-                float fres = 1 - saturate(dot(n, v));
-                float ramp1 = smoothstep(0, _Outeratmospherelimit, pow(fres, 7));
-                float ramp2 = smoothstep(max(_Innerouterlimit - _Inneroutersmoothness, 0), min(_Innerouterlimit + _Inneroutersmoothness, 1), fres);
-                float3 col = lerp(_Inneratmosphere.rgb, lerp(_Lowatmospherecolor.rgb, _Highatmospherecolor.rgb, ramp1), ramp2);
-                float a = lerp(_Inneratmopsheredensity, (1 - ramp1) * _Outeratmopsheredensity, ramp2) * saturate(ndl * 2);
-                return half4(diffuse * col * _Brightness, saturate(a));
+                float3 lightOS = normalize(TransformWorldToObjectDir(L.direction));
+                [unroll] for (int s = 0; s < 12; s++)
+                {
+                    float3 p = origin + ray * (start + (s + 0.5) * stepSize);
+                    float height = saturate((length(p) - inner) / (0.5 - inner));
+                    float edge = 1.0 - smoothstep(0.65, 1.0, height);
+                    float day = saturate(dot(normalize(p), lightOS) * 2.0 + 0.25);
+                    optical += exp(-height * 3.5) * edge * day * stepSize;
+                    if (_CloudDensity > 0.001)
+                    {
+                        float band = smoothstep(0.05, 0.22, height) * (1.0 - smoothstep(0.35, 0.65, height));
+                        float n = noise3(normalize(p) * 7.0 + _CloudSeed) * 0.7 + noise3(normalize(p) * 17.0 + _CloudSeed) * 0.3;
+                        cloud += smoothstep(0.48, 0.7, n) * band * day * stepSize;
+                    }
+                }
+                float alpha = saturate(1.0 - exp(-optical * _Outeratmopsheredensity * 38.0 - cloud * _CloudDensity * 55.0));
+                float cloudWeight = saturate(cloud * _CloudDensity * 18.0);
+                float phase = 0.75 * (1.0 + pow(dot(-ray, lightOS), 2.0));
+                float3 color = lerp(_Lowatmospherecolor.rgb * phase, float3(0.95, 0.96, 1.0), cloudWeight) * L.color * _Brightness;
+                return half4(color, alpha);
             }
             ENDHLSL
         }

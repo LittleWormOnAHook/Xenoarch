@@ -6034,9 +6034,81 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 610142966677729466, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1626985590861217777, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1778628128716712802, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1786867878658387497, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1801762109970776124, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2341827738890221673, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2422313200749999276, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2461446477020787027, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 3079905398079165336, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 3821683525794391736, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4125904181621269462, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4353609031904469448, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4486757338702848911, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 5094900991841588366, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
       propertyPath: m_Name
       value: Mark_1_StandMode
+      objectReference: {fileID: 0}
+    - target: {fileID: 5178930242946183915, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 5317181038800670573, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524989549048294598, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 6729247419264446090, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7114860558092916895, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7630530024319631885, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6077,6 +6149,18 @@ PrefabInstance:
     - target: {fileID: 7630530024319631885, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 359.999
+      objectReference: {fileID: 0}
+    - target: {fileID: 8340354347166138183, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 8565532524864012768, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 8626919932760780290, guid: d33ad6bbcb47f2140a235c9987302425, type: 3}
+      propertyPath: m_Lightmapping
+      value: 2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

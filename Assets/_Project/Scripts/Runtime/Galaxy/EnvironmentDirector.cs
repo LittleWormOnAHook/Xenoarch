@@ -146,7 +146,13 @@ namespace DMI.Xenoarch.Galaxy
                 foreach (var l in FindObjectsByType<Light>())
                     if (l.type == LightType.Directional && l.shadows != LightShadows.None) l.shadowStrength = env.sunShadowStrength;
                 RenderSettings.fog = env.fog;
-                if (env.fog) { RenderSettings.fogMode = FogMode.ExponentialSquared; RenderSettings.fogColor = env.fogColor; RenderSettings.fogDensity = env.fogDensity; }
+                if (env.fog)
+                {
+                    var fogBody = session.Config.galaxy != null ? session.Config.galaxy.FindBodyByScene(scene) : null;
+                    RenderSettings.fogMode = FogMode.ExponentialSquared;
+                    RenderSettings.fogColor = fogBody != null ? DMI.Xenoarch.SpaceFlight.AtmosphereEntryCatalog.VisualTint(fogBody) : env.fogColor;
+                    RenderSettings.fogDensity = env.fogDensity;
+                }
             }
 
             if (env.volumeProfile != null)

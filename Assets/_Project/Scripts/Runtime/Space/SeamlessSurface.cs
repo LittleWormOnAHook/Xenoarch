@@ -54,6 +54,19 @@ namespace DMI.Xenoarch.SpaceFlight
         public static CelestialBodyDefinition Body => Active?.Body;
         public static Vector3 Up { get { var a = Active; return a != null ? a.UpWorld : Vector3.up; } }
 
+        /// <summary>Radial up at a world position, including away from the original landing point.</summary>
+        public static Vector3 UpAt(Vector3 world)
+        {
+            var a = Active;
+            var frame = a != null && a.Collider != null ? a.Collider.Frame : null;
+            if (frame != null)
+            {
+                var radial = world - frame.position;
+                if (radial.sqrMagnitude > 1f) return radial.normalized;
+            }
+            return a != null ? a.UpWorld : Vector3.up;
+        }
+
         /// <summary>Ray along local down against this body's collision patches only (no scene colliders).</summary>
         public static bool TryGround(Vector3 world, float above, float range, out RaycastHit hit)
         {
@@ -61,7 +74,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var a = Active;
             var c = a != null ? a.Collider : null;
             if (c == null || !c.Ready || !a.GroundReady) return false;
-            var up = a.UpWorld;
+            var up = UpAt(world);
             return c.RaycastPatches(new Ray(world + up * above, -up), range, out hit);
         }
 
@@ -124,7 +137,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             get
             {
-                if (_body == null) _body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(TonysMoonIds.BodyId);
+                var id = TonysMoonApproach.ActiveBodyId;
+                if (_body == null || _body.Id != id) _body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(id);
                 return _body;
             }
         }

@@ -102,7 +102,10 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             // Landing cell (64 m on the moon's surface, in its own frame) x body seed: the same spot always buries the same things.
             Vector3 dl = land.InverseTransformPoint(anchor).normalized * (site.MoonRadiusMeters > 1f ? site.MoonRadiusMeters : TonysMoonIds.RadiusKm * 1000f);
             int cx = Mathf.RoundToInt(dl.x / 64f), cy = Mathf.RoundToInt(dl.y / 64f), cz = Mathf.RoundToInt(dl.z / 64f);
-            int seed; unchecked { seed = TonysMoonIds.BodySeed * 73856093 ^ cx * 19349663 ^ cy * 83492791 ^ cz * 2654435; }
+            int bodySeed = TonysMoonIds.BodySeed;
+            if (BodyId != ProtoB2130.BodyId && !TonysMoonIds.IsBody(BodyId) &&
+                SphericalBodyProfile.TryCreate(s?.Exploration?.Galaxy?.FindBody(BodyId), out var bodyProfile)) bodySeed = bodyProfile.seed;
+            int seed; unchecked { seed = bodySeed * 73856093 ^ cx * 19349663 ^ cy * 83492791 ^ cz * 2654435; }
             var rng = new System.Random(seed);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             string cell = ((uint)seed).ToString("x8");
@@ -135,6 +138,12 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                     var original = VoxelPatchMoonLidarSubsurface.OriginalSurface(site, p0);
                     up = Up(original);
                     surf = AlignToGround(original, up);
+                    if (BodyId == ProtoB2130.BodyId || BodyId == "body.sol.earth")
+                    {
+                        float bodyRadius = site.MoonRadiusMeters;
+                        float relief = BodyId == ProtoB2130.BodyId ? ProtoB2130.Settings.maxReliefMeters : Mathf.Clamp(bodyRadius / 300f, 160f, 240f);
+                        if ((surf - centre).magnitude <= bodyRadius + relief * 0.05f) continue;
+                    }
                     float correction = Vector3.Dot(original - surf, up);
                     if (correction > 0.02f) { aligned++; maxAlignment = Mathf.Max(maxAlignment, correction); }
                     yaw = R(0f, 360f);
@@ -308,9 +317,50 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 }
             }
             _version++;
+            if (!TonysMoonIds.IsBody(BodyId) && arts.Count > 0)
+                yield return SpawnProtoSiteFinds(arts);
             sb.Insert(0, $"[CetiBeta Buried] buried {nOre} ores, {nRes} resources, {nArt} artifacts, {nStr} ruins ({skipped} already taken) around the landing. ");
             Debug.Log(sb.ToString());
             Debug.Log($"[CetiBeta Buried] surface alignment lowered {aligned} placements by up to {maxAlignment:0.00} m.");
+        }
+
+        // Instantiate nearby generated site content at the same spherical location used by the orbital marker.
+        // This is landing-local streaming; the stable ID and item selection do not depend on the landing cell.
+        IEnumerator SpawnProtoSiteFinds(List<CetiBetaBuriedCatalog.ArtifactEntry> artifacts)
+        {
+            while (site != null && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface) yield return null;
+            var session = DMI.Xenoarch.Core.XenoarchRuntime.Session;
+            var exploration = session?.Exploration;
+            if (site == null || exploration == null) yield break;
+            string bodyId = BodyId;
+            var body = exploration.Galaxy != null ? exploration.Galaxy.FindBody(bodyId) : null;
+            if (!SphericalBodyProfile.TryCreate(body, out var profile)) yield break;
+            foreach (var definition in exploration.SitesOnBody(bodyId))
+            {
+                if (definition == null || !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryLandedSiteWorldPosition(definition.Id, out var world)) continue;
+                if (Vector3.Distance(world, site.AnchorWorld) > 220f) continue;
+                string id = definition.Id + ".proto.find.0";
+                if (session.World != null && session.World.IsConsumed(id)) continue;
+                int seed = DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(id) ^ profile.seed;
+                var rng = new System.Random(seed);
+                var entry = artifacts[rng.Next(artifacts.Count)];
+                var up = Up(world);
+                var ground = AlignToGround(world, up);
+                float sea = bodyId == ProtoB2130.BodyId
+                    ? ProtoB2130.Settings.radiusMeters + ProtoB2130.Settings.maxReliefMeters * 0.05f
+                    : profile.radiusMeters + Mathf.Clamp(profile.radiusMeters / 300f, 160f, 240f) * 0.05f;
+                if ((bodyId == ProtoB2130.BodyId || bodyId == "body.sol.earth") && (ground - site.MoonCentreWorld).magnitude <= sea) continue;
+                var forward = Vector3.ProjectOnPlane(site.transform.forward, up);
+                if (forward.sqrMagnitude < 1e-6f) forward = Vector3.ProjectOnPlane(site.transform.right, up);
+                var go = new GameObject("[Ceti Beta Buried] Artifact " + entry.prefab.name) { hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(transform, false);
+                go.transform.rotation = Quaternion.LookRotation(forward.normalized, up);
+                var o = go.AddComponent<CetiBetaBuriedObject>();
+                o.kind = CetiBetaBuriedObject.Kind.Artifact; o.worldId = id; o.owner = this; o.artifact = entry.definition; o.sourceSiteId = definition.Id;
+                var bounds = PrefabVisuals.Attach(entry.prefab, go.transform, 0f, Vector3.one, PrefabVisuals.Pivot.Centre, false, 0.15f, 1.2f);
+                if (Finish(o, bounds, null, 1, ground, up, 0.15f)) _version++;
+                yield return null;
+            }
         }
 
         Vector3 AlignToGround(Vector3 original, Vector3 up)

@@ -67,9 +67,9 @@ namespace DMI.Xenoarch.Ship
         public static readonly string[] BodyExteriorLightRoots = { "Flood Light" };
         /// <summary>Hull-node renderers under an ancestor whose name contains one of these are interior surfaces: they get the
         /// interior light bit too (floor underside, cockpit pieces, the docked shuttle) so the cabin fills still light them.</summary>
-        public static readonly string[] BodyInteriorKeywords = { "Interior", "Cockpit", "Mark_2 Shuttle" };
+        public static readonly string[] BodyInteriorKeywords = { "Interior", "Cockpit", "Mark_2 Shuttle", "Plate_Form" };
         /// <summary>...except under these (the boarding ramp's plate / pistons are outside surfaces).</summary>
-        public static readonly string[] BodyInteriorExclude = { "Plate_Form", "Pneumatic_Door" };
+        public static readonly string[] BodyInteriorExclude = { "Pneumatic_Door" };
 
         public static ShipPocketInterior Instance { get; private set; }
         /// <summary>True while the cabin renderers are hidden (lights are already off by then).</summary>
@@ -459,6 +459,20 @@ namespace DMI.Xenoarch.Ship
             if (_layerShip != null && _ship != null && _layerShip != _ship) ReleaseLayers();
             var ship = GetShip(now);
             if (ship == null) return;
+            // Player and first-person tool renderers are created independently of the ship hierarchy.
+            // Cabin lights use only the interior bit, so include those renderers as they appear.
+            var player = PlayerRigLocator.Find();
+            if (player != null && player.Root != null)
+            {
+                player.Root.GetComponentsInChildren(true, _scanR);
+                foreach (var r in _scanR)
+                {
+                    if (r == null || (r.renderingLayerMask & InteriorLightLayerBit) != 0) continue;
+                    _layerR.Add(new RendLayer { r = r, orig = r.renderingLayerMask });
+                    r.renderingLayerMask |= InteriorLightLayerBit;
+                }
+                _scanR.Clear();
+            }
             int hc = ship.hierarchyCount;
             if (ship == _layerShip && hc == _layerHier) return;
             _layerShip = ship;

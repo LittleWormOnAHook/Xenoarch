@@ -20,6 +20,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public static Func<Texture2D> LoadProtoAlbedo;
         /// <summary>The same readable height texture used by Proto's landscape and collision.</summary>
         public static Func<Texture2D> LoadProtoHeight;
+        public static Func<string, Texture2D> LoadBodyHeight;
+        public static Func<string, Texture2D> LoadBodyAlbedo;
         /// <summary>Assign Moon_Albedo_8k onto a material using the shader's real texture slots.</summary>
         public static Action<Material> ApplyMoonAlbedo;
         public static string LastError;

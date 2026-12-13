@@ -117,7 +117,7 @@ namespace DMI.Xenoarch.Ship
                 }
                 hinge.Retarget();
                 hinge.SetOpen(true);
-                Toast.Show($"Lowering the ramp onto {TonysMoonIds.DisplayName}…", 3f);
+                Toast.Show($"Lowering the ramp onto {TonysMoonApproach.ActiveBodyName}…", 3f);
             }
             else
             {

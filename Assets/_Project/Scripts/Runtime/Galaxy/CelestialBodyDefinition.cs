@@ -35,6 +35,7 @@ namespace DMI.Xenoarch.Galaxy
         [Tooltip("Base landing zone position (from the scene's LandingZone marker).")] public Vector3 baseLanding;
         public bool hasBaseLanding;
 
-        public bool HasLanding => !string.IsNullOrEmpty(sceneName);
+        // Earth has no legacy flat landing scene; its new spherical surface is created at runtime.
+        public bool HasLanding => !string.IsNullOrEmpty(sceneName) || Id == "body.sol.earth";
     }
 }

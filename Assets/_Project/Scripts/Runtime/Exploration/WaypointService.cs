@@ -16,7 +16,7 @@ namespace DMI.Xenoarch.Exploration
 
         public bool TrySurfacePosition(out Vector2 position)
         {
-            if (!IsCustom && (DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(bodyId) || bodyId == DMI.Xenoarch.Galaxy.ProtoB2130.BodyId) &&
+            if (!IsCustom && DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(bodyId) &&
                 DMI.Xenoarch.Galaxy.TonysMoonWorld.TrySurfaceDir(siteId, out _))
                 return DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryLandedSiteMapPosition(siteId, out position);
             position = Xz;

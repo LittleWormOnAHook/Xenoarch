@@ -112,7 +112,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return false;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return false;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return false;
 
             TonysMoonPlanetForgeHook.PrepareSurfaceQuery?.Invoke();
 
@@ -185,8 +185,8 @@ namespace DMI.Xenoarch.SpaceFlight
             Active = this;
             _enteredAt = Time.unscaledTime;
             Toast.Show(ShuttleFlight.Active
-                ? $"Out on {TonysMoonIds.DisplayName}. Aim at the shuttle (or the beacon) and press E to board."
-                : $"Out on {TonysMoonIds.DisplayName}. Use Return to Ship when you're done.", 6f);
+                ? $"Out on {TonysMoonApproach.ActiveBodyName}. Aim at the shuttle (or the beacon) and press E to board."
+                : $"Out on {TonysMoonApproach.ActiveBodyName}. Use Return to Ship when you're done.", 6f);
             return true;
         }
 
@@ -197,7 +197,7 @@ namespace DMI.Xenoarch.SpaceFlight
             beaconAt = Vector3.zero;
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Origin == null || d.Builder == null) return false;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return false;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return false;
 
             d.Builder.EnsureShipModel(SpaceFlightSettings.Active);
             var ship = d.Builder.ShipModel;
@@ -442,7 +442,7 @@ namespace DMI.Xenoarch.SpaceFlight
             var fpc = Player();
             var d = SpaceFlightDirector.Instance;
             if (fpc == null || d == null || d.Origin == null || d.Builder == null) return;
-            if (!d.Builder.TryGetBodyPosition(TonysMoonIds.BodyId, out var centre, out _)) return;
+            if (!d.Builder.TryGetBodyPosition(TonysMoonApproach.ActiveBodyId, out var centre, out _)) return;
             var centreWorld = d.Origin.FocusWorld - (d.Origin.Focus - centre).ToVector3();
             var pos = fpc.transform.position;
             var dir = pos - centreWorld;

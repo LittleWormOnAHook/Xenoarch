@@ -2,6 +2,7 @@
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Galaxy;
 using DMI.Xenoarch.Player;
+using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Vehicles;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -107,7 +108,7 @@ namespace DMI.Xenoarch.Weather
         static bool WeatherFreeScene(string scene)
         {
             return string.IsNullOrEmpty(scene) || scene == SceneNames.Bootstrap || scene == SceneNames.MainMenu
-                || scene == SceneNames.ShipStarter || scene == SceneNames.TradeHubSol;
+                || (scene == SceneNames.ShipStarter && !SeamlessSurface.PlayerOutside) || scene == SceneNames.TradeHubSol;
         }
 
         void Resolve()
@@ -119,7 +120,7 @@ namespace DMI.Xenoarch.Weather
             var cfg = session != null ? session.Config : null;
             if (!WeatherFreeScene(scene) && cfg != null && cfg.galaxy != null)
             {
-                body = cfg.galaxy.FindBodyByScene(scene);
+                body = scene == SceneNames.ShipStarter ? SeamlessSurface.Body : cfg.galaxy.FindBodyByScene(scene);
                 if (body == null && session.Exploration != null) body = session.Exploration.CurrentBody;
                 if (body != null) bodyId = body.Id;
             }
@@ -131,7 +132,7 @@ namespace DMI.Xenoarch.Weather
             if (WeatherFreeScene(scene)) { CurrentName = "None"; return; }
 
             // gravity of this surface (particles and motes fall at it)
-            var env = cfg != null ? EnvironmentDirector.Resolve(cfg, scene) : null;
+            var env = scene == SceneNames.ShipStarter ? body?.environment : cfg != null ? EnvironmentDirector.Resolve(cfg, scene) : null;
             _gravity = env != null && env.gravity > 0.01f ? env.gravity : (body != null ? Mathf.Max(0.2f, body.gravityG * 9.81f) : 9.81f);
 
             Profile = _cat != null ? _cat.Find(bodyId) : null;

@@ -19,6 +19,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         public Kind kind;
         public string worldId;
+        public string sourceSiteId;
         public ArtifactDefinition artifact;
         public string itemId;
         public int units = 1;
@@ -207,13 +208,14 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (s == null || Collected || kind == Kind.Structure) return false;
             float e = Exposure;
             if (e < MinExposure) return false;
-            string body = TonysMoonIds.BodyId;
+            string body = owner != null && !string.IsNullOrEmpty(owner.BodyId) ? owner.BodyId : TonysMoonIds.BodyId;
             if (kind == Kind.Artifact)
             {
                 if (artifact == null) return false;
                 if (s.Inventory.FreeSlots <= 0) { Toast.Show("Backpack is full. Make room (or send items to the ship) to recover this find."); return false; }
                 float cond = Mathf.Max(0.05f, artifact.buriedCondition - PryLoss(e));
-                var inst = s.Artifacts.Recover(artifact, cond, TonysMoonIds.DigSiteId, body);
+                string siteId = !string.IsNullOrEmpty(sourceSiteId) ? sourceSiteId : (TonysMoonIds.IsBody(body) ? TonysMoonIds.DigSiteId : null);
+                var inst = s.Artifacts.Recover(artifact, cond, siteId, body);
                 if (inst == null || !s.Inventory.AddInstance(artifact.Id, inst.instanceId)) { Debug.LogWarning("[CetiBeta Buried] recovery failed (inventory)"); return false; }
                 string quality = cond >= 0.9f ? "pristine" : cond >= 0.7f ? "good" : cond >= 0.4f ? "worn" : "badly damaged";
                 Toast.Show($"RECOVERED: {artifact.unidentifiedName} ({quality}, condition {cond:P0}). Research it in the ship's lab.", 5f);

@@ -316,7 +316,12 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         public static bool IsBody(CelestialBodyDefinition b) => b != null && IsBody(b.Id);
-        public static bool IsBody(string bodyId) => TonysMoonIds.IsBody(bodyId) || bodyId == ProtoB2130.BodyId;
+        public static bool IsBody(string bodyId)
+        {
+            if (TonysMoonIds.IsBody(bodyId) || bodyId == ProtoB2130.BodyId) return true;
+            var body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(bodyId);
+            return SphericalBodyProfile.TryCreate(body, out _);
+        }
 
         bool _busy;
         float _nextClamp;
@@ -450,7 +455,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.Builder.PoseShipModel(o.FocusWorld, landRot, Quaternion.identity);
                 SettleTouchedCraft(o, d, anchor, dir, landRot, shuttleCraft: true);
                 MarkLandedOrLifted();
-                Debug.Log($"[Shuttle] Touchdown restored on {TonysMoonIds.DisplayName} (lat {lat:0.00}, lon {lon:0.00}, surface radius {surfaceR:0.0} m); mothership landed={x?.Ship.landed}.");
+                Debug.Log($"[Shuttle] Touchdown restored on {TonysMoonApproach.ActiveBodyName} (lat {lat:0.00}, lon {lon:0.00}, surface radius {surfaceR:0.0} m); mothership landed={x?.Ship.landed}.");
                 return true;
             }
             IsTouchedDown = true;
@@ -510,7 +515,7 @@ namespace DMI.Xenoarch.SpaceFlight
             LandingLatitude = lat;
             LandingLongitude = lon;
             float surfaceR = SampledSurfaceRadius(dir.ToVector3());
-            if (body != null && body.Id == ProtoB2130.BodyId && !ProtoDryFootprint(dir.ToVector3()))
+            if (body != null && (body.Id == ProtoB2130.BodyId || body.Id == "body.sol.earth") && !ProtoDryFootprint(dir.ToVector3(), body.Id))
             {
                 Toast.Show("Water below. Find dry ground to land.", 5f);
                 _busy = false;
@@ -542,7 +547,7 @@ namespace DMI.Xenoarch.SpaceFlight
             p.BeginAutopilot();
             p.HaltMotion();
             d.SetMode(SpaceFlightMode.Docking);
-            Toast.Show(!string.IsNullOrEmpty(nearToast) ? nearToast : $"Landing on {TonysMoonIds.DisplayName}…", 3f);
+            Toast.Show(!string.IsNullOrEmpty(nearToast) ? nearToast : $"Landing on {TonysMoonApproach.ActiveBodyName}…", 3f);
 
             // Kill forward drift, auto-level pitch/roll in place, then descend straight down onto the surface.
             // The touchdown height is re-sampled all the way down (live collider + GetLocalPoint floor) as SGT
@@ -573,7 +578,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
                 }
                 ShuttleTouchedDown = true;
-                Debug.Log($"[Shuttle] Touchdown on {TonysMoonIds.DisplayName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m. " +
+                Debug.Log($"[Shuttle] Touchdown on {TonysMoonApproach.ActiveBodyName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m. " +
                           $"Mothership untouched (ship landed={x?.Ship.landed}, ship touched down={IsTouchedDown}, body {x?.Ship.currentBodyId}).");
             }
             else
@@ -586,7 +591,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
                 }
                 IsTouchedDown = true;
-                Debug.Log($"[Xenoarch] Mark-1 touchdown on {TonysMoonIds.DisplayName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m.");
+                Debug.Log($"[Xenoarch] Mark-1 touchdown on {TonysMoonApproach.ActiveBodyName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m.");
             }
             // Keep the 3P hull posed tangent to the surface (up = radial) even after leaving the seat,
             // so the landed ship isn't left world-upright at a stale chase pose.
@@ -606,21 +611,23 @@ namespace DMI.Xenoarch.SpaceFlight
             MarkLandedOrLifted();
             if (keepHelm)
                 Toast.Show(shuttleCraft
-                    ? $"Touchdown on {TonysMoonIds.DisplayName}. Press Space to take off, or R then E to leave the shuttle."
-                    : $"Touchdown on {TonysMoonIds.DisplayName}. Press Space to take off, or R to leave the helm (Ramp console, airlock).", 6f);
+                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press Space to take off, or R then E to leave the shuttle."
+                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press Space to take off, or R to leave the helm (Ramp console, airlock).", 6f);
             else
                 Toast.Show(shuttleCraft
-                    ? $"Touchdown on {TonysMoonIds.DisplayName}. Press E to leave the shuttle, or R then Space to take off."
-                    : $"Touchdown on {TonysMoonIds.DisplayName}. Use the Ramp console to lower the ramp, or press R then Space to take off.", 6f);
+                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press E to leave the shuttle, or R then Space to take off."
+                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Use the Ramp console to lower the ramp, or press R then Space to take off.", 6f);
             _busy = false;
         }
 
-        static bool ProtoDryFootprint(Vector3 up)
+        static bool ProtoDryFootprint(Vector3 up, string bodyId)
         {
-            float sea = ProtoB2130.Settings.radiusMeters + ProtoB2130.Settings.maxReliefMeters * 0.05f;
+            float radius = TonysMoonApproach.CloseUpRadiusMeters;
+            float relief = bodyId == ProtoB2130.BodyId ? ProtoB2130.Settings.maxReliefMeters : Mathf.Clamp(radius / 300f, 160f, 240f);
+            float sea = radius + relief * 0.05f;
             Vector3 tangent = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
             Vector3 bitangent = Vector3.Cross(up, tangent).normalized;
-            float arc = 20f / Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+            float arc = 20f / Mathf.Max(100f, radius);
             for (int x = -1; x <= 1; x++)
                 for (int z = -1; z <= 1; z++)
                     if (SampledSurfaceRadius((up + tangent * (x * arc) + bitangent * (z * arc)).normalized) < sea) return false;
@@ -669,7 +676,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 ShuttleTouchedDown = false;
                 _shuttleSeatedClearance = -1f;
                 if (!IsTouchedDown) LandingSurfaceRadius = 0f;
-                Debug.Log($"[Shuttle] Takeoff from {TonysMoonIds.DisplayName}: mothership untouched (ship landed={XenoarchRuntime.Session?.Exploration?.Ship.landed}).");
+                Debug.Log($"[Shuttle] Takeoff from {TonysMoonApproach.ActiveBodyName}: mothership untouched (ship landed={XenoarchRuntime.Session?.Exploration?.Ship.landed}).");
             }
             else
             {
@@ -788,7 +795,7 @@ namespace DMI.Xenoarch.SpaceFlight
         /// alignment) when it is active, otherwise the far impostor. POI lat/lon are expressed in this frame.</summary>
         public static Quaternion MoonFrameRotation(SpaceAnchor farAnchor)
         {
-            var root = TonysMoonApproach.IsClose ? TonysMoonPlanetForgeHook.CloseUpRoot : null;
+            var root = TonysMoonApproach.IsClose && farAnchor != null && farAnchor.id == TonysMoonApproach.ActiveBodyId ? TonysMoonPlanetForgeHook.CloseUpRoot : null;
             if (root != null) return root.transform.rotation;
             return farAnchor != null ? farAnchor.transform.rotation : Quaternion.identity;
         }
@@ -800,12 +807,19 @@ namespace DMI.Xenoarch.SpaceFlight
         internal static bool TryLandedSiteMapPosition(string siteId, out Vector2 position)
         {
             position = default;
+            if (!TryLandedSiteWorldPosition(siteId, out var world)) return false;
+            position = new Vector2(world.x, world.z);
+            return true;
+        }
+
+        public static bool TryLandedSiteWorldPosition(string siteId, out Vector3 world)
+        {
+            world = default;
             var root = TonysMoonPlanetForgeHook.CloseUpRoot;
             if (root == null || !IsOnSurface || !TonysMoonWorld.TrySurfaceDir(siteId, out var localDir)) return false;
             var direction = root.transform.rotation * localDir;
-            var world = root.transform.position + direction * SampledSurfaceRadius(direction);
+            world = root.transform.position + direction * SampledSurfaceRadius(direction);
             if ((world - TonysMoonLandedFrame.ShipContactWorld).sqrMagnitude > 1500f * 1500f) return false;
-            position = new Vector2(world.x, world.z);
             return true;
         }
 

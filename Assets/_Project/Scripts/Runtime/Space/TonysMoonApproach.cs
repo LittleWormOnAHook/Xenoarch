@@ -16,12 +16,39 @@ namespace DMI.Xenoarch.SpaceFlight
         public static TonysMoonApproach Instance { get; private set; }
         public static bool IsClose { get; private set; }
         public static string CloseUpSource { get; private set; }
+        static int _bodySelectionFrame = -1;
+        static string _selectedBodyId;
+        public static string ActiveBodyName
+        {
+            get
+            {
+                var body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(ActiveBodyId);
+                return body != null && !string.IsNullOrWhiteSpace(body.displayName) ? body.displayName : "the surface";
+            }
+        }
         public static string ActiveBodyId
         {
             get
             {
-                var b = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
-                return b != null && b.Bodies.ContainsKey(ProtoB2130.BodyId) ? ProtoB2130.BodyId : TonysMoonIds.BodyId;
+                if (IsClose && Instance != null && Instance._anchor != null) return Instance._anchor.id;
+                if (_bodySelectionFrame == Time.frameCount && !string.IsNullOrEmpty(_selectedBodyId)) return _selectedBodyId;
+                _bodySelectionFrame = Time.frameCount;
+                var director = SpaceFlightDirector.Instance;
+                var builder = director != null ? director.Builder : null;
+                var galaxy = XenoarchRuntime.Session?.Exploration?.Galaxy;
+                double best = double.MaxValue;
+                _selectedBodyId = null;
+                if (builder != null && director.Origin != null && galaxy != null)
+                {
+                    foreach (var pair in builder.Bodies)
+                    {
+                        if (pair.Value == null || !SphericalBodyProfile.TryCreate(galaxy.FindBody(pair.Key), out var profile)) continue;
+                        double altitude = SpaceVector3d.Distance(director.Origin.Focus, pair.Value.position) - profile.radiusMeters;
+                        if (altitude >= best) continue;
+                        best = altitude; _selectedBodyId = pair.Key;
+                    }
+                }
+                return _selectedBodyId ?? (builder != null && builder.Bodies.ContainsKey(ProtoB2130.BodyId) ? ProtoB2130.BodyId : TonysMoonIds.BodyId);
             }
         }
 
@@ -29,7 +56,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             get
             {
-                if (ActiveBodyId == ProtoB2130.BodyId) return Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+                var body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(ActiveBodyId);
+                if (SphericalBodyProfile.TryCreate(body, out var profile)) return profile.radiusMeters;
                 var s = SpaceFlightSettings.Active;
                 float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 60f;
                 return Mathf.Max(1000f, km * 1000f);
@@ -130,8 +158,8 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Radius used for drop, park, and landing math. Tony's Moon always uses the close-up radius so arrival is sized for the large sphere.</summary>
         public static float NavigationRadius(string bodyId, float farRadius)
         {
-            if (bodyId == ProtoB2130.BodyId) return Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
-            return TonysMoonIds.IsBody(bodyId) ? CloseUpRadiusMeters : farRadius;
+            var body = XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(bodyId);
+            return SphericalBodyProfile.TryCreate(body, out var profile) ? profile.radiusMeters : farRadius;
         }
 
         public static float NavigationRadius(SpaceAnchor a)
@@ -187,6 +215,9 @@ namespace DMI.Xenoarch.SpaceFlight
         bool _havePrevAlt;
         float _prevAlt;
         Renderer[] _farRenderers;
+        GameObject _transitionOverlay;
+        Material _transitionMaterial;
+        Coroutine _transitionRoutine;
         bool[] _farWasEnabled;
         Behaviour[] _farLods;
         bool[] _farLodWasEnabled;
@@ -201,22 +232,25 @@ namespace DMI.Xenoarch.SpaceFlight
         // t770/t771: lets FTL / sublight arrivals wait for (and pre-stream) the Planet Forge close-up.
         static readonly SpaceArrivalGate.CloseUpProvider s_arrival = new SpaceArrivalGate.CloseUpProvider
         {
-            handles = id => TonysMoonIds.IsBody(id) || id == ProtoB2130.BodyId,
-            expected = id => IsClose || (Instance != null && Instance.InsideShell()),
-            loaded = id => !IsClose ? 0
+            handles = id => TonysMoonLanding.IsBody(id),
+            expected = id => id == ActiveBodyId && (IsClose || (Instance != null && Instance.InsideShell())),
+            loaded = id => !IsClose || id != ActiveBodyId ? 0
                 : TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null ? TonysMoonPlanetForgeHook.CloseUpBuiltChunks()
                 : (CloseUpSource == "planet-forge" ? 0 : 1),
-            prewarm = (id, seconds) => Instance != null && Instance.Prewarm(seconds),
+            prewarm = (id, seconds) => id == ActiveBodyId && Instance != null && Instance.Prewarm(seconds),
         };
 
         float _prewarmUntil;
         bool _assetsWarm;
         float _nextAssetStep;
+        string _prewarmBodyId;
 
         /// <summary>Stage 1C: build the close-up's CPU assets one per step (0.25 s apart) while still in space flight, so
         /// the swap-shell / arrival frame only creates SGT objects instead of decoding and generating textures.</summary>
         void StepAssetPrewarm()
         {
+            var bodyId = ActiveBodyId;
+            if (_prewarmBodyId != bodyId) { _prewarmBodyId = bodyId; _assetsWarm = false; _nextAssetStep = 0f; }
             if (_assetsWarm || Time.unscaledTime < _nextAssetStep) return;
             var warm = TonysMoonPlanetForgeHook.PrewarmAssets;
             if (warm == null) return;
@@ -316,6 +350,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _follower = _closeRoot.GetComponent<CloseUpFollower>();
             if (_follower == null) _follower = _closeRoot.AddComponent<CloseUpFollower>();
             _follower.body = _anchor;
+            BeginVisualCrossfade();
             double closeMs = (Time.realtimeSinceStartupAsDouble - closeStart) * 1000.0;
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker($"Ceti close-up created ({closeMs:0.0} ms CPU)");
 
@@ -331,6 +366,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         void RestoreFar(bool playFx)
         {
+            ClearVisualCrossfade();
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.Marker("Ceti close-up release");
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase(null);
             if (_closeRoot != null)
@@ -358,6 +394,73 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             _swapFx = false;
+        }
+
+        // A temporary transparent copy of the far globe covers the close-up as its first chunks build.
+        // It only changes rendering; the authoritative height source and collision remain on the close-up.
+        void BeginVisualCrossfade()
+        {
+            ClearVisualCrossfade();
+            if (_farRenderers == null) return;
+            MeshRenderer source = null;
+            foreach (var r in _farRenderers)
+                if (r is MeshRenderer mr && mr.name == "Sphere" && mr.GetComponent<MeshFilter>() != null) { source = mr; break; }
+            if (source == null || source.sharedMaterial == null) return;
+            var filter = source.GetComponent<MeshFilter>();
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (filter.sharedMesh == null || shader == null) return;
+            var original = source.sharedMaterial;
+            Texture texture = original.HasProperty("_BaseMap") ? original.GetTexture("_BaseMap") : null;
+            if (texture == null && original.HasProperty("_MainTex")) texture = original.GetTexture("_MainTex");
+            if (texture == null && original.HasProperty("_Albedo")) texture = original.GetTexture("_Albedo");
+            if (texture == null) return;
+
+            _transitionMaterial = new Material(shader) { name = "Planet transition (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            _transitionMaterial.SetTexture("_BaseMap", texture);
+            _transitionMaterial.SetColor("_BaseColor", Color.white);
+            _transitionMaterial.SetFloat("_Surface", 1f);
+            _transitionMaterial.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            _transitionMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            _transitionMaterial.SetFloat("_ZWrite", 0f);
+            _transitionMaterial.SetOverrideTag("RenderType", "Transparent");
+            _transitionMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            _transitionMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            _transitionOverlay = new GameObject("[Planet Transition Globe]") { hideFlags = HideFlags.DontSave, layer = source.gameObject.layer };
+            var t = _transitionOverlay.transform;
+            t.SetParent(source.transform, false);
+            t.localScale = Vector3.one * 1.04f;
+            _transitionOverlay.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            var renderer = _transitionOverlay.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _transitionMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            _transitionRoutine = StartCoroutine(FadeVisualCrossfade());
+        }
+
+        System.Collections.IEnumerator FadeVisualCrossfade()
+        {
+            float waited = 0f;
+            while (_closeRoot != null && TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null &&
+                   TonysMoonPlanetForgeHook.CloseUpBuiltChunks() <= 0 && waited < 8f)
+            {
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            for (float t = 0f; t < 1.2f && _transitionMaterial != null; t += Time.unscaledDeltaTime)
+            {
+                _transitionMaterial.SetColor("_BaseColor", new Color(1f, 1f, 1f, 1f - Mathf.SmoothStep(0f, 1f, t / 1.2f)));
+                yield return null;
+            }
+            _transitionRoutine = null;
+            ClearVisualCrossfade();
+        }
+
+        void ClearVisualCrossfade()
+        {
+            if (_transitionRoutine != null) { StopCoroutine(_transitionRoutine); _transitionRoutine = null; }
+            if (_transitionOverlay != null) Destroy(_transitionOverlay);
+            if (_transitionMaterial != null) Destroy(_transitionMaterial);
+            _transitionOverlay = null; _transitionMaterial = null;
         }
 
         GameObject TryCreatePlanetForge(Transform parent, float radius)

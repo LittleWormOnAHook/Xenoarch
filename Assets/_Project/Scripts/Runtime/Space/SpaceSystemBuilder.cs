@@ -33,6 +33,7 @@ namespace DMI.Xenoarch.SpaceFlight
             new Dictionary<string, (CelestialBodyDefinition, double, double, double)>();
         static Mesh _sphereMesh; // unused; planets use SpacePlanetMesh (kept so existing serialized refs are harmless)
         static Shader _lit, _unlit;
+        readonly List<SpaceAnchor> _sphericalAlbedoQueue = new List<SpaceAnchor>();
         int _layer;
         /// <summary>URP rendering layer bit used so the space star directional cannot light cabin renderers (bit 0).</summary>
         public const int SpaceLitRenderingLayer = 1 << 5;
@@ -141,14 +142,22 @@ namespace DMI.Xenoarch.SpaceFlight
                     {
                         var ov = b.orbitView;
                         var mat = ov != null && ov.planetMaterial != null ? ov.planetMaterial : BodyMaterial(b.mapColor);
+                        var atmosphere = AtmosphereEntryCatalog.VisualShell(b, ov != null ? ov.atmosphereMaterial : null);
                         var a = MakeSphereAnchor(b.Id, b.displayName, SpaceAnchor.Kind.Body, p, (float)BodyRadius(b, sc), mat,
-                            ov != null ? ov.atmosphereMaterial : null, ov != null ? ov.atmosphereScale : 1f);
+                            atmosphere, 1.12f);
                         if (ov != null) a.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, ov.tiltDeg);
-                        if (TonysMoonIds.IsBody(b)) ApplyTonysMoonFarAlbedo(a);
+                        if (b.Id == "body.sol.moon") ApplyTonysMoonFarAlbedo(a);
+                        else if (b.Id != ProtoB2130.BodyId && SphericalBodyProfile.TryCreate(b, out _)) _sphericalAlbedoQueue.Add(a);
                         if (b.Id == ProtoB2130.BodyId)
                         {
                             ApplyProtoFarAlbedo(a);
                             ProtoCloudShell.AttachWater(a.transform, a.radius + ProtoB2130.Settings.maxReliefMeters * 0.05f);
+                            ProtoCloudShell.Attach(a.transform, a.radius);
+                        }
+                        else if (b.Id == "body.sol.earth")
+                        {
+                            float earthRelief = Mathf.Clamp(a.radius / 300f, 160f, 240f);
+                            ProtoCloudShell.AttachWater(a.transform, a.radius + earthRelief * 0.05f);
                             ProtoCloudShell.Attach(a.transform, a.radius);
                         }
                         PlanetRingBuilder.TryAttach(a, b, ov, s, _layer); // rings + debris for ringed planets (RingSystemDefinition)
@@ -157,6 +166,8 @@ namespace DMI.Xenoarch.SpaceFlight
                     }
                 }
             }
+
+            if (_sphericalAlbedoQueue.Count > 0) StartCoroutine(PrepareSphericalAlbedos());
 
             // Random trade stations between neighbouring orbits, extra asteroid fields, landable asteroids.
             var rng = new System.Random(sysSeed ^ 0x5A17);
@@ -286,6 +297,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 float km = s != null && s.approachScale != null ? s.approachScale.closeUpRadiusKm : 60f;
                 return System.Math.Max(sc != null ? sc.minBodyRadius : 200.0, km * 1000.0);
             }
+            if (SphericalBodyProfile.TryCreate(b, out var profile)) return profile.radiusMeters;
             return System.Math.Max(sc.minBodyRadius, b.radiusKm * 1000.0 * sc.planetScale);
         }
 
@@ -319,6 +331,27 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
                 renderer.sharedMaterial = mat;
             }
+        }
+
+        System.Collections.IEnumerator PrepareSphericalAlbedos()
+        {
+            foreach (var anchor in _sphericalAlbedoQueue)
+            {
+                yield return null; // Limit coarse map creation to one body per frame.
+                if (anchor == null) continue;
+                var texture = TonysMoonPlanetForgeHook.LoadBodyAlbedo?.Invoke(anchor.id);
+                if (texture == null) continue;
+                foreach (var renderer in anchor.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (renderer == null || renderer.sharedMaterial == null || renderer.name.IndexOf("Atmosphere", System.StringComparison.OrdinalIgnoreCase) >= 0 || renderer.name.IndexOf("shell", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    var material = new Material(renderer.sharedMaterial) { name = anchor.id + " orbital (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                    foreach (var property in new[] { "_BaseMap", "_MainTex", "_Albedo", "_BaseColorMap" }) if (material.HasProperty(property)) material.SetTexture(property, texture);
+                    if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+                    if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+                    renderer.sharedMaterial = material;
+                }
+            }
+            _sphericalAlbedoQueue.Clear();
         }
 
         SpaceVector3d RandomBetweenOrbits(List<SpaceVector3d> orbits, System.Random rng, SpaceFlightSettings s)
@@ -382,6 +415,7 @@ namespace DMI.Xenoarch.SpaceFlight
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             var lod = go.AddComponent<SpacePlanetLod>();
+            if (lod != null && (name == "Atmosphere" || name == "Sphere")) lod.closeUpResolution = 192;
             var bodyAnchor = parent != null ? parent.GetComponentInParent<SpaceAnchor>() : null;
             if (lod != null && bodyAnchor != null && bodyAnchor.id == DMI.Xenoarch.Galaxy.TonysMoonIds.BodyId)
                 lod.closeUpResolution = 384;

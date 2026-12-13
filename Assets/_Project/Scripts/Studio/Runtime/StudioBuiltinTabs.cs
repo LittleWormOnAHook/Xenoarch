@@ -175,9 +175,10 @@ namespace DMI.Xenoarch.Studio
             Assets(render, "Plexstone Glass FX Profile", "DMI.Xenoarch.Rendering.XenoarchGlassProfile",
                 "Cracks, flight wiring, climate and live reflection settings used by Plexstone Glass FX in Play.");
             Add(render, "Plexstone Glass Materials",
-                StudioTargets.AssetPaths("Assets/_Project/Shaders/Glass/Materials/M_Xenoarch_Glass_Outer.mat",
+                StudioTargets.AssetPaths("Assets/_Project/Shaders/Glass/Materials/M_Plexstone_Glass.mat",
+                                         "Assets/_Project/Shaders/Glass/Materials/M_Xenoarch_Glass_Outer.mat",
                                          "Assets/_Project/Shaders/Glass/Materials/M_Xenoarch_Glass_Inner.mat"),
-                "", null, "Outer and inner glass materials (tint, opacity, reflections, effect peaks).");
+                "", null, "Plexstone is the current single pane; Outer and Inner are legacy two-pane materials.");
             Scene(render, "Plexstone Glass FX (live)", "DMI.Xenoarch.Rendering.XenoarchGlassFX",
                 "The live component. Edit mode is read-only (it lives in Ship_Starter); use the profile tab to keep changes.");
             Sfs(render, "Post-Processing", "postProcess");

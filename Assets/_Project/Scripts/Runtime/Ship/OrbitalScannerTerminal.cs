@@ -72,8 +72,9 @@ namespace DMI.Xenoarch.Ship
             var left = Col(body);
             var right = Col(body, true);
             if (b == null) { Text(left, "No body in range.", "xa-term__warn"); return; }
-            bool globeSurvey = TonysMoonIds.IsBody(b.Id);
-            float metresPerDegree = DMI.Xenoarch.SpaceFlight.TonysMoonApproach.CloseUpRadiusMeters * Mathf.Deg2Rad;
+            bool globeSurvey = DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(b);
+            float globeRadius = SphericalBodyProfile.TryCreate(b, out var sphericalProfile) ? sphericalProfile.radiusMeters : DMI.Xenoarch.SpaceFlight.TonysMoonApproach.CloseUpRadiusMeters;
+            float metresPerDegree = globeRadius * Mathf.Deg2Rad;
 
             var bd = x.Body(b.Id);
             Text(left, $"TARGET: {b.displayName.ToUpperInvariant()}", "xa-term__h");
@@ -138,11 +139,13 @@ namespace DMI.Xenoarch.Ship
                 var est = site.position + ExplorationService.EstimateOffset(site, st.revealLevel);
                 var mapPosition = new Vector2(est.x, est.z);
                 string where = st.revealLevel >= 3 ? $"marked at ({site.position.x:0}, {site.position.z:0})" : $"near ({est.x:0}, {est.z:0}) +/- {ExplorationService.Uncertainty(st.revealLevel):0} m";
-                if (globeSurvey && TonysMoonWorld.TryGet(site.Id, out var poi))
+                if (globeSurvey && TonysMoonWorld.TrySurfaceDir(site.Id, out var siteDir))
                 {
                     var offset = ExplorationService.EstimateOffset(site, st.revealLevel);
-                    float lon = Mathf.Repeat(poi.longitude + offset.x / metresPerDegree + 180f, 360f) - 180f;
-                    float lat = Mathf.Clamp(poi.latitude + offset.z / metresPerDegree, -90f, 90f);
+                    float siteLon = Mathf.Atan2(siteDir.x, siteDir.z) * Mathf.Rad2Deg;
+                    float siteLat = Mathf.Asin(Mathf.Clamp(siteDir.y, -1f, 1f)) * Mathf.Rad2Deg;
+                    float lon = Mathf.Repeat(siteLon + offset.x / metresPerDegree + 180f, 360f) - 180f;
+                    float lat = Mathf.Clamp(siteLat + offset.z / metresPerDegree, -90f, 90f);
                     mapPosition = new Vector2(lon, lat) * metresPerDegree;
                     where = $"near {lat:0.00}° lat, {lon:0.00}° lon";
                 }
@@ -247,6 +250,25 @@ namespace DMI.Xenoarch.Ship
         {
             if (_surveyBackdrop != null && _backdropBody == body) return _surveyBackdrop;
             if (_surveyBackdrop != null) Destroy(_surveyBackdrop);
+            var globe = !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(body) ? null :
+                body.Id == "body.sol.moon"
+                    ? DMI.Xenoarch.SpaceFlight.TonysMoonPlanetForgeHook.LoadMoonAlbedo?.Invoke()
+                    : DMI.Xenoarch.SpaceFlight.TonysMoonPlanetForgeHook.LoadBodyAlbedo?.Invoke(body.Id);
+            if (globe != null && globe.isReadable)
+            {
+                const int width = 256, height = 128;
+                var globePixels = new Color[width * height];
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+                {
+                    float lon = x / (float)(width - 1);
+                    globePixels[y * width + x] = globe.GetPixelBilinear(Mathf.Repeat(1.25f - lon, 1f), y / (float)(height - 1));
+                }
+                _surveyBackdrop = new Texture2D(width, height, TextureFormat.RGBA32, false)
+                    { name = body.displayName + " spherical survey", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+                _surveyBackdrop.SetPixels(globePixels); _surveyBackdrop.Apply(false, true);
+                _backdropBody = body;
+                return _surveyBackdrop;
+            }
             const int size = 96;
             var pixels = new Color32[size * size];
             var random = new System.Random(body.seed);

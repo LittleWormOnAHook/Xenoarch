@@ -519,8 +519,8 @@ namespace DMI.Xenoarch.SpaceFlight
             float r = a.radius * a.ImpostorFactor;
             var centre = a.transform.position;
             var camPos = cam.transform.position;
-            bool moon = TonysMoonIds.IsBody(near.body.Id) || near.body.Id == ProtoB2130.BodyId;
-            bool closeMoon = moon && TonysMoonApproach.IsClose;
+            bool moon = TonysMoonLanding.IsBody(near.body.Id);
+            bool closeMoon = moon && TonysMoonApproach.IsClose && near.body.Id == TonysMoonApproach.ActiveBodyId;
             _markedLandingIds.Clear();
             void Mark(string id, string label, bool tracked = false)
             {
@@ -539,11 +539,12 @@ namespace DMI.Xenoarch.SpaceFlight
                     }
                     else if (!TonysMoonWorld.TrySurfaceDir(id, out dir)) return;
                 }
+                else if (moon && id != near.body.Id + ".base" && TonysMoonWorld.TrySurfaceDir(id, out var siteDir)) dir = siteDir;
                 else dir = SurfaceDir(id);
                 Vector3 wp, c0 = centre;
                 // Tony's Moon: anchor POIs to the live 60 km moon frame (close-up rotation incl. on-foot alignment)
                 // and its live displaced surface, or the far impostor's current radius.
-                if (moon && TonysMoonLanding.TryPoiWorld(id, dir, a, out var poiWorld, out var poiCentre))
+                if (moon && (!TonysMoonApproach.IsClose || closeMoon) && TonysMoonLanding.TryPoiWorld(id, dir, a, out var poiWorld, out var poiCentre))
                 {
                     wp = poiWorld;
                     c0 = poiCentre;
@@ -607,7 +608,8 @@ namespace DMI.Xenoarch.SpaceFlight
                     EdgeWorld(v, cam, wp, W, H, col, text);
                 }
             }
-            if (near.body.hasBaseLanding) Mark(near.body.Id + ".base", "Base landing");
+            // Legacy flat-scene landing coordinates are not an actual base on a spherical world.
+            if (near.body.hasBaseLanding && !moon) Mark(near.body.Id + ".base", "Base landing");
             var trackedSite = moon ? XenoarchRuntime.Session?.Waypoints?.TrackedOn(near.body.Id) : null;
             if (trackedSite != null && !trackedSite.IsCustom) Mark(trackedSite.siteId, "Waypoint: " + trackedSite.name, tracked: true);
             foreach (var site in x.SitesOnBody(near.body.Id))

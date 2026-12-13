@@ -912,6 +912,7 @@ Shader "Xenoarch/Glass"
                 float sceneW = 0.0;
                 float sceneBlur = 0.0;
                 float2 sceneRefr = 0.0;
+                float3 sceneTint = 1.0;
             #endif
 
             #if defined(_XGLASS_FX)
@@ -984,7 +985,9 @@ Shader "Xenoarch/Glass"
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.5));
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
                     #if defined(_SCENECOLOR)
-                        sceneW = max(sceneW, saturate(max(fog * 0.9, mass)));
+                        float moistureScene = saturate(max(fog * 0.9, mass));
+                        if (moistureScene > sceneW) sceneTint = lerp(_MoistureColor.rgb, _MoistureDropColor.rgb, saturate(mass));
+                        sceneW = max(sceneW, moistureScene);
                         sceneBlur = max(sceneBlur, fog * _MoistureBlur);
                         sceneRefr += -vOff.xy * 0.04 * mass;
                     #endif
@@ -1017,7 +1020,7 @@ Shader "Xenoarch/Glass"
                         float spot = (1.0 - smoothstep(0.05, 0.14 + 0.1 * dr.x, length(frac(dp) - (0.25 + 0.5 * dr)))) * present;
                         float scat = 0.15 + pow(saturate(dot(mainLight.direction, -V)), 4.0) * 2.0;
                         XG_Layer(fx, spot, _DustOpacity, _DustColor.rgb, 0.5);
-                        fx.emission += lightCol * spot * scat * 0.6;
+                        fx.emission += lightCol * _DustColor.rgb * spot * scat * 0.6;
                         fx.smoothMul *= 1.0 - spot * 0.5;
                     }
 
@@ -1047,7 +1050,9 @@ Shader "Xenoarch/Glass"
                         fx.wetSmooth = max(fx.wetSmooth, saturate(mass + trail * 0.6 + W * 0.3));
                     #if defined(_SCENECOLOR)
                         float3 vOff = mul((float3x3)UNITY_MATRIX_V, nW);
-                        sceneW = max(sceneW, saturate(mass));
+                        float rainScene = saturate(mass);
+                        if (rainScene > sceneW) sceneTint = lerp(_RainColor.rgb, _RainTrailColor.rgb, saturate(trail));
+                        sceneW = max(sceneW, rainScene);
                         sceneRefr += -vOff.xy * 0.05 * _RainRefraction * mass;
                     #endif
                     }
@@ -1066,11 +1071,13 @@ Shader "Xenoarch/Glass"
                         float frost = saturate(haze * 0.6 + cry);
                         XG_Layer(fx, frost, _FrostOpacity, _FrostColor.rgb, 1.0);
                         fx.smoothMul *= 1.0 - haze * 0.7;
-                        fx.emission += lightCol * cg.y * cover * _FrostSparkle;
+                        fx.emission += lightCol * _FrostColor.rgb * cg.y * cover * _FrostSparkle;
                         float3 fN = (AsW * (XG_Fbm(pcS * 55.0) - 0.5) + BsW * (XG_Fbm(pcS * 55.0 + 9.0) - 0.5)) * haze * 0.6;
                         fx.nOff += fN;
                     #if defined(_SCENECOLOR)
-                        sceneW = max(sceneW, saturate(haze * 0.85));
+                        float frostScene = saturate(haze * 0.85);
+                        if (frostScene > sceneW) sceneTint = _FrostColor.rgb;
+                        sceneW = max(sceneW, frostScene);
                         sceneBlur = max(sceneBlur, haze * _FrostBlur);
                     #endif
                     }
@@ -1081,7 +1088,7 @@ Shader "Xenoarch/Glass"
                     {
                         float2 sg = XG_Scratch(pcS * _ScratchScale, AsW, BsW, H);
                         XG_Layer(fx, sg.x * SC, _ScratchOpacity, _ScratchColor.rgb, 0.6);
-                        fx.emission += lightCol * sg.y * _ScratchGlint * SC;
+                        fx.emission += lightCol * _ScratchColor.rgb * sg.y * _ScratchGlint * SC;
                     }
 
                     // ---------------- impact cracks: up to 4 at once, procedural, self-healing (driven by XenoarchGlassFX)
@@ -1093,7 +1100,7 @@ Shader "Xenoarch/Glass"
                             float3 ck = XG_ImpactCrack(pM, pix, _CrackA[ci], _CrackB[ci], cc);
                             float vis = _CrackStrength * I;
                             XG_Layer(fx, ck.x * vis, _CrackOpacity, _CrackColor.rgb, 0.8);
-                            fx.emission += lightCol * ck.x * (0.1 * vis);
+                            fx.emission += lightCol * _CrackColor.rgb * ck.x * (0.1 * vis);
                             fx.emission += _CrackShimmerColor.rgb * (ck.y * _CrackShimmer * vis);
                         }
                     }
@@ -1120,7 +1127,9 @@ Shader "Xenoarch/Glass"
                         XG_Layer(fx, hm, _HeatOpacity, _HeatColor.rgb, 0.5);
                     #if defined(_SCENECOLOR)
                         float2 hq = float2(XG_Fbm(pcS * 9.0 + t * 0.5), XG_Fbm(pcS * 9.0 - t * 0.43 + 7.0)) - 0.5;
-                        sceneW = max(sceneW, saturate(hm * 1.2));
+                        float heatScene = saturate(hm * 1.2);
+                        if (heatScene > sceneW) sceneTint = _HeatColor.rgb;
+                        sceneW = max(sceneW, heatScene);
                         sceneRefr += hq * _HeatDistort * 0.03 * hm;
                     #endif
                     }
@@ -1141,7 +1150,9 @@ Shader "Xenoarch/Glass"
                         XG_Layer(fx, wl * 0.5, _WarpOpacity, _WarpColor.rgb, 1.0);
                         fx.emission += _WarpColor.rgb * (wl * _WarpGlow + WA * ew * 0.04);
                     #if defined(_SCENECOLOR)
-                        sceneW = max(sceneW, saturate(WA * ew * 0.6));
+                        float warpScene = saturate(WA * ew * 0.6);
+                        if (warpScene > sceneW) sceneTint = _WarpColor.rgb;
+                        sceneW = max(sceneW, warpScene);
                         sceneRefr += float2(sin(wq.y * 5.0 - t * wsp), cos(wq.y * 4.0 - t * wsp * 0.8)) * (0.012 * WA * ew);
                     #endif
                     }
@@ -1262,7 +1273,7 @@ Shader "Xenoarch/Glass"
                     }
                     sc *= 0.125;
                     float w = saturate(sceneW);
-                    color.rgb += (1.0 - color.a) * w * sc;
+                    color.rgb += (1.0 - color.a) * w * sc * lerp(1.0, sceneTint, 0.65);
                     color.a = color.a + w * (1.0 - color.a);
                 }
             #endif

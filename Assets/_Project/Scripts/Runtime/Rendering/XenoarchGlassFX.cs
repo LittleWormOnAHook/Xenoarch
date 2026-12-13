@@ -246,6 +246,7 @@ namespace DMI.Xenoarch.Rendering
         GlassLiveReflection _live;
         GlassImpactCracks _cracks;
         GlassFlightSensor _flightSensor;
+        GlassEntryPlasma _entryPlasma;
         GlassBodyInfo _body;
         float _impactCooldown;
         bool _flightLive;
@@ -293,6 +294,7 @@ namespace DMI.Xenoarch.Rendering
             DisposeLive();
             if (_cracks != null) { _cracks.Dispose(); _cracks = null; }
             if (_flightSensor != null) { _flightSensor.Reset(); _flightSensor = null; }
+            if (_entryPlasma != null) { _entryPlasma.Dispose(); _entryPlasma = null; }
             _flightLive = false;
             for (int i = 0; i < renderers.Count; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(null);
@@ -319,6 +321,13 @@ namespace DMI.Xenoarch.Rendering
             }
             else if (_flightSensor != null) { _flightSensor.Reset(); _flightSensor = null; }
             _flightLive = flightOn && _flightSensor != null;
+            if (play && _flightLive && flight.entryPlasmaVisual)
+            {
+                if (_entryPlasma == null) _entryPlasma = new GlassEntryPlasma();
+                _entryPlasma.Tick(OuterRenderer(), _flightSensor.EntryPlasma * flight.entryPlasmaIntensity,
+                    _flightSensor.HeatColor, flight.entryPlasmaSize);
+            }
+            else if (_entryPlasma != null) { _entryPlasma.Dispose(); _entryPlasma = null; }
 
             if (play && cracks.enabled) TickCracks(dt);
             else if (_cracks != null) { _cracks.Dispose(); _cracks = null; }

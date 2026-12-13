@@ -89,6 +89,8 @@ namespace DMI.Xenoarch.Galaxy
         static readonly Dictionary<string, ProceduralPlanetRecipe> _recipes = new Dictionary<string, ProceduralPlanetRecipe>();
         static readonly List<ArchaeologicalSiteDefinition> _sites = new List<ArchaeologicalSiteDefinition>();
         static readonly Dictionary<string, ArchaeologicalSiteDefinition> _siteById = new Dictionary<string, ArchaeologicalSiteDefinition>();
+        static readonly HashSet<string> _studioSystems = new HashSet<string>();
+        public static bool IsStudioSystem(string id) => id != null && _studioSystems.Contains(id);
 
         public static IReadOnlyList<ArchaeologicalSiteDefinition> Sites => _sites;
         public static bool IsGenerated(string bodyId) => !string.IsNullOrEmpty(bodyId) && _recipes.ContainsKey(bodyId);
@@ -115,7 +117,7 @@ namespace DMI.Xenoarch.Galaxy
         {
             if (g == null || _done == g) return;
             _done = g;
-            _recipes.Clear(); _sites.Clear(); _siteById.Clear();
+            _recipes.Clear(); _sites.Clear(); _siteById.Clear(); _studioSystems.Clear();
             g.generatedSystems = new List<StarSystemDefinition>();
             var envs = new Dictionary<string, EnvironmentProfile>();
             var views = new Dictionary<string, OrbitViewDefinition>();
@@ -166,9 +168,80 @@ namespace DMI.Xenoarch.Galaxy
             if (protoBody != null) BuildSurface(protoBody, ProceduralPlanetType.Earthlike,
                 Stream(ProtoB2130.BodyId, "surface", ProtoB2130.Seed), artifactPool, g.seed);
 
+            // Earth had no flat landing scene or authored sites; provide stable initial spherical signatures.
+            var earth = g.FindBody("body.sol.earth");
+            if (earth != null)
+            {
+                var earthRng = Stream(earth.Id, "spherical.sites.v1", g.seed);
+                for (int i = 0; i < 8; i++)
+                {
+                    var site = ScriptableObject.CreateInstance<ArchaeologicalSiteDefinition>();
+                    site.hideFlags = HideFlags.DontSave;
+                    site.SetIdForTooling($"site.sol.earth.spherical{i}"); site.name = site.Id;
+                    site.displayName = SiteName(ProceduralPlanetType.Earthlike, earthRng);
+                    site.bodyId = earth.Id; site.sceneName = SurfaceScene;
+                    site.radius = 4f; site.cellSize = 0.25f; site.depth = 1.5f + (float)earthRng.NextDouble();
+                    site.difficulty = 1 + earthRng.Next(3); site.orbitalPassesNeeded = 1 + earthRng.Next(2);
+                    site.signalStrength = 0.5f + (float)earthRng.NextDouble() * 0.4f; site.seed = earthRng.Next();
+                    site.description = "Generated archaeological signature.";
+                    _sites.Add(site); _siteById[site.Id] = site;
+                }
+            }
+
             foreach (var s in g.AllSystems)
                 if (s != proto && (s.bodies == null || s.bodies.Count == 0)) Populate(g, s, artifactPool, envs, views);
+            AddStudioWorlds(g, artifactPool, envs, views);
             Debug.Log($"[Xenoarch] Procedural galaxy: {_recipes.Count} generated planet(s), {_sites.Count} dig site(s), {g.generatedSystems.Count} uncharted system(s)");
+        }
+
+        static void AddStudioWorlds(GalaxyDefinition galaxy, IList<string> pool, Dictionary<string, EnvironmentProfile> envs, Dictionary<string, OrbitViewDefinition> views)
+        {
+            var manifest = StudioWorldManifest.Load();
+            if (manifest == null) return;
+            if (manifest.systems != null) foreach (var record in manifest.systems)
+            {
+                if (record == null || string.IsNullOrWhiteSpace(record.id) || string.IsNullOrWhiteSpace(record.name) || galaxy.FindSystem(record.id) != null) continue;
+                bool duplicateName = false;
+                foreach (var existing in galaxy.AllSystems)
+                    if (string.Equals(existing.displayName, record.name, System.StringComparison.OrdinalIgnoreCase)) { duplicateName = true; break; }
+                if (duplicateName) { Debug.LogWarning("Planet studio: skipped duplicate system name " + record.name); continue; }
+                var system = ScriptableObject.CreateInstance<StarSystemDefinition>();
+                system.hideFlags = HideFlags.DontSave; system.SetIdForTooling(record.id); system.name = record.id;
+                system.displayName = record.name; system.stellarClass = record.stellarClass; system.galacticPosition = record.position;
+                system.seed = Hash(record.id, galaxy.seed); system.knownByDefault = true; system.navDestination = true;
+                system.generatedBodies = new List<CelestialBodyDefinition>();
+                var star = ScriptableObject.CreateInstance<CelestialBodyDefinition>();
+                star.hideFlags = HideFlags.DontSave; star.SetIdForTooling("body.studio.star." + Hash(record.id, galaxy.seed));
+                star.name = star.Id; star.displayName = record.name; star.kind = CelestialKind.Star;
+                star.mapColor = new Color(1f, 0.85f, 0.6f); star.seed = system.seed; star.discoveredByDefault = true;
+                system.generatedBodies.Add(star); galaxy.generatedSystems.Add(system); _studioSystems.Add(system.Id);
+            }
+            if (manifest.bodies == null) return;
+            // Parents must be created before moons, regardless of draft order.
+            for (int pass = 0; pass < 2; pass++) foreach (var record in manifest.bodies)
+            {
+                if (record == null || record.moon != (pass == 1) || string.IsNullOrWhiteSpace(record.id) ||
+                    string.IsNullOrWhiteSpace(record.name) || galaxy.FindBody(record.id) != null) continue;
+                var system = galaxy.FindSystem(record.parentId);
+                if (system == null || (record.moon && system.FindBody(record.orbitParentId) == null))
+                { Debug.LogWarning("Planet studio: missing system or parent for " + record.name); continue; }
+                var settings = record.settings ?? new PlanetCreatorSettings();
+                var body = ScriptableObject.CreateInstance<CelestialBodyDefinition>();
+                body.hideFlags = HideFlags.DontSave; body.SetIdForTooling(record.id); body.name = record.id;
+                body.displayName = record.name; body.kind = record.moon ? CelestialKind.Moon : CelestialKind.Planet;
+                body.parentId = record.moon ? record.orbitParentId : ""; body.orbitAU = Mathf.Max(0.000001f, record.orbitAU);
+                body.seed = settings.seed; body.radiusKm = Mathf.Max(100f, settings.radiusMeters) * SphericalBodyProfile.ReferenceMoonRadiusKm / ProtoB2130.Settings.radiusMeters;
+                body.gravityG = 1f; body.discoveredByDefault = true; body.archaeologicalPotential = 0.5f;
+                var type = settings.forestCoverage > 0.25f || settings.grassCoverage > 0.35f ? ProceduralPlanetType.Earthlike :
+                    settings.polarIceCoverage > 0.65f ? ProceduralPlanetType.Ice : settings.desertCoverage > 0.5f ? ProceduralPlanetType.Desert : ProceduralPlanetType.Rocky;
+                body.mapColor = MapColor(type); body.environment = Env(type, body, envs);
+                var random = Stream(body.Id, "studio.surface.v1", galaxy.seed);
+                body.orbitView = View(type, body, views, random); body.description = Describe(type, body);
+                if (system.generatedBodies == null) system.generatedBodies = new List<CelestialBodyDefinition>();
+                system.generatedBodies.Add(body);
+                BuildSurface(body, type, random, pool, galaxy.seed);
+                _recipes[body.Id].creator = settings.Clone();
+            }
         }
 
         static Vector3 Random3(System.Random r) { var v = new Vector3((float)r.NextDouble() * 2f - 1f, ((float)r.NextDouble() * 2f - 1f) * 0.6f, (float)r.NextDouble() * 2f - 1f); return v.sqrMagnitude < 1e-4f ? Vector3.forward : v; }

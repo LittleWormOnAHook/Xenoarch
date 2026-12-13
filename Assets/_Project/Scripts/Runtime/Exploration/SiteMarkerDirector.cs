@@ -42,11 +42,15 @@ namespace DMI.Xenoarch.Exploration
         {
             var x = XenoarchRuntime.Session?.Exploration;
             if (x == null) return;
-            foreach (var site in x.SitesInScene(SceneManager.GetActiveScene().name))
+            bool spherical = DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface;
+            var sites = spherical ? x.SitesOnBody(DMI.Xenoarch.SpaceFlight.TonysMoonApproach.ActiveBodyId) : x.SitesInScene(SceneManager.GetActiveScene().name);
+            foreach (var site in sites)
             {
                 if (site.Id != siteId || DMI.Xenoarch.Excavation.ExcavationSite.IsCleared(site)) continue;   // ZEN-26: cleared sites stay quiet
                 if (_markers.TryGetValue(site.Id, out var old) && old != null) Destroy(old);
-                var go = Spawn(site);
+                Vector3 position = site.position;
+                if (spherical && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryLandedSiteWorldPosition(site.Id, out position)) continue;
+                var go = Spawn(site, position, spherical);
                 _markers[site.Id] = go;
                 Destroy(go, PingSeconds);
             }
@@ -54,10 +58,9 @@ namespace DMI.Xenoarch.Exploration
 
         public bool HasPing(string siteId) => _markers.TryGetValue(siteId, out var go) && go != null;
 
-        static GameObject Spawn(ArchaeologicalSiteDefinition site)
+        static GameObject Spawn(ArchaeologicalSiteDefinition site, Vector3 p, bool spherical)
         {
-            Vector3 p = site.position;
-            if (Physics.Raycast(p + Vector3.up * 200f, Vector3.down, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore)) p = hit.point;
+            if (!spherical && Physics.Raycast(p + Vector3.up * 200f, Vector3.down, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore)) p = hit.point;
             var root = new GameObject($"SiteMarker {site.Id}");
             SceneManager.MoveGameObjectToScene(root, SceneManager.GetActiveScene());
             root.transform.position = p;

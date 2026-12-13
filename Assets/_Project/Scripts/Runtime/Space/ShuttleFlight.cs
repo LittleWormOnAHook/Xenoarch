@@ -735,7 +735,11 @@ namespace DMI.Xenoarch.SpaceFlight
             }
             SetGear(touched || TonysMoonLanding.IsDescending);
             // The parked pose is the space-world pose at touchdown. It is frozen while the moon is posed into the ship scene (on foot).
-            if (touched && _useShuttleModel && !_refuelBorrowed && !_exiting && !TonysMoonLandedFrame.IsAttached) CaptureParkedPose();
+            if (touched && _useShuttleModel && !_refuelBorrowed && !_exiting && !TonysMoonLanding.IsDescending && !TonysMoonLandedFrame.IsAttached && Time.unscaledTime >= _nextParkedCaptureAt)
+            {
+                _nextParkedCaptureAt = Time.unscaledTime + 2f;
+                CaptureParkedPose();
+            }
             if (touched && _useShuttleModel) TickSurfaceWatch();
             if (!touched || !_useShuttleModel || _boarding || _exiting || _restoring || _refuelBorrowed || TonysMoonVisit.IsActive || TonysMoonLanding.IsDescending) return;
             // At touchdown E exits from either camera view; Space remains takeoff while controlling.
@@ -841,7 +845,7 @@ namespace DMI.Xenoarch.SpaceFlight
             Debug.Log($"[Shuttle] Exit complete: on foot at {feet} (gap to collision confirmed), mothership landed={x?.Ship.landed}.");
             _exiting = false;
             yield return FadeScreen(0f);
-            Toast.Show($"Out on {TonysMoonIds.DisplayName}. Aim at the shuttle and press E to board.", 6f);
+            Toast.Show($"Out on {TonysMoonApproach.ActiveBodyName}. Aim at the shuttle and press E to board.", 6f);
         }
 
         IEnumerator AbortExit(string reason)
@@ -1193,6 +1197,8 @@ namespace DMI.Xenoarch.SpaceFlight
         }
 
         // ---------------------------------------------------------------- parked-on-surface persistence (Anthony, 4 Dec 2026, t1028-t1031)
+
+        float _nextParkedCaptureAt;
 
         void CaptureParkedPose()
         {

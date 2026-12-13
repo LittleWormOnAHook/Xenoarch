@@ -25,6 +25,9 @@ namespace DMI.Xenoarch.Galaxy
 
         static int _appliedSeed = int.MinValue;
         static readonly List<Poi> _pois = new List<Poi>(4);
+        static readonly Dictionary<string, Vector3> _protoDryDirections = new Dictionary<string, Vector3>();
+        static int _protoDrySeed = int.MinValue;
+        static float _protoDryRadius;
 
         public static IReadOnlyList<Poi> Pois
         {
@@ -108,9 +111,21 @@ namespace DMI.Xenoarch.Galaxy
             // Site assets may also have authored (or applied) surface coords.
             var session = XenoarchRuntime.Session;
             var site = session?.Exploration?.SiteDef(id);
-            if (site != null && site.bodyId == ProtoB2130.BodyId && !site.hasSurfaceCoord)
+            if (site != null && !TonysMoonIds.IsBody(site.bodyId) && !site.hasSurfaceCoord &&
+                SphericalBodyProfile.TryCreate(session?.Exploration?.Galaxy?.FindBody(site.bodyId), out var profile))
             {
-                if (!TryProtoDryDirection(id, out dir)) return false;
+                if (site.bodyId == ProtoB2130.BodyId || site.bodyId == "body.sol.earth")
+                {
+                    if (!TryBodyDryDirection(id, site.bodyId, profile.seed, profile.radiusMeters, out dir)) return false;
+                }
+                else
+                {
+                    var rng = new System.Random(DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(id) ^ profile.seed);
+                    float y = (float)rng.NextDouble() * 2f - 1f;
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float r = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                    dir = new Vector3(r * Mathf.Cos(a), y, r * Mathf.Sin(a));
+                }
                 site.surfaceLatitude = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
                 site.surfaceLongitude = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                 site.hasSurfaceCoord = true;
@@ -127,13 +142,24 @@ namespace DMI.Xenoarch.Galaxy
         // Use the very height texture assigned to the close-up sphere, including the same equirectangular mapping.
         // No fallback to a random ocean direction when a dry footprint cannot be verified.
         public static bool TryProtoDryDirection(string id, out Vector3 direction)
+            => TryBodyDryDirection(id, ProtoB2130.BodyId, ProtoB2130.Settings.seed, ProtoB2130.Settings.radiusMeters, out direction);
+
+        static bool TryBodyDryDirection(string id, string bodyId, int recipeSeed, float recipeRadius, out Vector3 direction)
         {
             direction = default;
-            var height = DMI.Xenoarch.SpaceFlight.TonysMoonPlanetForgeHook.LoadProtoHeight?.Invoke();
+            if (_protoDrySeed != recipeSeed || _protoDryRadius != recipeRadius)
+            {
+                _protoDryDirections.Clear();
+                _protoDrySeed = recipeSeed;
+                _protoDryRadius = recipeRadius;
+            }
+            string key = bodyId + ":" + (id ?? "");
+            if (_protoDryDirections.TryGetValue(key, out direction)) return direction.sqrMagnitude > 0.5f;
+            var height = DMI.Xenoarch.SpaceFlight.TonysMoonPlanetForgeHook.LoadBodyHeight?.Invoke(bodyId);
             if (height == null || !height.isReadable) return false;
-            int seed = DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(id ?? "") ^ ProtoB2130.Settings.seed;
+            int seed = DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(id ?? "") ^ recipeSeed;
             var rng = new System.Random(seed);
-            float radius = Mathf.Max(100f, ProtoB2130.Settings.radiusMeters);
+            float radius = Mathf.Max(100f, recipeRadius);
             float arc = 25f / radius;
             for (int i = 0; i < 2048; i++)
             {
@@ -151,8 +177,9 @@ namespace DMI.Xenoarch.Galaxy
                     float v = Mathf.Asin(Mathf.Clamp(p.y, -1f, 1f)) / Mathf.PI + 0.5f;
                     if (height.GetPixelBilinear(u, v).r <= 0.56f) { dry = false; break; }
                 }
-                if (dry) { direction = d; return true; }
+                if (dry) { direction = d; _protoDryDirections[key] = d; return true; }
             }
+            _protoDryDirections[key] = Vector3.zero;
             return false;
         }
 

@@ -74,6 +74,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("Number of sublight drive upgrade tiers between base and best.")] [Range(0, 20)] public int upgradeTiers = 3;
             [Tooltip("Hold-to-spool time before cruise (s).")] [Range(0f, 60f)] public float spoolSeconds = 1.5f;
             [Tooltip("Free-flight sublight cruise speed (AU per minute) when not on an autopilot route.")] [Range(0.0001f, 1000f)] public float cruiseAUPerMinute = 0.5f;
+            [Tooltip("Free sublight cruise speed in metres per second when no destination is selected.")] [Range(1000f, 1000000f)] public float unlockedCruiseMps = 20000f;
             [Tooltip("Steering scale while cruising (1 = full ion turn rates).")] [Range(0f, 1f)] public float turnScale = 0.3f;
             [Tooltip("Deceleration time back to ion speed (s).")] [Range(0f, 60f)] public float decelSeconds = 2f;
             [Tooltip("Auto-drop out of cruise within this many body radii.")] [Range(1f, 1000f)] public float dropRadiusBodyRadii = 6f;

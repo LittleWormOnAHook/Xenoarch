@@ -535,10 +535,16 @@ namespace DMI.Xenoarch.Exploration
             Vector3 me = transform.position;
             float range = ScannerStats.HandheldRange(), maxDepth = ScannerStats.HandheldMaxDepth();
             ArchaeologicalSiteDefinition best = null; float bestScore = 0f, bestDist = 0f;
+            Vector3 bestPosition = default;
             string cacheLine = CacheReading(me, range);
-            foreach (var site in x.SitesInScene(scene))
+            bool protoSurface = DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface &&
+                DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(DMI.Xenoarch.SpaceFlight.TonysMoonApproach.ActiveBodyId);
+            var candidates = protoSurface ? x.SitesOnBody(DMI.Xenoarch.SpaceFlight.TonysMoonApproach.ActiveBodyId) : x.SitesInScene(scene);
+            foreach (var site in candidates)
             {
-                Vector3 flat = site.position - me; flat.y = 0f;
+                var position = site.position;
+                if (protoSurface && !DMI.Xenoarch.SpaceFlight.TonysMoonLanding.TryLandedSiteWorldPosition(site.Id, out position)) continue;
+                Vector3 flat = position - me; flat.y = 0f;
                 float dist = flat.magnitude;
                 // Standing on a site always gives a (weak) reading, even past the scanner's depth rating: deep sites
                 // used to read "No signal" right on top of them, so they never got marked or fenced (ZEN-8).
@@ -547,7 +553,7 @@ namespace DMI.Xenoarch.Exploration
                 if (!string.IsNullOrEmpty(site.gateFact) && x.Gate != null && !x.Gate(site.gateFact)) continue; // chain-gated sites stay hidden
                 if (DMI.Xenoarch.Excavation.ExcavationSite.IsCleared(site)) continue;                            // ZEN-26: all finds recovered
                 float score = site.signalStrength * (1f - Mathf.Clamp01(dist / (range + site.radius))) * Mathf.Max(0.15f, 1f - 0.5f * site.depth / Mathf.Max(0.1f, maxDepth));
-                if (score > bestScore) { best = site; bestScore = score; bestDist = dist; }
+                if (score > bestScore) { best = site; bestScore = score; bestDist = dist; bestPosition = position; }
             }
 
             // ZEN-186: no authored dig site in this scene (Ceti Beta Moon is flown to in Ship_Starter, its authored sites live in TonysMoon_Surface):
@@ -565,12 +571,12 @@ namespace DMI.Xenoarch.Exploration
 
             // Triangulation: distinct scan positions (and the angle between them) tighten every estimate.
             bool wasPinned = x.Site(best.Id).revealLevel >= (int)SiteRevealLevel.Pinpointed;
-            var fix = ScanTriangulation.Observe(best.Id, me, best.position);
+            var fix = ScanTriangulation.Observe(best.Id, me, bestPosition);
             var rng = new System.Random(best.seed ^ (_pulseCount * 7919));
             float err = (1f - ScannerStats.HandheldAccuracy()) * ScanTriangulation.ErrorScale(fix.quality);
             float distErr = bestDist * err * 0.5f;
             float distShown = Mathf.Max(0f, bestDist + distErr * ((float)rng.NextDouble() * 2f - 1f));
-            Vector3 to = best.position - me; to.y = 0f;
+            Vector3 to = bestPosition - me; to.y = 0f;
             float bearing = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + err * ((float)rng.NextDouble() * 2f - 1f) * 40f;
             float rel = Mathf.DeltaAngle(ViewYaw(), bearing);
             float depthErr = best.depth * err * 0.4f;

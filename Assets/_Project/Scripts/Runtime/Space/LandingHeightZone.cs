@@ -155,7 +155,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             agl = float.PositiveInfinity;
             if (d == null || d.Origin == null || d.Builder == null) return false;
-            if (TonysMoonApproach.IsClose && d.Builder.Bodies != null && d.Builder.Bodies.TryGetValue(TonysMoonIds.BodyId, out var moon) && moon != null)
+            if (TonysMoonApproach.IsClose && d.Builder.Bodies != null && d.Builder.Bodies.TryGetValue(TonysMoonApproach.ActiveBodyId, out var moon) && moon != null)
             {
                 if (TonysMoonLanding.TryAltitude(moon, out agl)) return true;
             }

@@ -95,7 +95,7 @@ namespace DMI.Xenoarch.SpaceFlight
             if (TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsOnSurface && D != null && D.Mode == SpaceFlightMode.Docked)
             {
                 if (D.Pilot != null && D.Pilot.Controlling)
-                    return $"Press [{KeyName(S.keys.moveUp)}] to take off from {TonysMoonIds.DisplayName}";
+                    return $"Press [{KeyName(S.keys.moveUp)}] to take off from {TonysMoonApproach.ActiveBodyName}";
                 return $"Press [{KeyName(S.keys.takeControls)}] to take the helm, then [{KeyName(S.keys.moveUp)}] to take off";
             }
             if (MothershipDock)
@@ -272,11 +272,12 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var ship = o.Focus;
             var best = default(Target); best.distance = double.MaxValue;
-            void Docks(System.Collections.Generic.List<SpaceDockPoints> list)
+            void Docks(System.Collections.Generic.List<SpaceDockPoints> list, bool skipSpherical)
             {
                 foreach (var dk in list)
                 {
                     if (dk == null) continue;
+                    if (skipSpherical && dk.Anchor != null && TonysMoonLanding.IsBody(dk.Anchor.id)) continue;
                     foreach (var pad in dk.landingPads) Consider(dk, pad, TargetKind.Pad);
                     foreach (var port in dk.ports) Consider(dk, port, TargetKind.Port);
                 }
@@ -288,15 +289,15 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (dist > s.docking.popupRange || dist >= best.distance) return;
                 best = new Target { kind = kind, name = dk.displayName, distance = dist, dock = dk, point = t };
             }
-            Docks(b.Stations);
-            Docks(b.LandableDocks);
+            Docks(b.Stations, false);
+            Docks(b.LandableDocks, true);
             if (best.kind == TargetKind.None)
             {
                 // Sublight drops out ~6 km out; pads may sit outside popupRange. Still prefer LandingX / Port over a data scene.
                 float saved = s.docking.popupRange;
                 s.docking.popupRange = Mathf.Max(saved, Mathf.Max(20000f, s.sublight.stationDropDistance * 4f));
-                Docks(b.Stations);
-                Docks(b.LandableDocks);
+                Docks(b.Stations, false);
+                Docks(b.LandableDocks, true);
                 s.docking.popupRange = saved;
             }
             if (best.kind != TargetKind.None) return best;

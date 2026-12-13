@@ -77,6 +77,8 @@ namespace DMI.Xenoarch.Ship
         public float JumpDuration { get; private set; }
         public float JumpProgress => JumpDuration > 0.001f ? Mathf.Clamp01(JumpElapsed / JumpDuration) : 0f;
         public bool HideDepartureView { get; private set; }
+        /// <summary>Visual-only apparent travel of system anchors during the FTL departure.</summary>
+        public Vector3 DepartureVisualOffset { get; private set; }
         public float DistanceLy { get; private set; }
         public float DistanceAU { get; private set; }
         public bool InterstellarJump { get; private set; }
@@ -133,6 +135,7 @@ namespace DMI.Xenoarch.Ship
             CancelWindupPreview();
             AbortFtlSideEffects();
             Running = false;
+            DepartureVisualOffset = Vector3.zero;
             CurrentPhase = Phase.Idle;
             if (Active == this) Active = null;
             if (interrupted)
@@ -148,7 +151,8 @@ namespace DMI.Xenoarch.Ship
             Running = true;
             Active = this;
             CurrentPhase = Phase.Spool;
-            HideDepartureView = !skipSpool;
+            HideDepartureView = false;
+            DepartureVisualOffset = Vector3.zero;
             JumpElapsed = 0f;
             var session = XenoarchRuntime.Session;
             var x = session.Exploration;
@@ -236,6 +240,7 @@ namespace DMI.Xenoarch.Ship
             if (d != null) { d.SetMode(SpaceFlightMode.FtlJump); d.SetDrive(SpaceDrive.Ftl); }
             var origin = d != null ? d.Origin : null;
             var launchPosition = origin != null ? origin.Focus : default;
+            Vector3 departureForward = origin != null ? origin.FocusRotation * Vector3.forward : windowDir;
             bool useDepartureMotion = skipSpool && origin != null && d.Pilot != null && !x.Ship.landed && !x.Ship.docked;
             if (useDepartureMotion)
             {
@@ -280,6 +285,12 @@ namespace DMI.Xenoarch.Ship
             {
                 JumpElapsed = t;
                 float k = t / jumpSeconds;
+                if (!arrived)
+                {
+                    float departure = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 1.5f));
+                    DepartureVisualOffset = -departureForward * (400000f * departure);
+                    if (!skipSpool && departure >= 0.999f) HideDepartureView = true;
+                }
                 if (movedAt < 0f && (origin.Focus - launchPosition).SqrMagnitude > 0.01)
                     movedAt = t;
                 float opening = movedAt < 0f ? 0f : t - movedAt;
@@ -334,6 +345,7 @@ namespace DMI.Xenoarch.Ship
                 if (!arrived && k >= 0.5f)
                 {
                     arrived = true;
+                    DepartureVisualOffset = Vector3.zero;
                     if (!x.CommitTravel(to, out var why)) Debug.LogWarning($"[Xenoarch] FTL: arrival failed ({why})");
                     else if (holdArrival)
                     {
@@ -372,6 +384,11 @@ namespace DMI.Xenoarch.Ship
             }
             DMI.Xenoarch.SpaceFlight.SpaceArrivalGate.RevealFtlPreload();
             CurrentPhase = Phase.Drop;
+            Vector3 arrivalDirection = Vector3.zero;
+            var arrivalDirector = SpaceFlightDirector.Instance;
+            if (arrivalDirector != null && arrivalDirector.Origin != null && arrivalDirector.Builder != null &&
+                arrivalDirector.Builder.TryGetBodyPosition(to.Id, out var arrivalTarget, out _))
+                arrivalDirection = (arrivalTarget - arrivalDirector.Origin.Focus).Normalized.ToVector3();
 
             // Drop-out flash
             if (hud != null) hud.Finish($"Arrived: {to.displayName}");
@@ -380,6 +397,7 @@ namespace DMI.Xenoarch.Ship
             for (float t = 0f; t < dropSeconds; t += Time.deltaTime)
             {
                 float k = t / dropSeconds;
+                DepartureVisualOffset = arrivalDirection * (120000f * (1f - Mathf.SmoothStep(0f, 1f, k)));
                 TunnelTick(tunnelMat, 0f, tunnelSpinSign, 0f);
                 TunnelTick(innerMat, 0f, tunnelSpinSign * 1.8f, 0f, InnerTint);
                 CoreTick(coreMat, 0f, t);
@@ -392,6 +410,7 @@ namespace DMI.Xenoarch.Ship
             }
 
             if (!CockpitFtlDisplays.ZoomBusy) cam.fieldOfView = baseFov;
+            DepartureVisualOffset = Vector3.zero;
             if (tunnelMat != null) Destroy(tunnelMat);
             if (innerMat != null) Destroy(innerMat);
             if (coreMat != null) Destroy(coreMat);

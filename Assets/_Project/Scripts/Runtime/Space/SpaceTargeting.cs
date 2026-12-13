@@ -580,6 +580,7 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance; var dk = d != null ? d.Docking : null;
             if (dk == null || c == null) return false;
+            if (c.body != null && TonysMoonLanding.IsBody(c.body)) return false;
             var k = dk.Candidate;
             if (k.kind == SpaceDocking.TargetKind.None) return false;
             return (c.dock != null && k.dock == c.dock) || (c.body != null && k.body == c.body) || (c.anchor != null && k.anchor == c.anchor);

@@ -614,7 +614,8 @@ namespace DMI.Xenoarch.SpaceFlight
             if (x == null || x.Galaxy == null) { _map.Rebuild(); return; }
             // mapbounds: a rebuilt panel starts on the galaxy view state; match it to the tab that's showing.
             _map.State = _galaxy ? _galView : _sysView;
-            _map.LockCenter = !_galaxy;
+            _map.LockCenter = false;
+            _map.ClampSystemView = !_galaxy;
             _map.ClampGalaxyView = _galaxy;
             if (!_galaxy)
             {

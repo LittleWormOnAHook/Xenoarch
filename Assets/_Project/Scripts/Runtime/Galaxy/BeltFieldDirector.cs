@@ -35,23 +35,30 @@ namespace DMI.Xenoarch.Galaxy
         readonly Stack<Cell> _pool = new Stack<Cell>();
         Matrix4x4[][] _batches;
         int[] _batchCounts;
+        float _fieldFade;
+        readonly Vector3[] _nearDebris = new Vector3[15];
+        readonly float[] _nearAge = new float[15];
+        readonly Matrix4x4[] _nearMatrices = new Matrix4x4[15];
+        SpaceVector3d _previousFocus;
+        bool _havePreviousFocus;
 
         void OnEnable()
         {
             if (_profile == null) _profile = Resources.Load<BeltFieldProfile>(BeltFieldProfile.ResourcePath);
         }
 
-        void OnDisable() { ActiveDensity = 0; ClearCells(); }
+        void OnDisable() { ActiveDensity = 0; ClearCells(); _fieldFade = 0f; _havePreviousFocus = false; }
 
         void LateUpdate()
         {
             var s = XenoarchRuntime.Session;
             var x = s != null ? s.Exploration : null;
             var body = x != null ? x.CurrentBody : null;
+            bool jumping = DMI.Xenoarch.Ship.ShipFtlSequence.Active != null && DMI.Xenoarch.Ship.ShipFtlSequence.Active.Running;
             int density = _profile != null && body != null && x.Ship != null && !x.Ship.landed && !x.Ship.docked
                 ? _profile.DensityFor(body.Id)
                 : 0;
-            if (density > 0 && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneNames.ShipStarter)
+            if (jumping || (density > 0 && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneNames.ShipStarter))
                 density = 0;
             ActiveDensity = density;
             if (density <= 0)
@@ -59,13 +66,16 @@ namespace DMI.Xenoarch.Galaxy
                 if (_density != 0) ClearCells();
                 _density = 0;
                 _bodyId = null;
+                _fieldFade = 0f; _havePreviousFocus = false;
                 return;
             }
             int seed = body.seed != 0 ? body.seed : SpaceFlightMath.StableHash(body.Id);
             if (_density != density || _bodyId != body.Id || _seed != seed || _batches == null)
                 BeginField(body, density, seed);
             SyncCells();
+            _fieldFade = Mathf.MoveTowards(_fieldFade, 1f, Time.deltaTime / 5f);
             AnimateAndDraw();
+            DrawNearbyDebris();
         }
 
         void BeginField(CelestialBodyDefinition body, int density, int seed)
@@ -280,11 +290,15 @@ namespace DMI.Xenoarch.Galaxy
                     int n = batch.count;
                     for (int k = 0; k < n && written < cap; k++)
                     {
-                        batch.rot[k] = Quaternion.AngleAxis(batch.speeds[k] * dt, batch.axes[k]) * batch.rot[k];
+                        batch.rot[k] = Quaternion.Normalize(Quaternion.AngleAxis(batch.speeds[k] * dt, batch.axes[k]) * batch.rot[k]);
                         var world = cellWorld + batch.local[k];
                         float d2 = (world - cam).sqrMagnitude;
-                        if (d2 > drawR2 || d2 < near2) continue;
-                        dest[written++] = Matrix4x4.TRS(world, batch.rot[k], batch.scale[k]);
+                        float clear = NearSkip + batch.scale[k].x * 1.5f;
+                        if (d2 > drawR2 || d2 < near2 || d2 < clear * clear) continue;
+                        float nearFade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(clear, clear + 20f, Mathf.Sqrt(d2)));
+                        float visible = _fieldFade * nearFade;
+                        if (visible <= 0.001f) continue;
+                        dest[written++] = Matrix4x4.TRS(world, batch.rot[k], batch.scale[k] * visible);
                     }
                     _batchCounts[i] = written;
                 }
@@ -297,6 +311,53 @@ namespace DMI.Xenoarch.Galaxy
                 if (lod == null || lod.mesh == null || lod.material == null || n <= 0) continue;
                 Draw(lod, _batches[i], n);
             }
+        }
+
+        // Small, visual-only loose fragments. They remain inertial as the ship moves, and drift inward slowly at rest.
+        void DrawNearbyDebris()
+        {
+            var d = SpaceFlightDirector.Instance;
+            var o = SpaceFloatingOrigin.Instance;
+            if (d == null || o == null || d.Pilot == null || !d.Pilot.Controlling || !SpaceShipPilot.ThirdPerson || _profile.lods == null) { _havePreviousFocus = false; return; }
+            BeltFieldProfile.Lod lod = null;
+            foreach (var candidate in _profile.lods) if (candidate != null && candidate.mesh != null && candidate.material != null) { lod = candidate; break; }
+            if (lod == null) return;
+            if (!_havePreviousFocus)
+            {
+                var rng = new System.Random(_seed ^ 0x2130);
+                for (int i = 0; i < _nearDebris.Length; i++)
+                {
+                    var direction = new Vector3((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 2f - 1f).normalized;
+                    _nearDebris[i] = direction * Mathf.Lerp(25f, 45f, (float)rng.NextDouble());
+                    _nearAge[i] = -i * 0.45f;
+                }
+                _previousFocus = o.Focus; _havePreviousFocus = true;
+            }
+            var moved = (o.Focus - _previousFocus).ToVector3();
+            _previousFocus = o.Focus;
+            int count = 0;
+            for (int i = 0; i < _nearDebris.Length; i++)
+            {
+                _nearAge[i] += Time.deltaTime;
+                _nearDebris[i] -= moved;
+                if (_nearDebris[i].sqrMagnitude > 80f * 80f)
+                {
+                    if (d.Pilot.Speed < 2f)
+                    {
+                        var direction = new Vector3(Mathf.Sin(i * 2.13f), Mathf.Sin(i * 4.17f + 1f), Mathf.Cos(i * 3.77f)).normalized;
+                        _nearDebris[i] = direction * (28f + i % 5 * 3f);
+                        _nearAge[i] = -i * 0.25f;
+                    }
+                    continue;
+                }
+                if (_nearAge[i] <= 0f) continue;
+                float distance = _nearDebris[i].magnitude;
+                if (distance > 18f && d.Pilot.Speed < 2f) _nearDebris[i] *= Mathf.Max(0f, 1f - 0.45f * Time.deltaTime / distance);
+                float size = 0.15f + (i % 4) * 0.07f;
+                float fade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_nearAge[i] / 2f)) * _fieldFade;
+                _nearMatrices[count++] = Matrix4x4.TRS(o.FocusWorld + _nearDebris[i], Quaternion.Euler(i * 31f, i * 67f, i * 17f), Vector3.one * (size * fade));
+            }
+            if (count > 0) Draw(lod, _nearMatrices, count);
         }
 
         static readonly Matrix4x4[] Chunk = new Matrix4x4[BatchCap];

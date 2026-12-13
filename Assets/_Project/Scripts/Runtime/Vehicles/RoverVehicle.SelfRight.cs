@@ -37,7 +37,7 @@ namespace DMI.Xenoarch.Vehicles
 
         void RefreshUp()
         {
-            var u = SeamlessSurface.Landed ? SeamlessSurface.Up : Vector3.up;
+            var u = SeamlessSurface.Landed ? SeamlessSurface.UpAt(transform.position) : Vector3.up;
             _upAxis = u.sqrMagnitude > 0.25f ? u.normalized : Vector3.up;
         }
 

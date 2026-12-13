@@ -48,7 +48,7 @@ namespace DMI.Xenoarch.UI
             var x = XenoarchRuntime.Session?.Exploration;
             if (x != null && x.Galaxy != null)
             {
-                var b = _cetiSurface ? x.Galaxy.FindBody(TonysMoonIds.BodyId) : x.Galaxy.FindBodyByScene(scene.name);
+                var b = _cetiSurface ? x.Galaxy.FindBody(TonysMoonApproach.ActiveBodyId) : x.Galaxy.FindBodyByScene(scene.name);
                 if (_cetiSurface || (ShipTravel.UsesShuttle(b) && b.surfaceMapRect.width >= 10f)) _body = b;
             }
             EnsureDoc();
@@ -149,9 +149,13 @@ namespace DMI.Xenoarch.UI
             var dest = session.Objectives != null ? session.Objectives.Destination() : null;
             string focusSite = dest != null ? dest.siteId : null;
             foreach (var k in KnownSites.OnBody(x, _body.Id))
-                if (rig != null && x.Site(k.Def.Id).surfaceScanned && CompassSource.Flat(viewer, k.Def.position) <= scanRange + k.Def.radius)
-                    _map.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = k.Map,
+            {
+                var position = k.Def.position;
+                if (_cetiSurface && !TonysMoonLanding.TryLandedSiteWorldPosition(k.Def.Id, out position)) continue;
+                if (rig != null && x.Site(k.Def.Id).surfaceScanned && CompassSource.Flat(viewer, position) <= scanRange + k.Def.radius)
+                    _map.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = _cetiSurface ? new Vector2(position.x, position.z) : k.Map,
                         uncertainty = k.Uncertainty, label = k.Label(), selected = !string.IsNullOrEmpty(focusSite) && k.Def.Id == focusSite });
+            }
             var vdir = DMI.Xenoarch.Valuables.ValuableSiteDirector.Instance;
             if (vdir != null)
                 foreach (var v in vdir.Sites)

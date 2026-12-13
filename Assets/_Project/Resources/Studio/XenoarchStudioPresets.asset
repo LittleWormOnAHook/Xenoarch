@@ -722,3 +722,281 @@ MonoBehaviour:
       value: 0,0
     - path: respawnSeconds
       value: 1200
+  - key: Rendering/PlexstoneGlassMaterials|Material/M_Plexstone_Glass
+    preset: Default
+    savedAt: 2026-12-13 17:01
+    values:
+    - path: mat:_BaseColor
+      value: 0.199999958,0.199999958,0.199999958,1
+    - path: mat:_Opacity
+      value: 0.005
+    - path: mat:_AbsorptionDensity
+      value: 0
+    - path: mat:_Thickness
+      value: 0.012
+    - path: mat:_SpecColor
+      value: 0.290566057,0.290566057,0.290566057,1
+    - path: mat:_Specular
+      value: 0.24
+    - path: mat:_Smoothness
+      value: 0.287
+    - path: mat:_ReflectionStrength
+      value: 0.24
+    - path: mat:_FresnelOpacity
+      value: 0.1
+    - path: mat:_FresnelPower
+      value: 3.74
+    - path: mat:_FresnelMin
+      value: 0.058
+    - path: mat:_FresnelMax
+      value: 1
+    - path: mat:_TintStrength
+      value: 2
+    - path: mat:_TintBody
+      value: 0.5
+    - path: mat:_LightClamp
+      value: 3
+    - path: mat:_ReflectionSource
+      value: 1
+    - path: mat:_ReflectTop
+      value: 0.299999952,0.419999927,0.62,1
+    - path: mat:_ReflectHorizon
+      value: 0.5499999,0.65,0.78,1
+    - path: mat:_ReflectBottom
+      value: 0.09999994,0.109999932,0.129999936,1
+    - path: mat:_ReflectionMax
+      value: 0.8
+    - path: mat:_BackFaceReflection
+      value: 0.321
+    - path: mat:_PaneMode
+      value: 1
+    - path: mat:_FlipOutsideFace
+      value: 1
+    - path: mat:_OutsideTint
+      value: 1,1,1,1
+    - path: mat:_InsideTint
+      value: 1,1,1,1
+    - path: mat:_OutsideReflection
+      value: 0
+    - path: mat:_InsideReflection
+      value: 0
+    - path: mat:_UseNormalMap
+      value: 0
+    - path: mat:_BumpScale
+      value: 0.05
+    - path: mat:_Cull
+      value: 0
+    - path: mat:_ZWrite
+      value: 0
+    - path: mat:_ProjectMode
+      value: 0
+    - path: mat:_FxEnabled
+      value: 1
+    - path: mat:_EffectsIntensity
+      value: 0.985
+    - path: mat:_UseSceneColor
+      value: 1
+    - path: mat:_EffectEmission
+      value: 0.37
+    - path: mat:_EdgeMode
+      value: 3
+    - path: mat:_BoundsCenter
+      value: 0,0,0,0
+    - path: mat:_BoundsExtents
+      value: 0,0,0,0
+    - path: mat:_GravityDirWS
+      value: 0,-1,0,0
+    - path: mat:_AirflowWS
+      value: 0,0,-1,0
+    - path: mat:_Airflow
+      value: 0.248
+    - path: mat:_Moisture
+      value: 0.1
+    - path: mat:_MoistureEdgeWidth
+      value: 0.173
+    - path: mat:_MoistureFog
+      value: 0.211
+    - path: mat:_MoistureOpacity
+      value: 0.258
+    - path: mat:_MoistureDropOpacity
+      value: 0.426
+    - path: mat:_MoistureColor
+      value: 0.86,0.93,1,1
+    - path: mat:_MoistureDropColor
+      value: 0,0.48490575,0.969811261,1
+    - path: mat:_MoistureTrailColor
+      value: 1,0.9999878,0,1
+    - path: mat:_MoistureDropVariation
+      value: 0.834
+    - path: mat:_MoistureDropScale
+      value: 37.2
+    - path: mat:_MoistureDropSize
+      value: 0.507
+    - path: mat:_MoistureDrip
+      value: 0.606
+    - path: mat:_MoistureDripSpeed
+      value: 0.52
+    - path: mat:_MoistureAnim
+      value: 0.229
+    - path: mat:_MoistureBlur
+      value: 3.75
+    - path: mat:_DropTexBlend
+      value: 0.556
+    - path: mat:_DropTexNormal
+      value: 2
+    - path: mat:_StreakTexTiling
+      value: 2.27
+    - path: mat:_MicroDropBlend
+      value: 0.094
+    - path: mat:_MicroDropScale
+      value: 8.5
+    - path: mat:_MicroDropStrength
+      value: 0.71
+    - path: mat:_Dirt
+      value: 0.024
+    - path: mat:_DirtColor
+      value: 0.2,0.17,0.12,1
+    - path: mat:_DirtStreakColor
+      value: 0.2,0.17,0.12,1
+    - path: mat:_DirtScale
+      value: 5
+    - path: mat:_DirtEdgeBias
+      value: 0.4
+    - path: mat:_DirtStreaks
+      value: 0.5
+    - path: mat:_DirtStreakLength
+      value: 5
+    - path: mat:_DirtMapStrength
+      value: 0.105
+    - path: mat:_DirtOpacity
+      value: 0.432
+    - path: mat:_DirtEdgeMode
+      value: 0
+    - path: mat:_DirtEdgeWidth
+      value: 0.4
+    - path: mat:_DirtEdgeSoft
+      value: 0.3
+    - path: mat:_Dust
+      value: 0.06
+    - path: mat:_DustScale
+      value: 70
+    - path: mat:_DustOpacity
+      value: 0.8
+    - path: mat:_DustColor
+      value: 0.92,0.9,0.85,1
+    - path: mat:_DustEdgeMode
+      value: 0
+    - path: mat:_DustEdgeWidth
+      value: 0.4
+    - path: mat:_DustEdgeSoft
+      value: 0.3
+    - path: mat:_Wetness
+      value: 0.118
+    - path: mat:_RainScale
+      value: 16
+    - path: mat:_RainDropSize
+      value: 0.7
+    - path: mat:_RainSpeed
+      value: 1
+    - path: mat:_RainStreakAirflow
+      value: 6
+    - path: mat:_RainRefraction
+      value: 0.6
+    - path: mat:_RainOpacity
+      value: 0.6
+    - path: mat:_RainColor
+      value: 0,0.5263158,1,1
+    - path: mat:_RainTrailColor
+      value: 0,0.5263158,1,1
+    - path: mat:_RainSizeVariation
+      value: 0.5
+    - path: mat:_RainEdgeMode
+      value: 0
+    - path: mat:_RainEdgeWidth
+      value: 0.4
+    - path: mat:_RainEdgeSoft
+      value: 0.3
+    - path: mat:_Cold
+      value: 0.037
+    - path: mat:_FrostScale
+      value: 27.7
+    - path: mat:_FrostEdgeReach
+      value: 0.349
+    - path: mat:_FrostColor
+      value: 0.3754716,0.7397797,1,1
+    - path: mat:_FrostOpacity
+      value: 0.127
+    - path: mat:_FrostSparkle
+      value: 2.67
+    - path: mat:_FrostBlur
+      value: 6.02
+    - path: mat:_FrostEdgeMode
+      value: 0
+    - path: mat:_FrostEdgeWidth
+      value: 0.414
+    - path: mat:_FrostEdgeSoft
+      value: 0.826
+    - path: mat:_Scratches
+      value: 0.048
+    - path: mat:_ScratchScale
+      value: 14
+    - path: mat:_ScratchGlint
+      value: 2.5
+    - path: mat:_ScratchOpacity
+      value: 0.5
+    - path: mat:_ScratchColor
+      value: 0.9,0.95,1,1
+    - path: mat:_ScratchEdgeMode
+      value: 0
+    - path: mat:_ScratchEdgeWidth
+      value: 0.4
+    - path: mat:_ScratchEdgeSoft
+      value: 0.3
+    - path: mat:_CrackStrength
+      value: 1
+    - path: mat:_CrackLineWidth
+      value: 0.01
+    - path: mat:_CrackShimmerColor
+      value: 0.4,0.9,1,1
+    - path: mat:_CrackShimmer
+      value: 1.5
+    - path: mat:_CrackOpacity
+      value: 0.9
+    - path: mat:_CrackColor
+      value: 0.9,0.95,1,1
+    - path: mat:_Hud
+      value: 0
+    - path: mat:_HudColor
+      value: 0.2,0.9,1,1
+    - path: mat:_HudRect
+      value: 0.2,0.15,0.6,0.45
+    - path: mat:_HudScan
+      value: 0.429
+    - path: mat:_HudLines
+      value: 262
+    - path: mat:_HudOpacity
+      value: 0.444
+    - path: mat:_Warp
+      value: 0
+    - path: mat:_WarpColor
+      value: 3.031433,0,2.86458874,1
+    - path: mat:_WarpOpacity
+      value: 0.496
+    - path: mat:_WarpGlow
+      value: 3.28
+    - path: mat:_WarpStreakScale
+      value: 10.8
+    - path: mat:_Heat
+      value: 0.158
+    - path: mat:_HeatColor
+      value: 2.25206852,0.115264736,0,1
+    - path: mat:_HeatDistort
+      value: 0.804
+    - path: mat:_HeatOpacity
+      value: 0.258
+    - path: mat:_HeatEdgeMode
+      value: 0
+    - path: mat:_HeatEdgeWidth
+      value: 0.541
+    - path: mat:_HeatEdgeSoft
+      value: 0.634

@@ -1,0 +1,18 @@
+{
+    "seed": 25100,
+    "radiusMeters": 10000.0,
+    "waterCoverage": 0.4699999988079071,
+    "continentalness": 0.7200000286102295,
+    "maxReliefMeters": 620.0,
+    "hillReliefMeters": 130.0,
+    "polarIceCoverage": 0.3100000023841858,
+    "desertCoverage": 0.6899999976158142,
+    "forestCoverage": 0.7400000095367432,
+    "grassCoverage": 0.28999999165534975,
+    "treesPerTerrainPatch": 2,
+    "grassDensity": 7,
+    "treeLod0Distance": 55.0,
+    "treeLod1Distance": 140.0,
+    "foliageDrawDistance": 240.0,
+    "maxDetailBuildsPerFrame": 1
+}

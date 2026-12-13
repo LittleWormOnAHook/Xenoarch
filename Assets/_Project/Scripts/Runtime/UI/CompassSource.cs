@@ -149,8 +149,11 @@ namespace DMI.Xenoarch.UI
 
             foreach (var k in KnownSites.OnBody(x, body.Id))
             {
-                if (!x.Site(k.Def.Id).surfaceScanned || !hasViewer || Flat(viewer, k.Def.position) > scanRange + k.Def.radius) continue;
-                var p = k.Estimate;
+                var sitePosition = k.Def.position;
+                bool spherical = TonysMoonLanding.IsBody(body.Id) && moonSurface;
+                if (spherical && !TonysMoonLanding.TryLandedSiteWorldPosition(k.Def.Id, out sitePosition)) continue;
+                if (!x.Site(k.Def.Id).surfaceScanned || !hasViewer || Flat(viewer, sitePosition) > scanRange + k.Def.radius) continue;
+                var p = spherical ? sitePosition : k.Estimate;
                 bool isObj = !string.IsNullOrEmpty(objSite) && k.Def.Id == objSite;
                 if (isObj) Marks.Add(new CompassMark { id = "objective", kind = CompassKind.Objective, pos = p });
                 else if (!k.Cleared) Marks.Add(new CompassMark { id = k.Def.Id, kind = k.Def.isSurveyCache ? CompassKind.Cache : CompassKind.Site, pos = p });

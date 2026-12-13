@@ -80,6 +80,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var s = SpaceFlightSettings.Active;
             var rel = position - o.Focus;
             SpaceFlightMath.ImpostorPlacement(rel, impostor ? s.scale.impostorDistance : double.MaxValue, out var off, out var k);
+            var ftl = DMI.Xenoarch.Ship.ShipFtlSequence.Active;
+            if (ftl != null && ftl.Running && (ftl.CurrentPhase == DMI.Xenoarch.Ship.ShipFtlSequence.Phase.Jump || ftl.CurrentPhase == DMI.Xenoarch.Ship.ShipFtlSequence.Phase.Drop))
+                off += ftl.DepartureVisualOffset;
             transform.position = o.FocusWorld + off;
             transform.localScale = Vector3.one * (baseScale * k);
             ImpostorFactor = k;

@@ -179,7 +179,7 @@ namespace DMI.Xenoarch.Ship
             var f = new Face { renderer = r, filter = r.GetComponent<MeshFilter>(), original = r.sharedMaterial };
             if (f.filter == null || f.filter.sharedMesh == null) return null;
 
-            f.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = true, anisoLevel = 4 };
+            f.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false };
             f.rt.Create();
 
             var src = XenoarchUI.LoadPanelSettings();
@@ -198,7 +198,9 @@ namespace DMI.Xenoarch.Ship
             // Draw to texture only: do not let this panel map the Game view onto itself and steal clicks / hover.
             f.panelSettings.SetScreenToPanelSpaceFunction(_ => new Vector2(float.NaN, float.NaN));
 
-            f.instance = f.original != null ? new Material(f.original) { name = f.original.name + " (Helm RT)" } : new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture"));
+            var screenShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+            f.instance = screenShader != null ? new Material(screenShader) { name = "Helm live screen (runtime)" }
+                : new Material(f.original) { name = f.original.name + " (Helm RT)" };
             AssignTex(f.instance, f.rt);
             if (f.instance.HasProperty(EmissionColorId))
             {

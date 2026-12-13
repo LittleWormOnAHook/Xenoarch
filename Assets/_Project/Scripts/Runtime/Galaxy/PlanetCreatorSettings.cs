@@ -29,4 +29,46 @@ namespace DMI.Xenoarch.Galaxy
 
         public PlanetCreatorSettings Clone() => (PlanetCreatorSettings)MemberwiseClone();
     }
+
+    /// <summary>
+    /// Data for the spherical-world migration. This does not switch a legacy surface on by itself: flight,
+    /// terrain, sites and collision must all consume a profile before a body is made landable seamlessly.
+    /// </summary>
+    public readonly struct SphericalBodyProfile
+    {
+        // NASA/JPL mean lunar radius. Proto's current in-game radius is the large-moon reference.
+        public const float ReferenceMoonRadiusKm = 1737.4f;
+        public readonly string bodyId;
+        public readonly float radiusMeters;
+        public readonly int seed;
+        public readonly ProceduralPlanetType terrainType;
+        public readonly string terrainPalette;
+
+        SphericalBodyProfile(string bodyId, float radiusMeters, int seed, ProceduralPlanetType terrainType, string terrainPalette)
+        {
+            this.bodyId = bodyId; this.radiusMeters = radiusMeters; this.seed = seed;
+            this.terrainType = terrainType; this.terrainPalette = terrainPalette;
+        }
+
+        public static bool TryCreate(CelestialBodyDefinition body, out SphericalBodyProfile profile)
+        {
+            profile = default;
+            if (body == null || !body.HasLanding || body.radiusKm <= 0f ||
+                (body.kind != CelestialKind.Planet && body.kind != CelestialKind.DwarfPlanet && body.kind != CelestialKind.Moon)) return false;
+            float radius = body.Id == ProtoB2130.BodyId ? ProtoB2130.Settings.radiusMeters :
+                ProtoB2130.Settings.radiusMeters * body.radiusKm / ReferenceMoonRadiusKm;
+            // Ceti retains its existing configurable approach radius until its own migration is validated.
+            if (TonysMoonIds.IsBody(body.Id))
+            {
+                var flight = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active;
+                radius = Mathf.Max(1000f, (flight != null && flight.approachScale != null ? flight.approachScale.closeUpRadiusKm : 60f) * 1000f);
+            }
+            var recipe = ProceduralGalaxy.Recipe(body.Id);
+            var type = recipe != null ? recipe.type : ProceduralPlanetType.Rocky;
+            string palette = body.Id == "body.sol.mars" ? "mars" : body.Id == "body.sol.moon" ? "moon" : "generated";
+            int seed = body.seed != 0 ? body.seed : DMI.Xenoarch.SpaceFlight.SpaceFlightMath.StableHash(body.Id ?? "");
+            profile = new SphericalBodyProfile(body.Id, Mathf.Max(100f, radius), seed, type, palette);
+            return true;
+        }
+    }
 }

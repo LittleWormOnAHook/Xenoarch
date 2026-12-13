@@ -249,6 +249,7 @@ namespace DMI.Xenoarch.Galaxy
         {
             if (string.IsNullOrEmpty(systemId)) return false;
             if (systemId == ProtoB2130.SystemId) return true;
+            if (ProceduralGalaxy.IsStudioSystem(systemId)) return true;
             if (systemId == NavSystems[0].id || systemId == Ship.currentSystemId) return true;
             var sys = Galaxy != null ? Galaxy.FindSystem(systemId) : null;
             if (sys == null) return false;
@@ -490,9 +491,20 @@ namespace DMI.Xenoarch.Galaxy
             int changed = 0;
             float radius = OrbitalScanRadius;
             var centre = body.surfaceMapRect.width > 1f ? body.surfaceMapRect.center : (Vector2?)null;
+            var flight = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            DMI.Xenoarch.SpaceFlight.SpaceAnchor anchor = null;
+            bool globe = DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsBody(body) && flight != null && flight.Origin != null && flight.Builder != null &&
+                flight.Builder.Bodies.TryGetValue(body.Id, out anchor) && anchor != null;
+            Vector3 scanDir = globe ? (Quaternion.Inverse(DMI.Xenoarch.SpaceFlight.TonysMoonLanding.MoonFrameRotation(anchor)) *
+                (flight.Origin.Focus - anchor.position).Normalized.ToVector3()).normalized : Vector3.zero;
+            float bodyRadius = SphericalBodyProfile.TryCreate(body, out var profile) ? profile.radiusMeters : 0f;
             foreach (var site in SitesOnBody(body.Id))
             {
-                if (centre.HasValue && (new Vector2(site.position.x, site.position.z) - centre.Value).magnitude > radius) continue; // beyond scan coverage
+                if (globe)
+                {
+                    if (!TonysMoonWorld.TrySurfaceDir(site.Id, out var dir) || Vector3.Angle(scanDir, dir) * Mathf.Deg2Rad * bodyRadius > radius) continue;
+                }
+                else if (centre.HasValue && (new Vector2(site.position.x, site.position.z) - centre.Value).magnitude > radius) continue;
                 int target = 0;
                 if (bd.orbitalScanPasses >= site.orbitalPassesNeeded) target = (int)SiteRevealLevel.OrbitalAnomaly;
                 if (bd.orbitalScanPasses >= site.orbitalPassesNeeded + 1 && Ship.scannerLevel >= site.difficulty - 1) target = (int)SiteRevealLevel.SurfaceSignal;

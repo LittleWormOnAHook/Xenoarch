@@ -19,6 +19,49 @@ namespace DMI.Xenoarch.SpaceFlight
 
     public static class AtmosphereEntryCatalog
     {
+        static readonly System.Collections.Generic.Dictionary<string, Material> _shells = new System.Collections.Generic.Dictionary<string, Material>();
+
+        /// <summary>Subtle art-directed haze colour; this is visual and does not imply a breathable atmosphere.</summary>
+        public static Color VisualTint(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body)
+        {
+            if (body == null) return new Color(0.55f, 0.64f, 0.75f);
+            switch (body.Id)
+            {
+                case "body.sol.mars": return new Color(0.78f, 0.42f, 0.25f);
+                case "body.sol.titan": return new Color(0.91f, 0.57f, 0.24f);
+                case "body.sol.earth": return new Color(0.39f, 0.65f, 0.94f);
+                case "body.sol.venus": return new Color(0.88f, 0.72f, 0.43f);
+                case "body.sol.moon": return new Color(0.60f, 0.60f, 0.62f);
+            }
+            return Color.Lerp(new Color(0.55f, 0.61f, 0.68f), body.mapColor, 0.5f);
+        }
+
+        public static Material VisualShell(DMI.Xenoarch.Galaxy.CelestialBodyDefinition body, Material existing)
+        {
+            if (body == null || IsAirless(body)) return null;
+            string key = body.Id ?? "";
+            if (_shells.TryGetValue(key, out var cached) && cached != null) return cached;
+            var shader = Shader.Find("Xenoarch/Space/PlanetAtmosphere");
+            if (existing == null && shader == null) return null;
+            // Use the shared URP shell so all bodies respond to the same scattering controls.
+            var material = shader != null ? new Material(shader) : new Material(existing);
+            material.name = "Planet atmosphere " + key + " (runtime)";
+            material.hideFlags = HideFlags.HideAndDontSave;
+            var tint = VisualTint(body);
+            if (material.HasProperty("_Highatmospherecolor")) material.SetColor("_Highatmospherecolor", Color.Lerp(tint, Color.white, 0.25f));
+            if (material.HasProperty("_Lowatmospherecolor")) material.SetColor("_Lowatmospherecolor", tint);
+            if (material.HasProperty("_Inneratmosphere")) material.SetColor("_Inneratmosphere", tint);
+            var look = ForBody(body);
+            float density = look.label == "thin-co2" ? 0.22f : look.label == "dense-co2" ? 0.65f : look.label == "methane" ? 0.52f : 0.38f;
+            if (material.HasProperty("_Outeratmopsheredensity")) material.SetFloat("_Outeratmopsheredensity", density);
+            if (material.HasProperty("_Inneratmopsheredensity")) material.SetFloat("_Inneratmopsheredensity", density * 0.10f);
+            float clouds = body.Id == "body.sol.venus" ? 0.85f : body.Id == "body.sol.titan" ? 0.6f :
+                body.Id == "body.sol.earth" || body.Id == DMI.Xenoarch.Galaxy.ProtoB2130.BodyId ? 0.5f : 0f;
+            if (material.HasProperty("_CloudDensity")) material.SetFloat("_CloudDensity", clouds);
+            if (material.HasProperty("_CloudSeed")) material.SetFloat("_CloudSeed", (body.seed & 65535) * 0.01f);
+            _shells[key] = material;
+            return material;
+        }
         /// <summary>Thin dust/haze used for Tony's Moon and other airless or near-airless bodies. First-pass, kept light.</summary>
         public static AtmosphereEntryLook AirlessLight => new AtmosphereEntryLook
         {
@@ -105,6 +148,9 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             if (body != null && DMI.Xenoarch.Galaxy.TonysMoonIds.IsBody(body))
                 return AirlessLight;
+            if (body != null && body.Id == "body.sol.mars") return ThinCo2;
+            if (body != null && body.Id == "body.sol.titan") return Methane;
+            if (body != null && body.Id == DMI.Xenoarch.Galaxy.ProtoB2130.BodyId) return StandardN2O2;
             return ForAtmosphere(body != null && body.environment != null ? body.environment.atmosphere : null);
         }
 

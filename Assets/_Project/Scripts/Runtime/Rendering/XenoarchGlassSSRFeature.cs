@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using DMI.Xenoarch.Core;
 using DMI.Xenoarch.Ship;
 using DMI.Xenoarch.SpaceFlight;
+using DMI.Xenoarch.Weather;
+using DMI.Xenoarch.Galaxy;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -36,6 +38,8 @@ namespace DMI.Xenoarch.Rendering
         Material _ssrMat;
         CopyPass _copy;
         DrawPass _draw;
+        SurfaceFogPass _surfaceFog;
+        Material _surfaceFogMaterial;
 
         /// <summary>Register a glass renderer. interior=true is Glass_Interior (cabin-facing).</summary>
         public static void Register(Renderer renderer, bool interior)
@@ -68,6 +72,9 @@ namespace DMI.Xenoarch.Rendering
             }
             _copy = new CopyPass();
             _draw = new DrawPass();
+            var fogShader = Shader.Find("Hidden/Xenoarch/SurfaceVolumeFog");
+            if (fogShader != null) _surfaceFogMaterial = CoreUtils.CreateEngineMaterial(fogShader);
+            _surfaceFog = new SurfaceFogPass();
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -76,6 +83,22 @@ namespace DMI.Xenoarch.Rendering
             if (camType == CameraType.Preview || camType == CameraType.Reflection
                 || UniversalRenderer.IsOffscreenDepthTexture(ref renderingData.cameraData))
                 return;
+            var weather = WeatherDirector.Instance;
+            var surface = SeamlessSurface.Active;
+            var fogCamera = renderingData.cameraData.camera;
+            if (camType == CameraType.Game && fogCamera != null && fogCamera == Camera.main &&
+                SeamlessSurface.PlayerOutside && surface?.Collider != null && surface.Collider.Frame != null &&
+                weather != null && weather.Active && weather.Profile != null && weather.Profile.HasAir &&
+                SphericalBodyProfile.TryCreate(surface.Body, out var bodyProfile) && _surfaceFogMaterial != null)
+            {
+                float intensity = Mathf.Clamp01(weather.Current.fog / 8f);
+                _surfaceFog.Setup(_surfaceFogMaterial, surface.Collider.Frame.position, bodyProfile.radiusMeters,
+                    Color.Lerp(AtmosphereEntryCatalog.VisualTint(surface.Body), weather.Profile.fogTint, intensity),
+                    Mathf.Lerp(0.00012f, 0.0035f, intensity));
+                _surfaceFog.ConfigureInput(ScriptableRenderPassInput.Depth);
+                _surfaceFog.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+                renderer.EnqueuePass(_surfaceFog);
+            }
             if (_ssrMat == null || !isActive || s_glass.Count == 0) return;
 
             var cam = renderingData.cameraData.camera;
@@ -103,7 +126,39 @@ namespace DMI.Xenoarch.Rendering
         protected override void Dispose(bool disposing)
         {
             if (_ssrMat != null) CoreUtils.Destroy(_ssrMat);
+            if (_surfaceFogMaterial != null) CoreUtils.Destroy(_surfaceFogMaterial);
             _ssrMat = null;
+            _surfaceFogMaterial = null;
+        }
+
+        // Runs independently of the glass draws but shares the already-configured PC renderer feature.
+        sealed class SurfaceFogPass : ScriptableRenderPass
+        {
+            Material _material; Vector3 _center; float _radius, _density; Color _tint;
+            sealed class PassData { public Material material; public TextureHandle depth; public Vector3 center; public float radius, density; public Color tint; }
+            public void Setup(Material material, Vector3 center, float radius, Color tint, float density)
+            { _material = material; _center = center; _radius = radius; _tint = tint; _density = density; }
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+            {
+                var resources = frameData.Get<UniversalResourceData>();
+                if (!resources.cameraColor.IsValid() || !resources.cameraDepthTexture.IsValid()) return;
+                using (var builder = graph.AddRasterRenderPass<PassData>("Surface volume fog", out var data))
+                {
+                    data.material = _material; data.depth = resources.cameraDepthTexture; data.center = _center;
+                    data.radius = _radius; data.density = _density; data.tint = _tint;
+                    builder.UseTexture(data.depth, AccessFlags.Read);
+                    builder.SetRenderAttachment(resources.cameraColor, 0, AccessFlags.ReadWrite);
+                    builder.SetRenderFunc((PassData p, RasterGraphContext ctx) =>
+                    {
+                        if (p.material == null) return;
+                        p.material.SetTexture("_FogDepth", p.depth);
+                        p.material.SetVector("_FogCenterRadius", new Vector4(p.center.x, p.center.y, p.center.z, p.radius));
+                        p.material.SetColor("_FogTint", p.tint);
+                        p.material.SetFloat("_FogDensity", p.density);
+                        ctx.cmd.DrawProcedural(Matrix4x4.identity, p.material, 0, MeshTopology.Triangles, 3, 1);
+                    });
+                }
+            }
         }
 
         sealed class SsrFrameData : ContextItem

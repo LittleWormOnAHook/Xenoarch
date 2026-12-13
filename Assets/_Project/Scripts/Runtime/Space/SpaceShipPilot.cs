@@ -433,7 +433,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_subRamp <= 0f && d.Drive == SpaceDrive.Sublight) { d.SetDrive(SpaceDrive.Ion); if (d.Mode == SpaceFlightMode.SublightCruise) d.SetMode(SpaceFlightMode.Flying); }
             }
             float subE = Mathf.SmoothStep(0f, 1f, _subRamp);
-            SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, EffectiveCruise(sub, dt)), subE) : 0f;
+            float cruiseSpeed = EffectiveCruise(sub, dt);
+            if (_subTargetId == null && TonysMoonApproach.IsClose && LandingHeightZone.TryAgl(d, out float bodyAgl))
+            {
+                float clear = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((bodyAgl - 10000f) / 10000f));
+                cruiseSpeed = Mathf.Min(cruiseSpeed, Mathf.Lerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, sub.unlockedCruiseMps), clear));
+            }
+            SublightSpeed = _subRamp > 0f ? SpaceFlightMath.LogLerp(ion.maxSpeed, Mathf.Max(ion.maxSpeed, cruiseSpeed), subE) : 0f;
             SublightLevel = Mathf.Max(_subCharge * 0.25f, subE);
             if (SublightLevel > 0f) { thrustIn.z = Mathf.Max(thrustIn.z, 1f); Boost = Mathf.Max(Boost, subE); }
             // Sublight drop-out is a swept test after Velocity is known, so a single frame cannot tunnel past the shell.
@@ -1103,7 +1109,10 @@ namespace DMI.Xenoarch.SpaceFlight
             bool has = BindSublightTarget();
             if (!has)
             {
-                _subCruise = from; _cruiseBlendT = 1f; _retargeting = false;
+                _cruiseFrom = Mathf.Max(1f, from);
+                var settings = S;
+                _subCruise = settings != null ? Mathf.Max(settings.ion.maxSpeed * 2f, settings.sublight.unlockedCruiseMps) : 20000f;
+                _cruiseBlendT = 0f; _retargeting = false;
                 CruiseLocked = false;
                 ShiftDiag("star map: course cleared mid-sublight -> holding heading");
                 DMI.Xenoarch.UI.Toast.Show("COURSE CLEARED: holding heading", 3f);
@@ -1188,7 +1197,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 _subCruise = SpaceFlightMath.SublightCruiseSpeed(dist, jump, d.SublightMultiplier);
                 SublightEta = (float)(dist / System.Math.Max(1.0, _subCruise));
             }
-            else _subCruise = s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60f;
+            else _subCruise = _subTargetId == null ? Mathf.Max(1000f, s.sublight.unlockedCruiseMps) : s.sublight.cruiseAUPerMinute * s.scale.metersPerAU / 60f;
             _subCruise = Mathf.Max(_subCruise, s.ion.maxSpeed * 2f);
             if (_subTargetLocal && dist > 1.0) SublightEta = (float)(dist / System.Math.Max(1.0, _subCruise));
             return _subTargetId != null;

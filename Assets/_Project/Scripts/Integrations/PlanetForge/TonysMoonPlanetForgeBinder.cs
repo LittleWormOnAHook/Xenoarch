@@ -31,6 +31,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             TonysMoonPlanetForgeHook.LoadMoonAlbedo = LoadMoonAlbedoTexture;
             TonysMoonPlanetForgeHook.LoadProtoAlbedo = () => ProtoTexture(false);
             TonysMoonPlanetForgeHook.LoadProtoHeight = () => ProtoTexture(true);
+            TonysMoonPlanetForgeHook.LoadBodyHeight = id => id == ProtoB2130.BodyId ? ProtoTexture(true) : GeneratedBodyTexture(id, true);
+            TonysMoonPlanetForgeHook.LoadBodyAlbedo = id => id == ProtoB2130.BodyId ? ProtoTexture(false) : BodyAlbedo(id);
             TonysMoonPlanetForgeHook.ApplyMoonAlbedo = ApplyMoonTextures;
             TonysMoonPlanetForgeHook.PrewarmAssets = PrewarmStep;
         }
@@ -45,12 +47,15 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         // before (deterministic), so the collider, landing and POI heights are unchanged. Nothing lowers resolution.
 
         static int _prewarmStep;
+        static string _prewarmBody;
         static Texture2D _heightCached;
         static bool _heightCachedOwned;
 
         /// <summary>Build the next missing close-up asset (one per call). Returns true once everything is warm.</summary>
         public static bool PrewarmStep()
         {
+            string bodyId = TonysMoonApproach.ActiveBodyId;
+            if (_prewarmBody != bodyId) { _prewarmBody = bodyId; _prewarmStep = 0; }
             if (TonysMoonApproach.ActiveBodyId == ProtoB2130.BodyId)
             {
                 ProtoTexture(true);
@@ -62,12 +67,12 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             {
                 switch (_prewarmStep)
                 {
-                    case 0: asset = "crater relief"; TileableRelief(); break;
-                    case 1: asset = "fine crater relief"; TileableReliefB(); break;
+                    case 0: asset = "terrain relief"; if (IsExtrasolarGenerated(bodyId)) ExtrasolarRelief(bodyId, false); else TileableRelief(); break;
+                    case 1: asset = "fine terrain relief"; if (IsExtrasolarGenerated(bodyId)) ExtrasolarRelief(bodyId, true); else TileableReliefB(); break;
                     case 2: asset = "regolith textures"; EnsureGroundLayer(rock: false); break;
                     case 3: asset = "rock textures"; EnsureGroundLayer(rock: true); break;
-                    case 4: asset = "height map"; CachedHeight(out _); break;
-                    case 5: asset = "orbital albedo"; LoadMoonAlbedoTexture(); break;
+                    case 4: asset = "height map"; if (TonysMoonIds.IsBody(bodyId) || bodyId == "body.sol.moon") CachedHeight(out _); else GeneratedBodyTexture(bodyId, true); break;
+                    case 5: asset = "orbital albedo"; if (bodyId == "body.sol.moon") LoadMoonAlbedoTexture(); else BodyAlbedo(bodyId); break;
                     default: return true;
                 }
             }
@@ -167,6 +172,11 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     ProtoCloudShell.AttachWater(root.transform, radius + ProtoB2130.Settings.maxReliefMeters * 0.05f);
                     ProtoCloudShell.Attach(root.transform, radius);
                 }
+                else if (TonysMoonApproach.ActiveBodyId == "body.sol.earth")
+                {
+                    ProtoCloudShell.AttachWater(root.transform, radius + MacroReliefFor(radius) * 0.05f);
+                    ProtoCloudShell.Attach(root.transform, radius);
+                }
 
                 var landscape = SgtSphereLandscape.Create(layer, root.transform);
                 landscape.Radius = radius;
@@ -193,7 +203,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     return null;
                 }
                 landscape.Material = mat;
-                var albedo = proto ? ProtoTexture(false) : LoadMoonAlbedoTexture();
+                var bodyId = TonysMoonApproach.ActiveBodyId;
+                bool ceti = TonysMoonIds.IsBody(bodyId);
+                var albedo = proto ? ProtoTexture(false) : bodyId == "body.sol.moon" ? LoadMoonAlbedoTexture() : BodyAlbedo(bodyId);
                 if (albedo != null) landscape.AlbedoTex = albedo;
                 ApplyMoonTextures(mat, albedo);
                 // Receives Sol shadows from the ship / player / rover. Casting would draw the whole 60 km quadtree into
@@ -204,7 +216,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 root.AddComponent<OwnedMaterial>().material = mat;
                 HookSpaceCameraObserver(landscape);
                 // Stage 1C: shared per session (built ahead of arrival by PrewarmStep); not destroyed with the close-up.
-                Texture2D height = proto ? ProtoTexture(true) : CachedHeight(out _);
+                Texture2D height = proto ? ProtoTexture(true) : ceti || bodyId == "body.sol.moon" ? CachedHeight(out _) : GeneratedBodyTexture(bodyId, true);
                 landscape.HeightTex = height;
                 landscape.HeightMidpoint = 0.5f;
                 // Macro relief only ~200 m on a 60 km moon (~0.3% of radius): a clean sphere from orbit.
@@ -213,9 +225,10 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 // Near-field hills and small craters. They are high-frequency, so the distance quadtree cannot resolve
                 // them from orbit (smooth silhouette) and they appear as LOD refines on approach / on foot. All of this
                 // is CPU displacement, so GetLocalPoint, the collider and the mesh stay identical.
-                var relief = proto ? null : TileableRelief();
+                float bodyRelief = ReliefScale(bodyId);
+                var relief = proto || bodyId == "body.sol.earth" ? null : IsExtrasolarGenerated(bodyId) ? ExtrasolarRelief(bodyId, false) : TileableRelief();
                 // ZEN-193: the bump layer uses its OWN crater map (other seed, transposed) and a non-harmonic tile size, so the two layers never repeat on a shared grid.
-                var reliefB = proto ? null : TileableReliefB();
+                var reliefB = proto || bodyId == "body.sol.earth" ? null : IsExtrasolarGenerated(bodyId) ? ExtrasolarRelief(bodyId, true) : TileableReliefB();
                 var biome = SgtLandscapeBiome.Create(layer, landscape.transform);
                 // Colour comes from landscape.AlbedoTex (Moon_Albedo_8k). Biome Color/gradient would hide it.
                 biome.Color = false;
@@ -229,7 +242,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                         Displace = true,
                         HeightTexture = relief,
                         HeightMidpoint = 0.5f,
-                        HeightRange = HillReliefM,
+                        HeightRange = HillReliefM * bodyRelief,
                         GlobalSize = HillTileM,
                         LocalTiling = new Vector2(1f, 1f),
                         Strata = 1f
@@ -240,7 +253,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                         Displace = true,
                         HeightTexture = reliefB,
                         HeightMidpoint = 0.5f,
-                        HeightRange = BumpReliefM,
+                        HeightRange = BumpReliefM * bodyRelief,
                         GlobalSize = BumpTileM,
                         LocalTiling = new Vector2(1f, 1f),
                         Strata = 1f
@@ -252,7 +265,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var heights = landscape.gameObject.AddComponent<SgtPlanetHeightSource>();
                 heights.landscape = landscape;
                 heights.bodyId = TonysMoonApproach.ActiveBodyId;
-                heights.extraReliefMeters = proto ? 0f : (HillReliefM + BumpReliefM) * 0.5f;
+                heights.extraReliefMeters = proto || bodyId == "body.sol.earth" ? 0f : (HillReliefM + BumpReliefM) * bodyRelief * 0.5f;
                 var local = landscape.gameObject.AddComponent<PlanetaryLocalCollider>();
                 var cs = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.planetaryCollision : null;
                 local.Init(heights, cs ?? new PlanetaryCollisionSettings());
@@ -290,12 +303,207 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         // Equirectangular textures sample one direction-based noise function: no longitude seam and stable poles.
         // Both maps share the same samples; collision queries use SGT's exact displaced height data.
         static Texture2D _protoHeight, _protoAlbedo;
+        static readonly System.Collections.Generic.Dictionary<string, Texture2D[]> _bodyMaps = new System.Collections.Generic.Dictionary<string, Texture2D[]>();
+
+        static Texture2D BodyAlbedo(string bodyId)
+        {
+            string resource = bodyId == "body.sol.mercury" ? "PlanetData/Sol/Mercury_Albedo" :
+                bodyId == "body.sol.venus" ? "PlanetData/Sol/Venus_Albedo" :
+                bodyId == "body.sol.io" ? "PlanetData/Sol/Io_Albedo" : null;
+            if (resource != null)
+            {
+                var image = Resources.Load<Texture2D>(resource);
+                if (image != null) return image;
+            }
+            if (bodyId == "body.sol.mars")
+            {
+#if UNITY_EDITOR
+                var mars = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/Space/Sol/Mars_Albedo_8k.jpg");
+                if (mars != null) return mars;
+#endif
+                foreach (var texture in Resources.FindObjectsOfTypeAll<Texture2D>())
+                    if (texture != null && texture.name == "Mars_Albedo_8k") return texture;
+            }
+            return GeneratedBodyTexture(bodyId, false);
+        }
+
+        // Art-directed procedural approximations; real measured height maps may replace these per body later.
+        static Color SolSurfaceTint(string id, Color fallback)
+        {
+            switch (id)
+            {
+                case "body.sol.mercury": return new Color(0.48f, 0.45f, 0.42f);
+                case "body.sol.venus": return new Color(0.62f, 0.47f, 0.30f);
+                case "body.sol.io": return new Color(0.78f, 0.61f, 0.28f);
+                case "body.sol.europa": return new Color(0.70f, 0.67f, 0.59f);
+                case "body.sol.ganymede": return new Color(0.50f, 0.47f, 0.41f);
+                case "body.sol.callisto": return new Color(0.31f, 0.29f, 0.27f);
+                case "body.sol.titan": return new Color(0.64f, 0.48f, 0.29f);
+                case "body.sol.enceladus": return new Color(0.79f, 0.84f, 0.86f);
+                case "body.sol.miranda": return new Color(0.63f, 0.62f, 0.58f);
+                case "body.sol.triton": return new Color(0.71f, 0.65f, 0.61f);
+                case "body.sol.pluto": return new Color(0.63f, 0.52f, 0.43f);
+                case "body.sol.ceres": return new Color(0.36f, 0.34f, 0.32f);
+                case "body.sol.vesta": return new Color(0.49f, 0.45f, 0.42f);
+                case "body.sol.psyche": return new Color(0.39f, 0.37f, 0.34f);
+                default: return fallback;
+            }
+        }
+
+        static Texture2D GeneratedBodyTexture(string bodyId, bool height)
+        {
+            if (_bodyMaps.TryGetValue(bodyId, out var maps) && maps[0] != null && maps[1] != null) return maps[height ? 0 : 1];
+            var body = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(bodyId);
+            if (!SphericalBodyProfile.TryCreate(body, out var profile)) return null;
+            var earthRelief = bodyId == "body.sol.earth" ? Resources.Load<TextAsset>("PlanetData/Earth_ETOPO2022_1deg") : null;
+            bool useEarthRelief = earthRelief != null && earthRelief.bytes.Length == 360 * 180 * 2;
+            byte[] earthBytes = useEarthRelief ? earthRelief.bytes : null;
+            int w = useEarthRelief ? 361 : bodyId == "body.sol.io" ? 512 : 256, h = useEarthRelief ? 181 : bodyId == "body.sol.io" ? 256 : 128;
+            var elevation = new Texture2D(w, h, useEarthRelief ? TextureFormat.RFloat : TextureFormat.R8, false, true) { name = bodyId + " height", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            var colour = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = bodyId + " albedo", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            var heights = new Color[w * h]; var colours = new Color[w * h];
+            float seed = (profile.seed & 0xffff) * 0.013f;
+            Color tint = bodyId == "body.sol.mars" ? new Color(0.62f, 0.31f, 0.19f) : SolSurfaceTint(bodyId, body.mapColor);
+            var extrasolarRecipe = !bodyId.StartsWith("body.sol.") ? ProceduralGalaxy.Recipe(bodyId) : null;
+            Vector3[] volcanoes = null;
+            if (bodyId == "body.sol.io" || bodyId == "body.sol.pluto")
+            {
+                volcanoes = new Vector3[bodyId == "body.sol.io" ? 18 : 8];
+                var rng = new System.Random(profile.seed ^ 0x10);
+                for (int i = 0; i < volcanoes.Length; i++)
+                {
+                    float y = (float)rng.NextDouble() * 2f - 1f;
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float r = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                    volcanoes[i] = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+                }
+            }
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                float lat = (y / (float)(h - 1) - 0.5f) * Mathf.PI, lon = x / (float)(w - 1) * Mathf.PI * 2f;
+                float a = Mathf.Cos(lat) * Mathf.Cos(lon), b = Mathf.Sin(lat), c = Mathf.Cos(lat) * Mathf.Sin(lon);
+                float n = (Mathf.PerlinNoise(seed + a * 3f, seed + b * 3f) + Mathf.PerlinNoise(seed + b * 3f, seed + c * 3f) + Mathf.PerlinNoise(seed + c * 3f, seed + a * 3f)) / 3f;
+                float detail = Mathf.PerlinNoise(seed + a * 11f + b, seed + c * 11f);
+                float v = Mathf.Clamp01(n * 0.8f + detail * 0.2f);
+                if (bodyId == "body.sol.europa" || bodyId == "body.sol.enceladus" || bodyId == "body.sol.ganymede")
+                {
+                    float fractures = Mathf.Abs(Mathf.Sin((a * 7f + b * 4f + c * 5f + n * 1.8f) * Mathf.PI));
+                    v = Mathf.Clamp01(v - (1f - Mathf.SmoothStep(0.025f, 0.10f, fractures)) * 0.045f);
+                }
+                else if (bodyId == "body.sol.titan")
+                {
+                    float dunes = Mathf.Sin((a * 6f + c * 9f + n * 2f) * Mathf.PI);
+                    v = Mathf.Clamp01(v + dunes * 0.035f * (1f - Mathf.Abs(b)));
+                }
+                float volcanicCone = 0f, volcanicVent = 0f;
+                if (volcanoes != null)
+                {
+                    var direction = new Vector3(a, b, c);
+                    for (int i = 0; i < volcanoes.Length; i++)
+                    {
+                        float r = Mathf.Sqrt(Mathf.Max(0f, 2f * (1f - Vector3.Dot(direction, volcanoes[i])))) / 0.09f;
+                        if (r >= 1f) continue;
+                        volcanicCone = Mathf.Max(volcanicCone, 1f - r);
+                        volcanicVent = Mathf.Max(volcanicVent, 1f - Mathf.SmoothStep(0.1f, 0.42f, r));
+                    }
+                    v = bodyId == "body.sol.io"
+                        ? Mathf.Clamp01(v + 0.22f * volcanicCone - 0.09f * volcanicVent)
+                        : Mathf.Clamp01(v + 0.08f * volcanicCone - 0.025f * volcanicVent + 0.07f * (1f - Mathf.Abs(2f * detail - 1f)));
+                }
+                if (useEarthRelief)
+                {
+                    int index = (Mathf.Min(y, 179) * 360 + x % 360) * 2;
+                    short metres = (short)(earthBytes[index] | (earthBytes[index + 1] << 8));
+                    v = Mathf.Clamp01(0.55f + metres / 20000f);
+                }
+                heights[x + y * w] = new Color(v, v, v, 1f);
+                if (bodyId == "body.sol.earth")
+                {
+                    var land = Color.Lerp(new Color(0.10f, 0.24f, 0.08f), new Color(0.52f, 0.49f, 0.28f), detail);
+                    land = Color.Lerp(land, new Color(0.88f, 0.92f, 0.94f), Mathf.SmoothStep(0.78f, 0.9f, Mathf.Abs(b)));
+                    colours[x + y * w] = v < 0.55f ? new Color(0.025f, 0.15f, 0.29f) : land;
+                }
+                else
+                {
+                    Color surface = Color.Lerp(tint * 0.65f, Color.Lerp(tint, Color.white, 0.3f), v);
+                    if (bodyId == "body.sol.europa" || bodyId == "body.sol.enceladus" || bodyId == "body.sol.ganymede")
+                    {
+                        float fracture = Mathf.Abs(Mathf.Sin((a * 7f + b * 4f + c * 5f + n * 1.8f) * Mathf.PI));
+                        surface = Color.Lerp(surface, tint * 0.46f, (1f - Mathf.SmoothStep(0.03f, 0.09f, fracture)) * 0.65f);
+                    }
+                    if (bodyId == "body.sol.io")
+                    {
+                        float region = Mathf.Clamp01((n - 0.32f) * 3.0f);
+                        float sulphur = Mathf.Clamp01((detail - 0.27f) * 2.4f);
+                        surface = Color.Lerp(new Color(0.36f, 0.18f, 0.09f), new Color(0.91f, 0.64f, 0.23f), region);
+                        surface = Color.Lerp(surface, new Color(0.90f, 0.83f, 0.57f), Mathf.SmoothStep(0.55f, 0.85f, sulphur) * 0.8f);
+                        surface = Color.Lerp(surface, new Color(0.62f, 0.23f, 0.08f), Mathf.SmoothStep(0.65f, 0.90f, region) * (1f - sulphur) * 0.75f);
+                        float flow = Mathf.SmoothStep(0.35f, 0.9f, volcanicCone) * Mathf.SmoothStep(0.36f, 0.63f, detail);
+                        surface = Color.Lerp(surface, new Color(0.18f, 0.075f, 0.035f), Mathf.Max(volcanicVent * 0.9f, flow * 0.75f));
+                        surface = Color.Lerp(surface, new Color(0.90f, 0.24f, 0.025f), volcanicVent * Mathf.SmoothStep(0.52f, 0.75f, detail));
+                    }
+                    if (bodyId == "body.sol.titan")
+                    {
+                        float dunes = Mathf.Sin((a * 6f + c * 9f + n * 2f) * Mathf.PI) * 0.5f + 0.5f;
+                        surface = Color.Lerp(new Color(0.27f, 0.20f, 0.14f), new Color(0.75f, 0.57f, 0.32f), dunes * 0.6f + n * 0.4f);
+                    }
+                    if (bodyId == "body.sol.ceres") surface = Color.Lerp(surface, new Color(0.75f, 0.72f, 0.64f), Mathf.SmoothStep(0.70f, 0.82f, detail) * 0.65f);
+                    if (bodyId == "body.sol.pluto" || bodyId == "body.sol.triton")
+                    {
+                        float frost = Mathf.Max(Mathf.SmoothStep(0.56f, 0.75f, n), Mathf.SmoothStep(0.65f, 0.83f, Mathf.Abs(b)));
+                        surface = Color.Lerp(surface, new Color(0.84f, 0.82f, 0.78f), frost * 0.9f);
+                        if (bodyId == "body.sol.pluto") surface = Color.Lerp(surface, new Color(0.64f, 0.70f, 0.72f), volcanicVent * 0.6f);
+                    }
+                    if (extrasolarRecipe != null)
+                        surface = ExtrasolarSurfaceColour(extrasolarRecipe.type, tint, n, detail, Mathf.Abs(b));
+                    colours[x + y * w] = surface;
+                }
+            }
+            elevation.SetPixels(heights); elevation.Apply(false, false);
+            colour.SetPixels(colours); colour.Apply(false, false);
+            maps = new[] { elevation, colour }; _bodyMaps[bodyId] = maps;
+            return maps[height ? 0 : 1];
+        }
+
+        // Regional colour only: terrain heights, landing and existing seeded site positions remain unchanged.
+        static Color ExtrasolarSurfaceColour(ProceduralPlanetType type, Color tint, float region, float detail, float latitude)
+        {
+            float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.32f, 0.68f, region));
+            Color low, high;
+            switch (type)
+            {
+                case ProceduralPlanetType.Desert:
+                    low = new Color(0.38f, 0.20f, 0.10f); high = new Color(0.88f, 0.66f, 0.39f); break;
+                case ProceduralPlanetType.Ice:
+                    low = new Color(0.25f, 0.39f, 0.49f); high = new Color(0.84f, 0.91f, 0.94f); break;
+                case ProceduralPlanetType.Volcanic:
+                    low = new Color(0.13f, 0.10f, 0.10f); high = new Color(0.60f, 0.29f, 0.13f); break;
+                case ProceduralPlanetType.Earthlike:
+                    low = new Color(0.20f, 0.31f, 0.14f); high = new Color(0.65f, 0.56f, 0.34f); break;
+                default:
+                    low = tint * 0.48f; high = Color.Lerp(tint, Color.white, 0.42f); break;
+            }
+            Color result = Color.Lerp(low, high, blend);
+            result *= Mathf.Lerp(0.82f, 1.12f, Mathf.SmoothStep(0.25f, 0.75f, detail));
+            if (type == ProceduralPlanetType.Earthlike || type == ProceduralPlanetType.Ice)
+                result = Color.Lerp(result, new Color(0.87f, 0.91f, 0.93f), Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.82f, 0.98f, latitude)) * 0.8f);
+            return result;
+        }
         static Texture2D ProtoTexture(bool height)
         {
             if (_protoHeight != null && _protoAlbedo != null) return height ? _protoHeight : _protoAlbedo;
             const int w = 512, h = 256;
             _protoHeight = new Texture2D(w, h, TextureFormat.R8, false, true) { name = "Proto B2130 height", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
             _protoAlbedo = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Proto B2130 colour", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            string cacheKey = "proto_b2130_v1_" + ProtoB2130.Settings.seed;
+            var savedHeight = CacheRead(cacheKey + "_height.r8", w * h);
+            var savedColour = CacheRead(cacheKey + "_colour.rgba", w * h * 4);
+            if (savedHeight != null && savedHeight.Length == w * h && savedColour != null && savedColour.Length == w * h * 4)
+            {
+                _protoHeight.LoadRawTextureData(savedHeight); _protoHeight.Apply(false, false);
+                _protoAlbedo.LoadRawTextureData(savedColour); _protoAlbedo.Apply(false, false);
+                return height ? _protoHeight : _protoAlbedo;
+            }
             var heights = new Color[w * h]; var colors = new Color[w * h];
             float seed = ProtoB2130.Settings.seed * 0.013f;
             for (int y = 0; y < h; y++)
@@ -318,6 +526,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             }
             _protoHeight.SetPixels(heights); _protoHeight.Apply(false, false);
             _protoAlbedo.SetPixels(colors); _protoAlbedo.Apply(false, false);
+            CacheWrite(cacheKey + "_height.r8", _protoHeight.GetRawTextureData<byte>().ToArray());
+            CacheWrite(cacheKey + "_colour.rgba", _protoAlbedo.GetRawTextureData<byte>().ToArray());
             return height ? _protoHeight : _protoAlbedo;
         }
 
@@ -360,6 +570,39 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static float MacroReliefFor(float radius) => Mathf.Clamp(radius * (MacroReliefAt60Km / 60000f), 160f, 240f);
 
         static Texture2D _relief, _reliefB;
+        static string _reliefBody;
+        static readonly System.Collections.Generic.Dictionary<string, Texture2D[]> _extrasolarRelief = new System.Collections.Generic.Dictionary<string, Texture2D[]>();
+
+        static bool IsExtrasolarGenerated(string id) => !string.IsNullOrEmpty(id) && id != ProtoB2130.BodyId &&
+            !id.StartsWith("body.sol.") && ProceduralGalaxy.Recipe(id) != null && !TonysMoonIds.IsBody(id);
+
+        // Independent, periodic, body-seeded hills and ridges. Both visual displacement and collision sample these layers.
+        static Texture2D ExtrasolarRelief(string id, bool fine)
+        {
+            if (!_extrasolarRelief.TryGetValue(id, out var layers))
+                _extrasolarRelief[id] = layers = new Texture2D[2];
+            int index = fine ? 1 : 0;
+            if (layers[index] != null) return layers[index];
+            const int size = 256;
+            var recipe = ProceduralGalaxy.Recipe(id);
+            int seed = recipe != null ? recipe.seed : SpaceFlightMath.StableHash(id);
+            float offset = (seed & 65535) * 0.013f + (fine ? 87.3f : 0f);
+            float scale = fine ? 4.1f : 2.2f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                float ax = x * Mathf.PI * 2f / size, ay = y * Mathf.PI * 2f / size;
+                float u = Mathf.Cos(ax), v = Mathf.Sin(ax), p = Mathf.Cos(ay), q = Mathf.Sin(ay);
+                float broad = Mathf.PerlinNoise(offset + u * scale + p * 1.1f, offset + v * scale + q * 1.1f);
+                float detail = Mathf.PerlinNoise(offset + 31f + u * (scale * 2f) + q, offset - 19f + v * (scale * 2f) + p);
+                float height = Mathf.Clamp01(broad * 0.72f + detail * 0.28f);
+                pixels[y * size + x] = new Color(height, height, height, 1f);
+            }
+            var texture = new Texture2D(size, size, TextureFormat.R8, false, true)
+            { name = id + (fine ? " fine terrain" : " hills"), wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            texture.SetPixels(pixels); texture.Apply(false, false);
+            return layers[index] = texture;
+        }
         static Texture2D _groundMask;
         static Texture2D _regAlbedo, _regNormal, _rockAlbedo, _rockNormal;
         /// <summary>Mean albedo luminance of the packed detail textures (the shader modulates the macro map by detail/mean).</summary>
@@ -370,10 +613,42 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         static void ResetGroundStatics() { _groundFailed = false; _rockTried = false; _prewarmStep = 0; }
 
         /// <summary>Tileable R8 relief (value-noise hills + crater bowls), readable so SGT's CPU jobs can sample it.</summary>
-        static Texture2D TileableRelief() => ReliefMap(ref _relief, 77001, "tonysmoon_relief_v2_77001_1024.r8", 36, 0.012f, 0.07f, false);
+        static float ReliefScale(string id)
+        {
+            switch (id)
+            {
+                case "body.sol.europa": case "body.sol.enceladus": return 0.3f;
+                case "body.sol.titan": return 0.5f;
+                case "body.sol.io": case "body.sol.miranda": return 1.3f;
+                default: return 1f;
+            }
+        }
+
+        static void SelectReliefBody()
+        {
+            string id = TonysMoonApproach.ActiveBodyId;
+            if (_reliefBody == id) return;
+            _reliefBody = id; _relief = null; _reliefB = null;
+        }
+
+        static Texture2D TileableRelief()
+        {
+            SelectReliefBody();
+            bool ceti = TonysMoonIds.IsBody(_reliefBody) || _reliefBody == "body.sol.moon";
+            int seed = ceti ? 77001 : SpaceFlightMath.StableHash(_reliefBody ?? "") ^ 77001;
+            int craters = _reliefBody == "body.sol.io" ? 2 : _reliefBody == "body.sol.europa" || _reliefBody == "body.sol.enceladus" || _reliefBody == "body.sol.titan" ? 4 : 36;
+            return ReliefMap(ref _relief, seed, ceti ? "tonysmoon_relief_v2_77001_1024.r8" : "body_relief_v2_" + (uint)seed + ".r8", craters, 0.012f, 0.07f, false);
+        }
 
         /// <summary>Second, independent crater map (seed 91357, 44 craters, slightly smaller bowls, transposed) for the bump layer.</summary>
-        static Texture2D TileableReliefB() => ReliefMap(ref _reliefB, 91357, "tonysmoon_relief_v2b_91357_1024.r8", 44, 0.010f, 0.055f, true);
+        static Texture2D TileableReliefB()
+        {
+            SelectReliefBody();
+            bool ceti = TonysMoonIds.IsBody(_reliefBody) || _reliefBody == "body.sol.moon";
+            int seed = ceti ? 91357 : SpaceFlightMath.StableHash(_reliefBody ?? "") ^ 91357;
+            int craters = _reliefBody == "body.sol.io" ? 3 : _reliefBody == "body.sol.europa" || _reliefBody == "body.sol.enceladus" || _reliefBody == "body.sol.titan" ? 6 : 44;
+            return ReliefMap(ref _reliefB, seed, ceti ? "tonysmoon_relief_v2b_91357_1024.r8" : "body_relief_v2b_" + (uint)seed + ".r8", craters, 0.010f, 0.055f, true);
+        }
 
         static Texture2D ReliefMap(ref Texture2D cache, int seed, string cacheFile, int craters, float rMin, float rMax, bool transpose)
         {
@@ -515,6 +790,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         }
 
         static bool _rockTried;
+        static string _groundPalette;
 
         static bool EnsureGroundTextures()
         {
@@ -526,18 +802,36 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         /// <summary>Build (or load from the disk cache) one packed ground layer. Regolith is required; rock is optional.</summary>
         static bool EnsureGroundLayer(bool rock)
         {
+            string bodyId = TonysMoonApproach.ActiveBodyId;
+            string palette = bodyId == "body.sol.mars" ? "Mars" :
+                (bodyId == "body.sol.moon" || bodyId == ProtoB2130.BodyId) ? "Moon" : bodyId;
+            if (_groundPalette != palette)
+            {
+                _groundPalette = palette;
+                _regAlbedo = _regNormal = _rockAlbedo = _rockNormal = null;
+                _groundFailed = false; _rockTried = false;
+            }
             if (!rock && _regAlbedo != null && _regNormal != null) return true;
             if (rock && (_rockTried || (_rockAlbedo != null && _rockNormal != null))) return _rockAlbedo != null;
             if (_groundFailed) return false;
+            if (palette != "Mars" && palette != "Moon")
+            {
+                if (rock)
+                {
+                    _rockTried = true;
+                    return BuildProceduralGroundLayer(bodyId, true, out _rockAlbedo, out _rockNormal, out _rockMean);
+                }
+                return BuildProceduralGroundLayer(bodyId, false, out _regAlbedo, out _regNormal, out _regMean);
+            }
 #if UNITY_EDITOR
             try
             {
                 if (rock)
                 {
                     _rockTried = true;
-                    return BuildGroundLayer("Moon_Rock", 255, out _rockAlbedo, out _rockNormal, out _rockMean);
+                    return BuildGroundLayer(palette + "_Rock", 255, out _rockAlbedo, out _rockNormal, out _rockMean);
                 }
-                if (!BuildGroundLayer("Moon_Regolith", 0, out _regAlbedo, out _regNormal, out _regMean)) { _groundFailed = true; return false; }
+                if (!BuildGroundLayer(palette + "_Regolith", 0, out _regAlbedo, out _regNormal, out _regMean)) { _groundFailed = true; return false; }
                 return true;
             }
             catch (System.Exception e)
@@ -550,6 +844,45 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             _groundFailed = true;
             return false;
 #endif
+        }
+
+        // Periodic body-seeded micro relief; the same packed textures feed SGT and the near-field shader.
+        static bool BuildProceduralGroundLayer(string bodyId, bool rock, out Texture2D albedo, out Texture2D normal, out float mean)
+        {
+            const int size = 128;
+            var body = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(bodyId);
+            Color tint = SolSurfaceTint(bodyId, body != null ? body.mapColor : Color.gray);
+            tint = Color.Lerp(tint, Color.gray, 0.35f);
+            int seed = SpaceFlightMath.StableHash(bodyId ?? "") ^ (rock ? 0x1729 : 0x2130);
+            float offset = (seed & 65535) * 0.013f;
+            var values = new float[size * size];
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                float ax = x * Mathf.PI * 2f / size, ay = y * Mathf.PI * 2f / size;
+                float u = Mathf.Cos(ax), v = Mathf.Sin(ax), p = Mathf.Cos(ay), q = Mathf.Sin(ay);
+                float broad = Mathf.PerlinNoise(offset + u * 2.7f + p * 1.3f, offset + v * 2.7f + q * 1.3f);
+                float fine = Mathf.PerlinNoise(offset + 37f + u * 6.1f + q * 2.2f, offset - 19f + v * 6.1f + p * 2.2f);
+                values[y * size + x] = broad * 0.72f + fine * 0.28f;
+            }
+            var colors = new Color32[size * size]; var normals = new Color32[size * size];
+            double sum = 0;
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                int i = y * size + x; float h = values[i];
+                float dx = values[y * size + ((x + 1) % size)] - values[y * size + ((x + size - 1) % size)];
+                float dy = values[((y + 1) % size) * size + x] - values[((y + size - 1) % size) * size + x];
+                var n = new Vector3(-dx * (rock ? 3f : 1.8f), -dy * (rock ? 3f : 1.8f), 1f).normalized;
+                var c = Color.Lerp(tint * (rock ? 0.45f : 0.6f), Color.Lerp(tint, Color.white, 0.4f), h);
+                colors[i] = new Color(c.r, c.g, c.b, 1f);
+                normals[i] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, 0.12f, h);
+                sum += 0.299f * Mathf.GammaToLinearSpace(c.r) + 0.587f * Mathf.GammaToLinearSpace(c.g) + 0.114f * Mathf.GammaToLinearSpace(c.b);
+            }
+            albedo = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = bodyId + " ground albedo", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            normal = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = bodyId + " ground normal", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            albedo.SetPixels32(colors); albedo.Apply(true, false);
+            normal.SetPixels32(normals); normal.Apply(true, false);
+            mean = Mathf.Max(0.02f, (float)(sum / (size * size)));
+            return true;
         }
 
 #if UNITY_EDITOR

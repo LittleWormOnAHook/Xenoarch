@@ -108,7 +108,7 @@ namespace DMI.Xenoarch.UI
         static bool OnCetiSurface => TonysMoonLanding.IsOnSurface || TonysMoonVisit.IsActive;
 
         static CelestialBodyDefinition SurfaceBody(ExplorationService exploration) => OnCetiSurface
-            ? exploration.Galaxy?.FindBody(TonysMoonIds.BodyId)
+            ? exploration.Galaxy?.FindBody(TonysMoonApproach.ActiveBodyId)
             : exploration.Galaxy?.FindBodyByScene(SceneManager.GetActiveScene().name);
 
         void RenderSurface()
@@ -158,14 +158,20 @@ namespace DMI.Xenoarch.UI
             string sel = _surfaceSelected;
             _surface.Markers.Clear();
             if (OnCetiSurface) MinimapHud.AddCetiMarkers(_surface, body.Id);
-            if (body.hasBaseLanding)
+            if (body.hasBaseLanding && !OnCetiSurface)
                 _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:", kind = SurfaceMapView.Kind.Base, world = new Vector2(body.baseLanding.x, body.baseLanding.z), label = "Base", selected = sel == "landing:" });
             foreach (var k in KnownSites.OnBody(x, body.Id))   // t182u: orbital + handheld reveals, shared with the minimap
             {
+                var mapPosition = k.Map;
+                if (OnCetiSurface)
+                {
+                    if (!TonysMoonLanding.TryLandedSiteWorldPosition(k.Def.Id, out var position)) continue;
+                    mapPosition = new Vector2(position.x, position.z);
+                }
                 var dm = s.DigMaps.Find(k.Def.Id);
                 string label = dm != null ? $"{dm.Code} {k.Def.displayName}" + (k.Cleared ? " (cleared)" : "") : k.Label();
-                _surface.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = k.Map, uncertainty = k.Uncertainty, label = label, selected = sel == k.Def.Id });
-                if (k.Def.hasLandingHint)
+                _surface.Markers.Add(new SurfaceMapView.Marker { id = k.Def.Id, kind = SurfaceMapView.Kind.Site, world = mapPosition, uncertainty = k.Uncertainty, label = label, selected = sel == k.Def.Id });
+                if (k.Def.hasLandingHint && !OnCetiSurface)
                     _surface.Markers.Add(new SurfaceMapView.Marker { id = "landing:" + k.Def.Id, kind = SurfaceMapView.Kind.Landing, world = new Vector2(k.Def.landingHint.x, k.Def.landingHint.z), label = "Landing zone", selected = sel == "landing:" + k.Def.Id });
             }
             var vdir = DMI.Xenoarch.Valuables.ValuableSiteDirector.Instance;

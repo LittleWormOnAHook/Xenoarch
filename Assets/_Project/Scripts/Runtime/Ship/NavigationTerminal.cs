@@ -105,7 +105,7 @@ namespace DMI.Xenoarch.Ship
             var mid = Col(body, true);
             MapHeader(mid, x, false);
             var map = new MapView3D(_sysView); mid.Add(map);
-            map.LockCenter = true;   // mapbounds: system map stays centred
+            map.ClampSystemView = true;
             string sysViewId = sys.Id;
             if (sysViewId != _sysViewFor) { _sysViewFor = sysViewId; _sysView.Reset(); }
             FillSystemMap(map, sys, x);

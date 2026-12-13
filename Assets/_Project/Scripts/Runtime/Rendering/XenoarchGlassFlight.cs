@@ -28,6 +28,11 @@ namespace DMI.Xenoarch.Rendering
     public sealed class GlassFlightSettings
     {
         public bool enabled = true;
+        [Header("Atmospheric plasma visual")]
+        [Tooltip("Show a lightweight plasma glow around the exterior windshield during atmospheric entry.")]
+        public bool entryPlasmaVisual = true;
+        [Range(0f, 2f)] public float entryPlasmaIntensity = 0.8f;
+        [Range(0.25f, 3f)] public float entryPlasmaSize = 1f;
 
         [Header("Atmosphere entry heat / plasma")]
         [Tooltip("Ship speed (m/s) at which a dense atmosphere gives full heat (heat grows with speed squared and air density).")]
@@ -99,6 +104,7 @@ namespace DMI.Xenoarch.Rendering
 
         // ---- outputs ---------------------------------------------------------------------------------------------
         public float Heat { get; private set; }
+        public float EntryPlasma { get; private set; }
         public Color HeatColor { get; private set; } = Color.white;
         public float Warp { get; private set; }
         public Color WarpColor { get; private set; } = Color.white;
@@ -131,7 +137,7 @@ namespace DMI.Xenoarch.Rendering
 
         public void Reset()
         {
-            Heat = Warp = Dust = Dirt = CloudWet = Condense = Wind = Storm = Belt = Ring = AtmoFlight = Speed = SpeedFactor = 0f;
+            Heat = EntryPlasma = Warp = Dust = Dirt = CloudWet = Condense = Wind = Storm = Belt = Ring = AtmoFlight = Speed = SpeedFactor = 0f;
             _ftlT = _ftlWarp = _burst = 0f; InFtl = false; TravelLocal = Vector3.zero;
         }
 
@@ -171,6 +177,7 @@ namespace DMI.Xenoarch.Rendering
             if (sh != null) solar = Mathf.Clamp01(sh.Heat01) * _s.solarHeatGain;
 
             float plasma = Mathf.Max(entry, entryEvent);
+            EntryPlasma = Mathf.MoveTowards(EntryPlasma, plasma, dt * (plasma > EntryPlasma ? _s.heatRiseFall.x : _s.heatRiseFall.y));
             float heatTarget = Mathf.Max(plasma, solar);
             Heat = Mathf.MoveTowards(Heat, heatTarget, dt * (heatTarget > Heat ? _s.heatRiseFall.x : _s.heatRiseFall.y));
             Color plasmaCol = Color.Lerp(_s.plasmaColor, new Color(evtColor.r * 1.5f, evtColor.g * 1.5f, evtColor.b * 1.5f, 1f), _s.plasmaBodyTint);

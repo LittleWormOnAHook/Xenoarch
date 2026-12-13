@@ -496,6 +496,7 @@ namespace DMI.Xenoarch.Vehicles
             if (!Live || _rb == null || _rb.isKinematic) return false;
             if (!SpaceFlight.SeamlessSurface.Landed || !SpaceFlight.SeamlessSurface.GroundReady) return false;
             float now = Time.unscaledTime;
+            Vector3 radialUp = SpaceFlight.SeamlessSurface.UpAt(transform.position);
             float travel = _profile != null ? _profile.EffTravel : suspension;
             float rest = _profile != null ? _profile.RestFraction : 0.45f;
             int lost = 0, missed = 0;
@@ -506,18 +507,19 @@ namespace DMI.Xenoarch.Vehicles
                 var attach = w.collider.transform.position;
                 // Rays start 40 m above, so a wheel already under the sheet still finds its top face.
                 if (!SpaceFlight.SeamlessSurface.TryGround(attach, 40f, 80f, out var hit)) { missed++; continue; }
-                float groundY = hit.point.y;
-                if (groundY > attach.y - 0.02f) lost++;   // suspension origin under the ground: this wheel can no longer see it
-                float contactRestY = attach.y - WorldRadius(w.collider) - travel * (1f - rest);
-                lift = Mathf.Max(lift, groundY - contactRestY);
+                float groundHeight = Vector3.Dot(hit.point - attach, radialUp);
+                if (groundHeight > -0.02f) lost++;
+                lift = Mathf.Max(lift, groundHeight + WorldRadius(w.collider) + travel * (1f - rest));
             }
             if (chassis != null)
             {
                 var c = chassis.bounds.center;
-                if (SpaceFlight.SeamlessSurface.TryGround(c, 40f, 80f, out var ch) && ch.point.y > c.y)
+                if (SpaceFlight.SeamlessSurface.TryGround(c, 40f, 80f, out var ch) && Vector3.Dot(ch.point - c, radialUp) > 0f)
                 {
                     lost += 2;
-                    lift = Mathf.Max(lift, ch.point.y - chassis.bounds.min.y);
+                    var e = chassis.bounds.extents;
+                    float half = Mathf.Abs(radialUp.x) * e.x + Mathf.Abs(radialUp.y) * e.y + Mathf.Abs(radialUp.z) * e.z;
+                    lift = Mathf.Max(lift, Vector3.Dot(ch.point - c, radialUp) + half);
                 }
             }
             // A wheel with no patch below it (outside every patch; cutouts are holes on purpose and land here too): ask
@@ -535,7 +537,7 @@ namespace DMI.Xenoarch.Vehicles
             if (!recover) { if (_guardLostSince < 0f) _guardLostSince = now; return false; }
             _guardLostSince = -1f;
             float dy = Mathf.Max(0f, lift) + 0.15f;
-            var p = transform.position + Vector3.up * dy;
+            var p = transform.position + radialUp * dy;
             _rb.linearVelocity = Vector3.zero;
             _rb.angularVelocity = Vector3.zero;
             transform.position = p;
@@ -560,6 +562,7 @@ namespace DMI.Xenoarch.Vehicles
             if (wheels == null || wheels.Count == 0) return;
             float travel = _profile != null ? _profile.EffTravel : suspension;
             float target = _profile != null ? _profile.RestFraction : 0.45f;
+            Vector3 localUp = SpaceFlight.SeamlessSurface.Landed ? SpaceFlight.SeamlessSurface.UpAt(transform.position) : Vector3.up;
             // At rest the contact is roughly radius + travel * (1 - target) below the attachment,
             // which we aligned so the visual centre sits at travel * target below the attachment.
             float sum = 0f; int n = 0;
@@ -567,8 +570,8 @@ namespace DMI.Xenoarch.Vehicles
             {
                 if (w == null || w.collider == null) continue;
                 var vis = w.visual;
-                Vector3 origin = vis != null ? vis.position + Vector3.up * 4f : w.collider.transform.position + Vector3.up * 4f;
-                var hits = Physics.RaycastAll(origin, Vector3.down, 20f, ~0, QueryTriggerInteraction.Ignore);
+                Vector3 origin = vis != null ? vis.position + localUp * 4f : w.collider.transform.position + localUp * 4f;
+                var hits = Physics.RaycastAll(origin, -localUp, 20f, ~0, QueryTriggerInteraction.Ignore);
                 System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
                 RaycastHit hit = default; bool ok = false;
                 foreach (var h in hits)
@@ -580,17 +583,15 @@ namespace DMI.Xenoarch.Vehicles
                 }
                 if (!ok) continue;
                 float worldR = WorldRadius(w.collider);
-                float wantContactY = hit.point.y;
                 // Rest centre of the wheel = the collider attach point minus the rest extension (NOT vis.position: the mesh pivot is not the wheel centre).
-                Vector3 wheelPos = w.collider.transform.position - Vector3.up * (travel * target);
+                Vector3 wheelPos = w.collider.transform.position - localUp * (travel * target);
                 // Desired visual-centre height at rest: ground + radius (wheel sitting on terrain).
-                float wantCentreY = wantContactY + worldR;
-                sum += wantCentreY - wheelPos.y;
+                sum += Vector3.Dot(hit.point - wheelPos, localUp) + worldR;
                 n++;
             }
             if (n == 0) return;
             var tp = transform.position;
-            tp.y += sum / n;
+            tp += localUp * (sum / n);
             transform.position = tp;
             Physics.SyncTransforms();
             if (_rb != null && !_rb.isKinematic)
@@ -603,6 +604,12 @@ namespace DMI.Xenoarch.Vehicles
         float PlanetGravity()
         {
             float mul = _profile != null ? _profile.gravityMultiplier : 1f;
+            var body = SpaceFlight.SeamlessSurface.Body;
+            if (SpaceFlight.SeamlessSurface.Landed && body != null)
+            {
+                if (body.environment != null && body.environment.gravity > 0.05f) return body.environment.gravity * mul;
+                if (body.gravityG > 0f) return body.gravityG * 9.81f * mul;
+            }
             var env = FindAnyObjectByType<EnvironmentDirector>();
             if (env != null && env.Current != null && env.Current.gravity > 0.05f)
                 return env.Current.gravity * mul;
