@@ -131,6 +131,14 @@ namespace DMI.Xenoarch.SpaceFlight
         int _frame;
         /// <summary>When set, used once the body fills enough of the view (close approach / orbit). 0 = settings only.</summary>
         public int closeUpResolution;
+        bool _protoGeography;
+
+        public void UseProtoGeography()
+        {
+            _protoGeography = true;
+            _current = -1;
+            Apply(true);
+        }
 
         void Awake() => _mf = GetComponent<MeshFilter>();
 
@@ -161,7 +169,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 want = SpacePlanetMesh.ClampSeg(Mathf.Max(want, closeUpResolution));
             if (!force && want == _current) return;
             _current = want;
-            _mf.sharedMesh = SpacePlanetMesh.Get(want);
+            _mf.sharedMesh = _protoGeography && TonysMoonPlanetForgeHook.LoadProtoFarMesh != null
+                ? TonysMoonPlanetForgeHook.LoadProtoFarMesh() ?? SpacePlanetMesh.Get(want)
+                : SpacePlanetMesh.Get(want);
         }
 
         float ScreenHeight(Camera cam)

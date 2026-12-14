@@ -18,6 +18,7 @@ namespace DMI.Xenoarch.Studio.EditorTools
         [SerializeField] Vector3 newSystemPosition;
         [SerializeField] float newOrbitAU = 1f;
         [SerializeField] bool addMoon;
+        [SerializeField] bool liveProtoMaterial;
         [Serializable] sealed class DraftBody { public string id, name, parentId, orbitParentId; public bool moon; public float orbitAU; public PlanetCreatorSettings settings; }
         [Serializable] sealed class DraftSystem { public string id, name, stellarClass; public Vector3 position; public List<DraftBody> bodies = new List<DraftBody>(); }
         [Serializable] sealed class DraftLibrary { public List<DraftSystem> systems = new List<DraftSystem>(); public List<DraftBody> bodies = new List<DraftBody>(); }
@@ -51,6 +52,28 @@ namespace DMI.Xenoarch.Studio.EditorTools
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.BeginVertical(GUILayout.MinWidth(300));
             scroll = EditorGUILayout.BeginScrollView(scroll);
+            if (EditorApplication.isPlaying)
+            {
+                liveProtoMaterial = EditorGUILayout.Foldout(liveProtoMaterial, "Live Proto materials and haze", true);
+                if (liveProtoMaterial)
+                {
+                    var live = ProtoB2130.Settings;
+                    if (live.geologicalMaterial == null) live.geologicalMaterial = new GeologicalMaterialSettings();
+                    var geo = live.geologicalMaterial;
+                    EditorGUILayout.HelpBox("Live test controls for Proto; these changes are not saved to the project.", MessageType.Info);
+                    geo.sediment = EditorGUILayout.ColorField("Sediment", geo.sediment);
+                    geo.scree = EditorGUILayout.ColorField("Scree", geo.scree);
+                    geo.bedrock = EditorGUILayout.ColorField("Bedrock", geo.bedrock);
+                    geo.screeSlopeDegrees = EditorGUILayout.Slider("Scree slope", geo.screeSlopeDegrees, 0f, 80f);
+                    geo.bedrockSlopeDegrees = EditorGUILayout.Slider("Bedrock slope", geo.bedrockSlopeDegrees, 1f, 89f);
+                    geo.transitionDegrees = EditorGUILayout.Slider("Slope transition", geo.transitionDegrees, 1f, 30f);
+                    geo.strength = EditorGUILayout.Slider("Palette strength", geo.strength, 0f, 1f);
+                    geo.regionalVariation = EditorGUILayout.Slider("Regional variation", geo.regionalVariation, 0f, 1f);
+                    live.cloudOpacity = EditorGUILayout.Slider("Cloud opacity", live.cloudOpacity, 0f, 1f);
+                    live.surfaceFogStrength = EditorGUILayout.Slider("Surface fog", live.surfaceFogStrength, 0f, 1f);
+                    EditorGUILayout.Space();
+                }
+            }
             DrawCatalogue();
             EditorGUI.BeginChangeCheck();
             EditorGUILayout.LabelField("World", EditorStyles.boldLabel);

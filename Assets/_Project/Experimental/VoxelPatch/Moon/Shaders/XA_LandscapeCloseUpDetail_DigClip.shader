@@ -24,6 +24,12 @@ Properties
 	[HideInInspector] _XA_DetailTiles("", Vector) = (4,32,0.3,0.3)
 	[HideInInspector] _XA_DetailFade("", Vector) = (60,400,0,0)
 	[HideInInspector] _XA_DetailStrength("", Vector) = (0.85,1,0.6,0.7)
+	[HideInInspector] _XA_GeoPlanet("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoParams("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoMix("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoSediment("", Color) = (1,1,1,1)
+	[HideInInspector] _XA_GeoScree("", Color) = (1,1,1,1)
+	[HideInInspector] _XA_GeoBedrock("", Color) = (1,1,1,1)
 
 	[Header(SKY)]
 	[Toggle(_SGT_SKY)] _SGT_Sky("	Enable", Float) = 0
@@ -1323,6 +1329,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -1355,6 +1362,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -3063,6 +3071,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -3095,6 +3104,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -4712,6 +4722,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -4744,6 +4755,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -6345,6 +6357,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -6377,6 +6390,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -7975,6 +7989,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -8007,6 +8022,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -9610,6 +9626,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -9642,6 +9659,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -11249,6 +11267,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -11281,6 +11300,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -12885,6 +12905,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -12917,6 +12938,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -14517,6 +14539,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -14549,6 +14572,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -16151,6 +16175,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -16183,6 +16208,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -17860,6 +17886,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -17892,6 +17919,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -19608,6 +19636,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -19640,6 +19669,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -21355,6 +21385,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -21387,6 +21418,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -23062,6 +23094,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -23094,6 +23127,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -24750,6 +24784,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -24782,6 +24817,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -26433,6 +26469,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -26465,6 +26502,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -28122,6 +28160,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -28154,6 +28193,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);
@@ -29807,6 +29847,7 @@ float4x4  _XA_DetailBasis;    // world -> moon rotation (3x3 used)
 float4    _XA_DetailTiles;    // x fine tile (m), y medium tile (m), z fine albedo mean luminance, w medium mean
 float4    _XA_DetailFade;     // x full-detail distance (m), y faded-out distance (m), z enabled
 float4    _XA_DetailStrength; // x fine albedo, y fine normal, z medium albedo, w medium normal
+#include "Assets/_Project/Shaders/Planetary/XA_GeologicalMaterial.hlsl"
 
 float3 XA_UnpackN(float4 t)
 {
@@ -29839,6 +29880,7 @@ void XA_ApplyCloseUpDetail(inout SSS_SurfaceData o, inout SSS_FragmentData d)
 {
 #if defined(_SSS_PASS_UNIVERSAL_FORWARD) || defined(_SSS_PASS_GBUFFER) || defined(_SSS_PASS_DEPTHNORMALS) || defined(_SSS_PASS_BUILTIN_FORWARD) || defined(_SSS_PASS_BUILTIN_FORWARDADD) || defined(_SSS_PASS_BUILTIN_DEFERRED)
 	float3 wpos = d.worldSpacePosition;
+	XA_ApplyGeologicalMaterial(o, d);
 	float3x3 basis = (float3x3)_XA_DetailBasis;
 	float3 p   = mul(basis, wpos - _XA_DetailAnchor.xyz);
 	float3 dpx = ddx(p);

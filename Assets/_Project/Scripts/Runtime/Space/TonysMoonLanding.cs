@@ -145,8 +145,10 @@ namespace DMI.Xenoarch.SpaceFlight
             const float maxSlope = 12f;
             const float maxGearGap = 0.35f;
             var ship = TonysMoonLandedFrame.FindShip();
-            if (TonysMoonPlanetForgeHook.SampleSurfaceRadius == null ||
-                ShipRampGeometry.GearFeet(ship, _naturalGear) < 3) return false;
+            if (TonysMoonPlanetForgeHook.SampleSurfaceRadius == null)
+            { TraceLanding("gear fit rejected: surface sampler unavailable"); return false; }
+            int gearCount = ShipRampGeometry.GearFeet(ship, _naturalGear);
+            if (gearCount < 3) { TraceLanding("gear fit rejected: fewer than three gear points (" + gearCount + ")"); return false; }
             var inverse = Quaternion.Inverse(ship.rotation);
             var right = rotation * Vector3.right;
             var forward = rotation * Vector3.forward;
@@ -162,6 +164,18 @@ namespace DMI.Xenoarch.SpaceFlight
                 heights[i] = Vector3.Dot(sample * SampledSurfaceRadius(sample) - centre, up) - foot.y;
                 meanX += foot.x; meanZ += foot.z; meanH += heights[i];
             }
+            var docking = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Docking : null;
+            if (docking != null && docking.landingDiagnostics)
+            {
+                var details = new System.Text.StringBuilder("[LandingDiag] gear sample centerRadius=");
+                details.Append(radius.ToString("0.000")).Append("m points=").Append(heights.Length);
+                for (int i = 0; i < heights.Length; i++)
+                    details.Append(" [").Append(i).Append(" x=").Append(_naturalGear[i].x.ToString("0.00"))
+                        .Append(" z=").Append(_naturalGear[i].z.ToString("0.00"))
+                        .Append(" footY=").Append(_naturalGear[i].y.ToString("0.00"))
+                        .Append(" requiredPivotHeight=").Append(heights[i].ToString("0.000")).Append("m]");
+                Debug.Log(details.ToString());
+            }
             meanX /= heights.Length; meanZ /= heights.Length; meanH /= heights.Length;
             float xx = 0f, xz = 0f, zz = 0f, xh = 0f, zh = 0f;
             for (int i = 0; i < heights.Length; i++)
@@ -170,16 +184,20 @@ namespace DMI.Xenoarch.SpaceFlight
                 xx += x * x; xz += x * z; zz += z * z; xh += x * h; zh += z * h;
             }
             float determinant = xx * zz - xz * xz;
-            if (determinant <= 0.001f) return false;
+            if (determinant <= 0.001f) { TraceLanding("gear fit rejected: degenerate footprint determinant=" + determinant.ToString("0.000000")); return false; }
             float slopeX = (zz * xh - xz * zh) / determinant;
             float slopeZ = (xx * zh - xz * xh) / determinant;
             var normal = (up - right * slopeX - forward * slopeZ).normalized;
             float slope = Vector3.Angle(up, normal);
-            if (slope > maxSlope) return false;
+            if (docking != null && docking.landingDiagnostics)
+                Debug.Log($"[LandingDiag] fitted slope={slope:0.000}deg limit={maxSlope:0.000}deg determinant={determinant:0.000000}");
+            if (slope > maxSlope) { TraceLanding("gear fit rejected: slope limit"); return false; }
 
             var fitted = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal);
             NaturalGearRadii(up, fitted, out float low, out float high);
-            if (high - low > maxGearGap) return false;
+            if (docking != null && docking.landingDiagnostics)
+                Debug.Log($"[LandingDiag] fitted gear radius low={low:0.000}m high={high:0.000}m spread={high - low:0.000}m limit={maxGearGap:0.000}m");
+            if (high - low > maxGearGap) { TraceLanding("gear fit rejected: gear-gap limit"); return false; }
             rotation = fitted;
             Debug.Log($"[Xenoarch] Natural landing: fitted {heights.Length} gear points, slope {slope:0.0}°, gear height spread {high - low:0.00} m.");
             return true;
@@ -348,26 +366,33 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <param name="keepHelm">Proximity auto-land: stay at the helm after touchdown so Space can take off again (R hands the helm back).</param>
         public static bool BeginDescent(CelestialBodyDefinition body, SpaceAnchor anchor, bool keepHelm = false)
         {
-            if (!IsBody(body) || anchor == null) return false;
+            if (!IsBody(body) || anchor == null) { TraceLanding("descent rejected: body or anchor"); return false; }
             var self = Instance;
             if (self == null)
             {
                 Boot();
                 self = Instance;
             }
-            if (self == null || self._busy || AnyTouchedDown) return false;
-            if (ShipLanding.Running) return false;
+            if (self == null || self._busy || AnyTouchedDown) { TraceLanding("descent rejected: unavailable, busy, or already landed"); return false; }
+            if (ShipLanding.Running) { TraceLanding("descent rejected: other landing running"); return false; }
             var d = SpaceFlightDirector.Instance;
-            if (d == null || d.Origin == null || d.Pilot == null) return false;
+            if (d == null || d.Origin == null || d.Pilot == null) { TraceLanding("descent rejected: flight context unavailable"); return false; }
             var block = BodyGates.LandingBlock(XenoarchRuntime.Session, body);
-            if (block != null) { Toast.Show(block, 5f); return false; }
+            if (block != null) { TraceLanding("descent rejected by body gate: " + block); Toast.Show(block, 5f); return false; }
             if (!TryAltitude(anchor, out float alt) || alt > AutoLandMaxAltitudeM)
             {
+                TraceLanding("descent rejected: altitude unavailable or above maximum", alt);
                 Toast.Show($"Descend below {AutoLandMaxAltitudeM:0} m to land", 4f);
                 return false;
             }
             self.StartCoroutine(self.Descent(body, anchor, keepHelm));
             return true;
+        }
+
+        static void TraceLanding(string reason, float altitude = float.NaN)
+        {
+            var docking = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Docking : null;
+            if (docking != null && docking.landingDiagnostics) docking.TraceLandingEvent(reason, false, altitude);
         }
 
         public static bool BeginTakeoff()
@@ -517,6 +542,7 @@ namespace DMI.Xenoarch.SpaceFlight
             float surfaceR = SampledSurfaceRadius(dir.ToVector3());
             if (body != null && (body.Id == ProtoB2130.BodyId || body.Id == "body.sol.earth") && !ProtoDryFootprint(dir.ToVector3(), body.Id))
             {
+                TraceLanding("descent rejected: water footprint");
                 Toast.Show("Water below. Find dry ground to land.", 5f);
                 _busy = false;
                 yield break;
@@ -533,6 +559,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 if (!TryFitNaturalLanding(up, ref landRot))
                 {
+                    TraceLanding("descent rejected: slope or uneven footprint");
                     Toast.Show("Ground is too steep or uneven for the landing gear. Try a nearby spot.", 5f);
                     _busy = false;
                     yield break;
@@ -578,6 +605,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
                 }
                 ShuttleTouchedDown = true;
+                TraceLanding("shuttle touchdown committed");
                 Debug.Log($"[Shuttle] Touchdown on {TonysMoonApproach.ActiveBodyName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m. " +
                           $"Mothership untouched (ship landed={x?.Ship.landed}, ship touched down={IsTouchedDown}, body {x?.Ship.currentBodyId}).");
             }
@@ -591,6 +619,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     XenoarchRuntime.Session?.Survey?.NoteLanded(body.Id);
                 }
                 IsTouchedDown = true;
+                TraceLanding("ship touchdown committed");
                 Debug.Log($"[Xenoarch] Mark-1 touchdown on {TonysMoonApproach.ActiveBodyName}: lat {LandingLatitude:0.00}, lon {LandingLongitude:0.00}, surface radius {LandingSurfaceRadius:0.0} m.");
             }
             // Keep the 3P hull posed tangent to the surface (up = radial) even after leaving the seat,

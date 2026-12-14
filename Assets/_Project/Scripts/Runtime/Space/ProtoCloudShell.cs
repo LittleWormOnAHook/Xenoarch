@@ -7,16 +7,33 @@ namespace DMI.Xenoarch.SpaceFlight
     public static class ProtoCloudShell
     {
         static Material _material;
+        static Material _protoMaterial;
         static Material _waterMaterial;
 
-        public static void Attach(Transform parent, float radius)
+        public static void RefreshProtoOpacity()
+        {
+            if (_protoMaterial != null)
+                _protoMaterial.SetColor("_BaseColor", new Color(1f, 1f, 1f, DMI.Xenoarch.Galaxy.ProtoB2130.Settings.cloudOpacity));
+        }
+
+        public static void Attach(Transform parent, float radius, float altitudeMeters = -1f)
         {
             if (parent == null || radius <= 0f) return;
             var material = Material();
             if (material == null) return;
+            if (altitudeMeters >= 0f)
+            {
+                if (_protoMaterial == null)
+                {
+                    _protoMaterial = new Material(material) { name = "Proto clouds subtle (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                    _protoMaterial.SetColor("_BaseColor", new Color(1f, 1f, 1f, DMI.Xenoarch.Galaxy.ProtoB2130.Settings.cloudOpacity));
+                }
+                material = _protoMaterial;
+            }
             var go = new GameObject("Proto cloud shell") { layer = parent.gameObject.layer, hideFlags = HideFlags.DontSave };
             go.transform.SetParent(parent, false);
-            go.transform.localScale = Vector3.one * (radius * 2.04f);
+            float shellRadius = altitudeMeters >= 0f ? radius + altitudeMeters : radius * 1.02f;
+            go.transform.localScale = Vector3.one * (shellRadius * 2f);
             go.AddComponent<MeshFilter>().sharedMesh = SpacePlanetMesh.Get(96);
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
@@ -83,6 +100,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             _material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             _material.SetFloat("_ZWrite", 0f);
+            _material.SetFloat("_Cull", (float)CullMode.Off);
             _material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             _material.SetOverrideTag("RenderType", "Transparent");
             return _material;

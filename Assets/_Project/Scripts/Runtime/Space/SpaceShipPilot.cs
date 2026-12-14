@@ -178,6 +178,8 @@ namespace DMI.Xenoarch.SpaceFlight
         public void ReleaseControls()
         {
             if (!Controlling) return;
+            bool traceRelease = D != null && D.Docking != null && D.Docking.landingDiagnostics;
+            long releaseStart = traceRelease ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             PlanetaryPerfTelemetry.Marker("flight controls released");
             Controlling = false;
             UIState.FlightInputCaptured = false;
@@ -200,7 +202,16 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             InteractionPromptHud.IdlePrompt = null;
+            long restoreStart = traceRelease ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             DMI.Xenoarch.Player.FirstPersonController.RestoreAfterFlight();
+            if (traceRelease)
+            {
+                long end = System.Diagnostics.Stopwatch.GetTimestamp();
+                double scale = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
+                    "[LandingDiag] helm release frame={0} preRestore={1:0.00}ms restorePlayer={2:0.00}ms total={3:0.00}ms; later frame work is not included",
+                    Time.frameCount, (restoreStart - releaseStart) * scale, (end - restoreStart) * scale, (end - releaseStart) * scale);
+            }
             if (S.general.verboseLog) Debug.Log("[Space] Pilot left the controls");
         }
 
@@ -604,7 +615,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 if (_fuelAcc > 0.01f) { x.ConsumeFuel(_fuelAcc); _fuelAcc = 0f; }
                 if (!ShuttleFlight.IsFlownCraft && ShuttleTanks.IsEmpty(x.Ship.fuel) && SublightEngaged) DropSublight("Sublight: out of fuel.");
             }
-            pos = KeepOutOfBodies(pos, d.Builder, ion.bodyClearanceRadii);
+            pos = KeepOutOfBodies(pos, d.Builder, ion.bodyClearanceRadii, rot);
             o.Focus = pos;
             o.FocusRotation = rot;
             d.StoreShipPose();
@@ -612,7 +623,9 @@ namespace DMI.Xenoarch.SpaceFlight
 
         /// <summary>Hard floor against planets / moons / stars. Close-up Tony's Moon uses the displaced visual surface.
         /// Fast impacts drain Shield then Hull (see SpaceShipIntegrity); auto-landing skips damage.</summary>
-        SpaceVector3d KeepOutOfBodies(SpaceVector3d pos, SpaceSystemBuilder b, float clearance)
+        float _nextFlightFootprintDiagnostic;
+        readonly List<Vector3> _flightDiagnosticFeet = new List<Vector3>(4);
+        SpaceVector3d KeepOutOfBodies(SpaceVector3d pos, SpaceSystemBuilder b, float clearance, Quaternion rotation)
         {
             foreach (var kv in b.Bodies)
             {
@@ -632,6 +645,46 @@ namespace DMI.Xenoarch.SpaceFlight
                     var built = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
                     if (built != null) belly = Mathf.Clamp(built.ShipModelBottom, 0.5f, 12f);
                     min = surface + belly;
+                    // Close to ground, also protect the measured lower hull footprint. The
+                    // previous center-only test could let the tail enter an uphill slope.
+                    // The model bounds are conservative; no added landing clearance is used.
+                    if (built != null && built.ShipModel != null && built.ShipModelBounds.size.sqrMagnitude > 1f &&
+                        dist - surface < built.ShipModelRadius + 12f)
+                    {
+                        var bounds = built.ShipModelBounds;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                                bounds.min.y, (i & 2) == 0 ? bounds.min.z : bounds.max.z);
+                            Vector3 point = n.ToVector3() * (float)dist + rotation * corner;
+                            float pointRadius = point.magnitude;
+                            if (pointRadius < 1f) continue;
+                            Vector3 direction = point / pointRadius;
+                            float ground = TonysMoonLanding.SampledSurfaceRadius(direction);
+                            float radialFactor = Vector3.Dot(direction, n.ToVector3());
+                            if (radialFactor > 0.5f && pointRadius < ground)
+                                min = System.Math.Max(min, dist + (ground - pointRadius) / radialFactor);
+                        }
+                    }
+                    var director = SpaceFlightDirector.Instance;
+                    if (!ShuttleFlight.IsFlownCraft && director != null && director.Docking != null && director.Docking.landingDiagnostics &&
+                        dist - surface < 35.0 && Time.unscaledTime >= _nextFlightFootprintDiagnostic)
+                    {
+                        _nextFlightFootprintDiagnostic = Time.unscaledTime + 2f;
+                        var ship = TonysMoonLandedFrame.FindShip();
+                        if (ship != null && ShipRampGeometry.GearFeet(ship, _flightDiagnosticFeet) > 0)
+                        {
+                            var inv = Quaternion.Inverse(ship.rotation);
+                            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                            foreach (var foot in _flightDiagnosticFeet)
+                            {
+                                var p = n.ToVector3() * (float)dist + rotation * (inv * (foot - ship.position));
+                                float gap = p.magnitude - TonysMoonLanding.SampledSurfaceRadius(p.normalized);
+                                low = Mathf.Min(low, gap); high = Mathf.Max(high, gap);
+                            }
+                            Debug.Log($"[LandingDiag] flight footprint body={a.id} centerAgl={dist - surface:0.00}m bellyFloor={belly:0.00}m gearGapMin={low:0.00}m gearGapMax={high:0.00}m; gear samples do not cover the hull.");
+                        }
+                    }
                 }
                 if (dist >= min) continue;
                 var nv = n.ToVector3();
@@ -778,6 +831,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // reticle on empty space and, with a bad radius, parked the ship in a distant corner.
             var lookAt = pivot + shipRot * Vector3.forward * (_zoomDistance * 0.35f)
                 + shipRot * Vector3.up * (_zoomDistance * cam.thirdPersonHeight * 0.15f);
+            camPos = KeepChaseCameraAboveTerrain(camPos);
             var lookRot = Quaternion.LookRotation(lookAt - camPos, shipRot * Vector3.up);
 
             float speedK = ionCam.maxSpeed > 0f ? Mathf.Clamp01(Speed / ionCam.maxSpeed) : 0f;
@@ -785,6 +839,21 @@ namespace DMI.Xenoarch.SpaceFlight
             _fov = _camInit ? Mathf.Lerp(_fov, fovWanted, 1f - Mathf.Exp(-dt * 3f)) : fovWanted;
             _camInit = true;
             rig.SetChasePose(camPos, lookRot, _fov);
+        }
+
+        static Vector3 KeepChaseCameraAboveTerrain(Vector3 world)
+        {
+            var collider = TonysMoonPlanetForgeHook.LocalCollider;
+            if (!TonysMoonApproach.IsClose || collider == null || !collider.Ready || collider.Source == null || collider.Frame == null)
+                return world;
+            var frame = collider.Frame;
+            var local = frame.InverseTransformPoint(world);
+            float radius = local.magnitude;
+            if (radius < 1f || radius > collider.Source.BaseRadius + collider.Source.MaxReliefMeters + 100f) return world;
+            var direction = local / radius;
+            double surface = collider.Source.SampleSurfaceRadius(new Unity.Mathematics.double3(direction.x, direction.y, direction.z));
+            float clearance = Mathf.Max(0.5f, Camera.main != null ? Camera.main.nearClipPlane * 2f : 0.5f);
+            return radius < surface + clearance ? frame.TransformPoint(direction * ((float)surface + clearance)) : world;
         }
 
         /// <summary>Shuttle cockpit view: the camera sits at the pilot eye inside the shuttle model and looks where the seat look points,

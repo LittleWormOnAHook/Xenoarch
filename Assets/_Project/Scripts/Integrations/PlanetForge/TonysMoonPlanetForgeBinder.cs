@@ -30,6 +30,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             TonysMoonPlanetForgeHook.Create = Create;
             TonysMoonPlanetForgeHook.LoadMoonAlbedo = LoadMoonAlbedoTexture;
             TonysMoonPlanetForgeHook.LoadProtoAlbedo = () => ProtoTexture(false);
+            TonysMoonPlanetForgeHook.LoadProtoFarAlbedo = ProtoFarTexture;
+            TonysMoonPlanetForgeHook.ProtoRangeDirection = ProtoRangeDirection;
+            TonysMoonPlanetForgeHook.LoadProtoFarMesh = ProtoFarMesh;
             TonysMoonPlanetForgeHook.LoadProtoHeight = () => ProtoTexture(true);
             TonysMoonPlanetForgeHook.LoadBodyHeight = id => id == ProtoB2130.BodyId ? ProtoTexture(true) : GeneratedBodyTexture(id, true);
             TonysMoonPlanetForgeHook.LoadBodyAlbedo = id => id == ProtoB2130.BodyId ? ProtoTexture(false) : BodyAlbedo(id);
@@ -170,7 +173,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 if (proto)
                 {
                     ProtoCloudShell.AttachWater(root.transform, radius + ProtoB2130.Settings.maxReliefMeters * 0.05f);
-                    ProtoCloudShell.Attach(root.transform, radius);
+                    ProtoCloudShell.Attach(root.transform, radius, ProtoB2130.Settings.cloudLayerAltitudeMeters);
                 }
                 else if (TonysMoonApproach.ActiveBodyId == "body.sol.earth")
                 {
@@ -221,6 +224,20 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 landscape.HeightMidpoint = 0.5f;
                 // Macro relief only ~200 m on a 60 km moon (~0.3% of radius): a clean sphere from orbit.
                 landscape.HeightRange = proto ? ProtoB2130.Settings.maxReliefMeters : MacroReliefFor(radius);
+                if (proto)
+                {
+                    // SGT accepts features only on direct children, not on the landscape itself.
+                    var featureObject = new GameObject("Proto Geography v" + ProtoGeographyV1.Version);
+                    featureObject.layer = layer;
+                    featureObject.transform.SetParent(landscape.transform, false);
+                    var geography = featureObject.AddComponent<ProtoGeographyFeature>();
+                    geography.center = ProtoGeographyV1.FindRangeCenter(height, ProtoB2130.Settings.seed);
+                    geography.relief = ProtoB2130.Settings.maxReliefMeters;
+                    geography.seed = ProtoB2130.Settings.seed;
+                    geography.mountainRelief = ProtoB2130.Settings.mountainReliefMeters;
+                    geography.altitudeCeiling = Mathf.Max(ProtoB2130.Settings.maxReliefMeters * 0.5f, ProtoB2130.Settings.cloudLayerAltitudeMeters - 60f);
+                    Debug.Log($"[Planetary] Proto geography v{ProtoGeographyV1.Version} attached as SGT child; center lat {Mathf.Asin(geography.center.y) * Mathf.Rad2Deg:0.000}, lon {Mathf.Atan2(geography.center.z, geography.center.x) * Mathf.Rad2Deg:0.000}, added relief limit {geography.mountainRelief:0} m, altitude ceiling {geography.altitudeCeiling:0} m.");
+                }
 
                 // Near-field hills and small craters. They are high-frequency, so the distance quadtree cannot resolve
                 // them from orbit (smooth silhouette) and they appear as LOD refines on approach / on foot. All of this
@@ -265,7 +282,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 var heights = landscape.gameObject.AddComponent<SgtPlanetHeightSource>();
                 heights.landscape = landscape;
                 heights.bodyId = TonysMoonApproach.ActiveBodyId;
-                heights.extraReliefMeters = proto || bodyId == "body.sol.earth" ? 0f : (HillReliefM + BumpReliefM) * bodyRelief * 0.5f;
+                heights.extraReliefMeters = proto ? ProtoB2130.Settings.mountainReliefMeters : bodyId == "body.sol.earth" ? 0f : (HillReliefM + BumpReliefM) * bodyRelief * 0.5f;
                 var local = landscape.gameObject.AddComponent<PlanetaryLocalCollider>();
                 var cs = SpaceFlightSettings.Active != null ? SpaceFlightSettings.Active.planetaryCollision : null;
                 local.Init(heights, cs ?? new PlanetaryCollisionSettings());
@@ -502,6 +519,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             {
                 _protoHeight.LoadRawTextureData(savedHeight); _protoHeight.Apply(false, false);
                 _protoAlbedo.LoadRawTextureData(savedColour); _protoAlbedo.Apply(false, false);
+                ApplyProtoGeographyColour(cacheKey);
                 return height ? _protoHeight : _protoAlbedo;
             }
             var heights = new Color[w * h]; var colors = new Color[w * h];
@@ -528,7 +546,151 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             _protoAlbedo.SetPixels(colors); _protoAlbedo.Apply(false, false);
             CacheWrite(cacheKey + "_height.r8", _protoHeight.GetRawTextureData<byte>().ToArray());
             CacheWrite(cacheKey + "_colour.rgba", _protoAlbedo.GetRawTextureData<byte>().ToArray());
+            ApplyProtoGeographyColour(cacheKey);
             return height ? _protoHeight : _protoAlbedo;
+        }
+
+        static void ApplyProtoGeographyColour(string cacheKey)
+        {
+            int w = _protoHeight.width, h = _protoHeight.height;
+            string key = cacheKey + ProtoGeographyCacheSuffix() + "_colour.rgba";
+            var saved = CacheRead(key, w * h * 4);
+            if (saved != null && saved.Length == w * h * 4)
+            {
+                _protoAlbedo.LoadRawTextureData(saved); _protoAlbedo.Apply(false, false);
+                return;
+            }
+            double start = Time.realtimeSinceStartupAsDouble;
+            var center = ProtoGeographyV1.FindRangeCenter(_protoHeight, ProtoB2130.Settings.seed);
+            var pixels = _protoAlbedo.GetPixels32();
+            var samples = _protoHeight.GetPixels32();
+            float relief = ProtoB2130.Settings.maxReliefMeters;
+            var rows = new NativeArray<float2>(h, Allocator.TempJob);
+            var source = new NativeArray<Color32>(pixels, Allocator.TempJob);
+            var heights = new NativeArray<Color32>(samples, Allocator.TempJob);
+            var output = new NativeArray<Color32>(pixels.Length, Allocator.TempJob);
+            try
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    float3 row = ProtoGeographyV1.DirectionForUv(0.5f, y / (float)(h - 1));
+                    rows[y] = new float2(math.length(row.xz), row.y);
+                }
+                new ProtoColourJob { width = w, rows = rows, source = source, heights = heights, output = output,
+                    center = center, relief = relief, seed = ProtoB2130.Settings.seed,
+                    mountain = Mathf.Max(1f, ProtoB2130.Settings.mountainReliefMeters),
+                    ceiling = Mathf.Max(relief * 0.5f, ProtoB2130.Settings.cloudLayerAltitudeMeters - 60f)
+                }.Schedule(pixels.Length, 256).Complete();
+                output.CopyTo(pixels);
+            }
+            finally { rows.Dispose(); source.Dispose(); heights.Dispose(); output.Dispose(); }
+            _protoAlbedo.SetPixels32(pixels); _protoAlbedo.Apply(false, false);
+            CacheWrite(key, _protoAlbedo.GetRawTextureData<byte>().ToArray());
+            Debug.Log($"[Planetary] Proto geography v{ProtoGeographyV1.Version} orbital colour built in {(Time.realtimeSinceStartupAsDouble - start) * 1000.0:0} ms.");
+        }
+
+        [BurstCompile]
+        struct ProtoColourJob : IJobParallelFor
+        {
+            public int width, seed;
+            public float relief, mountain, ceiling;
+            public float3 center;
+            [ReadOnly] public NativeArray<float2> rows;
+            [ReadOnly] public NativeArray<Color32> source, heights;
+            [WriteOnly] public NativeArray<Color32> output;
+            public void Execute(int i)
+            {
+                int x = i % width, y = i / width;
+                float lon = (x / (float)(width - 1) - 0.5f) * 2f * math.PI;
+                float3 dir = new float3(rows[y].x * math.cos(lon), rows[y].y, rows[y].x * math.sin(lon));
+                float baseHeight = (heights[i].r / 255f - 0.5f) * relief;
+                float ridge = ProtoGeographyV1.AdditionalHeight(dir, baseHeight, relief, center, seed, mountain, ceiling) / mountain;
+                float blend = math.smoothstep(0.08f, 0.8f, ridge);
+                var c = source[i];
+                float3 rgb = math.lerp(new float3(c.r, c.g, c.b), new float3(160.65f, 153f, 132.6f), blend);
+                output[i] = new Color32((byte)math.clamp(rgb.x, 0f, 255f), (byte)math.clamp(rgb.y, 0f, 255f), (byte)math.clamp(rgb.z, 0f, 255f), c.a);
+            }
+        }
+
+        static Texture2D _protoFarAlbedo;
+        static Mesh _protoFarMesh;
+        static Vector3 _protoRangeDirection;
+        static Vector3 ProtoRangeDirection()
+        {
+            if (_protoRangeDirection.sqrMagnitude < 0.5f)
+                _protoRangeDirection = (Vector3)ProtoGeographyV1.FindRangeCenter(ProtoTexture(true), ProtoB2130.Settings.seed);
+            return _protoRangeDirection;
+        }
+
+        static Mesh ProtoFarMesh()
+        {
+            if (_protoFarMesh != null) return _protoFarMesh;
+            double started = Time.realtimeSinceStartupAsDouble;
+            var map = ProtoTexture(true);
+            var mesh = Object.Instantiate(SpacePlanetMesh.Get(96));
+            mesh.name = "Proto orbital geography mesh";
+            mesh.hideFlags = HideFlags.HideAndDontSave;
+            var vertices = mesh.vertices;
+            float relief = ProtoB2130.Settings.maxReliefMeters;
+            float mountain = ProtoB2130.Settings.mountainReliefMeters;
+            float ceiling = Mathf.Max(relief * 0.5f, ProtoB2130.Settings.cloudLayerAltitudeMeters - 60f);
+            float radius = ProtoB2130.Settings.radiusMeters;
+            float3 center = (float3)ProtoRangeDirection();
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var dir = vertices[i].normalized;
+                float u = Mathf.Atan2(dir.z, dir.x) / (2f * Mathf.PI) + 0.5f;
+                float y = dir.y, y2 = y * y;
+                float v = (y + y * y2 / 6f + 3f * y * y2 * y2 / 40f) / Mathf.PI + 0.5f;
+                float baseHeight = (map.GetPixelBilinear(u, v).r - 0.5f) * relief;
+                float height = baseHeight + ProtoGeographyV1.AdditionalHeight((float3)dir, baseHeight, relief, center, ProtoB2130.Settings.seed, mountain, ceiling);
+                vertices[i] = dir * (0.5f * (1f + height / radius));
+            }
+            mesh.vertices = vertices;
+            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+            Debug.Log($"[Planetary] Proto coarse orbit mesh ({vertices.Length} vertices) built in {(Time.realtimeSinceStartupAsDouble - started) * 1000.0:0} ms.");
+            _protoFarMesh = mesh;
+            return mesh;
+        }
+        static Texture2D ProtoFarTexture()
+        {
+            if (_protoFarAlbedo != null) return _protoFarAlbedo;
+            var close = ProtoTexture(false);
+            int w = close.width, h = close.height;
+            var far = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Proto B2130 orbital geography", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            string key = "proto_b2130_v1_" + ProtoB2130.Settings.seed + ProtoGeographyCacheSuffix() + "_far.rgba";
+            var saved = CacheRead(key, w * h * 4);
+            if (saved != null && saved.Length == w * h * 4)
+            {
+                far.LoadRawTextureData(saved); far.Apply(false, false); _protoFarAlbedo = far; return far;
+            }
+            double start = Time.realtimeSinceStartupAsDouble;
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float latitude = (y / (float)(h - 1) - 0.5f) * Mathf.PI;
+                float py = Mathf.Sin(latitude), py2 = py * py;
+                float v = (py + py * py2 / 6f + 3f * py * py2 * py2 / 40f) / Mathf.PI + 0.5f;
+                for (int x = 0; x < w; x++)
+                {
+                    float theta = x / (float)(w - 1) * Mathf.PI * 2f;
+                    float u = Mathf.Atan2(Mathf.Cos(theta), Mathf.Sin(theta)) / (2f * Mathf.PI) + 0.5f;
+                    pixels[x + y * w] = close.GetPixelBilinear(u, v);
+                }
+            }
+            far.SetPixels32(pixels); far.Apply(false, false);
+            CacheWrite(key, far.GetRawTextureData<byte>().ToArray());
+            Debug.Log($"[Planetary] Proto orbital UV conversion built in {(Time.realtimeSinceStartupAsDouble - start) * 1000.0:0} ms.");
+            _protoFarAlbedo = far;
+            return far;
+        }
+
+        static string ProtoGeographyCacheSuffix()
+        {
+            var s = ProtoB2130.Settings;
+            return "_geography_v" + ProtoGeographyV1.Version + "_r" + Mathf.RoundToInt(s.radiusMeters * 100f)
+                + "_h" + Mathf.RoundToInt(s.maxReliefMeters * 100f) + "_m" + Mathf.RoundToInt(s.mountainReliefMeters * 100f)
+                + "_c" + Mathf.RoundToInt(s.cloudLayerAltitudeMeters * 100f);
         }
 
         const string LandscapeMatPath = "Assets/Plugins/CW/SpaceGraphicsToolkit/Features/Landscape/Required/Shaders/SGT_Landscape_Sphere.mat";
@@ -804,7 +966,7 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         {
             string bodyId = TonysMoonApproach.ActiveBodyId;
             string palette = bodyId == "body.sol.mars" ? "Mars" :
-                (bodyId == "body.sol.moon" || bodyId == ProtoB2130.BodyId) ? "Moon" : bodyId;
+                bodyId == "body.sol.moon" ? "Moon" : bodyId;
             if (_groundPalette != palette)
             {
                 _groundPalette = palette;
@@ -851,8 +1013,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         {
             const int size = 128;
             var body = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Exploration?.Galaxy?.FindBody(bodyId);
-            Color tint = SolSurfaceTint(bodyId, body != null ? body.mapColor : Color.gray);
-            tint = Color.Lerp(tint, Color.gray, 0.35f);
+            Color tint = bodyId == ProtoB2130.BodyId
+                ? (rock ? new Color(0.36f, 0.34f, 0.30f) : new Color(0.34f, 0.37f, 0.22f))
+                : Color.Lerp(SolSurfaceTint(bodyId, body != null ? body.mapColor : Color.gray), Color.gray, 0.35f);
             int seed = SpaceFlightMath.StableHash(bodyId ?? "") ^ (rock ? 0x1729 : 0x2130);
             float offset = (seed & 65535) * 0.013f;
             var values = new float[size * size];
@@ -1320,10 +1483,18 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             static readonly int TilesId = Shader.PropertyToID("_XA_DetailTiles");
             static readonly int FadeId = Shader.PropertyToID("_XA_DetailFade");
             static readonly int StrengthId = Shader.PropertyToID("_XA_DetailStrength");
+            static readonly int GeoPlanetId = Shader.PropertyToID("_XA_GeoPlanet");
+            static readonly int GeoParamsId = Shader.PropertyToID("_XA_GeoParams");
+            static readonly int GeoMixId = Shader.PropertyToID("_XA_GeoMix");
+            static readonly int GeoSedimentId = Shader.PropertyToID("_XA_GeoSediment");
+            static readonly int GeoScreeId = Shader.PropertyToID("_XA_GeoScree");
+            static readonly int GeoBedrockId = Shader.PropertyToID("_XA_GeoBedrock");
             static Camera[] s_cams = new Camera[8];
 
             bool _ready;
             bool _logged;
+            bool _geoProto;
+            float _nextGeoUpdate;
 
             void Start()
             {
@@ -1339,15 +1510,43 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 material.SetTexture(NormalId, _regNormal);
                 material.SetTexture(RockAlbedoId, _rockAlbedo != null ? _rockAlbedo : _regAlbedo);
                 material.SetTexture(RockNormalId, _rockNormal != null ? _rockNormal : _regNormal);
-                material.SetVector(TilesId, new Vector4(DetailFineTileM, DetailMediumTileM, _regMean, _rockAlbedo != null ? _rockMean : _regMean));
-                material.SetVector(StrengthId, new Vector4(0.85f, 1f, 0.6f, 0.7f));
+                bool proto = TonysMoonApproach.ActiveBodyId == ProtoB2130.BodyId;
+                _geoProto = proto;
+                material.SetVector(TilesId, new Vector4(proto ? 8f : DetailFineTileM, DetailMediumTileM, _regMean, _rockAlbedo != null ? _rockMean : _regMean));
+                material.SetVector(StrengthId, proto ? new Vector4(0.32f, 0.38f, 0.26f, 0.32f) : new Vector4(0.85f, 1f, 0.6f, 0.7f));
+                ApplyGeologySettings();
                 material.SetVector(FadeId, new Vector4(DetailFullM, DetailGoneM, 1f, 0f));
+            }
+
+            void ApplyGeologySettings()
+            {
+                var geo = _geoProto ? ProtoB2130.Settings.geologicalMaterial : null;
+                if (geo != null)
+                {
+                    float start = 1f - Mathf.Cos(Mathf.Clamp(geo.screeSlopeDegrees, 0f, 80f) * Mathf.Deg2Rad);
+                    float rock = 1f - Mathf.Cos(Mathf.Clamp(geo.bedrockSlopeDegrees, geo.screeSlopeDegrees + 1f, 89f) * Mathf.Deg2Rad);
+                    float width = Mathf.Max(0.005f, 1f - Mathf.Cos(Mathf.Clamp(geo.transitionDegrees, 1f, 30f) * Mathf.Deg2Rad));
+                    material.SetVector(GeoParamsId, new Vector4(1f, start, rock, width));
+                    material.SetVector(GeoMixId, new Vector4(geo.strength, geo.regionalVariation, 30f, 300f));
+                    material.SetColor(GeoSedimentId, geo.sediment);
+                    material.SetColor(GeoScreeId, geo.scree);
+                    material.SetColor(GeoBedrockId, geo.bedrock);
+                }
+                else material.SetVector(GeoParamsId, Vector4.zero);
             }
 
             void LateUpdate()
             {
                 if (!_ready || landscape == null || material == null) return;
+                if (_geoProto && Time.unscaledTime >= _nextGeoUpdate)
+                {
+                    _nextGeoUpdate = Time.unscaledTime + 0.5f;
+                    ApplyGeologySettings();
+                    ProtoCloudShell.RefreshProtoOpacity();
+                }
                 var lt = landscape.transform;
+                var center = lt.position;
+                material.SetVector(GeoPlanetId, new Vector4(center.x, center.y, center.z, (float)landscape.Radius * Mathf.Abs(lt.lossyScale.x)));
                 var cam = RenderingCamera(lt);
                 if (cam == null) return;
                 var camObj = lt.InverseTransformPoint(cam.transform.position);
@@ -1542,6 +1741,9 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
 
             void OnDestroy()
             {
+                var docking = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Docking : null;
+                if (docking != null && docking.landingDiagnostics)
+                    Debug.Log($"[LandingDiag] close-up query destroyed source={(heights != null ? heights.bodyId : "none")} selected={TonysMoonApproach.ActiveBodyId} ownsHook={TonysMoonPlanetForgeHook.CloseUpRoot == gameObject}");
                 if (TonysMoonPlanetForgeHook.CloseUpRoot == gameObject) TonysMoonPlanetForgeHook.ClearSurfaceQuery();
             }
 

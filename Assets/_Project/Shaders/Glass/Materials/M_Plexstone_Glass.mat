@@ -86,7 +86,7 @@ Material:
     - _DustScale: 70
     - _EdgeMode: 3
     - _EffectEmission: 0.37
-    - _EffectsIntensity: 1
+    - _EffectsIntensity: 0.985
     - _FlipOutsideFace: 1
     - _FresnelMax: 1
     - _FresnelMin: 0.058
@@ -111,7 +111,7 @@ Material:
     - _HudLines: 262
     - _HudOpacity: 0.444
     - _HudScan: 0.429
-    - _InsideReflection: 1
+    - _InsideReflection: 0
     - _LightClamp: 3
     - _MicroDropBlend: 0.094
     - _MicroDropScale: 8.5
@@ -129,7 +129,7 @@ Material:
     - _MoistureFog: 0.211
     - _MoistureOpacity: 0.258
     - _Opacity: 0.005
-    - _OutsideReflection: 1
+    - _OutsideReflection: 0
     - _PaneMode: 1
     - _ProjectMode: 0
     - _RainDropSize: 0.7
@@ -156,7 +156,7 @@ Material:
     - _Specular: 0.24
     - _StreakTexTiling: 2.27
     - _Thickness: 0.012
-    - _TintBody: 0.5
+    - _TintBody: 1.335
     - _TintStrength: 2
     - _UseNormalMap: 0
     - _UseSceneColor: 1
@@ -186,8 +186,8 @@ Material:
     - _MoistureDropColor: {r: 0, g: 0.48490575, b: 0.96981126, a: 1}
     - _MoistureTrailColor: {r: 1, g: 0.9999878, b: 0, a: 1}
     - _OutsideTint: {r: 1, g: 1, b: 1, a: 1}
-    - _RainColor: {r: 0.85, g: 0.93, b: 1, a: 1}
-    - _RainTrailColor: {r: 0.85, g: 0.93, b: 1, a: 1}
+    - _RainColor: {r: 0, g: 0.5263158, b: 1, a: 1}
+    - _RainTrailColor: {r: 0, g: 0.5263158, b: 1, a: 1}
     - _ReflectBottom: {r: 0.09999997, g: 0.10999996, b: 0.12999997, a: 1}
     - _ReflectHorizon: {r: 0.54999995, g: 0.65, b: 0.78, a: 1}
     - _ReflectTop: {r: 0.29999998, g: 0.41999996, b: 0.62, a: 1}

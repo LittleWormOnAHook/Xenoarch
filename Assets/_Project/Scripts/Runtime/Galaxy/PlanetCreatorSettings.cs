@@ -3,6 +3,19 @@ using UnityEngine;
 
 namespace DMI.Xenoarch.Galaxy
 {
+    [Serializable]
+    public sealed class GeologicalMaterialSettings
+    {
+        public Color sediment = new Color(0.42f, 0.39f, 0.28f);
+        public Color scree = new Color(0.38f, 0.36f, 0.31f);
+        public Color bedrock = new Color(0.27f, 0.29f, 0.29f);
+        [Range(0f, 80f)] public float screeSlopeDegrees = 16f;
+        [Range(1f, 89f)] public float bedrockSlopeDegrees = 34f;
+        [Range(1f, 30f)] public float transitionDegrees = 10f;
+        [Range(0f, 1f)] public float strength = 0.65f;
+        [Range(0f, 1f)] public float regionalVariation = 0.18f;
+        public GeologicalMaterialSettings Clone() => (GeologicalMaterialSettings)MemberwiseClone();
+    }
     /// <summary>
     /// Editable, entirely procedural input for a landable planet.  It intentionally contains no asset references:
     /// every visual, terrain, biome and scatter stream must be reproducible from these values and the seed.
@@ -16,6 +29,11 @@ namespace DMI.Xenoarch.Galaxy
         [Range(0f, 1f)] public float continentalness = 0.56f;
         [Min(0f)] public float maxReliefMeters = 620f;
         [Min(0f)] public float hillReliefMeters = 130f;
+        [Min(0f)] public float mountainReliefMeters = 370f;
+        [Min(0f)] public float cloudLayerAltitudeMeters = 600f;
+        [Range(0f, 1f)] public float cloudOpacity = 0.32f;
+        [Range(0f, 1f)] public float surfaceFogStrength = 0.35f;
+        public GeologicalMaterialSettings geologicalMaterial = new GeologicalMaterialSettings();
         [Range(0f, 1f)] public float polarIceCoverage = 0.12f;
         [Range(0f, 1f)] public float desertCoverage = 0.18f;
         [Range(0f, 1f)] public float forestCoverage = 0.46f;
@@ -27,7 +45,12 @@ namespace DMI.Xenoarch.Galaxy
         [Min(24f)] public float foliageDrawDistance = 240f;
         [Min(0)] public int maxDetailBuildsPerFrame = 1;
 
-        public PlanetCreatorSettings Clone() => (PlanetCreatorSettings)MemberwiseClone();
+        public PlanetCreatorSettings Clone()
+        {
+            var copy = (PlanetCreatorSettings)MemberwiseClone();
+            copy.geologicalMaterial = geologicalMaterial != null ? geologicalMaterial.Clone() : null;
+            return copy;
+        }
     }
 
     /// <summary>

@@ -97,6 +97,8 @@ namespace DMI.Xenoarch.Studio
             Sfs(space, "Asteroids", "asteroids");
             Sfs(space, "Star Tracers", "starTracers");
             Assets(space, "Orbit Views", "DMI.Xenoarch.Galaxy.OrbitViewDefinition");
+            Scene(space, "Landing Diagnostics", "DMI.Xenoarch.SpaceFlight.SpaceDocking",
+                "Play Mode only: enable Landing Diagnostics to record rate-limited landing gates in the Console. Off by default.");
 
             // ---- 5. Weather ----------------------------------------------------------------------------------
             const string weather = "Weather";

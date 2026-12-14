@@ -140,6 +140,9 @@ namespace DMI.Xenoarch.SpaceFlight
             if (heldSeconds < c.ftlMinExtraHoldSeconds) return false;
             if (heldSeconds >= c.ftlMaxWaitSeconds)
             {
+                var docking = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Docking : null;
+                if (docking != null && docking.landingDiagnostics)
+                    docking.TraceLandingEvent("arrival hold timed out for " + bodyId + " after " + heldSeconds.ToString("0.00") + "s");
                 Debug.LogWarning($"[Xenoarch] Arrival: {bodyId} not fully loaded after {heldSeconds:0.0} s; releasing the FTL drop-out (cap).");
                 return true;
             }
@@ -170,6 +173,8 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var g = Ensure();
             if (g._waitId != bodyId) g.BeginWait(bodyId);
+            // Do not return a cached ready result after its surface was destroyed this frame.
+            if (ProviderFor(bodyId) != null) return g.Evaluate(immediate: true);
             return g._ready;
         }
 
@@ -209,9 +214,9 @@ namespace DMI.Xenoarch.SpaceFlight
             var d = SpaceFlightDirector.Instance;
             // Nothing to wait for: no space view (not aboard / disabled) or the body isn't part of the built system.
             if (d == null || !d.SpaceViewShown || d.Builder == null)
-                return _ready = waited > 0.5f;
+                return _ready = ProviderFor(_waitId) == null && waited > 0.5f;
             if (!d.Builder.Bodies.TryGetValue(_waitId, out var anchor) || anchor == null)
-                return _ready = waited > 0.5f;
+                return _ready = ProviderFor(_waitId) == null && waited > 0.5f;
 
             int count;
             var p = ProviderFor(_waitId);

@@ -37,12 +37,16 @@ namespace DMI.Xenoarch.Editor
             int count = 0;
             foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>())
             {
-                if (go == null || !go.scene.IsValid() || (go.hideFlags & HideFlags.DontSave) == 0) continue;
+                if (go == null || !go.scene.IsValid()) continue;
                 string n = go.name;
-                if (go.GetComponent("PlanetaryExcavationTransient") != null ||
+                bool marked = go.GetComponent("PlanetaryExcavationTransient") != null;
+                bool buried = n.StartsWith("[Ceti Beta Buried] ") && go.GetComponent("CetiBetaBuriedObject") != null;
+                bool temporary = (go.hideFlags & HideFlags.DontSave) != 0;
+                // Generated root name is exact; some old sessions lost its runtime flags/components.
+                if (marked || buried || n == "[Ceti Beta Buried Objects]" || (temporary && (
                     n == "[Ceti Beta Voxel Dig Host]" || n == "[Ceti Beta Voxel Site]" ||
                     n == "[Ceti Beta Voxel Dig Field]" || n.StartsWith("VoxelPatch Dig Site #") ||
-                    n.StartsWith("[Ceti Beta Buried] "))
+                    n.StartsWith("[Ceti Beta Buried] "))))
                 {
                     Object.DestroyImmediate(go);
                     count++;

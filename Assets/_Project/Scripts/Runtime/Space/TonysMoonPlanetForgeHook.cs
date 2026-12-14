@@ -18,6 +18,9 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Load Moon_Albedo_8k for the close-up landscape and the far impostor.</summary>
         public static Func<Texture2D> LoadMoonAlbedo;
         public static Func<Texture2D> LoadProtoAlbedo;
+        public static Func<Texture2D> LoadProtoFarAlbedo;
+        public static Func<Vector3> ProtoRangeDirection;
+        public static Func<Mesh> LoadProtoFarMesh;
         /// <summary>The same readable height texture used by Proto's landscape and collision.</summary>
         public static Func<Texture2D> LoadProtoHeight;
         public static Func<string, Texture2D> LoadBodyHeight;

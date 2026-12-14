@@ -222,6 +222,15 @@ namespace DMI.Xenoarch.SpaceFlight
         Behaviour[] _farLods;
         bool[] _farLodWasEnabled;
 
+        /// <summary>Read-only close-up ownership for opt-in landing diagnostics.</summary>
+        public string DescribeLandingState()
+        {
+            string followerId = _follower != null && _follower.body != null ? _follower.body.id : "none";
+            string anchorId = _anchor != null ? _anchor.id : "none";
+            int chunks = TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null ? TonysMoonPlanetForgeHook.CloseUpBuiltChunks() : -1;
+            return $"selected={ActiveBodyId} anchor={anchorId} follower={followerId} root={(_closeRoot != null)} hookRoot={(TonysMoonPlanetForgeHook.CloseUpRoot != null)} source={CloseUpSource ?? "none"} chunks={chunks} error={TonysMoonPlanetForgeHook.LastError ?? "none"}";
+        }
+
         void Awake()
         {
             if (Instance != null && Instance != this) { Destroy(this); return; }
@@ -234,9 +243,9 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             handles = id => TonysMoonLanding.IsBody(id),
             expected = id => id == ActiveBodyId && (IsClose || (Instance != null && Instance.InsideShell())),
-            loaded = id => !IsClose || id != ActiveBodyId ? 0
+            loaded = id => !IsClose || id != ActiveBodyId || Instance == null || !Instance.SurfaceReady() ? 0
                 : TonysMoonPlanetForgeHook.CloseUpBuiltChunks != null ? TonysMoonPlanetForgeHook.CloseUpBuiltChunks()
-                : (CloseUpSource == "planet-forge" ? 0 : 1),
+                : 0,
             prewarm = (id, seconds) => id == ActiveBodyId && Instance != null && Instance.Prewarm(seconds),
         };
 
@@ -275,6 +284,24 @@ namespace DMI.Xenoarch.SpaceFlight
 
         bool InsideShell() => TryDistance(out _, out var dist) && dist <= ApproachShellMeters;
 
+        bool SurfaceReady()
+        {
+            var collider = TonysMoonPlanetForgeHook.LocalCollider;
+            return _closeRoot != null && _follower != null && _anchor != null && _follower.body == _anchor
+                && TonysMoonPlanetForgeHook.CloseUpRoot == _closeRoot
+                && TonysMoonPlanetForgeHook.SampleSurfaceRadius != null
+                && collider != null && collider.Ready;
+        }
+
+        // A builder can be replaced without disabling this controller. Release the old
+        // environment while its anchor and renderers still belong to that builder.
+        public void ReleaseForSpaceViewRebuild()
+        {
+            if (IsClose) RestoreFar(playFx: false);
+            _anchor = null;
+            _bodySelectionFrame = -1;
+        }
+
         /// <summary>Prepare assets ahead of arrival and stream the visible close-up once inside the approach shell.</summary>
         public bool Prewarm(float seconds)
         {
@@ -300,6 +327,13 @@ namespace DMI.Xenoarch.SpaceFlight
         {
             var d = SpaceFlightDirector.Instance;
             if (d == null || d.Builder == null || d.Origin == null) return;
+            // Also recover if another owner destroyed the root outside the normal teardown.
+            if (IsClose && (_closeRoot == null || _follower == null || _anchor == null))
+            {
+                RestoreFar(playFx: false);
+                _anchor = null;
+                _bodySelectionFrame = -1;
+            }
             if (!d.Builder.Bodies.TryGetValue(ActiveBodyId, out var a) || a == null)
             {
                 if (IsClose) RestoreFar(playFx: false);
@@ -371,10 +405,13 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Planetary.PlanetaryPerfTelemetry.SetPhase(null);
             if (_closeRoot != null)
             {
+                // OnDestroy is deferred; only clear hooks still owned by this root.
+                if (TonysMoonPlanetForgeHook.CloseUpRoot == _closeRoot)
+                    TonysMoonPlanetForgeHook.ClearSurfaceQuery();
                 Destroy(_closeRoot);
                 _closeRoot = null;
-                _follower = null;
             }
+            _follower = null;
             HideFar(false);
             if (_anchor != null && _farRadius > 0f) _anchor.radius = _farRadius;
             _farRadius = -1f;

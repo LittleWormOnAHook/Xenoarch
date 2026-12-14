@@ -52,6 +52,31 @@ namespace DMI.Xenoarch.SpaceFlight
         // Tony's Moon proximity auto-land (replaces G): see TickProximityLanding.
         string _autoLandHint;
         float _lowSince = -1f, _autoLandRetryAt;
+        [Tooltip("Diagnostic only: log nearby landing gates and state transitions. Off by default; enable in Xenoarch Studio > Space > Landing Diagnostics during Play.")]
+        public bool landingDiagnostics;
+        float _landingDiagnosticAt;
+
+        /// <summary>Opt-in trace only; does not affect landing, collision, or player state.</summary>
+        public void TraceLandingEvent(string reason, bool periodic = false, float altitude = float.NaN, float radial = float.NaN, float horizontal = float.NaN, float trigger = float.NaN)
+        {
+            if (!landingDiagnostics) return;
+            if (periodic && Time.unscaledTime < _landingDiagnosticAt) return;
+            if (periodic) _landingDiagnosticAt = Time.unscaledTime + 3f;
+            var director = D;
+            var local = TonysMoonPlanetForgeHook.LocalCollider;
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
+                "[LandingDiag] {0} body={1} craft={2} agl={3:0.0}m radial={4:0.0}m/s sideways={5:0.0}m/s trigger={6:0.0}m armed={7} mode={8} helm={9} close={10} colliderReady={11} groundedFrame={12} playerOutside={13} shipDown={14} shuttleDown={15} descent={16}",
+                reason, TonysMoonApproach.ActiveBodyId, ShuttleFlight.IsFlownCraft ? "shuttle" : "ship", altitude, radial, horizontal,
+                trigger, TonysMoonLanding.AutoLandArmed, director != null ? director.Mode.ToString() : "none",
+                director != null && director.Pilot != null && director.Pilot.Controlling, TonysMoonApproach.IsClose,
+                local != null && local.Ready, TonysMoonLandedFrame.IsGroundSeated, TonysMoonLanding.IsOnSurface,
+                TonysMoonLanding.IsTouchedDown, TonysMoonLanding.ShuttleTouchedDown, TonysMoonLanding.IsDescending);
+            string approach = TonysMoonApproach.Instance != null ? TonysMoonApproach.Instance.DescribeLandingState() : "approach=none";
+            string collision = local != null ? local.DescribeLandingState() : "collider=none";
+            string separation = director != null && director.Origin != null && local != null && local.Frame != null
+                ? Vector3.Distance(director.Origin.FocusWorld, local.Frame.position).ToString("0.0") : "unknown";
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[LandingDiag] detail {0} {1} focusToFrame={2}m", approach, collision, separation);
+        }
 
         bool _active, _undock;
         Target _target;
@@ -152,7 +177,11 @@ namespace DMI.Xenoarch.SpaceFlight
                     return;
                 }
             }
-            if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending) return;
+            if (!p.Controlling || d.Mode != SpaceFlightMode.Flying || ShipLanding.Running || TonysMoonLanding.IsDescending)
+            {
+                if (TonysMoonApproach.IsClose) TraceLandingEvent("flight state blocks proximity check", true);
+                return;
+            }
             // The surface landing control must remain available even when the mothership is nearby.
             if (TickProximityLanding(d, p, o, b, s)) return;
             if (ShuttleFlight.IsFlownCraft)
@@ -210,6 +239,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 || !TonysMoonLanding.TryAltitude(a, out float alt))
             {
                 _lowSince = -1f;
+                if (TonysMoonApproach.IsClose) TraceLandingEvent("proximity prerequisites unavailable or blocked", true);
                 return false;
             }
             float trigger = TonysMoonLanding.AutoLandTriggerPivotAglM;
@@ -227,6 +257,13 @@ namespace DMI.Xenoarch.SpaceFlight
             float horiz = (vel - up * vRad).magnitude;
             bool descending = !upHeld && (downHeld || vRad <= -TonysMoonLanding.AutoLandMinDescentMps);
             bool slow = horiz <= TonysMoonLanding.AutoLandMaxHorizontalMps;
+            if (landingDiagnostics)
+            {
+                string reason = !TonysMoonLanding.AutoLandArmed ? "waiting for rearm" : !slow ? "sideways speed too high" :
+                    upHeld ? "up input held" : !downTapped && alt > trigger ? "above trigger" :
+                    !downTapped && !descending ? "not descending" : Time.unscaledTime < _autoLandRetryAt ? "retry cooldown" : "eligible or settling";
+                TraceLandingEvent(reason, true, alt, vRad, horiz, trigger);
+            }
             if (alt <= trigger + 40f && TonysMoonLanding.AutoLandArmed)
                 _autoLandHint = !slow ? $"Slow down to auto-land (under {TonysMoonLanding.AutoLandMaxHorizontalMps:0} m/s sideways)"
                     : $"Tap [{k.moveDown}] to auto-land";
@@ -241,9 +278,10 @@ namespace DMI.Xenoarch.SpaceFlight
             if (Time.unscaledTime < _autoLandRetryAt) return false;
             var x = XenoarchRuntime.Session?.Exploration;
             var def = x != null && x.Galaxy != null ? x.Galaxy.FindBody(a.id) : null;
-            if (def == null || !TonysMoonLanding.IsBody(def)) return false;
+            if (def == null || !TonysMoonLanding.IsBody(def)) { TraceLandingEvent("body missing or not spherical", true, alt, vRad, horiz, trigger); return false; }
             _lowSince = -1f;
             _autoLandRetryAt = Time.unscaledTime + 4f;
+            TraceLandingEvent("attempting descent", false, alt, vRad, horiz, trigger);
             return TonysMoonLanding.BeginDescent(def, a, true);
         }
 

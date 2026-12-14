@@ -152,7 +152,7 @@ namespace DMI.Xenoarch.SpaceFlight
                         {
                             ApplyProtoFarAlbedo(a);
                             ProtoCloudShell.AttachWater(a.transform, a.radius + ProtoB2130.Settings.maxReliefMeters * 0.05f);
-                            ProtoCloudShell.Attach(a.transform, a.radius);
+                            ProtoCloudShell.Attach(a.transform, a.radius, ProtoB2130.Settings.cloudLayerAltitudeMeters);
                         }
                         else if (b.Id == "body.sol.earth")
                         {
@@ -320,8 +320,11 @@ namespace DMI.Xenoarch.SpaceFlight
 
         static void ApplyProtoFarAlbedo(SpaceAnchor a)
         {
-            var texture = TonysMoonPlanetForgeHook.LoadProtoAlbedo?.Invoke();
+            var texture = TonysMoonPlanetForgeHook.LoadProtoFarAlbedo?.Invoke() ?? TonysMoonPlanetForgeHook.LoadProtoAlbedo?.Invoke();
             if (a == null || texture == null) return;
+            var sphere = a.transform.Find("Sphere");
+            var lod = sphere != null ? sphere.GetComponent<SpacePlanetLod>() : null;
+            if (lod != null) lod.UseProtoGeography();
             foreach (var renderer in a.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if (renderer == null || renderer.sharedMaterial == null || renderer.name.IndexOf("Atmosphere", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
@@ -543,6 +546,8 @@ namespace DMI.Xenoarch.SpaceFlight
         /// <summary>Distance (m) from the ship root down to the model's belly, and its half width (F3).</summary>
         public float ShipModelBottom { get; private set; } = 5f;
         public float ShipModelHalfWidth { get; private set; } = 10f;
+        /// <summary>Measured exterior model bounds in the ship root's local frame.</summary>
+        public Bounds ShipModelBounds { get; private set; }
         Transform _shipVisual, _shipInst;
         Light _fillLight;
         Light _sunBefore;
@@ -595,6 +600,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 b = MeasureBounds(inst, meshOnly: true);
             }
             ShipModelCenter = root.transform.InverseTransformPoint(b.center);
+            ShipModelBounds = new Bounds(ShipModelCenter, b.size);
             ShipModelRadius = Mathf.Max(1f, b.extents.magnitude);
             // Root is at identity here, so world bounds are root-local: belly depth and half width for F3 landing / docking.
             ShipModelBottom = Mathf.Max(0f, root.transform.position.y - b.min.y);
@@ -978,6 +984,7 @@ namespace DMI.Xenoarch.SpaceFlight
             ExteriorSunHeld = false;
             RestoreExteriorMainLight();
             ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
+            ShipModelBounds = default;
             ShipViewCenter = Vector3.zero; ShipViewRadius = 10f;
         }
 

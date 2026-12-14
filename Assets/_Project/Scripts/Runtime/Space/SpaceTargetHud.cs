@@ -529,7 +529,9 @@ namespace DMI.Xenoarch.SpaceFlight
                 Vector3 dir;
                 if (near.body.Id == ProtoB2130.BodyId)
                 {
-                    if (id == near.body.Id + ".base")
+                    if (id == "dev.proto.range" && TonysMoonPlanetForgeHook.ProtoRangeDirection != null)
+                        dir = TonysMoonPlanetForgeHook.ProtoRangeDirection();
+                    else if (id == near.body.Id + ".base")
                     {
                         if (!_protoBaseDirections.TryGetValue(id, out dir))
                         {
@@ -609,6 +611,11 @@ namespace DMI.Xenoarch.SpaceFlight
                 }
             }
             // Legacy flat-scene landing coordinates are not an actual base on a spherical world.
+#if UNITY_EDITOR
+            // Editor-only test marker; it is not a generated site and does not enter saves.
+            if (near.body.Id == ProtoB2130.BodyId && TonysMoonPlanetForgeHook.ProtoRangeDirection != null)
+                Mark("dev.proto.range", "TEST: Proto mountain range", tracked: true);
+#endif
             if (near.body.hasBaseLanding && !moon) Mark(near.body.Id + ".base", "Base landing");
             var trackedSite = moon ? XenoarchRuntime.Session?.Waypoints?.TrackedOn(near.body.Id) : null;
             if (trackedSite != null && !trackedSite.IsCustom) Mark(trackedSite.siteId, "Waypoint: " + trackedSite.name, tracked: true);

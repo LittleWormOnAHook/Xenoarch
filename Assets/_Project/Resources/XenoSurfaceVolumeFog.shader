@@ -27,8 +27,8 @@ Shader "Hidden/Xenoarch/SurfaceVolumeFog"
                 depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, depth);
                 #endif
                 float3 cameraPosition = GetCameraPositionWS();
-                float3 point = ComputeWorldSpacePosition(i.uv, depth, UNITY_MATRIX_I_VP);
-                float3 delta = point - cameraPosition;
+                float3 worldPoint = ComputeWorldSpacePosition(i.uv, depth, UNITY_MATRIX_I_VP);
+                float3 delta = worldPoint - cameraPosition;
                 float distance = min(length(delta), 2500.0);
                 float3 direction = normalize(delta);
                 float stepLength = distance / 12.0, amount = 0;

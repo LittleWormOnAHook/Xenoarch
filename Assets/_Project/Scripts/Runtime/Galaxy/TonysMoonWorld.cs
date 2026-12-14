@@ -174,7 +174,12 @@ namespace DMI.Xenoarch.Galaxy
                 {
                     var p = (d + tangent * (x * arc) + bitangent * (z * arc)).normalized;
                     float u = Mathf.Atan2(p.z, p.x) / (Mathf.PI * 2f) + 0.5f;
-                    float v = Mathf.Asin(Mathf.Clamp(p.y, -1f, 1f)) / Mathf.PI + 0.5f;
+                    // Match SGT's height UV polynomial; existing saved coordinates are left untouched.
+                    float py = Mathf.Clamp(p.y, -1f, 1f);
+                    float py2 = py * py;
+                    float v = (bodyId == ProtoB2130.BodyId
+                        ? py + py * py2 / 6f + 3f * py * py2 * py2 / 40f
+                        : Mathf.Asin(py)) / Mathf.PI + 0.5f;
                     if (height.GetPixelBilinear(u, v).r <= 0.56f) { dry = false; break; }
                 }
                 if (dry) { direction = d; _protoDryDirections[key] = d; return true; }

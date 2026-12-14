@@ -1000,3 +1000,23 @@ MonoBehaviour:
       value: 0.541
     - path: mat:_HeatEdgeSoft
       value: 0.634
+  - key: 'Space/LandingDiagnostics|SpaceDocking/[Space Flight]'
+    preset: Default
+    savedAt: 2026-12-13 19:13
+    values:
+    - path: landingDiagnostics
+      value: 0
+  - key: Space/OrbitViews|OrbitViewDefinition/OrbitView_Earth
+    preset: Default
+    savedAt: 2026-12-13 19:19
+    values:
+    - path: atmosphereScale
+      value: 1.035
+    - path: apparentDiameterDeg
+      value: 62
+    - path: windowOffsetDeg
+      value: -18,-32
+    - path: tiltDeg
+      value: 23.4
+    - path: spinDegPerSec
+      value: 0.12

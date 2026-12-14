@@ -92,9 +92,10 @@ namespace DMI.Xenoarch.Rendering
                 SphericalBodyProfile.TryCreate(surface.Body, out var bodyProfile) && _surfaceFogMaterial != null)
             {
                 float intensity = Mathf.Clamp01(weather.Current.fog / 8f);
+                float fogScale = surface.Body.Id == ProtoB2130.BodyId ? Mathf.Clamp01(ProtoB2130.Settings.surfaceFogStrength) : 1f;
                 _surfaceFog.Setup(_surfaceFogMaterial, surface.Collider.Frame.position, bodyProfile.radiusMeters,
                     Color.Lerp(AtmosphereEntryCatalog.VisualTint(surface.Body), weather.Profile.fogTint, intensity),
-                    Mathf.Lerp(0.00012f, 0.0035f, intensity));
+                    Mathf.Lerp(0.00012f, 0.0035f, intensity) * fogScale);
                 _surfaceFog.ConfigureInput(ScriptableRenderPassInput.Depth);
                 _surfaceFog.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
                 renderer.EnqueuePass(_surfaceFog);

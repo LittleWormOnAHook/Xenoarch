@@ -207,7 +207,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 _scene = existing.IsValid() && existing.isLoaded ? existing
                     : SceneManager.CreateScene(SpaceSceneName, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             }
-            if (_builder != null) Destroy(_builder.gameObject);
+            // The close-up is parented to the builder, while its controller outlives it.
+            // Release ownership before Unity's deferred destruction removes the old surface.
+            if (_builder != null)
+            {
+                if (TonysMoonApproach.Instance != null) TonysMoonApproach.Instance.ReleaseForSpaceViewRebuild();
+                Destroy(_builder.gameObject);
+            }
             if (_origin == null)
             {
                 var root = new GameObject("[Space Origin]");

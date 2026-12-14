@@ -25,11 +25,16 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         public readonly List<CetiBetaBuriedObject> Objects = new List<CetiBetaBuriedObject>(24);
         bool _spawned, _warned;
         int _version;
+        int _lastViewDiagnostic = -1;
 
         public static CetiBetaBuriedField Create(VoxelPatchMoonSite site, VoxelPatchMoonDigField field)
         {
             var go = new GameObject("[Ceti Beta Buried Objects]") { hideFlags = HideFlags.DontSave };
             go.AddComponent<PlanetaryExcavationTransient>();
+            // These are planetary objects, not ship-interior objects. Following the
+            // landscape keeps their placement in the same frame through view reposes.
+            if (site != null && site.Landscape != null)
+                go.transform.SetParent(site.Landscape.transform, true);
             go.SetActive(false);
             var f = go.AddComponent<CetiBetaBuriedField>();
             f.site = site; f.field = field;
@@ -50,6 +55,19 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         {
             if (!_spawned && site != null && site.Ready && site.Landscape != null && site.Heights != null && site.Heights.IsReady)
                 StartCoroutine(Spawn());
+            var director = DMI.Xenoarch.SpaceFlight.SpaceFlightDirector.Instance;
+            if (director != null && director.Docking != null && director.Docking.landingDiagnostics)
+            {
+                var rig = director.CameraRig;
+                int view = DMI.Xenoarch.SpaceFlight.TonysMoonLanding.IsOnSurface ? 2 : rig != null && rig.ThirdPerson ? 1 : 0;
+                if (view != _lastViewDiagnostic && Objects.Count > 0)
+                {
+                    _lastViewDiagnostic = view;
+                    var obj = Objects.Find(o => o != null && o.kind == CetiBetaBuriedObject.Kind.Structure);
+                    if (obj != null)
+                        Debug.Log($"[LandingDiag] ruin frame body={BodyId} view={view} parent={transform.parent?.name ?? "none"} layer={obj.gameObject.layer} position={obj.transform.position} relativeInterior={(rig != null && rig.Interior != null ? obj.transform.position - rig.Interior.transform.position : Vector3.zero)} relativeSpace={(rig != null && rig.SpaceCamera != null ? obj.transform.position - rig.SpaceCamera.transform.position : Vector3.zero)} interiorMask={(rig != null && rig.Interior != null ? rig.Interior.cullingMask : 0)} spaceMask={(rig != null && rig.SpaceCamera != null ? rig.SpaceCamera.cullingMask : 0)}");
+                }
+            }
         }
 
         public void NotifyChanged() { _version++; }
@@ -73,7 +91,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             for (int i = 0; i < Objects.Count; i++)
             {
                 var o = Objects[i];
-                if (o == null || o.Collected) continue;
+                if (o == null || o.Collected || !o.gameObject.activeInHierarchy) continue;
                 var c = o.Centre;
                 if (!b.Contains(c)) continue;
                 var sz = o.Size;
@@ -242,6 +260,9 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 o.localBounds = b;
                 if (!breaksSurface) o.HideUntilExcavated();
                 Objects.Add(o); nStr++;
+                // Proto's temporary ruins are paused until its geography is accepted.
+                // Keep their deterministic generation and all dig-site identities intact.
+                if (proto) go.SetActive(false);
                 sb.Append($"\n  ruin {prefab.name}: {b.size.x:0.0} x {b.size.y:0.0} x {b.size.z:0.0} m, bottom {bottomDepth:0.0} m down");
                 yield return null;
             }
@@ -295,6 +316,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                             if (mr.GetComponent<Collider>() == null) mr.gameObject.AddComponent<BoxCollider>();
                         go.transform.position = p - up * G(0.05f, 0.35f);
                         o.localBounds = b; Objects.Add(o); nStr++;
+                        go.SetActive(false);
                         yield return null;
                     }
                     for (int find = 0; find < 3; find++)

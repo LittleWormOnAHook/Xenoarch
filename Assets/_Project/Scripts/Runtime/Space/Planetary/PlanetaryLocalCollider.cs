@@ -111,6 +111,19 @@ namespace DMI.Xenoarch.Planetary
         public Transform Frame => _source != null ? _source.Frame : null;
         public bool Ready => _source != null && _source.IsReady && _source.Frame != null;
 
+        /// <summary>Read-only status for the opt-in landing trace; does not schedule or complete work.</summary>
+        public string DescribeLandingState()
+        {
+            int patches = 0, baking = 0;
+            foreach (var stream in _streamList)
+            {
+                if (stream.hasPatch) patches++;
+                if (stream.a != null && stream.a.baking) baking++;
+                if (stream.b != null && stream.b.baking) baking++;
+            }
+            return $"source={(_source != null ? _source.BodyId : "none")} sourceReady={(_source != null && _source.IsReady)} frame={(_source != null && _source.Frame != null)} streams={_streamList.Count} patches={patches} generating={_gen.running} baking={baking}";
+        }
+
         /// <summary>Physics layer for every patch (-1 = the planet frame's layer).</summary>
         public int CollisionLayer
         {
