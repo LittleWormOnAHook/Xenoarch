@@ -26,7 +26,7 @@ namespace DMI.Xenoarch.Scenes
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             _loopHooked = false; _typeResolved = false; // domain reload may be off: the player loop is rebuilt on every Play
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -35,7 +35,7 @@ namespace DMI.Xenoarch.Scenes
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AfterFirstScene()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             HookPlayerLoop();
             DisableBrokenTorque();
         }

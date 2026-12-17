@@ -1,0 +1,1 @@
+{ "name": "DMI.Xenoarch.Zeno3PhaseATemp.Editor", "references": [ "DMI.Xenoarch.Integrations.PlanetForge", "DMI.Xenoarch.Runtime", "SpaceGraphicsToolkit", "Unity.Mathematics", "Unity.Collections", "Unity.Burst" ], "includePlatforms": [ "Editor" ], "autoReferenced": false }

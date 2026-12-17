@@ -27,7 +27,7 @@ namespace DMI.Xenoarch.Ship
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (!s_hooked) { SceneManager.sceneLoaded += (s, m) => Install(); s_hooked = true; }
             Install();
         }

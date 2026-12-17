@@ -96,11 +96,28 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
         public float mountainRelief;
         public float altitudeCeiling;
         public int seed;
+        /// <summary>Phase A terrain types (ProtoTerrainTypesV1). Evaluated in this feature's own job right after the mountain
+        /// height, so the order mountain → terrain types is guaranteed (SGT orders features by GetComponentsInChildren,
+        /// which Unity does not document as stable) and pad flattening (a later SGT child) still runs afterwards.
+        /// False = the original GeographyJob runs unchanged (bit-identical output).</summary>
+        public bool terrainTypesEnabled;
+        public ProtoTerrainTypesV1.Params terrainTypes;
+        /// <summary>The live Proto feature (Studio "rebuild now" and diagnostics).</summary>
+        public static ProtoGeographyFeature Active { get; private set; }
+        protected override void OnEnable() { base.OnEnable(); if (Application.isPlaying) Active = this; }
+        protected override void OnDisable() { if (Active == this) Active = null; base.OnDisable(); }
         public override void RegisterTextures() { }
         public override void Prepare() { }
         public override void Dispose() { }
         public override void ScheduleCpu(SgtLandscape.PendingPoints pending)
         {
+            if (terrainTypesEnabled)
+            {
+                pending.Handle = new GeographyTypesJob { directions = pending.Directions, heights = pending.Heights,
+                    center = center, relief = relief, seed = seed, mountainRelief = mountainRelief, altitudeCeiling = altitudeCeiling,
+                    types = terrainTypes }.Schedule(pending.Handle);
+                return;
+            }
             pending.Handle = new GeographyJob { directions = pending.Directions, heights = pending.Heights,
                 center = center, relief = relief, seed = seed, mountainRelief = mountainRelief, altitudeCeiling = altitudeCeiling }.Schedule(pending.Handle);
         }
@@ -163,6 +180,31 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             {
                 for (int i = 0; i < heights.Length; i++)
                     heights[i] += ProtoGeographyV1.AdditionalHeight((float3)directions[i], (float)heights[i], relief, center, seed, mountainRelief, altitudeCeiling);
+            }
+        }
+
+        /// <summary>Mountain height (identical expression to <see cref="GeographyJob"/>), then the Phase A terrain types.</summary>
+        [BurstCompile]
+        struct GeographyTypesJob : IJob
+        {
+            [ReadOnly] public NativeArray<double3> directions;
+            public NativeArray<double> heights;
+            public float3 center;
+            public float relief;
+            public float mountainRelief;
+            public float altitudeCeiling;
+            public int seed;
+            public ProtoTerrainTypesV1.Params types;
+            public void Execute()
+            {
+                for (int i = 0; i < heights.Length; i++)
+                {
+                    float3 dir = (float3)directions[i];
+                    float baseHeight = (float)heights[i];
+                    heights[i] += ProtoGeographyV1.AdditionalHeight(dir, baseHeight, relief, center, seed, mountainRelief, altitudeCeiling);
+                    float d = ProtoTerrainTypesV1.Delta(dir, baseHeight, (float)heights[i], types);
+                    if (d != 0f) heights[i] += d;
+                }
             }
         }
     }

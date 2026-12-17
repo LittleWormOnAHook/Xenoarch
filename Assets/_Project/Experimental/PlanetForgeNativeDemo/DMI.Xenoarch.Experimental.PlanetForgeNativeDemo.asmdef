@@ -1,0 +1,13 @@
+{
+    "name": "DMI.Xenoarch.Experimental.PlanetForgeNativeDemo",
+    "rootNamespace": "DMI.Xenoarch.Experimental.PlanetForgeNativeDemo",
+    "references": [ "SpaceGraphicsToolkit", "CW.Common", "Unity.InputSystem", "UnityEngine.UI", "Unity.Mathematics" ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

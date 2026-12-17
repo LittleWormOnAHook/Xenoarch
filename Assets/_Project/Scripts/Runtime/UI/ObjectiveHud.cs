@@ -19,6 +19,16 @@ namespace DMI.Xenoarch.UI
         ObjectiveService _bound;
         static ObjectiveHud _instance;
 
+        /// <summary>Panel rect in panel pixels (zero rect while hidden), so HUD stacked under the tracker can match its left edge and width.</summary>
+        public static Rect PanelRect
+        {
+            get
+            {
+                var panel = _instance != null ? _instance._panel : null;
+                return panel != null && panel.resolvedStyle.display != DisplayStyle.None ? panel.worldBound : Rect.zero;
+            }
+        }
+
         public static float Bottom
         {
             get

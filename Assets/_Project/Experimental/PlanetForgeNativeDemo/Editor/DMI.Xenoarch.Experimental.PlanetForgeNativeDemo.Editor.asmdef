@@ -1,0 +1,1 @@
+{ "name": "DMI.Xenoarch.Experimental.PlanetForgeNativeDemo.Editor", "rootNamespace": "DMI.Xenoarch.Experimental.PlanetForgeNativeDemo.EditorTools", "references": [], "includePlatforms": [ "Editor" ], "excludePlatforms": [], "autoReferenced": false }

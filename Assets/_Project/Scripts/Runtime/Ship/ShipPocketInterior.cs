@@ -113,7 +113,7 @@ namespace DMI.Xenoarch.Ship
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (Instance != null) return;
             var go = new GameObject("[Xenoarch Ship Pocket Interior]") { hideFlags = HideFlags.HideInHierarchy | HideFlags.DontSave };
             DontDestroyOnLoad(go);

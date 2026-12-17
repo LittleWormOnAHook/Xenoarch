@@ -42,7 +42,10 @@ namespace DMI.Xenoarch.Galaxy
         }
 
         /// <summary>Approximate star colour from the spectral class letter (O..M).</summary>
-        public static Color StarColor(StarSystemDefinition sys)
+        public static Color StarColor(StarSystemDefinition sys) => LightingProfiles.StarColor(sys != null ? sys.Id : null, DerivedStarColor(sys));
+
+        /// <summary>Colour from the class letter alone (Phase 3: the per-system override in <see cref="LightingProfiles"/> replaces it in <see cref="StarColor"/>).</summary>
+        public static Color DerivedStarColor(StarSystemDefinition sys)
         {
             string c = sys != null && !string.IsNullOrEmpty(sys.stellarClass) ? sys.stellarClass.Trim().ToUpperInvariant() : "G";
             switch (c[0])

@@ -61,9 +61,38 @@ float3 VX_SeamMoonMacro(float3 positionWS)
     return SAMPLE_TEXTURE2D_LOD(_VX_SeamMoonAlbedo, sampler_XMTrilinearRepeat, float2(u, v), 0).rgb;
 }
 
+// ---- PFF C43 Planet Forge surface on the undug voxel ground. The exposed ground inherits PF's own surface (planet albedo map + colour / texture features, see
+// VX_PfSurface.hlsl; inputs published by PffPfSurface). Everything below ground and around real edits keeps the excavation strata: the weight is 0 within
+// _PffGround.y dug-distance cells of any cell altered by a real edit (_PffDugAtlas, distance to altered columns only, no hole disc) and 1 beyond _PffGround.z.
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_PfSurface.hlsl"
+sampler2D _PffDugAtlas;                         // R = distance (cells, VoxelPatchDigLayout encoding) to cells altered by real edits
+float4 _PffGround;                              // x = on, y = dug distance (cells) where the PF surface starts, z = where it is complete
+
+void VX_PffGroundBlend(float3 positionWS, float3 geomN, inout half3 albedo, inout half metallic, inout half occlusion, inout half smoothness, inout float3 normalWS)
+{
+    int s = g_VX_DigSlot;
+    float3 p = mul(_VX_DigMaskWorldToSite[s], float4(positionWS, 1.0)).xyz;
+    float3 pdx = ddx(p), pdy = ddy(p);          // uniform flow (before any branch)
+    float n = _VX_DigMaskParams.y, cpm = _VX_DigMaskParams.x;
+    float2 q = float2(s & 1, s >> 1);
+    float2 cell = clamp(p.xz * cpm, 0.5, n - 0.5);
+    float dug = (0.5 - tex2Dlod(_PffDugAtlas, float4((q * n + cell) * _VX_DigMaskParams.z, 0.0, 0.0)).r) * 2.0 * _VX_DigRim.w;
+    float w = smoothstep(_PffGround.y, _PffGround.z, dug) * smoothstep(0.55, 0.85, dot(geomN, g_VX_SeamUp));
+    if (w < 0.002) return;
+    float3 col; float sm, oc; float3 nP;
+    if (!VX_PfSurface(s, p, pdx, pdy, geomN, g_VX_SeamUp, col, sm, oc, nP)) return;
+    albedo = (half3)lerp((float3)albedo, col, w);
+    metallic = (half)lerp((float)metallic, 0.0, w);
+    occlusion = (half)lerp((float)occlusion, oc, w);
+    smoothness = (half)lerp((float)smoothness, sm, w);
+    float3 nPF = normalize(mul(nP, (float3x3)_VX_DigMaskWorldToSite[s]));   // C50: PF's own shading normal (native topology), patch -> world
+    normalWS = normalize(lerp(normalWS, nPF, w));
+}
+
 // Called after the strata and before VX_ApplyMoonDetail.
 void VX_SeamBlend(float3 positionWS, float3 geomN, inout half3 albedo, inout half metallic, inout half occlusion, inout half smoothness, inout float3 normalWS)
 {
+    if (_PffGround.x > 0.5) { VX_PffGroundBlend(positionWS, geomN, albedo, metallic, occlusion, smoothness, normalWS); return; }
     float w = VX_SeamWeight(geomN);
     UNITY_BRANCH
     if (w > 0.002)

@@ -61,7 +61,7 @@ namespace DMI.Xenoarch.Audio
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             Application.quitting -= OnQuitting;
             Application.quitting += OnQuitting;
             Instance();

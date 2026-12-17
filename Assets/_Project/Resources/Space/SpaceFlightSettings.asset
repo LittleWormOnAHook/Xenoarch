@@ -47,6 +47,7 @@ MonoBehaviour:
     upgradeTiers: 3
     spoolSeconds: 1.5
     cruiseAUPerMinute: 0.5
+    unlockedCruiseMps: 20000
     turnScale: 0.3
     decelSeconds: 2
     dropRadiusBodyRadii: 6
@@ -73,10 +74,10 @@ MonoBehaviour:
     disengageDropsAlongRoute: 1
     dropNearPointOfInterestChance: 0.25
     holdSeconds: 3
-    boomSeconds: 1.25
+    boomSeconds: 1.5
     fullTankRangeAU: 25
   emergencyFuel:
-    freighterSpeedMps: 100000
+    freighterSpeedMps: 300000
     units: 0
     costMultiplier: 2
     fallbackPricePerUnit: 4

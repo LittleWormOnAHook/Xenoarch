@@ -14,6 +14,27 @@ namespace DMI.Xenoarch.Galaxy
     public sealed class EnvironmentDirector : MonoBehaviour
     {
         public EnvironmentProfile Current { get; private set; }
+        int _lightVer; // LightingProfiles.Version the ambient was applied with (Phase 3 live edits)
+
+        void Update() { if (_lightVer != LightingProfiles.Version) ReapplyAmbient(); }
+
+        /// <summary>Per-body ambient scale for a scene (1 aboard the ship and where no override is set).</summary>
+        static float AmbientScaleFor(GameSession session, string scene)
+        {
+            if (scene == SceneNames.ShipStarter || session == null || session.Config == null || session.Config.galaxy == null) return 1f;
+            var b = session.Config.galaxy.FindBodyByScene(scene);
+            return b != null ? LightingProfiles.AmbientScale(b.Id) : 1f;
+        }
+
+        /// <summary>Live edit of the ambient scale (Studio, Play Mode): re-applies only the ambient of the current environment.</summary>
+        void ReapplyAmbient()
+        {
+            _lightVer = LightingProfiles.Version;
+            var session = XenoarchRuntime.Session;
+            string scene = SceneManager.GetActiveScene().name;
+            if (session == null || Current == null || !Current.applyLighting || scene == SceneNames.Bootstrap || scene == SceneNames.MainMenu || scene == SceneNames.ShipStarter) return;
+            XenoarchProbeRig.ApplyRealtimeAmbient(Current, false, AmbientScaleFor(session, scene));
+        }
         Scene _ambientScaledScene; // scene instance already darkened (RenderSettings reset on each load)
         Volume _volume, _baseVolume;
         static VolumeProfile _fallbackPost;
@@ -142,7 +163,8 @@ namespace DMI.Xenoarch.Galaxy
             if (env.applyLighting)
             {
                 // URP 17.4 has no Enlighten realtime GI. Use realtime trilight + SH fill (not bake-only lightmaps).
-                XenoarchProbeRig.ApplyRealtimeAmbient(env, scene == SceneNames.ShipStarter);
+                _lightVer = LightingProfiles.Version;
+                XenoarchProbeRig.ApplyRealtimeAmbient(env, scene == SceneNames.ShipStarter, AmbientScaleFor(session, scene));
                 foreach (var l in FindObjectsByType<Light>())
                     if (l.type == LightType.Directional && l.shadows != LightShadows.None) l.shadowStrength = env.sunShadowStrength;
                 RenderSettings.fog = env.fog;

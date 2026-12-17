@@ -308,7 +308,7 @@ namespace DMI.Xenoarch.Ship
                     HideDepartureView = true;
                     DMI.Xenoarch.Galaxy.SunDirector.Hidden = true;
                     if (dust != null) dust.SetActive(true);
-                    if (boomSrc != null) boomSrc.Play();
+                    if (boomSrc != null && !FtlEngageBoom.RecentlyPlayed) boomSrc.Play();   // the pilot hold already played its own engage boom
                 }
                 float env = Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI); // 0 -> 1 -> 0
                 vol.weight = (0.25f + 0.75f * env) * visualIn;

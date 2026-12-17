@@ -46,7 +46,7 @@ namespace DMI.Xenoarch.UI
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void ApplyOnBoot() { AudioListener.volume = MasterVolume; QualitySettings.vSyncCount = VSync ? 1 : 0; XenoarchUI.ApplyUiSize(); }
+        static void ApplyOnBoot() { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return; AudioListener.volume = MasterVolume; QualitySettings.vSyncCount = VSync ? 1 : 0; XenoarchUI.ApplyUiSize(); }
     }
 
     /// <summary>Save slots shown by the menus: autosave (written only by autosave), quick save (F5) and manual slots.</summary>

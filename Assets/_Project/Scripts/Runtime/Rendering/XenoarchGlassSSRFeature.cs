@@ -86,16 +86,24 @@ namespace DMI.Xenoarch.Rendering
             var weather = WeatherDirector.Instance;
             var surface = SeamlessSurface.Active;
             var fogCamera = renderingData.cameraData.camera;
+            // Proto resolves to the 'Default Airless' weather profile (its Earthlike recipe type is not mapped), so weather.HasAir is false
+            // there and the fog pass used to be skipped entirely. Proto's fog is driven by its own settings instead of the weather profile.
+            bool protoFog = surface != null && surface.Body != null && surface.Body.Id == ProtoB2130.BodyId;
+            bool weatherAir = weather != null && weather.Active && weather.Profile != null && weather.Profile.HasAir;
             if (camType == CameraType.Game && fogCamera != null && fogCamera == Camera.main &&
                 SeamlessSurface.PlayerOutside && surface?.Collider != null && surface.Collider.Frame != null &&
-                weather != null && weather.Active && weather.Profile != null && weather.Profile.HasAir &&
+                (weatherAir || protoFog) &&
                 SphericalBodyProfile.TryCreate(surface.Body, out var bodyProfile) && _surfaceFogMaterial != null)
             {
-                float intensity = Mathf.Clamp01(weather.Current.fog / 8f);
-                float fogScale = surface.Body.Id == ProtoB2130.BodyId ? Mathf.Clamp01(ProtoB2130.Settings.surfaceFogStrength) : 1f;
+                float intensity = weatherAir ? Mathf.Clamp01(weather.Current.fog / 8f) : 0f;
+                var fogSettings = ProtoB2130.Settings;
+                float fogScale = protoFog ? Mathf.Clamp01(fogSettings.surfaceFogStrength) : 1f;
+                // Proto adds a clear-weather haze floor so distance/valley haze exists without a weather fog event.
+                float baseHaze = protoFog ? Mathf.Clamp(fogSettings.surfaceFogBaseDensity, 0f, 0.004f) : 0f;
+                float fogHeight = protoFog ? Mathf.Clamp(fogSettings.surfaceFogHeightMeters, 20f, 1000f) : 180f;
                 _surfaceFog.Setup(_surfaceFogMaterial, surface.Collider.Frame.position, bodyProfile.radiusMeters,
-                    Color.Lerp(AtmosphereEntryCatalog.VisualTint(surface.Body), weather.Profile.fogTint, intensity),
-                    Mathf.Lerp(0.00012f, 0.0035f, intensity) * fogScale);
+                    weatherAir ? Color.Lerp(AtmosphereEntryCatalog.VisualTint(surface.Body), weather.Profile.fogTint, intensity) : AtmosphereEntryCatalog.VisualTint(surface.Body),
+                    (Mathf.Lerp(0.00012f, 0.0035f, intensity) + baseHaze) * fogScale, fogHeight);
                 _surfaceFog.ConfigureInput(ScriptableRenderPassInput.Depth);
                 _surfaceFog.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
                 renderer.EnqueuePass(_surfaceFog);
@@ -135,10 +143,10 @@ namespace DMI.Xenoarch.Rendering
         // Runs independently of the glass draws but shares the already-configured PC renderer feature.
         sealed class SurfaceFogPass : ScriptableRenderPass
         {
-            Material _material; Vector3 _center; float _radius, _density; Color _tint;
-            sealed class PassData { public Material material; public TextureHandle depth; public Vector3 center; public float radius, density; public Color tint; }
-            public void Setup(Material material, Vector3 center, float radius, Color tint, float density)
-            { _material = material; _center = center; _radius = radius; _tint = tint; _density = density; }
+            Material _material; Vector3 _center; float _radius, _density, _height = 180f; Color _tint;
+            sealed class PassData { public Material material; public TextureHandle depth; public Vector3 center; public float radius, density, height; public Color tint; }
+            public void Setup(Material material, Vector3 center, float radius, Color tint, float density, float height = 180f)
+            { _material = material; _center = center; _radius = radius; _tint = tint; _density = density; _height = Mathf.Max(1f, height); }
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
             {
                 var resources = frameData.Get<UniversalResourceData>();
@@ -146,7 +154,7 @@ namespace DMI.Xenoarch.Rendering
                 using (var builder = graph.AddRasterRenderPass<PassData>("Surface volume fog", out var data))
                 {
                     data.material = _material; data.depth = resources.cameraDepthTexture; data.center = _center;
-                    data.radius = _radius; data.density = _density; data.tint = _tint;
+                    data.radius = _radius; data.density = _density; data.height = _height; data.tint = _tint;
                     builder.UseTexture(data.depth, AccessFlags.Read);
                     builder.SetRenderAttachment(resources.cameraColor, 0, AccessFlags.ReadWrite);
                     builder.SetRenderFunc((PassData p, RasterGraphContext ctx) =>
@@ -156,6 +164,7 @@ namespace DMI.Xenoarch.Rendering
                         p.material.SetVector("_FogCenterRadius", new Vector4(p.center.x, p.center.y, p.center.z, p.radius));
                         p.material.SetColor("_FogTint", p.tint);
                         p.material.SetFloat("_FogDensity", p.density);
+                        p.material.SetFloat("_FogHeight", p.height);
                         ctx.cmd.DrawProcedural(Matrix4x4.identity, p.material, 0, MeshTopology.Triangles, 3, 1);
                     });
                 }
@@ -366,7 +375,7 @@ namespace DMI.Xenoarch.Rendering
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (_instance != null) return;
             var go = new GameObject("[Xenoarch Glass SSR]");
             DontDestroyOnLoad(go);

@@ -348,7 +348,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (Instance != null) return;
             var host = SpaceFlightDirector.Instance != null
                 ? SpaceFlightDirector.Instance.gameObject
@@ -639,13 +639,14 @@ namespace DMI.Xenoarch.SpaceFlight
             d.StoreShipPose();
             MarkLandedOrLifted();
             if (keepHelm)
-                Toast.Show(shuttleCraft
-                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press Space to take off, or R then E to leave the shuttle."
-                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press Space to take off, or R to leave the helm (Ramp console, airlock).", 6f);
+                // Touchdown hints go to the bulleted list under the objective tracker (same 6 s) instead of the top-centre toast.
+                DMI.Xenoarch.UI.ControlHintsHud.ShowTimed(shuttleCraft
+                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}  \u00b7  Space: Take off  \u00b7  R then E: Leave the shuttle"
+                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}  \u00b7  Space: Take off  \u00b7  R: Leave the helm (Ramp console, airlock)", 6f);
             else
-                Toast.Show(shuttleCraft
-                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Press E to leave the shuttle, or R then Space to take off."
-                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}. Use the Ramp console to lower the ramp, or press R then Space to take off.", 6f);
+                DMI.Xenoarch.UI.ControlHintsHud.ShowTimed(shuttleCraft
+                    ? $"Touchdown on {TonysMoonApproach.ActiveBodyName}  \u00b7  E: Leave the shuttle  \u00b7  R then Space: Take off"
+                    : $"Touchdown on {TonysMoonApproach.ActiveBodyName}  \u00b7  Ramp console: Lower the ramp  \u00b7  R then Space: Take off", 6f);
             _busy = false;
         }
 

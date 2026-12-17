@@ -13,7 +13,7 @@ Shader "Hidden/Xenoarch/SurfaceVolumeFog"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D_X(_FogDepth); SAMPLER(sampler_FogDepth);
             float4 _FogCenterRadius, _FogTint;
-            float _FogDensity;
+            float _FogDensity, _FogHeight;
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
             Varyings Vert(uint id : SV_VertexID)
             {
@@ -36,7 +36,8 @@ Shader "Hidden/Xenoarch/SurfaceVolumeFog"
                 {
                     float3 samplePosition = cameraPosition + direction * ((s + 0.5) * stepLength);
                     float altitude = max(0, length(samplePosition - _FogCenterRadius.xyz) - _FogCenterRadius.w);
-                    float falloff = exp(-altitude / 180.0) * (1.0 - smoothstep(700.0, 1400.0, altitude));
+                    float fogHeight = _FogHeight > 1.0 ? _FogHeight : 180.0;
+                    float falloff = exp(-altitude / fogHeight) * (1.0 - smoothstep(fogHeight * 3.9, fogHeight * 7.8, altitude));
                     // Slow, world-space variation gives the fog depth without moving it with the camera.
                     float variation = 0.8 + 0.2 * sin(dot(samplePosition, float3(0.0031, 0.0023, 0.0027)) + _Time.y * 0.03);
                     amount += falloff * variation * stepLength;

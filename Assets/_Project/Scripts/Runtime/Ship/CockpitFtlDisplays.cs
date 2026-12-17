@@ -55,7 +55,7 @@ namespace DMI.Xenoarch.Ship
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void HookScene()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             if (LooksLikeShip(SceneManager.GetActiveScene().name)) Ensure();
@@ -80,6 +80,7 @@ namespace DMI.Xenoarch.Ship
             public int originalLayer;
             public Material instance;
             public RenderTexture rt;
+            public ScreenMipMirror mirror;   // mipmapped copy the material samples (sparkle-free when the view sways)
             public ScreenMatte.State matte = new ScreenMatte.State();
             public PanelSettings panelSettings;
             public UIDocument doc;
@@ -196,7 +197,13 @@ namespace DMI.Xenoarch.Ship
                 _nextIdleRepaint = now + (ftl ? live : Mathf.Max(0.05f, idleRefreshSeconds));
             }
             _wasActive = active;
+            if (!culled) { TickMirror(_left); TickMirror(_right); }
             TickCursorInput();
+        }
+
+        static void TickMirror(ScreenFace f)
+        {
+            if (f != null && f.mirror != null) f.mirror.Tick(f.renderer != null && f.renderer.isVisible);
         }
 
         void TickCursorInput()
@@ -308,6 +315,7 @@ namespace DMI.Xenoarch.Ship
             // switching between current and stale automatically generated mip levels while the ship moves.
             face.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = left ? "FTL_NavRT" : "FTL_SysRT", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false };
             face.rt.Create();
+            face.mirror = ScreenMipMirror.Create(face.rt, left ? "FTL_NavRT_Mip" : "FTL_SysRT_Mip");
 
             var src = XenoarchUI.LoadPanelSettings();
             face.panelSettings = src != null ? Instantiate(src) : ScriptableObject.CreateInstance<PanelSettings>();
@@ -331,13 +339,13 @@ namespace DMI.Xenoarch.Ship
             var screenShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
             face.instance = screenShader != null ? new Material(screenShader) { name = "Cockpit live screen (runtime)" }
                 : new Material(face.original) { name = face.original.name + " (FTL RT)" };
-            AssignTex(face.instance, face.rt);
+            AssignTex(face.instance, face.mirror != null ? (Texture)face.mirror.Shown : face.rt);
             if (face.instance.HasProperty(EmissionColorId))
             {
                 face.instance.EnableKeyword("_EMISSION");
                 face.instance.SetColor(EmissionColorId, new Color(1.4f, 1.6f, 1.8f));
                 if (face.instance.HasProperty(EmissionMapId))
-                    face.instance.SetTexture(EmissionMapId, face.rt);
+                    face.instance.SetTexture(EmissionMapId, face.mirror != null ? (Texture)face.mirror.Shown : face.rt);
             }
             ApplyScreenMapping(face);
             r.sharedMaterial = face.instance;
@@ -533,6 +541,7 @@ namespace DMI.Xenoarch.Ship
                 face.renderer.gameObject.layer = face.originalLayer;
             }
             if (face.instance != null) Destroy(face.instance);
+            if (face.mirror != null) { face.mirror.Release(); face.mirror = null; }
             if (face.rt != null) { face.rt.Release(); Destroy(face.rt); }
             if (face.panelSettings != null) Destroy(face.panelSettings);
         }

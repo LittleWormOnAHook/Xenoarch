@@ -49,6 +49,7 @@ namespace DMI.Xenoarch.SpaceFlight
             [UnityEngine.Serialization.FormerlySerializedAs("rollRate")]
             public float rollSpeed = 60f;
             [Tooltip("Roll acceleration and damping (deg/s²). Time to full roll is rollSpeed / this (0 = instant).")] [Range(0f, 10000f)] public float rollAcceleration = 240f;
+            [Tooltip("Q/E roll input smoothing (s): the roll command eases in and out along an S-curve (critically damped, frame-rate independent) before the roll acceleration limit, so roll no longer starts and stops abruptly. 0 = off (old feel).")] [Range(0f, 1f)] public float rollInputSmoothing = 0.12f;
             [Tooltip("Turn smoothing: seconds to reach the full turn rate (pitch / yaw).")] [Range(0f, 5f)] public float turnResponse = 0.25f;
             [Tooltip("Thrust smoothing: seconds for the engines to spool to the input (0 = instant).")] [Range(0f, 3f)] public float thrustResponse = 0.18f;
             [Tooltip("Lateral / vertical top speed as a share of max speed.")] [Range(0f, 1f)] public float strafeMaxFraction = 0.5f;
@@ -110,6 +111,27 @@ namespace DMI.Xenoarch.SpaceFlight
             [Range(0.5f, 10f)] public float holdSeconds = 3f;
             [Tooltip("Warped boom length (s) that crossfades into the FTL warp loop when the jump starts.")]
             [Range(1f, 1.5f)] public float boomSeconds = 1.25f;
+            [Header("Engage readout + boom (3 s pilot hold)")]
+            [Tooltip("Show the text-only FTL engage readout and slim meter under the objective tracker while holding the FTL key (replaces the old popup toast).")] public bool engageHud = true;
+            [Tooltip("Engage meter colour at the start of the bar.")] public Color engageMeterStart = new Color(0.41f, 0.87f, 0.84f, 1f);
+            [Tooltip("Engage meter colour at the full end of the bar.")] public Color engageMeterEnd = new Color(1f, 0.66f, 0.40f, 1f);
+            [Tooltip("Flash / spark colour when the jump engages.")] public Color engageFlash = new Color(1f, 0.96f, 0.85f, 1f);
+            [Tooltip("Play the deep reverberating engage boom (procedural, no audio asset) when the hold completes.")] public bool engageBoom = true;
+            [Tooltip("Engage boom volume (0-1, on top of the master volume).")] [Range(0f, 1f)] public float engageBoomVolume = 1f;
+            [Header("Engage meter (vertical, left of the reticle)")]
+            [Tooltip("Meter bar width (reference px).")] [Range(6f, 60f)] public float engageMeterWidth = 18f;
+            [Tooltip("Meter bar height as a fraction of the screen height.")] [Range(0.1f, 0.8f)] public float engageMeterHeight = 0.36f;
+            [Tooltip("How far left of the screen centre the bar sits, as a fraction of the screen width. 0.21 keeps it outside the 1P pitch ladder and the AGL tape.")] [Range(0.05f, 0.45f)] public float engageMeterOffsetX = 0.21f;
+            [Tooltip("Outer glow / halo strength (1 = default, 0 = off).")] [Range(0f, 3f)] public float engageMeterGlow = 1f;
+            [Tooltip("Effect strength: pulse, shimmer, spark trail, burst ring (1 = default, 0 = minimal).")] [Range(0f, 3f)] public float engageMeterEffects = 1f;
+            [Tooltip("Gradient stop: deep blue.")] public Color engageColorDeepBlue = new Color(0.10f, 0.22f, 0.85f, 1f);
+            [Tooltip("Gradient stop: cyan.")] public Color engageColorCyan = new Color(0.10f, 0.85f, 0.95f, 1f);
+            [Tooltip("Gradient stop: violet.")] public Color engageColorViolet = new Color(0.52f, 0.25f, 0.95f, 1f);
+            [Tooltip("Gradient stop: magenta.")] public Color engageColorMagenta = new Color(0.95f, 0.25f, 0.80f, 1f);
+            [Tooltip("Gradient stop: gold.")] public Color engageColorGold = new Color(1.00f, 0.78f, 0.30f, 1f);
+            [Tooltip("Gradient stop: white-hot.")] public Color engageColorWhiteHot = new Color(1.00f, 0.98f, 0.92f, 1f);
+            [Tooltip("Cancel flicker colour.")] public Color engageCancelColor = new Color(1f, 0.25f, 0.22f, 1f);
+            [Tooltip("Size of the bulleted control-hint list under the objective tracker, relative to the objective panel's own text size (1 = same size). The list is never wider than the objective panel.")] [Range(0.5f, 2f)] public float controlHintsScale = 1f;
             [Tooltip("A full FTL tank covers this many AU of in-system travel. Jump cost = capacity * (real AU / this).")]
             [Range(1f, 2000f)] public float fullTankRangeAU = 25f;
         }
@@ -223,6 +245,10 @@ namespace DMI.Xenoarch.SpaceFlight
             [Tooltip("How fast the mouse pitch command eases back to zero when the mouse stops (1/s). 0 = it holds like a throttle.")] [Range(0f, 50f)] public float mousePitchReturn = 3f;
             [Tooltip("Cockpit: the seat view's resting vertical angle while the mouse pitches the ship (degrees, + = looking down, 0 = level out the window).")] [Range(-30f, 30f)] public float cockpitRestPitch = 0f;
             [Tooltip("Cockpit: how fast the seat view eases back to the resting angle while the mouse pitches the ship (1/s). 0 = keep whatever angle it had.")] [Range(0f, 20f)] public float cockpitLevelRate = 4f;
+            [Header("Smooth controls (first-person cockpit + parked orbit)")]
+            [Tooltip("Cockpit (1P) mouse smoothing time (s): mouse steering and the seat look are low-passed (exponential, frame-rate independent). Total mouse travel is unchanged, only spread over this time. 0 = raw mouse (old feel). 3P is untouched.")] [Range(0f, 0.5f)] public float cockpitMouseSmoothing = 0.07f;
+            [Tooltip("When the ship or shuttle is landed / parked and the chase camera is showing, the mouse orbits the camera round the vehicle (it never steers the ship). Wheel zooms.")] public bool parkedOrbit = true;
+            [Tooltip("Parked orbit mouse smoothing time (s) on top of the camera lag. 0 = raw.")] [Range(0f, 0.5f)] public float parkedOrbitSmoothing = 0.06f;
             [Tooltip("Invert the 3P camera free-look orbit (ship pitch has its own Mouse Pitch Invert).")] public bool invertY = false;
             [Tooltip("The 3P ship (reference only, never modified): Prefabs/Vehicles and Ships/Mark_1_StandMode.prefab.")] public GameObject thirdPersonShipPrefab;
             [Tooltip("Uniform scale of the 3P ship in the space scene.")] [Range(0.01f, 100f)] public float thirdPersonShipScale = 1f;

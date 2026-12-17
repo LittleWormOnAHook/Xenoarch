@@ -10,6 +10,7 @@
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_DigMask.hlsl"
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_MoonDetail.hlsl"
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_SeamMatch.hlsl"
+#include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_GeoSurface.hlsl"   // 14 Dec 2026: pit ground = the current slope-layer terrain material
 #include "Assets/_Project/Experimental/VoxelPatch/Moon/Shaders/VX_StrataTex.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/ParallaxMapping.hlsl"
 
@@ -265,6 +266,9 @@ void XMBuildSurface(XMFragInput fi, out XMSurface s)
     if (_VX_StrataParams.y < 0.5)
         VX_ApplyStrata(fi.strataLo, fi.strataHi, fi.positionWS, geomN, s.albedo, s.metallic, s.occlusion, s.smoothness, normalWS);
 #endif
+    // 14 Dec 2026: with the geological terrain material on, the pit ground (rim and walls) uses that material; the old seam blend toward the baked colour map is skipped.
+    bool vxgOn = VX_ApplyGeoSurface(fi.positionWS, geomN, s.albedo, normalWS, s.smoothness);
+    if (!vxgOn)
     VX_SeamBlend(fi.positionWS, geomN, s.albedo, s.metallic, s.occlusion, s.smoothness, normalWS);   // experimental: seam material match (weight 0 away from the moon's clip edge, and with the toggle off)
     VX_ApplyMoonDetail(fi.positionWS, s.albedo, normalWS);   // experimental: same close-up lunar detail as the moon surface
 #if defined(_VX_STRATA)

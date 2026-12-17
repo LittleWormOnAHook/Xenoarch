@@ -26,6 +26,23 @@ Properties
 	[HideInInspector] _XA_GeoSediment("", Color) = (1,1,1,1)
 	[HideInInspector] _XA_GeoScree("", Color) = (1,1,1,1)
 	[HideInInspector] _XA_GeoBedrock("", Color) = (1,1,1,1)
+	[HideInInspector] _XA_GeoSlope2("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoCap("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoCapColor("", Color) = (1,1,1,1)
+	[HideInInspector] _XA_GeoStrata("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoTiles("", Vector) = (8,8,8,64)
+	[HideInInspector] _XA_GeoLayer("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoTexFade("", Vector) = (0,0,0,0)
+	[HideInInspector] _XA_GeoTexMean("", Vector) = (0.3,0.3,0.3,0.7)
+	[HideInInspector] _XA_GeoDebug("", Vector) = (0,0,0,0)
+	[HideInInspector] [NoScaleOffset] _XA_SedAlbedo("", 2D) = "grey" {}
+	[HideInInspector] [NoScaleOffset] _XA_SedNormal("", 2D) = "bump" {}
+	[HideInInspector] [NoScaleOffset] _XA_ScrAlbedo("", 2D) = "grey" {}
+	[HideInInspector] [NoScaleOffset] _XA_ScrNormal("", 2D) = "bump" {}
+	[HideInInspector] [NoScaleOffset] _XA_BedAlbedo("", 2D) = "grey" {}
+	[HideInInspector] [NoScaleOffset] _XA_BedNormal("", 2D) = "bump" {}
+	[HideInInspector] [NoScaleOffset] _XA_CapAlbedo("", 2D) = "grey" {}
+	[HideInInspector] [NoScaleOffset] _XA_CapNormal("", 2D) = "bump" {}
 
 	[Header(SKY)]
 	[Toggle(_SGT_SKY)] _SGT_Sky("	Enable", Float) = 0

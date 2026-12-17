@@ -76,16 +76,36 @@ namespace DMI.Xenoarch.Studio
             Scene(landing, "Landing Zones", "DMI.Xenoarch.Exploration.LandingZone", null);
 
             // ---- 3. Planets & Terrain ------------------------------------------------------------------------
+            // 2026-12-14 (Anthony t37u/t39u): condensed. Removed from the Studio UI only (the assets, types and runtime code
+            // stay, they still feed the flat scenes and sites): Planet Height Profiles, Planet Surfaces, Galaxy.
+            // Strata moved to Excavation & Scanning (it drives dig yields and lidar, not the visual terrain).
             const string planets = "Planets & Terrain";
-            Assets(planets, "Planet Height Profiles", "DMI.Xenoarch.Galaxy.PlanetHeightProfile");
-            Res(planets, "Planet Surfaces", "World/PlanetSurfaceCatalog");
-            Res(planets, "Europa Ice", "World/EuropaIceProfile");
-            Res(planets, "Rock Scatter", "World/RockScatterProfile");
-            Assets(planets, "Strata", "DMI.Xenoarch.Materials.StrataProfile");
-            Assets(planets, "Celestial Bodies", "DMI.Xenoarch.Galaxy.CelestialBodyDefinition");
-            Assets(planets, "Environments", "DMI.Xenoarch.Galaxy.EnvironmentProfile");
-            Assets(planets, "Star Systems", "DMI.Xenoarch.Galaxy.StarSystemDefinition");
-            Assets(planets, "Galaxy", "DMI.Xenoarch.Galaxy.GalaxyDefinition");
+            Custom(planets, "Overview", PlanetStudioOverviewTabs.Overview,
+                "Every star system and body, read-only: authored, generated, uncharted, Proto, published and draft. Full generated list in Play.");
+            Custom(planets, "Star & Lighting", PlanetStudioOverviewTabs.StarLighting,
+                "Per system, read-only: star class, radius, luminosity, derived colour, in-system light, and each body's computed surface and cabin sun with its environment.");
+            Add(planets, "Star Systems", StudioTargets.Assets("DMI.Xenoarch.Galaxy.StarSystemDefinition"), "", null,
+                "Authored star systems (Sol and six nearby stars). Generated, uncharted, Proto and Studio-published systems exist only at runtime. Star class sets the light colour; star radius / luminosity 0 = built-in table. In Play, edits rebuild the sun.",
+                o => DMI.Xenoarch.Galaxy.SunDirector.Refresh());
+            Add(planets, "Environments", StudioTargets.Assets("DMI.Xenoarch.Galaxy.EnvironmentProfile"), "", null,
+                "Ambient, fog, sky, sun shadow strength and post profile per environment; bodies point to one. Ambient and fog only apply when Apply Lighting is on. In Play, edits re-apply to the current scene.",
+                RefreshEnvironment);
+            // Merged from the Planet and Moon Studio window (drawn by PlanetStudioDrawers in the editor).
+            Custom(planets, "Terrain", PlanetStudioTabs.Terrain,
+                "Pick a system and body. Proto B2130: Phase A terrain types (ON/OFF, Rebuild in Play) and its code-defined shape. Drafts: seed, size, relief and biome targets.");
+            Custom(planets, "Materials & Textures", PlanetStudioTabs.Materials,
+                "Proto's live slope-layer materials, snow cap, haze and clouds; advanced texture / strata settings folded. Live in Play, auto-saved.");
+            Custom(planets, "Water", PlanetStudioTabs.Water,
+                "The fixed sea level (radius + 5% of relief), read-only. Oceans, lakes, rivers and the wave shader are planned.");
+            Add(planets, "Celestial Bodies", StudioTargets.Assets("DMI.Xenoarch.Galaxy.CelestialBodyDefinition"), "", BakedBodyFields,
+                "Authored bodies (generated planets are runtime-only). Orbit AU is map layout and travel distance; gravity G is informational (the environment drives the player). The surface map fields are written by the bake tools and are hidden here. In Play, edits rebuild the sun.",
+                o => DMI.Xenoarch.Galaxy.SunDirector.Refresh());
+            Add(planets, "Europa Ice", StudioTargets.Resource("World/EuropaIceProfile"), "", null,
+                "Flat Sol scenes only (Resources/World/EuropaIceProfile): ice plates and ridges in the flat Sol excavation scenes (Europa and the listed bodies). Not used by the sphere planets.");
+            Add(planets, "Rock Scatter", StudioTargets.Resource("World/RockScatterProfile"), "", null,
+                "Flat scenes only (Resources/World/RockScatterProfile): boulder scatter per body in the flat excavation scenes. Not used by the sphere planets.");
+            Custom(planets, "Save & Publish", PlanetStudioTabs.Publish,
+                "Proto live-value save status, body and system drafts, publishing drafts to the game, and settings files.");
 
             // ---- 4. Space ------------------------------------------------------------------------------------
             const string space = "Space";
@@ -142,6 +162,10 @@ namespace DMI.Xenoarch.Studio
             Assets(dig, "Chambers", "DMI.Xenoarch.Excavation.ChamberDefinition");
             Assets(dig, "Dig Site Styles", "DMI.Xenoarch.Excavation.DigSiteStyle");
             Assets(dig, "Archaeological Sites", "DMI.Xenoarch.Galaxy.ArchaeologicalSiteDefinition");
+            // Moved from Planets & Terrain (2026-12-14); keeps its old tab id so saved Studio presets still match.
+            Add(dig, "Strata (dig yields)", StudioTargets.Assets("DMI.Xenoarch.Materials.StrataProfile"), "", null,
+                "Depth bands of raw materials per body: what digging yields and what the lidar shows. Not the visual rock strata (that is Planets & Terrain / Materials & Textures).",
+                null, "Planets&Terrain/Strata");
             Assets(dig, "Surface Scanners", "DMI.Xenoarch.Galaxy.SurfaceScannerDefinition");
             Assets(dig, "Loot Tables", "DMI.Xenoarch.Valuables.LootTableDefinition");
             Res(dig, "Sonic Tool Audio", "Audio/SonicToolAudio");
@@ -206,14 +230,35 @@ namespace DMI.Xenoarch.Studio
         }
 
         // ---- helpers ----------------------------------------------------------------------------------------
-        static string Id(string category, string title) => (category + "/" + title).Replace(" ", "");
-
-        static void Add(string category, string title, Func<List<Object>> targets, string memberPath, HashSet<string> exclude,
-                        string note, Action<Object> onChanged = null)
+        /// <summary>A tab drawn by custom code registered in <see cref="StudioCustomDrawers"/> (editor today, in-game panel later).</summary>
+        static void Custom(string category, string title, string id, string note)
         {
             StudioRegistry.Register(new StudioTab
             {
-                Id = Id(category, title), Category = category, Title = title, Order = (_order += 10), Targets = targets,
+                Id = id, Category = category, Title = title, Order = (_order += 10), Note = note,
+                DrawCustom = root => StudioCustomDrawers.Draw(id, root),
+            });
+        }
+
+        /// <summary>Celestial body fields the bake tools overwrite (hidden in the Studio so edits are not silently lost).</summary>
+        static readonly HashSet<string> BakedBodyFields = new HashSet<string> { "surfaceMap", "surfaceMapRect", "baseLanding", "hasBaseLanding" };
+
+        /// <summary>Play only: re-apply the current scene's environment after an Environments edit.</summary>
+        static void RefreshEnvironment(Object o)
+        {
+            if (!Application.isPlaying) return;
+            var d = Object.FindAnyObjectByType<DMI.Xenoarch.Galaxy.EnvironmentDirector>();
+            if (d != null) d.Apply(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        }
+
+        static string Id(string category, string title) => (category + "/" + title).Replace(" ", "");
+
+        static void Add(string category, string title, Func<List<Object>> targets, string memberPath, HashSet<string> exclude,
+                        string note, Action<Object> onChanged = null, string idOverride = null)
+        {
+            StudioRegistry.Register(new StudioTab
+            {
+                Id = idOverride ?? Id(category, title), Category = category, Title = title, Order = (_order += 10), Targets = targets,
                 MemberPath = memberPath ?? "", ExcludeTopLevel = exclude, Note = note, OnChanged = onChanged,
             });
         }

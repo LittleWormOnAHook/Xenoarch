@@ -109,6 +109,9 @@ namespace DMI.Xenoarch.SpaceFlight
         Vector2 _orbit;           // 3P free-look offsets (deg): x yaw, y pitch
         bool _ctrlOrbit;          // 3P: hold thirdPersonFreeOrbit (default Left Alt) to mouse-orbit the camera without steering
         float _lastOrbitInput;
+        bool _parkedOrbit;                 // landed / parked chase view: the mouse orbits the camera (never steers)
+        Vector2 _parkSm, _mouseSm;         // smoothed mouse rates (counts/s)
+        float _rollCmd, _rollCmdVel;       // smoothed Q/E roll command
         int _zoomStep = -1;
         float _zoomDistance, _zoomVel, _lastScroll;
         float _mainShipCockpitBank, _mainShipVisualBank;
@@ -187,7 +190,7 @@ namespace DMI.Xenoarch.SpaceFlight
             DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false;
             DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = 0f;
             _mainShipCockpitBank = _mainShipVisualBank = 0f;
-            _mousePitch = _mouseYaw = 0f; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
+            _mousePitch = _mouseYaw = 0f; DMI.Xenoarch.Player.FirstPersonController.SeatLookSmoothing = 0f; _mouseSm = _parkSm = Vector2.zero; _parkedOrbit = false; BoostHeld = false; _boostKeyTime = _subKeyTime = 0f;
             if (SublightEngaged) DropSublight(null);
             _subCharge = _subRamp = 0f; SublightSpeed = 0f; SublightLevel = 0f; SublightEta = -1f;
             if (D != null)
@@ -223,6 +226,32 @@ namespace DMI.Xenoarch.SpaceFlight
         static bool Pressed(Keyboard kb, Key k) => k != Key.None && kb[k].wasPressedThisFrame;
         static float Axis(Keyboard kb, Key neg, Key pos) => (Held(kb, pos) ? 1f : 0f) - (Held(kb, neg) ? 1f : 0f);
 
+        /// <summary>1P cockpit mouse steering: exponential low-pass on the mouse rate (frame-rate independent, total travel preserved).</summary>
+        Vector2 SmoothSteerMouse(Vector2 md, float dt, float T)
+        {
+            if (T <= 0.0005f || dt <= 0f) { _mouseSm = dt > 0f ? md / dt : Vector2.zero; return md; }
+            _mouseSm = Vector2.Lerp(_mouseSm, md / dt, 1f - Mathf.Exp(-dt / T));
+            return _mouseSm * dt;
+        }
+
+        /// <summary>Landed / parked chase view: mouse yaw + clamped pitch orbit the camera round the vehicle, smoothed; wheel zooms. Ship is untouched.</summary>
+        void ParkedOrbitTick(Mouse mouse, SpaceFlightSettings.CameraSettings cam, float dt)
+        {
+            var md = mouse.delta.ReadValue();
+            float T = cam.parkedOrbitSmoothing;
+            if (T > 0.0005f && dt > 0f)
+            {
+                _parkSm = Vector2.Lerp(_parkSm, md / dt, 1f - Mathf.Exp(-dt / T));
+                md = _parkSm * dt;
+            }
+            else _parkSm = dt > 0f ? md / dt : Vector2.zero;
+            _orbit.x = Mathf.Repeat(_orbit.x + md.x * cam.orbitSensitivity + 180f, 360f) - 180f;
+            _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
+            _lastOrbitInput = Time.unscaledTime;
+            _stick = Vector2.zero;
+            HandleZoom(mouse.scroll.ReadValue().y, cam);
+        }
+
         void Update()
         {
             var s = S;
@@ -249,6 +278,16 @@ namespace DMI.Xenoarch.SpaceFlight
             if (o == null || d.Builder == null) return;
             var x = XenoarchRuntime.Session?.Exploration;
             bool free = x != null && x.Ship.hasSpacePose;
+            // Landed / parked (ship or shuttle) with the chase camera showing: the mouse orbits the camera round the vehicle and never turns the ship.
+            _parkedOrbit = false;
+            DMI.Xenoarch.Player.FirstPersonController.SeatLookSmoothing = 0f;
+            if (s.cameras.parkedOrbit && !AutopilotActive && !blocked && Mouse.current != null)
+            {
+                bool chaseView = ShuttleFlight.IsFlownCraft ? (ShuttleFlight.InSeat && !ShuttleFlight.FirstPerson) : (Controlling && ThirdPerson);
+                bool planted = TonysMoonLanding.AnyTouchedDown && !TonysMoonLanding.IsDescending && d.Mode == SpaceFlightMode.Docked;
+                bool parked = planted || (x != null && (x.Ship.landed || x.Ship.docked)) || (ShuttleFlight.IsFlownCraft && ShuttleFlight.ParkedOnSurface);
+                if (chaseView && parked) { _parkedOrbit = true; ParkedOrbitTick(Mouse.current, s.cameras, Time.deltaTime); }
+            }
             if (!Controlling && !free && Velocity.sqrMagnitude < 1e-4f) { DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = false; DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = false; DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = 0f; return; }   // parked at a body: nothing to simulate
 
             float dt = Time.deltaTime;
@@ -363,6 +402,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 // 3P: mouse moves the lead reticle and the ship follows, unless free-orbit is held for camera-only orbit.
                 mousePitch = !third && cam.mousePitchShip && cam.mousePitchInCockpit && !freeLook;
                 mouseYaw = !third && !freeLook;
+                if (_parkedOrbit) { mousePitch = false; mouseYaw = false; }   // parked: the mouse orbits the camera, never steers
                 if (mouseYaw && Mathf.Abs(md.x) > 0.1f) _manualSteer = true;
                 if (mousePitch && Mathf.Abs(md.y) > 0.1f) _manualSteer = true;
                 if (third && _ctrlOrbit)
@@ -372,7 +412,7 @@ namespace DMI.Xenoarch.SpaceFlight
                     _orbit.x = Mathf.Repeat(_orbit.x + md.x * cam.orbitSensitivity + 180f, 360f) - 180f;
                     _orbit.y = Mathf.Clamp(_orbit.y - md.y * cam.orbitSensitivity * (cam.invertY ? -1f : 1f), -80f, 80f);
                 }
-                else if (third)
+                else if (third && !_parkedOrbit)
                 {
                     // Mouse-follow: move a clamped lead reticle around the nose. The stick stays put when the mouse stops so the ship keeps following.
                     float sens = cam.rmbStickPerCount * Mathf.Max(0.25f, cam.rmbSteerSensitivity) * landTurn;
@@ -383,9 +423,11 @@ namespace DMI.Xenoarch.SpaceFlight
                     turnIn.y = Mathf.Clamp(turnIn.y + eff.x, -1f, 1f);
                     turnIn.x = Mathf.Clamp(turnIn.x + eff.y, -1f, 1f);
                 }
-                if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + md.y * cam.mousePitchSensitivity * inv * landTurn, -1f, 1f);
-                if (mouseYaw) _mouseYaw = Mathf.Clamp(_mouseYaw + md.x * cam.mousePitchSensitivity * landTurn, -1f, 1f);
-                if (third && mouse != null) HandleZoom(mouse.scroll.ReadValue().y, cam);
+                // 1P cockpit: low-pass the mouse rate so steering no longer follows raw per-frame mouse counts (3P path above is unchanged).
+                var mdSteer = (mousePitch || mouseYaw) ? SmoothSteerMouse(md, dt, cam.cockpitMouseSmoothing) : Vector2.zero;
+                if (mousePitch) _mousePitch = Mathf.Clamp(_mousePitch + mdSteer.y * cam.mousePitchSensitivity * inv * landTurn, -1f, 1f);
+                if (mouseYaw) _mouseYaw = Mathf.Clamp(_mouseYaw + mdSteer.x * cam.mousePitchSensitivity * landTurn, -1f, 1f);
+                if (third && !_parkedOrbit && mouse != null) HandleZoom(mouse.scroll.ReadValue().y, cam);
             }
 
             // Mouse pitch command eases back to zero when the mouse stops, then rides the same turn spool as the keys.
@@ -398,6 +440,7 @@ namespace DMI.Xenoarch.SpaceFlight
             // Both cockpits use a restrained seated look while the mouse steers.
             DMI.Xenoarch.Player.FirstPersonController.SeatPitchLocked = input && !third && mousePitch;
             DMI.Xenoarch.Player.FirstPersonController.SeatYawLocked = input && !third && mouseYaw;
+            DMI.Xenoarch.Player.FirstPersonController.SeatLookSmoothing = input && !third ? cam.cockpitMouseSmoothing : 0f;   // smooth the cockpit head look too
             float cockpitBank = input && !third ? KeyYawRoll.x * cam.visualBankDeg * Mathf.Clamp01(ForwardSpeed / 5f) : 0f;
             _mainShipCockpitBank = Mathf.Lerp(_mainShipCockpitBank, cockpitBank, 1f - Mathf.Exp(-dt * 1.2f));
             DMI.Xenoarch.Player.FirstPersonController.SeatFlightBank = ShuttleFlight.IsFlownCraft ? cockpitBank : _mainShipCockpitBank;
@@ -416,7 +459,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
             // ---- boost: smooth ramp up / fade, optional energy
             if (ShuttleFlight.IsFlownCraft && !s.shuttle.allowBoost) boostHeld = false;
-            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; KeyYawRoll = Vector2.zero; }
+            if (!input) { _boostKeyTime = _subKeyTime = 0f; _ctrlOrbit = false; _manualSteer = false; KeyYawRoll = Vector2.zero; _mouseSm = Vector2.zero; }
             BoostHeld = boostHeld;
             bool canBoost = ion.boostSeconds <= 0f || BoostEnergy > 0.001f;
             float boostTarget = boostHeld && canBoost && Drive == SpaceDrive.Ion ? 1f : 0f;
@@ -461,7 +504,11 @@ namespace DMI.Xenoarch.SpaceFlight
             // ---- spool thrust / turn (smooth, AAA feel)
             float kT = ion.thrustResponse > 0f ? 1f - Mathf.Exp(-dt / ion.thrustResponse) : 1f;
             Thrust = Vector3.Lerp(Thrust, thrustIn, kT);
-            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, turnIn.z * ion.rollSpeed) * landTurn;
+            // Q/E roll: ease the command in and out (critically damped S-curve, frame-rate independent); the roll acceleration limit below still applies.
+            float rollCmd = turnIn.z;
+            if (ion.rollInputSmoothing > 0.001f) { _rollCmd = Mathf.SmoothDamp(_rollCmd, turnIn.z, ref _rollCmdVel, ion.rollInputSmoothing, Mathf.Infinity, dt); rollCmd = _rollCmd; }
+            else { _rollCmd = turnIn.z; _rollCmdVel = 0f; }
+            var targetAng = new Vector3(turnIn.x * ion.pitchRate, turnIn.y * ion.yawRate, rollCmd * ion.rollSpeed) * landTurn;
             float kR = ion.turnResponse > 0f ? 1f - Mathf.Exp(-dt / ion.turnResponse) : 1f;
             var ang = Vector3.Lerp(AngularVelocity, targetAng, kR);
             float rollAccel = ion.rollAcceleration > 0f ? ion.rollAcceleration : 1e6f;
@@ -637,7 +684,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 var n = off / dist;
                 // Close-up Tony's Moon: keep-out is a few metres above the displaced visual surface, not 1.02 * 500 km
                 // (that would park the ship 10 km up and undo a 12 m takeoff / 500 m landing gate).
-                double min = a.radius * clearance + 5.0;
+                double min = a.radius * clearance + 5.0, centerMin = -1.0;
                 if (a.id == TonysMoonApproach.ActiveBodyId && TonysMoonApproach.IsClose)
                 {
                     float surface = TonysMoonLanding.SampledSurfaceRadius(n.ToVector3());
@@ -645,17 +692,21 @@ namespace DMI.Xenoarch.SpaceFlight
                     var built = SpaceFlightDirector.Instance != null ? SpaceFlightDirector.Instance.Builder : null;
                     if (built != null) belly = Mathf.Clamp(built.ShipModelBottom, 0.5f, 12f);
                     min = surface + belly;
-                    // Close to ground, also protect the measured lower hull footprint. The
-                    // previous center-only test could let the tail enter an uphill slope.
-                    // The model bounds are conservative; no added landing clearance is used.
-                    if (built != null && built.ShipModel != null && built.ShipModelBounds.size.sqrMagnitude > 1f &&
-                        dist - surface < built.ShipModelRadius + 12f)
+                    centerMin = min;
+                    // Close to ground, also protect the lower hull footprint. The previous center-only test could let the
+                    // tail enter an uphill slope. Uses the VISIBLE hull bounds (ShipViewBounds, ~58 m radius for Mark_1);
+                    // ShipModelBounds is the full pre-strip prefab (~860 m radius) and made the corners sample terrain hundreds of
+                    // metres away, which lifted the ship (and charged shield damage) near mountains with nothing visible in the way.
+                    // Corners are inset horizontally because the hull is not a box.
+                    if (built != null && built.ShipModel != null && built.ShipViewBounds.size.sqrMagnitude > 1f &&
+                        dist - surface < built.ShipViewRadius + 12f)
                     {
-                        var bounds = built.ShipModelBounds;
+                        var bounds = built.ShipViewBounds;
+                        const float footprintInset = 0.75f;
                         for (int i = 0; i < 4; i++)
                         {
-                            var corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
-                                bounds.min.y, (i & 2) == 0 ? bounds.min.z : bounds.max.z);
+                            var corner = new Vector3(bounds.center.x + ((i & 1) == 0 ? -bounds.extents.x : bounds.extents.x) * footprintInset,
+                                bounds.min.y, bounds.center.z + ((i & 2) == 0 ? -bounds.extents.z : bounds.extents.z) * footprintInset);
                             Vector3 point = n.ToVector3() * (float)dist + rotation * corner;
                             float pointRadius = point.magnitude;
                             if (pointRadius < 1f) continue;
@@ -690,7 +741,10 @@ namespace DMI.Xenoarch.SpaceFlight
                 var nv = n.ToVector3();
                 float inward = Vector3.Dot(Velocity, nv);
                 float into = inward < 0f ? -inward : 0f;
-                if (into > 0f && SpaceShipIntegrity.TryTerrainImpact(into, out float bounce))
+                // A correction that comes only from the footprint corners (centre still above surface + belly) is a lift, not an impact:
+                // no shield damage or bounce from the conservative box.
+                bool footprintOnly = centerMin >= 0.0 && dist >= centerMin;
+                if (into > 0f && !footprintOnly && SpaceShipIntegrity.TryTerrainImpact(into, out float bounce))
                 {
                     Velocity -= nv * inward;
                     Velocity += nv * bounce;
@@ -819,7 +873,7 @@ namespace DMI.Xenoarch.SpaceFlight
             bool thrusting = Thrust.sqrMagnitude > 0.05f;
             var orbitKey = S != null ? S.keys.thirdPersonFreeOrbit : Key.LeftAlt;
             bool orbitHold = Keyboard.current != null && orbitKey != Key.None && Keyboard.current[orbitKey].isPressed;
-            if (!orbitHold && (steering || thrusting || Time.unscaledTime - _lastOrbitInput > cam.orbitRecenterDelay))
+            if (!orbitHold && !_parkedOrbit && (steering || thrusting || Time.unscaledTime - _lastOrbitInput > cam.orbitRecenterDelay))
                 _orbit = Vector2.Lerp(_orbit, Vector2.zero, 1f - Mathf.Exp(-dt * cam.orbitRecenterSpeed * (steering ? 4f : 1f)));
 
             var desired = shipRot * Quaternion.Euler(cam.thirdPersonPitch + _orbit.y, _orbit.x, 0f);

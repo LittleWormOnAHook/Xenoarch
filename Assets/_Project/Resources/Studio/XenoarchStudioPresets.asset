@@ -1020,3 +1020,4294 @@ MonoBehaviour:
       value: 23.4
     - path: spinDegPerSec
       value: 0.12
+  - key: Weather/WeatherProfiles|WeatherProfile/Weather_alpha_centauri_p0
+    preset: Default
+    savedAt: 2026-12-13 22:15
+    values:
+    - path: bodyId
+      value: body.alpha_centauri.p0
+    - path: displayName
+      value: Alpha Centauri b
+    - path: archetype
+      value: 0
+    - path: notes
+      value: Barren cratered basin, airless.
+    - path: pressureKPa
+      value: 0
+    - path: temperatureC
+      value: 0
+    - path: windSpeedMax
+      value: 0
+    - path: gustiness
+      value: 0
+    - path: gustFrequency
+      value: 0.2447359
+    - path: windVolume
+      value: 1
+    - path: windPitch
+      value: 0.7744006
+    - path: windLowPassHz
+      value: 750
+    - path: rainVolume
+      value: 1
+    - path: staticVolume
+      value: 0.407483876
+    - path: baselineMotes
+      value: 0.04
+    - path: transitionSeconds
+      value: 40
+    - path: calmBetweenMajorMinutes
+      value: 8,20
+    - path: majorChance
+      value: 0.25
+    - path: presets[0].name
+      value: Vacuum
+    - path: presets[0].weight
+      value: 4
+    - path: presets[0].major
+      value: 0
+    - path: presets[0].minutes
+      value: 6,14
+    - path: presets[0].rain
+      value: 0
+    - path: presets[0].snow
+      value: 0
+    - path: presets[0].ashfall
+      value: 0
+    - path: presets[0].dust
+      value: 0
+    - path: presets[0].devils
+      value: 0
+    - path: presets[0].motes
+      value: 0.05
+    - path: presets[0].wind
+      value: 0
+    - path: presets[0].fog
+      value: 0
+    - path: presets[0].darkness
+      value: 0
+    - path: presets[0].thunderPerMinute
+      value: 0
+    - path: presets[0].particleSize
+      value: 1
+    - path: presets[1].name
+      value: Micrometeorite Shower
+    - path: presets[1].weight
+      value: 1
+    - path: presets[1].major
+      value: 1
+    - path: presets[1].minutes
+      value: 1,2.5
+    - path: presets[1].rain
+      value: 0
+    - path: presets[1].snow
+      value: 0
+    - path: presets[1].ashfall
+      value: 0
+    - path: presets[1].dust
+      value: 0
+    - path: presets[1].devils
+      value: 0
+    - path: presets[1].motes
+      value: 0.8
+    - path: presets[1].wind
+      value: 0
+    - path: presets[1].fog
+      value: 0
+    - path: presets[1].darkness
+      value: 0
+    - path: presets[1].thunderPerMinute
+      value: 0
+    - path: presets[1].particleSize
+      value: 1
+    - path: dustColor
+      value: 0.78,0.55,0.36,0.5
+    - path: ashColor
+      value: 0.34,0.32,0.31,0.85
+    - path: snowColor
+      value: 0.95,0.97,1,0.9
+    - path: rainColor
+      value: 0.72,0.78,0.86,0.5
+    - path: fogTint
+      value: 0.62,0.56,0.5,1
+    - path: emberShare
+      value: 0
+  - key: Planets&Terrain/Environments|EnvironmentProfile/Env_asteroid
+    preset: Default
+    savedAt: 2026-12-13 22:16
+    values:
+    - path: id
+      value: env.asteroid
+    - path: displayName
+      value: Small-body surface
+    - path: gravity
+      value: 0.28
+    - path: atmosphere
+      value: None
+    - path: breathable
+      value: 0
+    - path: surfaceTemperatureC
+      value: -80
+    - path: applyLighting
+      value: 1
+    - path: ambientColor
+      value: 0.14,0.14,0.15,1
+    - path: sunShadowStrength
+      value: 1
+    - path: fog
+      value: 0
+    - path: fogColor
+      value: 0,0,0,1
+    - path: fogDensity
+      value: 0
+  - key: Planets&Terrain/CelestialBodies|CelestialBodyDefinition/Body_asteroid_belt
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: id
+      value: body.sol.asteroid_belt
+    - path: displayName
+      value: Asteroid Belt
+    - path: kind
+      value: 4
+    - path: parentId
+      value: 
+    - path: orbitAU
+      value: 2.7
+    - path: orbitPeriodDays
+      value: 1680
+    - path: radiusKm
+      value: 0
+    - path: rotationPeriodHours
+      value: 0
+    - path: gravityG
+      value: 0
+    - path: sceneName
+      value: 
+    - path: arrivalSpawnId
+      value: default
+    - path: discoveredByDefault
+      value: 1
+    - path: archaeologicalPotential
+      value: 0.3
+    - path: seed
+      value: 96842
+    - path: mapColor
+      value: 0.55,0.5,0.45,1
+    - path: description
+      value: Navigational entry. Mining claims; occasional anomalous returns.
+    - path: baseLanding
+      value: 0,0,0
+    - path: hasBaseLanding
+      value: 0
+  - key: Planets&Terrain/Strata|StrataProfile/Strata_barren
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: 'bodyIds[0]'
+      value: body.sol.mercury
+    - path: 'bodyIds[1]'
+      value: body.sol.psyche
+    - path: forProceduralType
+      value: 1
+    - path: proceduralType
+      value: 3
+    - path: bands[0].label
+      value: regolith
+    - path: bands[0].minDepth
+      value: 0
+    - path: bands[0].maxDepth
+      value: 0.7
+    - path: bands[0].itemId
+      value: material.regolith
+    - path: bands[0].volumePerUnit
+      value: 0.12
+    - path: bands[0].chance
+      value: 1
+    - path: bands[1].label
+      value: nickel-iron layer
+    - path: bands[1].minDepth
+      value: 0.6
+    - path: bands[1].maxDepth
+      value: 2.5
+    - path: bands[1].itemId
+      value: material.nickel_iron_ore
+    - path: bands[1].volumePerUnit
+      value: 0.22
+    - path: bands[1].chance
+      value: 0.7
+    - path: bands[2].label
+      value: iron ore
+    - path: bands[2].minDepth
+      value: 0.8
+    - path: bands[2].maxDepth
+      value: 3
+    - path: bands[2].itemId
+      value: material.iron_ore
+    - path: bands[2].volumePerUnit
+      value: 0.2
+    - path: bands[2].chance
+      value: 0.65
+    - path: bands[3].label
+      value: platinoid seam
+    - path: bands[3].minDepth
+      value: 2
+    - path: bands[3].maxDepth
+      value: 5
+    - path: bands[3].itemId
+      value: material.platinoid_ore
+    - path: bands[3].volumePerUnit
+      value: 0.4
+    - path: bands[3].chance
+      value: 0.18
+  - key: Planets&Terrain/RockScatter|RockScatterProfile/RockScatterProfile
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: rocks[0].weight
+      value: 1
+    - path: rocks[0].size
+      value: 0.35,2
+    - path: rocks[0].largeOnly
+      value: 0
+    - path: rocks[1].weight
+      value: 1
+    - path: rocks[1].size
+      value: 0.35,2
+    - path: rocks[1].largeOnly
+      value: 0
+    - path: rocks[2].weight
+      value: 1
+    - path: rocks[2].size
+      value: 0.35,2
+    - path: rocks[2].largeOnly
+      value: 0
+    - path: rocks[3].weight
+      value: 1
+    - path: rocks[3].size
+      value: 0.35,2
+    - path: rocks[3].largeOnly
+      value: 0
+    - path: rocks[4].weight
+      value: 0.1
+    - path: rocks[4].size
+      value: 1.4,3.6
+    - path: rocks[4].largeOnly
+      value: 1
+    - path: sizeClasses[0].name
+      value: Large
+    - path: sizeClasses[0].weight
+      value: 0.06
+    - path: sizeClasses[0].size
+      value: 2.2,3.8
+    - path: sizeClasses[0].collider
+      value: 1
+    - path: sizeClasses[0].cullScreenSize
+      value: 0.008
+    - path: sizeClasses[0].sink
+      value: 0.25
+    - path: sizeClasses[0].allowLargeModels
+      value: 1
+    - path: sizeClasses[1].name
+      value: Medium
+    - path: sizeClasses[1].weight
+      value: 0.2
+    - path: sizeClasses[1].size
+      value: 1,2.2
+    - path: sizeClasses[1].collider
+      value: 1
+    - path: sizeClasses[1].cullScreenSize
+      value: 0.012
+    - path: sizeClasses[1].sink
+      value: 0.22
+    - path: sizeClasses[1].allowLargeModels
+      value: 0
+    - path: sizeClasses[2].name
+      value: Small
+    - path: sizeClasses[2].weight
+      value: 0.34
+    - path: sizeClasses[2].size
+      value: 0.4,1
+    - path: sizeClasses[2].collider
+      value: 1
+    - path: sizeClasses[2].cullScreenSize
+      value: 0.02
+    - path: sizeClasses[2].sink
+      value: 0.2
+    - path: sizeClasses[2].allowLargeModels
+      value: 0
+    - path: sizeClasses[3].name
+      value: Tiny
+    - path: sizeClasses[3].weight
+      value: 0.4
+    - path: sizeClasses[3].size
+      value: 0.12,0.4
+    - path: sizeClasses[3].collider
+      value: 0
+    - path: sizeClasses[3].cullScreenSize
+      value: 0.035
+    - path: sizeClasses[3].sink
+      value: 0.15
+    - path: sizeClasses[3].allowLargeModels
+      value: 0
+    - path: bodies[0].bodyId
+      value: body.sol.moon
+    - path: bodies[0].count
+      value: 480
+    - path: bodies[0].clusterShare
+      value: 0.4
+    - path: bodies[0].tint
+      value: 0.86,0.86,0.88,1
+    - path: bodies[0].metalRichDressing
+      value: 0
+    - path: bodies[0].sizeMultiplier
+      value: 1
+    - path: bodies[0].maxSlope
+      value: 32
+    - path: bodies[0].slopeClusters
+      value: 45
+    - path: bodies[0].clusterRocks
+      value: 4,8
+    - path: bodies[0].cliffSlope
+      value: 38
+    - path: bodies[0].clusterMaxSlope
+      value: 45
+    - path: bodies[1].bodyId
+      value: body.sol.mars
+    - path: bodies[1].count
+      value: 440
+    - path: bodies[1].clusterShare
+      value: 0.35
+    - path: bodies[1].tint
+      value: 1,0.6,0.43,1
+    - path: bodies[1].metalRichDressing
+      value: 0
+    - path: bodies[1].sizeMultiplier
+      value: 1
+    - path: bodies[1].maxSlope
+      value: 30
+    - path: bodies[1].slopeClusters
+      value: 40
+    - path: bodies[1].clusterRocks
+      value: 4,8
+    - path: bodies[1].cliffSlope
+      value: 38
+    - path: bodies[1].clusterMaxSlope
+      value: 45
+    - path: bodies[2].bodyId
+      value: body.sol.mercury
+    - path: bodies[2].count
+      value: 480
+    - path: bodies[2].clusterShare
+      value: 0.35
+    - path: bodies[2].tint
+      value: 0.55,0.52,0.48,1
+    - path: bodies[2].metalRichDressing
+      value: 0
+    - path: bodies[2].sizeMultiplier
+      value: 1
+    - path: bodies[2].maxSlope
+      value: 32
+    - path: bodies[2].slopeClusters
+      value: 48
+    - path: bodies[2].clusterRocks
+      value: 4,8
+    - path: bodies[2].cliffSlope
+      value: 38
+    - path: bodies[2].clusterMaxSlope
+      value: 45
+    - path: bodies[3].bodyId
+      value: body.sol.venus
+    - path: bodies[3].count
+      value: 400
+    - path: bodies[3].clusterShare
+      value: 0.35
+    - path: bodies[3].tint
+      value: 0.82,0.7,0.4,1
+    - path: bodies[3].metalRichDressing
+      value: 0
+    - path: bodies[3].sizeMultiplier
+      value: 1
+    - path: bodies[3].maxSlope
+      value: 32
+    - path: bodies[3].slopeClusters
+      value: 40
+    - path: bodies[3].clusterRocks
+      value: 4,8
+    - path: bodies[3].cliffSlope
+      value: 38
+    - path: bodies[3].clusterMaxSlope
+      value: 45
+    - path: bodies[4].bodyId
+      value: body.sol.ceres
+    - path: bodies[4].count
+      value: 360
+    - path: bodies[4].clusterShare
+      value: 0.35
+    - path: bodies[4].tint
+      value: 0.82,0.84,0.86,1
+    - path: bodies[4].metalRichDressing
+      value: 0
+    - path: bodies[4].sizeMultiplier
+      value: 1
+    - path: bodies[4].maxSlope
+      value: 32
+    - path: bodies[4].slopeClusters
+      value: 36
+    - path: bodies[4].clusterRocks
+      value: 4,8
+    - path: bodies[4].cliffSlope
+      value: 38
+    - path: bodies[4].clusterMaxSlope
+      value: 45
+    - path: bodies[5].bodyId
+      value: body.sol.vesta
+    - path: bodies[5].count
+      value: 420
+    - path: bodies[5].clusterShare
+      value: 0.35
+    - path: bodies[5].tint
+      value: 0.5,0.45,0.4,1
+    - path: bodies[5].metalRichDressing
+      value: 0
+    - path: bodies[5].sizeMultiplier
+      value: 1
+    - path: bodies[5].maxSlope
+      value: 32
+    - path: bodies[5].slopeClusters
+      value: 42
+    - path: bodies[5].clusterRocks
+      value: 4,8
+    - path: bodies[5].cliffSlope
+      value: 38
+    - path: bodies[5].clusterMaxSlope
+      value: 45
+    - path: bodies[6].bodyId
+      value: body.sol.psyche
+    - path: bodies[6].count
+      value: 380
+    - path: bodies[6].clusterShare
+      value: 0.35
+    - path: bodies[6].tint
+      value: 0.55,0.5,0.48,1
+    - path: bodies[6].metalRichDressing
+      value: 0
+    - path: bodies[6].sizeMultiplier
+      value: 1
+    - path: bodies[6].maxSlope
+      value: 32
+    - path: bodies[6].slopeClusters
+      value: 38
+    - path: bodies[6].clusterRocks
+      value: 4,8
+    - path: bodies[6].cliffSlope
+      value: 38
+    - path: bodies[6].clusterMaxSlope
+      value: 45
+    - path: bodies[7].bodyId
+      value: body.sol.io
+    - path: bodies[7].count
+      value: 400
+    - path: bodies[7].clusterShare
+      value: 0.35
+    - path: bodies[7].tint
+      value: 0.85,0.7,0.25,1
+    - path: bodies[7].metalRichDressing
+      value: 0
+    - path: bodies[7].sizeMultiplier
+      value: 1
+    - path: bodies[7].maxSlope
+      value: 32
+    - path: bodies[7].slopeClusters
+      value: 40
+    - path: bodies[7].clusterRocks
+      value: 4,8
+    - path: bodies[7].cliffSlope
+      value: 38
+    - path: bodies[7].clusterMaxSlope
+      value: 45
+    - path: bodies[8].bodyId
+      value: body.sol.europa
+    - path: bodies[8].count
+      value: 320
+    - path: bodies[8].clusterShare
+      value: 0.35
+    - path: bodies[8].tint
+      value: 0.86,0.9,0.95,1
+    - path: bodies[8].metalRichDressing
+      value: 0
+    - path: bodies[8].sizeMultiplier
+      value: 1
+    - path: bodies[8].maxSlope
+      value: 32
+    - path: bodies[8].slopeClusters
+      value: 32
+    - path: bodies[8].clusterRocks
+      value: 4,8
+    - path: bodies[8].cliffSlope
+      value: 38
+    - path: bodies[8].clusterMaxSlope
+      value: 45
+    - path: bodies[9].bodyId
+      value: body.sol.ganymede
+    - path: bodies[9].count
+      value: 400
+    - path: bodies[9].clusterShare
+      value: 0.35
+    - path: bodies[9].tint
+      value: 0.7,0.72,0.75,1
+    - path: bodies[9].metalRichDressing
+      value: 0
+    - path: bodies[9].sizeMultiplier
+      value: 1
+    - path: bodies[9].maxSlope
+      value: 32
+    - path: bodies[9].slopeClusters
+      value: 40
+    - path: bodies[9].clusterRocks
+      value: 4,8
+    - path: bodies[9].cliffSlope
+      value: 38
+    - path: bodies[9].clusterMaxSlope
+      value: 45
+    - path: bodies[10].bodyId
+      value: body.sol.callisto
+    - path: bodies[10].count
+      value: 460
+    - path: bodies[10].clusterShare
+      value: 0.35
+    - path: bodies[10].tint
+      value: 0.55,0.52,0.5,1
+    - path: bodies[10].metalRichDressing
+      value: 0
+    - path: bodies[10].sizeMultiplier
+      value: 1
+    - path: bodies[10].maxSlope
+      value: 32
+    - path: bodies[10].slopeClusters
+      value: 46
+    - path: bodies[10].clusterRocks
+      value: 4,8
+    - path: bodies[10].cliffSlope
+      value: 38
+    - path: bodies[10].clusterMaxSlope
+      value: 45
+    - path: bodies[11].bodyId
+      value: body.sol.titan
+    - path: bodies[11].count
+      value: 300
+    - path: bodies[11].clusterShare
+      value: 0.35
+    - path: bodies[11].tint
+      value: 0.78,0.55,0.28,1
+    - path: bodies[11].metalRichDressing
+      value: 0
+    - path: bodies[11].sizeMultiplier
+      value: 1
+    - path: bodies[11].maxSlope
+      value: 32
+    - path: bodies[11].slopeClusters
+      value: 30
+    - path: bodies[11].clusterRocks
+      value: 4,8
+    - path: bodies[11].cliffSlope
+      value: 38
+    - path: bodies[11].clusterMaxSlope
+      value: 45
+    - path: bodies[12].bodyId
+      value: body.sol.enceladus
+    - path: bodies[12].count
+      value: 280
+    - path: bodies[12].clusterShare
+      value: 0.35
+    - path: bodies[12].tint
+      value: 0.92,0.95,0.98,1
+    - path: bodies[12].metalRichDressing
+      value: 0
+    - path: bodies[12].sizeMultiplier
+      value: 1
+    - path: bodies[12].maxSlope
+      value: 32
+    - path: bodies[12].slopeClusters
+      value: 28
+    - path: bodies[12].clusterRocks
+      value: 4,8
+    - path: bodies[12].cliffSlope
+      value: 38
+    - path: bodies[12].clusterMaxSlope
+      value: 45
+    - path: bodies[13].bodyId
+      value: body.sol.miranda
+    - path: bodies[13].count
+      value: 340
+    - path: bodies[13].clusterShare
+      value: 0.35
+    - path: bodies[13].tint
+      value: 0.8,0.82,0.85,1
+    - path: bodies[13].metalRichDressing
+      value: 0
+    - path: bodies[13].sizeMultiplier
+      value: 1
+    - path: bodies[13].maxSlope
+      value: 32
+    - path: bodies[13].slopeClusters
+      value: 34
+    - path: bodies[13].clusterRocks
+      value: 4,8
+    - path: bodies[13].cliffSlope
+      value: 38
+    - path: bodies[13].clusterMaxSlope
+      value: 45
+    - path: bodies[14].bodyId
+      value: body.sol.triton
+    - path: bodies[14].count
+      value: 360
+    - path: bodies[14].clusterShare
+      value: 0.35
+    - path: bodies[14].tint
+      value: 0.85,0.7,0.72,1
+    - path: bodies[14].metalRichDressing
+      value: 0
+    - path: bodies[14].sizeMultiplier
+      value: 1
+    - path: bodies[14].maxSlope
+      value: 32
+    - path: bodies[14].slopeClusters
+      value: 36
+    - path: bodies[14].clusterRocks
+      value: 4,8
+    - path: bodies[14].cliffSlope
+      value: 38
+    - path: bodies[14].clusterMaxSlope
+      value: 45
+    - path: bodies[15].bodyId
+      value: body.sol.pluto
+    - path: bodies[15].count
+      value: 340
+    - path: bodies[15].clusterShare
+      value: 0.35
+    - path: bodies[15].tint
+      value: 0.85,0.8,0.75,1
+    - path: bodies[15].metalRichDressing
+      value: 0
+    - path: bodies[15].sizeMultiplier
+      value: 1
+    - path: bodies[15].maxSlope
+      value: 32
+    - path: bodies[15].slopeClusters
+      value: 34
+    - path: bodies[15].clusterRocks
+      value: 4,8
+    - path: bodies[15].cliffSlope
+      value: 38
+    - path: bodies[15].clusterMaxSlope
+      value: 45
+    - path: fallback.bodyId
+      value: '*'
+    - path: fallback.count
+      value: 380
+    - path: fallback.clusterShare
+      value: 0.35
+    - path: fallback.tint
+      value: 1,1,1,1
+    - path: fallback.metalRichDressing
+      value: 0
+    - path: fallback.sizeMultiplier
+      value: 1
+    - path: fallback.maxSlope
+      value: 30
+    - path: fallback.slopeClusters
+      value: 35
+    - path: fallback.clusterRocks
+      value: 4,8
+    - path: fallback.cliffSlope
+      value: 38
+    - path: fallback.clusterMaxSlope
+      value: 45
+    - path: fallbackTintFromMap
+      value: 0.5
+    - path: siteClearance
+      value: 8
+    - path: zoneClearance
+      value: 12
+    - path: baseClearance
+      value: 30
+    - path: cacheClearance
+      value: 5
+    - path: nodeClearance
+      value: 4
+    - path: pathHalfWidth
+      value: 6
+    - path: rockSpacing
+      value: 3
+    - path: sink
+      value: 0.2
+    - path: cullScreenSize
+      value: 0.02
+  - key: Planets&Terrain/EuropaIce|EuropaIceProfile/EuropaIceProfile
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: 'bodyIds[0]'
+      value: body.sol.europa
+    - path: 'bodyIds[1]'
+      value: body.sol.enceladus
+    - path: useExtremePreset
+      value: 0
+    - path: formationCount
+      value: 96
+    - path: ridgeCount
+      value: 8
+    - path: ridgeChunks
+      value: 5,10
+    - path: formationScale
+      value: 2.2,6.5
+    - path: clusterShare
+      value: 0.32
+    - path: maxSlope
+      value: 28
+    - path: shelfCount
+      value: 16
+    - path: shelfScale
+      value: 11,26
+    - path: shelfThickness
+      value: 0.9
+    - path: shelfSink
+      value: 0.55
+    - path: crackDepth
+      value: 0.45
+    - path: crackWidth
+      value: 0.38
+    - path: shelfMaxSlope
+      value: 14
+    - path: extremeFormationCount
+      value: 420
+    - path: extremeRidgeCount
+      value: 22
+    - path: extremeRidgeChunks
+      value: 8,16
+    - path: extremeFormationScale
+      value: 3.2,11
+    - path: extremeShelfCount
+      value: 60
+    - path: extremeShelfScale
+      value: 16,42
+    - path: extremeShelfThickness
+      value: 1.8
+    - path: extremeShelfSink
+      value: 0.4
+    - path: extremeCrackDepth
+      value: 1.55
+    - path: extremeCrackWidth
+      value: 0.7
+    - path: siteClearance
+      value: 10
+    - path: zoneClearance
+      value: 14
+    - path: baseClearance
+      value: 32
+    - path: cacheClearance
+      value: 6
+    - path: nodeClearance
+      value: 4
+    - path: pathHalfWidth
+      value: 7
+    - path: spacing
+      value: 4
+    - path: edgeMargin
+      value: 48
+    - path: tint
+      value: 0.92,0.96,1,1
+    - path: formationCullScreen
+      value: 0.012
+    - path: shelfCullScreen
+      value: 0.006
+  - key: Planets&Terrain/PlanetSurfaces|PlanetSurfaceCatalog/PlanetSurfaceCatalog
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: entries[0].type
+      value: 1
+    - path: entries[0].generateIceLayer
+      value: 0
+    - path: entries[0].iceColor
+      value: 0.78,0.88,0.95,1
+    - path: entries[0].scatterTint
+      value: 1,0.62,0.43,1
+    - path: entries[0].scatterCount
+      value: 440
+    - path: entries[0].slopeClusters
+      value: 40
+    - path: entries[1].type
+      value: 4
+    - path: entries[1].generateIceLayer
+      value: 0
+    - path: entries[1].iceColor
+      value: 0.78,0.88,0.95,1
+    - path: entries[1].scatterTint
+      value: 0.45,0.28,0.24,1
+    - path: entries[1].scatterCount
+      value: 400
+    - path: entries[1].slopeClusters
+      value: 50
+    - path: entries[2].type
+      value: 2
+    - path: entries[2].generateIceLayer
+      value: 0
+    - path: entries[2].iceColor
+      value: 0.78,0.88,0.95,1
+    - path: entries[2].scatterTint
+      value: 0.86,0.9,0.95,1
+    - path: entries[2].scatterCount
+      value: 360
+    - path: entries[2].slopeClusters
+      value: 35
+    - path: entries[3].type
+      value: 3
+    - path: entries[3].generateIceLayer
+      value: 0
+    - path: entries[3].iceColor
+      value: 0.78,0.88,0.95,1
+    - path: entries[3].scatterTint
+      value: 0.86,0.86,0.88,1
+    - path: entries[3].scatterCount
+      value: 480
+    - path: entries[3].slopeClusters
+      value: 45
+    - path: entries[4].type
+      value: 0
+    - path: entries[4].generateIceLayer
+      value: 0
+    - path: entries[4].iceColor
+      value: 0.78,0.88,0.95,1
+    - path: entries[4].scatterTint
+      value: 0.7,0.64,0.56,1
+    - path: entries[4].scatterCount
+      value: 400
+    - path: entries[4].slopeClusters
+      value: 40
+  - key: Planets&Terrain/PlanetHeightProfiles|PlanetHeightProfile/Height_alpha_centauri_p0
+    preset: Default
+    savedAt: 2026-12-13 22:18
+    values:
+    - path: bodyId
+      value: body.alpha_centauri.p0
+    - path: description
+      value: Barren cratered basin, low rims, open floors.
+    - path: shape
+      value: 11
+    - path: heightmapResolution
+      value: 2049
+    - path: relief
+      value: 55
+    - path: frequency
+      value: 0.0022
+    - path: octaves
+      value: 5
+    - path: persistence
+      value: 0.5
+    - path: lacunarity
+      value: 2.05
+    - path: ridgeWeight
+      value: 0.1
+    - path: warp
+      value: 0.15
+    - path: terraceSteps
+      value: 0
+    - path: cliffSharpness
+      value: 0.1
+    - path: mesaCoverage
+      value: 0.2
+    - path: canyonDepth
+      value: 0.15
+    - path: craterDensity
+      value: 0.55
+    - path: peakDensity
+      value: 0.1
+    - path: rimHeight
+      value: 10
+    - path: rimStart
+      value: 0.84
+    - path: noiseOffset
+      value: 125.8,298.3
+    - path: seedOffset
+      value: 1101
+    - path: flattenRadius
+      value: 22
+    - path: flattenFalloff
+      value: 2.3
+    - path: futureRockPrefabs
+      value: 1
+    - path: futureVegetation
+      value: 0
+    - path: futureSnowLayer
+      value: 0
+    - path: futureGlacierSheets
+      value: 0
+    - path: futureIcebergs
+      value: 0
+    - path: futureSnowDrifts
+      value: 0
+  - key: Landing&Approach/PlanetMesh|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: planetMesh.resolution
+      value: 72
+    - path: 'planetMesh.lodResolutions[0]'
+      value: 16
+    - path: 'planetMesh.lodResolutions[1]'
+      value: 32
+    - path: 'planetMesh.lodResolutions[2]'
+      value: 48
+    - path: 'planetMesh.lodResolutions[3]'
+      value: 72
+    - path: 'planetMesh.lodScreenHeights[0]'
+      value: 0.02
+    - path: 'planetMesh.lodScreenHeights[1]'
+      value: 0.08
+    - path: 'planetMesh.lodScreenHeights[2]'
+      value: 0.25
+  - key: Landing&Approach/PlanetaryCollision|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: planetaryCollision.patchSizeMeters
+      value: 128
+    - path: planetaryCollision.gridResolution
+      value: 128
+    - path: planetaryCollision.recenterDistanceMeters
+      value: 20
+    - path: planetaryCollision.predictiveLeadSeconds
+      value: 0.35
+    - path: planetaryCollision.maxLeadFraction
+      value: 0.5
+    - path: planetaryCollision.enableThresholdAglMeters
+      value: 1500
+    - path: planetaryCollision.recenterSpeedSeconds
+      value: 0.6
+    - path: planetaryCollision.minActiveAglMeters
+      value: 150
+    - path: planetaryCollision.touchdownLeadSeconds
+      value: 8
+    - path: planetaryCollision.emergencyClampDepthMeters
+      value: 3
+    - path: planetaryCollision.cookingOptions
+      value: 18
+  - key: Landing&Approach/ArrivalHold|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: arrivalHold.enabled
+      value: 1
+    - path: arrivalHold.ftlMinExtraHoldSeconds
+      value: 1.6
+    - path: arrivalHold.ftlMaxWaitSeconds
+      value: 5
+    - path: arrivalHold.readySettleSeconds
+      value: 0.35
+    - path: arrivalHold.sublightPrewarmSeconds
+      value: 4
+    - path: arrivalHold.sublightHoldMinSeconds
+      value: 0.6
+    - path: arrivalHold.sublightHoldMaxSeconds
+      value: 2.5
+  - key: Landing&Approach/ApproachScale|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: approachScale.closeUpRadiusKm
+      value: 60
+    - path: approachScale.approachShellRadii
+      value: 5
+    - path: approachScale.dropRadii
+      value: 6
+    - path: approachScale.parkOrbitRadii
+      value: 1.6
+    - path: approachScale.approachShellAltitudeKm
+      value: 10
+    - path: approachScale.approachExitAltitudeKm
+      value: 20
+    - path: approachScale.dropAltitudeKm
+      value: 18
+    - path: approachScale.autoLandMaxAltitudeM
+      value: 500
+    - path: approachScale.aglGaugeMaxM
+      value: 10000
+    - path: approachScale.touchdownClearanceM
+      value: 3
+    - path: approachScale.takeoffHoverHeightM
+      value: 12
+    - path: approachScale.takeoffSeconds
+      value: 1.8
+    - path: approachScale.touchdownSeconds
+      value: 2.5
+    - path: approachScale.planetaryCruiseSpeed
+      value: 400
+    - path: approachScale.approachSpeedTaperAltitudeM
+      value: 2000
+    - path: approachScale.entryDurationSeconds
+      value: 5
+    - path: approachScale.exitDurationSeconds
+      value: 1.4
+    - path: approachScale.landingPadEnabled
+      value: 1
+    - path: approachScale.landingPadFlatRadiusM
+      value: 24
+    - path: approachScale.landingPadBlendRadiusM
+      value: 48
+    - path: approachScale.aglGaugeHideSlopM
+      value: 150
+    - path: approachScale.landingHandleEaseSeconds
+      value: 0.4
+    - path: approachScale.landingTurnScale
+      value: 0.45
+    - path: approachScale.landingAccelScale
+      value: 0.4
+    - path: approachScale.landingSpeedCapMps
+      value: 400
+    - path: approachScale.lowAltitudeLimitM
+      value: 500
+    - path: approachScale.lowAltitudeCruiseMps
+      value: 100
+    - path: approachScale.lowAltitudeBoostMps
+      value: 150
+    - path: approachScale.lowAltitudeEaseM
+      value: 1000
+  - key: Core/GameConfig|XenoarchConfig/XenoarchConfig
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: helmetHud.breathingFog
+      value: 1
+    - path: helmetHud.fogOpacity
+      value: 0.243
+    - path: helmetHud.fogSize
+      value: 0.703
+    - path: helmetHud.visorDroplets
+      value: 1
+    - path: helmetHud.dropletOpacity
+      value: 0.323
+    - path: helmetHud.dropletCount
+      value: 14
+    - path: helmetHud.dropletSize
+      value: 1.136
+    - path: helmetHud.breathingAudio
+      value: 1
+    - path: helmetHud.breathingVolume
+      value: 0.061
+    - path: helmetHud.breathingRate
+      value: 0.5
+    - path: valuableSites.perBody
+      value: 28
+    - path: valuableSites.spacing
+      value: 30
+    - path: valuableSites.clearance
+      value: 18
+    - path: valuableSites.minDepth
+      value: 0.5
+    - path: valuableSites.maxDepth
+      value: 1
+    - path: valuableSites.maxSlope
+      value: 28
+    - path: valuableSites.perLandingZone
+      value: 4
+    - path: valuableSites.zoneRing
+      value: 30,110
+    - path: labTranslationCap
+      value: 0.6
+    - path: preferOrbitViews
+      value: 1
+    - path: orbitViewMotion.enabled
+      value: 1
+    - path: orbitViewMotion.placementJitterDeg
+      value: 8,5
+    - path: orbitViewMotion.sizeJitter
+      value: 0.12
+    - path: orbitViewMotion.sunJitterDeg
+      value: 18,6
+    - path: orbitViewMotion.faceRandomDeg
+      value: 360
+    - path: orbitViewMotion.tiltJitterDeg
+      value: 6
+    - path: orbitViewMotion.spinSpeedup
+      value: 600
+    - path: orbitViewMotion.spinClampDegPerSec
+      value: 0.01,0.4
+    - path: orbitViewMotion.driftDeg
+      value: 3,1.5
+    - path: orbitViewMotion.driftPeriodSec
+      value: 900
+    - path: orbitViewMotion.sunDriftDeg
+      value: 5,2
+    - path: orbitViewMotion.maxExtraOffsetDeg
+      value: 8
+    - path: orbitViewMotion.maxOffsetDeg
+      value: 45
+    - path: shipAmbientScale
+      value: 0.7
+    - path: basePostEnabled
+      value: 1
+    - path: firstGameplayScene
+      value: Ship_Starter
+    - path: firstSpawnId
+      value: default
+    - path: inventoryCapacity
+      value: 29
+    - path: startingItems[0].count
+      value: 1
+    - path: startingItems[1].count
+      value: 1
+    - path: startingItems[2].count
+      value: 1
+    - path: startingItems[3].count
+      value: 5
+    - path: startingItems[4].count
+      value: 8
+    - path: startingItems[5].count
+      value: 2
+    - path: startingItems[6].count
+      value: 1
+    - path: startingItems[7].count
+      value: 1
+    - path: devTestingLoadout
+      value: 0
+    - path: mainMenuScene
+      value: MainMenu
+    - path: fadeDuration
+      value: 0.35
+    - path: saveFolderName
+      value: Saves
+    - path: quickSaveSlot
+      value: quick
+    - path: pitFillIntensity
+      value: 0.8
+    - path: digYieldMultiplier
+      value: 0.4
+    - path: resourceNodeMultiplier
+      value: 3
+    - path: resourceNodesNearZones
+      value: 0.35
+    - path: resourceNodesPerSite
+      value: 6
+    - path: siteLayout.spacing
+      value: 280
+    - path: siteLayout.maxFromBase
+      value: 520
+    - path: siteLayout.edgeMargin
+      value: 180
+    - path: siteLayout.maxSlope
+      value: 9
+    - path: siteLayout.flatRadius
+      value: 14
+    - path: siteLayout.maxRelief
+      value: 1.6
+    - path: siteLayout.landingOffset
+      value: 22
+    - path: siteLayout.gridStep
+      value: 16
+    - path: economy.startingCredits
+      value: 500
+    - path: 'economy.rankThresholds[0]'
+      value: 0
+    - path: 'economy.rankThresholds[1]'
+      value: 25
+    - path: 'economy.rankThresholds[2]'
+      value: 75
+    - path: 'economy.rankThresholds[3]'
+      value: 200
+    - path: 'economy.rankThresholds[4]'
+      value: 450
+    - path: 'economy.rankThresholds[5]'
+      value: 1000
+    - path: 'economy.rankNames[0]'
+      value: Unknown Explorer
+    - path: 'economy.rankNames[1]'
+      value: Independent Excavator
+    - path: 'economy.rankNames[2]'
+      value: Recognized Archaeologist
+    - path: 'economy.rankNames[3]'
+      value: Renowned Explorer
+    - path: 'economy.rankNames[4]'
+      value: Galactic Authority
+    - path: 'economy.rankNames[5]'
+      value: Legendary Discoverer
+    - path: 'economy.recoverByRarity[0]'
+      value: 2
+    - path: 'economy.recoverByRarity[1]'
+      value: 4
+    - path: 'economy.recoverByRarity[2]'
+      value: 8
+    - path: 'economy.recoverByRarity[3]'
+      value: 15
+    - path: 'economy.recoverByRarity[4]'
+      value: 25
+    - path: 'economy.recoverByRarity[5]'
+      value: 40
+    - path: economy.sitePinpointed
+      value: 5
+    - path: economy.civilizationIdentified
+      value: 15
+    - path: economy.translationPass
+      value: 3
+    - path: economy.researchOp
+      value: 1
+    - path: economy.cacheCollected
+      value: 2
+    - path: economy.techInstalled
+      value: 20
+    - path: economy.chamberOpened
+      value: 10
+    - path: economy.rankUnlocks[0].rank
+      value: 1
+    - path: economy.rankUnlocks[0].setFact
+      value: notoriety.unlock.supplier_tier1
+    - path: economy.rankUnlocks[0].unlockSystemId
+      value: 
+    - path: economy.rankUnlocks[0].message
+      value: 'Equipment Supplier: circuits, Excavator Fine Focus, LiDAR 6 and scanner
+        upgrades now offered.'
+    - path: economy.rankUnlocks[1].rank
+      value: 2
+    - path: economy.rankUnlocks[1].setFact
+      value: notoriety.unlock.supplier_tier2
+    - path: economy.rankUnlocks[1].unlockSystemId
+      value: 
+    - path: economy.rankUnlocks[1].message
+      value: 'Equipment Supplier: sensor arrays, Sonic Burster and LiDAR 6 upgrades
+        now offered.'
+    - path: economy.rankUnlocks[2].rank
+      value: 3
+    - path: economy.rankUnlocks[2].setFact
+      value: notoriety.unlock.renowned
+    - path: economy.rankUnlocks[2].unlockSystemId
+      value: 
+    - path: economy.rankUnlocks[2].message
+      value: Buyers pay more for your finds (rank bonus).
+    - path: economy.artifactSold
+      value: 1
+    - path: enableDebugHotkeys
+      value: 1
+    - path: logShaderWarm
+      value: 0
+  - key: HUD/HelmetHUD|XenoarchConfig/XenoarchConfig
+    preset: Default
+    savedAt: 2026-12-13 22:19
+    values:
+    - path: helmetHud.breathingFog
+      value: 1
+    - path: helmetHud.fogOpacity
+      value: 0.243
+    - path: helmetHud.fogSize
+      value: 0.703
+    - path: helmetHud.visorDroplets
+      value: 1
+    - path: helmetHud.dropletOpacity
+      value: 0.323
+    - path: helmetHud.dropletCount
+      value: 14
+    - path: helmetHud.dropletSize
+      value: 1.136
+    - path: helmetHud.breathingAudio
+      value: 1
+    - path: helmetHud.breathingVolume
+      value: 0.061
+    - path: helmetHud.breathingRate
+      value: 0.5
+  - key: Ship&Flight/ShuttleFlight|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:53
+    values:
+    - path: shuttle.enabled
+      value: 1
+    - path: shuttle.orbitHoldParkMultiple
+      value: 2.5
+    - path: shuttle.spawnGapMeters
+      value: 60
+    - path: shuttle.loadScreenMinSeconds
+      value: 1.5
+    - path: shuttle.modelScale
+      value: 0
+    - path: shuttle.modelYawOffset
+      value: 0
+    - path: shuttle.chaseZoomScale
+      value: 0.2
+    - path: shuttle.cockpitEyeInPrefab
+      value: 0,2.35,-3.6
+    - path: shuttle.cockpitFov
+      value: 0
+    - path: shuttle.thrusterFx
+      value: 1
+    - path: shuttle.aimNozzlesAft
+      value: 1
+    - path: shuttle.thrusterSizeScale
+      value: 0.6
+    - path: shuttle.wingsEnabled
+      value: 1
+    - path: shuttle.wingForwardMaxDeg
+      value: 90
+    - path: shuttle.wingReverseMaxDeg
+      value: 45
+    - path: shuttle.wingRollMaxDeg
+      value: 30
+    - path: shuttle.wingYawMaxDeg
+      value: 20
+    - path: shuttle.wingFollowRate
+      value: 8
+    - path: shuttle.wingSpeedRef
+      value: 12
+    - path: shuttle.wingPitchSign
+      value: 1
+    - path: shuttle.wingRollSign
+      value: 1
+    - path: shuttle.wingYawSign
+      value: 1
+    - path: shuttle.ion.maxSpeed
+      value: 2000
+    - path: shuttle.ion.acceleration
+      value: 480
+    - path: shuttle.ion.reverseFraction
+      value: 0.6
+    - path: shuttle.ion.reverseMaxFraction
+      value: 0.4
+    - path: shuttle.ion.strafeAcceleration
+      value: 200
+    - path: shuttle.ion.verticalAcceleration
+      value: 200
+    - path: shuttle.ion.yawRate
+      value: 45
+    - path: shuttle.ion.pitchRate
+      value: 35
+    - path: shuttle.ion.rollSpeed
+      value: 60
+    - path: shuttle.ion.rollAcceleration
+      value: 240
+    - path: shuttle.ion.turnResponse
+      value: 0.25
+    - path: shuttle.ion.thrustResponse
+      value: 0.18
+    - path: shuttle.ion.strafeMaxFraction
+      value: 0.5
+    - path: shuttle.ion.bodyClearanceRadii
+      value: 1.02
+    - path: shuttle.ion.flightAssist
+      value: 1
+    - path: shuttle.ion.assistDamping
+      value: 1.5
+    - path: shuttle.ion.fuelPerMinute
+      value: 0
+    - path: shuttle.ion.boostMultiplier
+      value: 2.5
+    - path: shuttle.ion.boostRampSeconds
+      value: 0.5
+    - path: shuttle.ion.boostReleaseSeconds
+      value: 1.2
+    - path: shuttle.ion.boostSeconds
+      value: 0
+    - path: shuttle.ion.boostRechargeSeconds
+      value: 6
+    - path: shuttle.allowBoost
+      value: 1
+    - path: shuttle.dockRangeMeters
+      value: 200
+    - path: shuttle.instantDockFuelFraction
+      value: 0
+    - path: shuttle.tetherAuto
+      value: 1
+    - path: shuttle.tetherMarginMeters
+      value: 2000
+    - path: shuttle.tetherRadiusMeters
+      value: 20000
+    - path: shuttle.tetherWarnFraction
+      value: 0.85
+    - path: shuttle.autoReturnEnabled
+      value: 1
+    - path: shuttle.autoReturnSeconds
+      value: 10
+    - path: shuttle.autoReturnThrottle
+      value: 1
+    - path: shuttle.oxygenStressEnabled
+      value: 0
+    - path: shuttle.oxygenOutsideMultiplier
+      value: 4
+    - path: shuttle.oxygenMinutes
+      value: 20
+    - path: shuttle.refillOnDock
+      value: 1
+    - path: shuttle.refillWhileLanded
+      value: 0
+    - path: shuttle.zeroOxygen
+      value: 0
+    - path: shuttle.mainTankCapacity
+      value: 40
+    - path: shuttle.mainBurnPerMinute
+      value: 2
+    - path: shuttle.reserveTankCapacity
+      value: 100
+    - path: shuttle.reserveStartFraction
+      value: 0.5
+    - path: shuttle.reserveTransferPerSecond
+      value: 5
+    - path: shuttle.reserveTransferPerHold
+      value: 10
+    - path: shuttle.refillTanksOnDock
+      value: 1
+    - path: shuttle.hullCapacity
+      value: 100
+    - path: shuttle.shieldCapacity
+      value: 100
+    - path: shuttle.recallEnabled
+      value: 1
+    - path: shuttle.recallClimbSpeed
+      value: 40
+    - path: shuttle.recallCruiseSpeed
+      value: 80
+    - path: shuttle.recallClimbMeters
+      value: 400
+    - path: shuttle.recallDockRange
+      value: 25
+    - path: shuttle.recallFadeSeconds
+      value: 0.6
+    - path: shuttle.landNearMinMeters
+      value: 40
+    - path: shuttle.landNearMaxMeters
+      value: 80
+    - path: shuttle.landNearSearchMeters
+      value: 2500
+    - path: shuttle.exitGroundWaitSeconds
+      value: 20
+    - path: shuttle.surfaceFadeSeconds
+      value: 0.5
+    - path: shuttle.surfaceFrameDropMeters
+      value: 800
+    - path: shuttle.surfaceLostGroundSeconds
+      value: 2
+  - key: Ship&Flight/Keys|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:53
+    values:
+    - path: keys.thrustForward
+      value: 37
+    - path: keys.thrustReverse
+      value: 33
+    - path: keys.turnLeft
+      value: 15
+    - path: keys.turnRight
+      value: 18
+    - path: keys.strafeLeft
+      value: 40
+    - path: keys.strafeRight
+      value: 38
+    - path: keys.moveUp
+      value: 1
+    - path: keys.moveDown
+      value: 55
+    - path: keys.pitchUp
+      value: 0
+    - path: keys.pitchDown
+      value: 0
+    - path: keys.rollLeft
+      value: 31
+    - path: keys.rollRight
+      value: 19
+    - path: keys.boost
+      value: 51
+    - path: keys.sublight
+      value: 51
+    - path: keys.sublightTapSeconds
+      value: 0.2
+    - path: keys.toggleView
+      value: 36
+    - path: keys.tagTarget
+      value: 34
+    - path: keys.landOrDock
+      value: 21
+    - path: keys.disengage
+      value: 65
+    - path: keys.takeControls
+      value: 32
+    - path: keys.cockpitFreeLook
+      value: 17
+    - path: keys.thirdPersonFreeOrbit
+      value: 53
+    - path: keys.starMap
+      value: 27
+    - path: keys.ftlJump
+      value: 20
+    - path: keys.emergencyFuel
+      value: 22
+    - path: keys.emergencyFuelSell
+      value: 28
+    - path: keys.shuttleReserveTransfer
+      value: 25
+    - path: keys.recallShuttle
+      value: 0
+  - key: Ship&Flight/Scale|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:54
+    values:
+    - path: scale.metersPerAU
+      value: 2000000
+    - path: scale.planetScale
+      value: 0.02
+    - path: scale.starScale
+      value: 0.0005
+    - path: scale.minBodyRadius
+      value: 200
+    - path: scale.moonOrbitScale
+      value: 30
+    - path: scale.moonMinOrbitParentRadii
+      value: 3
+    - path: scale.parkOrbitRadii
+      value: 1.6
+    - path: scale.impostorDistance
+      value: 50000
+    - path: scale.originShiftDistance
+      value: 2000
+    - path: scale.originShiftKm
+      value: 20
+    - path: scale.cameraNear
+      value: 0.3
+    - path: scale.orbitTimeScale
+      value: 0
+  - key: Ship&Flight/FTL/Warp|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:56
+    values:
+    - path: ftl.fuelName
+      value: Deuterium
+    - path: ftl.deuteriumItemId
+      value: 
+    - path: ftl.fuelPerCrystal
+      value: 10
+    - path: ftl.disengageDropsAlongRoute
+      value: 1
+    - path: ftl.dropNearPointOfInterestChance
+      value: 0.25
+    - path: ftl.holdSeconds
+      value: 3
+    - path: ftl.boomSeconds
+      value: 1.25
+    - path: ftl.fullTankRangeAU
+      value: 25
+  - key: Ship&Flight/IonBoost|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:56
+    values:
+    - path: ion.maxSpeed
+      value: 2000
+    - path: ion.acceleration
+      value: 480
+    - path: ion.reverseFraction
+      value: 0.6
+    - path: ion.reverseMaxFraction
+      value: 0.4
+    - path: ion.strafeAcceleration
+      value: 200
+    - path: ion.verticalAcceleration
+      value: 200
+    - path: ion.yawRate
+      value: 45
+    - path: ion.pitchRate
+      value: 35
+    - path: ion.rollSpeed
+      value: 60
+    - path: ion.rollAcceleration
+      value: 240
+    - path: ion.turnResponse
+      value: 0.25
+    - path: ion.thrustResponse
+      value: 0.18
+    - path: ion.strafeMaxFraction
+      value: 0.5
+    - path: ion.bodyClearanceRadii
+      value: 1.02
+    - path: ion.flightAssist
+      value: 1
+    - path: ion.assistDamping
+      value: 1.5
+    - path: ion.fuelPerMinute
+      value: 5
+    - path: ion.boostMultiplier
+      value: 2.5
+    - path: ion.boostRampSeconds
+      value: 0.5
+    - path: ion.boostReleaseSeconds
+      value: 1.2
+    - path: ion.boostSeconds
+      value: 0
+    - path: ion.boostRechargeSeconds
+      value: 6
+  - key: Ship&Flight/FlightFeel&G-LOC|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:56
+    values:
+    - path: warmup.enabled
+      value: 1
+    - path: warmup.mode
+      value: 3
+    - path: warmup.warmFrames
+      value: 2
+    - path: warmup.rendersPerFrame
+      value: 1
+    - path: warmup.renderTextureWidth
+      value: 192
+    - path: warmup.warmParticles
+      value: 1
+    - path: warmup.onlyBehindLoadingScreen
+      value: 1
+    - path: warmup.maxWaitSeconds
+      value: 15
+    - path: warmup.logTimings
+      value: 1
+    - path: warmup.useExtreme
+      value: 0
+    - path: warmup.extremeWarmFrames
+      value: 12
+    - path: warmup.extremeRendersPerFrame
+      value: 3
+    - path: warmup.extremeRenderTextureWidth
+      value: 640
+    - path: warmup.psoSource
+      value: 0
+    - path: warmup.collectionName
+      value: XenoarchSpaceViews
+    - path: warmup.psoWarmAsync
+      value: 1
+    - path: warmup.psoTrace
+      value: 0
+    - path: warmup.autoTraceWhenMissing
+      value: 1
+  - key: Ship&Flight/Cameras|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:56
+    values:
+    - path: cameras.firstPersonMouseSteer
+      value: 0
+    - path: cameras.firstPersonFov
+      value: 70
+    - path: 'cameras.thirdPersonZoomSteps[0]'
+      value: 95
+    - path: 'cameras.thirdPersonZoomSteps[1]'
+      value: 150
+    - path: 'cameras.thirdPersonZoomSteps[2]'
+      value: 230
+    - path: 'cameras.thirdPersonZoomSteps[3]'
+      value: 360
+    - path: cameras.thirdPersonStartStep
+      value: 1
+    - path: cameras.thirdPersonHeight
+      value: 0.14
+    - path: cameras.thirdPersonLag
+      value: 0.15
+    - path: cameras.thirdPersonFov
+      value: 65
+    - path: cameras.sublightFovKick
+      value: 12
+    - path: cameras.rmbSteerSensitivity
+      value: 1
+    - path: cameras.rmbSteerDeadzone
+      value: 0.05
+    - path: cameras.zoomSmoothing
+      value: 0.25
+    - path: cameras.thirdPersonPitch
+      value: 8
+    - path: cameras.orbitSensitivity
+      value: 0.12
+    - path: cameras.orbitRecenterDelay
+      value: 1.5
+    - path: cameras.orbitRecenterSpeed
+      value: 1.5
+    - path: cameras.ionFovKick
+      value: 6
+    - path: cameras.boostFovKick
+      value: 8
+    - path: cameras.visualBankDeg
+      value: 18
+    - path: cameras.visualPitchDeg
+      value: 2.5
+    - path: cameras.thirdPersonShipYawOffset
+      value: 180
+    - path: cameras.rmbStickPerCount
+      value: 0.004
+    - path: cameras.mousePitchShip
+      value: 1
+    - path: cameras.mousePitchInCockpit
+      value: 1
+    - path: cameras.mousePitchSensitivity
+      value: 0.03
+    - path: cameras.mousePitchInvert
+      value: 0
+    - path: cameras.mousePitchReturn
+      value: 3
+    - path: cameras.cockpitRestPitch
+      value: 0
+    - path: cameras.cockpitLevelRate
+      value: 4
+    - path: cameras.invertY
+      value: 0
+    - path: cameras.thirdPersonShipScale
+      value: 1
+    - path: cameras.exteriorFillEnabled
+      value: 1
+    - path: cameras.exteriorFillIntensity
+      value: 1.14
+    - path: cameras.exteriorFillIntensityExtreme
+      value: 1.439
+    - path: cameras.exteriorFillUseExtreme
+      value: 1
+    - path: cameras.exteriorFillColor
+      value: 0.7936988,0.8556707,0.9245283,1
+    - path: cameras.exteriorFillAimAtCamera
+      value: 0.124
+    - path: cameras.exteriorAmbientBoost
+      value: 0.417
+    - path: cameras.exteriorAmbientBoostExtreme
+      value: 0.611
+    - path: cameras.mainShadowRangeEnabled
+      value: 1
+    - path: cameras.mainShadowDistance
+      value: 60
+    - path: cameras.mainShadowDistanceExtreme
+      value: 400
+    - path: cameras.mainShadowUseExtreme
+      value: 0
+    - path: cameras.viewBlendEnabled
+      value: 0
+    - path: cameras.viewBlendSeconds
+      value: 0.45
+    - path: cameras.viewBlendSecondsExtreme
+      value: 1.25
+    - path: cameras.viewBlendUseExtreme
+      value: 0
+    - path: cameras.viewTransitionMode
+      value: 0
+    - path: cameras.viewSwapNormalized
+      value: 0.45
+  - key: ShipSystems/Shields|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: shields.capacity
+      value: 100
+    - path: shields.regenPerSecond
+      value: 5
+    - path: shields.regenDelaySeconds
+      value: 3
+  - key: ShipSystems/SolSolarHeat|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: solarHeat.warningRadiusAU
+      value: 0.4
+    - path: solarHeat.dangerRadiusAU
+      value: 0.12
+    - path: solarHeat.maxTempC
+      value: 1800
+    - path: solarHeat.nominalTempC
+      value: 22
+    - path: solarHeat.shieldDrainPerSecond
+      value: 12
+    - path: solarHeat.vignetteMax
+      value: 0.42
+    - path: solarHeat.vignetteColor
+      value: 1,0.32,0.08,1
+    - path: solarHeat.noseGlowColor
+      value: 1,0.18,0.04,1
+    - path: solarHeat.buzzerEnabled
+      value: 1
+  - key: ShipSystems/AlertLights|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: alertLights.stopped
+      value: 0.3207547,0.3207547,0.3207547,1
+    - path: alertLights.stoppedIntensity
+      value: 1.07
+    - path: alertLights.ionAccel
+      value: 0.15,0.45,1,1
+    - path: alertLights.ionIntensity
+      value: 2.5
+    - path: alertLights.sublight
+      value: 1,0.82,0.15,1
+    - path: alertLights.sublightIntensity
+      value: 3
+    - path: alertLights.ftl
+      value: 1,0.07843137,0.8473182,1
+    - path: alertLights.ftlIntensity
+      value: 4
+  - key: ShipSystems/EmergencyFuelFreighter|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: emergencyFuel.freighterSpeedMps
+      value: 100000
+    - path: emergencyFuel.units
+      value: 0
+    - path: emergencyFuel.costMultiplier
+      value: 2
+    - path: emergencyFuel.fallbackPricePerUnit
+      value: 4
+    - path: emergencyFuel.minSpawnAU
+      value: 0.4
+    - path: emergencyFuel.maxSpawnAU
+      value: 30
+    - path: emergencyFuel.dockOffsetMeters
+      value: 4
+    - path: emergencyFuel.approachDistance
+      value: 600
+    - path: emergencyFuel.approachSeconds
+      value: 8
+    - path: emergencyFuel.pumpSeconds
+      value: 5
+    - path: emergencyFuel.departSeconds
+      value: 6
+    - path: emergencyFuel.followSpeed
+      value: 1.5
+    - path: emergencyFuel.maxLagDistance
+      value: 120
+    - path: emergencyFuel.standoffDistance
+      value: 0
+    - path: emergencyFuel.approachOnArrival
+      value: 1
+    - path: emergencyFuel.crateUnits
+      value: 50
+    - path: emergencyFuel.crateEtaSeconds
+      value: 20
+    - path: emergencyFuel.crateDistance
+      value: 7
+    - path: emergencyFuel.crateDropHeight
+      value: 60
+    - path: emergencyFuel.crateFallSpeed
+      value: 25
+  - key: ShipSystems/Docking|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: docking.landingPadPrefix
+      value: LandingX
+    - path: docking.dockPortPrefix
+      value: Port
+    - path: docking.playerSpawnName
+      value: PlayerSpawn
+    - path: docking.airlockNameContains
+      value: Airlock
+    - path: docking.popupRange
+      value: 1500
+    - path: docking.autoApproachSeconds
+      value: 8
+    - path: docking.approachSpeed
+      value: 150
+    - path: docking.approachHeight
+      value: 0
+    - path: docking.padClearance
+      value: 1.5
+    - path: docking.portClearance
+      value: 6
+    - path: docking.dockRightSide
+      value: 1
+    - path: docking.orbitPromptRadii
+      value: 3
+    - path: docking.orbitApproachSeconds
+      value: 10
+    - path: docking.undockSeconds
+      value: 4
+    - path: docking.visitOffset
+      value: 5000,0,0
+    - path: docking.visitLayer
+      value: 29
+    - path: docking.visitSunIntensity
+      value: 1.2
+    - path: docking.visitPruneColliders
+      value: 1
+    - path: docking.visitKeepRadius
+      value: 80
+    - path: docking.visitPathRadius
+      value: 30
+    - path: docking.visitVendors
+      value: 1
+    - path: docking.visitVendorDistance
+      value: 3.5
+    - path: docking.visitVendorArcDeg
+      value: 40
+  - key: ShipSystems/Stations|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:57
+    values:
+    - path: stations.authoredStations[0].bodyId
+      value: body.sol.tradehub
+    - path: stations.authoredStations[0].prefabName
+      value: P_Space_Base_Module_01_B
+    - path: stations.stationsPerSystemMin
+      value: 1
+    - path: stations.stationsPerSystemMax
+      value: 3
+    - path: stations.stationScale
+      value: 1
+    - path: stations.vendorChance
+      value: 0.6
+    - path: stations.fuelChance
+      value: 0.5
+    - path: stations.agxaChance
+      value: 0.25
+    - path: stations.betweenOrbitsT
+      value: 0.3,0.7
+    - path: stations.lodEnabled
+      value: 1
+    - path: stations.lodFullDetailScreenHeight
+      value: 0.03
+    - path: stations.lodStandInScreenHeight
+      value: 0.002
+    - path: stations.lodStandInFraction
+      value: 0.1
+    - path: stations.lodStandInMax
+      value: 60
+  - key: ShipSystems/ShipSFX|ShipSfx/XenoarchShipSfx
+    preset: Default
+    savedAt: 2026-12-13 22:58
+    values: []
+  - key: ShipSystems/ShipSkins|ShipSkinSet/ShipSkinSet_Ship
+    preset: Default
+    savedAt: 2026-12-13 22:58
+    values:
+    - path: vehicle
+      value: Ship
+    - path: bucketFolder
+      value: ShipSkins
+  - key: Planets&Terrain/StarSystems|StarSystemDefinition/System_alpha_centauri
+    preset: Default
+    savedAt: 2026-12-13 22:59
+    values:
+    - path: id
+      value: sys.alpha_centauri
+    - path: displayName
+      value: Alpha Centauri
+    - path: galacticPosition
+      value: -1.6,-1.4,-3.8
+    - path: stellarClass
+      value: G2V
+    - path: seed
+      value: -1902325601
+    - path: knownByDefault
+      value: 1
+    - path: revealFact
+      value: 
+    - path: revealNote
+      value: 
+    - path: minFtlRangeLy
+      value: 4.354308
+    - path: archaeologicalPotential
+      value: 0.1
+    - path: navDestination
+      value: 0
+    - path: starRadiusSolar
+      value: 0
+    - path: starLuminositySolar
+      value: 0
+  - key: Planets&Terrain/Galaxy|GalaxyDefinition/Galaxy_MilkyWay
+    preset: Default
+    savedAt: 2026-12-13 22:59
+    values:
+    - path: id
+      value: galaxy.milky_way
+    - path: seed
+      value: 1337
+  - key: Space/AsteroidBelt|BeltFieldProfile/BeltFieldProfile
+    preset: Default
+    savedAt: 2026-12-13 22:59
+    values:
+    - path: 'denseBodyIds[0]'
+      value: body.sol.asteroid_belt
+    - path: 'sparseBodyIds[0]'
+      value: body.sol.ceres
+    - path: 'sparseBodyIds[1]'
+      value: body.sol.vesta
+    - path: 'sparseBodyIds[2]'
+      value: body.sol.psyche
+    - path: lods[0].count
+      value: 8
+    - path: lods[0].scale
+      value: 14,28
+    - path: lods[0].shadows
+      value: 1
+    - path: lods[1].count
+      value: 40
+    - path: lods[1].scale
+      value: 8,18
+    - path: lods[1].shadows
+      value: 1
+    - path: lods[2].count
+      value: 120
+    - path: lods[2].scale
+      value: 4,10
+    - path: lods[2].shadows
+      value: 0
+    - path: lods[3].count
+      value: 200
+    - path: lods[3].scale
+      value: 1.5,5
+    - path: lods[3].shadows
+      value: 0
+    - path: innerRadius
+      value: 80
+    - path: outerRadius
+      value: 420
+    - path: sparseScale
+      value: 0.45
+    - path: tumbleDegPerSec
+      value: 4
+    - path: cap
+      value: 500
+  - key: Space/Asteroids|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:59
+    values:
+    - path: asteroids.fieldsPerSystem
+      value: 1
+    - path: asteroids.asteroidsPerField
+      value: 60
+    - path: asteroids.fieldRadius
+      value: 4000
+    - path: asteroids.asteroidScale
+      value: 2,40
+    - path: asteroids.landableAsteroidsPerSystem
+      value: 2
+    - path: asteroids.landableAsteroidScale
+      value: 150,400
+  - key: Space/StarTracers|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 22:59
+    values:
+    - path: starTracers.enabled
+      value: 1
+    - path: starTracers.count
+      value: 20
+    - path: starTracers.speedThreshold
+      value: 12
+    - path: starTracers.sublightReferenceSpeed
+      value: 20000
+    - path: starTracers.minLength
+      value: 2
+    - path: starTracers.maxLength
+      value: 160
+    - path: starTracers.minSpeed
+      value: 8
+    - path: starTracers.maxSpeed
+      value: 400
+    - path: starTracers.width
+      value: 0.035
+    - path: starTracers.boostWidth
+      value: 1.8
+    - path: starTracers.spawnRadius
+      value: 6
+    - path: starTracers.spawnDepth
+      value: 50
+    - path: starTracers.spawnNear
+      value: 2.5
+    - path: starTracers.fadeSeconds
+      value: 0.55
+    - path: starTracers.color
+      value: 0.85,0.93,1,0.1125
+  - key: Weather/WeatherCatalog|WeatherCatalog/WeatherCatalog
+    preset: Default
+    savedAt: 2026-12-13 23:01
+    values:
+    - path: weatherEnabled
+      value: 1
+    - path: intensityMultiplier
+      value: 1
+    - path: extremePreset
+      value: 0
+    - path: particleBudgetScale
+      value: 1
+    - path: bodies[0].bodyId
+      value: body.sol.moon
+    - path: bodies[1].bodyId
+      value: body.sol.mars
+    - path: bodies[2].bodyId
+      value: body.alpha_centauri.p0
+    - path: bodies[3].bodyId
+      value: body.alpha_centauri.p1
+    - path: bodies[4].bodyId
+      value: body.barnards_star.p0
+    - path: bodies[5].bodyId
+      value: body.barnards_star.p1
+    - path: bodies[6].bodyId
+      value: body.barnards_star.p2
+    - path: bodies[7].bodyId
+      value: body.barnards_star.p3
+    - path: bodies[8].bodyId
+      value: body.sirius.p0
+    - path: bodies[9].bodyId
+      value: body.epsilon_eridani.p1
+    - path: bodies[10].bodyId
+      value: body.tau_ceti.p0
+    - path: bodies[11].bodyId
+      value: body.tau_ceti.p1
+    - path: bodies[12].bodyId
+      value: body.tau_ceti.p2
+    - path: bodies[13].bodyId
+      value: body.tau_ceti.p3
+    - path: bodies[14].bodyId
+      value: body.proxima_centauri.p0
+    - path: bodies[15].bodyId
+      value: body.proxima_centauri.p1
+    - path: bodies[16].bodyId
+      value: body.proxima_centauri.p2
+    - path: bodies[17].bodyId
+      value: body.g93ce5fd0.p0
+    - path: bodies[18].bodyId
+      value: body.g93ce5fd0.p1
+    - path: bodies[19].bodyId
+      value: body.g93ce5fd0.p2
+    - path: bodies[20].bodyId
+      value: body.g94ce6163.p0
+    - path: bodies[21].bodyId
+      value: body.g94ce6163.p1
+    - path: bodies[22].bodyId
+      value: body.g95ce62f6.p0
+    - path: bodies[23].bodyId
+      value: body.g95ce62f6.p1
+    - path: bodies[24].bodyId
+      value: body.sol.mercury
+    - path: bodies[25].bodyId
+      value: body.sol.venus
+    - path: bodies[26].bodyId
+      value: body.sol.ceres
+    - path: bodies[27].bodyId
+      value: body.sol.vesta
+    - path: bodies[28].bodyId
+      value: body.sol.psyche
+    - path: bodies[29].bodyId
+      value: body.sol.io
+    - path: bodies[30].bodyId
+      value: body.sol.europa
+    - path: bodies[31].bodyId
+      value: body.sol.ganymede
+    - path: bodies[32].bodyId
+      value: body.sol.callisto
+    - path: bodies[33].bodyId
+      value: body.sol.titan
+    - path: bodies[34].bodyId
+      value: body.sol.enceladus
+    - path: bodies[35].bodyId
+      value: body.sol.miranda
+    - path: bodies[36].bodyId
+      value: body.sol.triton
+    - path: bodies[37].bodyId
+      value: body.sol.pluto
+  - key: HUD/FlightHUD&StarMap|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 23:02
+    values:
+    - path: hud.showFlightHud
+      value: 1
+    - path: hud.scale
+      value: 1
+    - path: hud.opacity
+      value: 0.9
+    - path: hud.flightHudArcScale
+      value: 0.7
+    - path: hud.flightHudPlateScale
+      value: 1
+    - path: hud.flightHudReticleScale
+      value: 0.7
+    - path: hud.showShields
+      value: 1
+    - path: hud.primary
+      value: 0.41,0.87,0.84,1
+    - path: hud.warn
+      value: 1,0.75,0.2,1
+    - path: hud.danger
+      value: 1,0.3,0.25,1
+    - path: hud.routeGreen
+      value: 0.3,0.95,0.45,1
+    - path: hud.routeGold
+      value: 1,0.78,0.25,1
+    - path: hud.routeRed
+      value: 1,0.3,0.25,1
+    - path: hud.showStarMap
+      value: 1
+    - path: hud.starMapScale
+      value: 1
+    - path: hud.starMapOpacity
+      value: 0.92
+    - path: hud.starMapOrbitSpacing
+      value: 3.5
+    - path: hud.starMapHoldExitSeconds
+      value: 0.45
+    - path: hud.showReticleMeters
+      value: 1
+    - path: hud.gSensitivity
+      value: 1
+    - path: hud.highGThreshold
+      value: 3
+    - path: hud.maxGDisplay
+      value: 6
+    - path: hud.gVignetteStartG
+      value: 3
+    - path: hud.gVignetteFullG
+      value: 6
+    - path: hud.gVignetteMax
+      value: 0.62
+    - path: hud.gBlurMax
+      value: 0.55
+    - path: hud.gTunnelMax
+      value: 0.7
+    - path: hud.gBlackoutG
+      value: 6
+    - path: hud.gBlackoutHoldSeconds
+      value: 2
+    - path: hud.gBlackoutClearG
+      value: 3
+    - path: hud.gBlackoutFade
+      value: 0.38
+    - path: hud.gBlinkSeconds
+      value: 1.55
+    - path: hud.gSmoothTime
+      value: 0.14
+    - path: hud.meterNearBodyRadii
+      value: 12
+  - key: HUD/Targeting|SpaceFlightSettings/SpaceFlightSettings
+    preset: Default
+    savedAt: 2026-12-13 23:02
+    values:
+    - path: targeting.lockConeDeg
+      value: 3
+    - path: targeting.lockBreakConeDeg
+      value: 8
+    - path: targeting.lockDwellSeconds
+      value: 0.6
+    - path: targeting.maxLockDistanceAU
+      value: 100
+    - path: targeting.taggedBiasDeg
+      value: 1
+    - path: targeting.inSystemBiasDeg
+      value: 0.5
+    - path: targeting.showStarPoints
+      value: 1
+    - path: targeting.starPointSizeDeg
+      value: 0.35
+    - path: targeting.starPointBrightness
+      value: 1.5
+    - path: targeting.lockedStarDim
+      value: 0.45
+    - path: targeting.showTargetHud
+      value: 1
+    - path: targeting.landingMarkerRadii
+      value: 8
+    - path: targeting.maxLandingMarkers
+      value: 12
+    - path: targeting.maxLockedBrackets
+      value: 6
+  - key: Player/HeldTools|HeldToolCatalog/HeldToolCatalog
+    preset: Default
+    savedAt: 2026-12-13 23:02
+    values:
+    - path: entries[0].itemId
+      value: item.tool.depth_probe
+    - path: entries[0].mkFrom
+      value: 1
+    - path: entries[0].mkThrough
+      value: 0
+    - path: entries[0].gripStyle
+      value: 1
+    - path: entries[0].slotPosition
+      value: 0.028,0.01,0.038
+    - path: entries[0].slotEuler
+      value: 0,90,90
+    - path: entries[0].slotScale
+      value: 1,1,1
+    - path: entries[0].manualGrip
+      value: 0
+    - path: entries[0].separateFineGrip
+      value: 1
+    - path: entries[0].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[0].fineEuler
+      value: 0,90,90
+    - path: entries[0].fineScale
+      value: 1,1,1
+    - path: entries[0].vibrationAmplitude
+      value: 0.0015
+    - path: entries[0].vibrationFrequency
+      value: 18
+    - path: entries[1].itemId
+      value: item.tool.handheld_scanner
+    - path: entries[1].mkFrom
+      value: 1
+    - path: entries[1].mkThrough
+      value: 0
+    - path: entries[1].gripStyle
+      value: 1
+    - path: entries[1].slotPosition
+      value: 0.04,0.02,0.02
+    - path: entries[1].slotEuler
+      value: 180,90,90
+    - path: entries[1].slotScale
+      value: 1,1,1
+    - path: entries[1].manualGrip
+      value: 0
+    - path: entries[1].separateFineGrip
+      value: 1
+    - path: entries[1].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[1].fineEuler
+      value: 0,90,90
+    - path: entries[1].fineScale
+      value: 1,1,1
+    - path: entries[1].vibrationAmplitude
+      value: 0.0015
+    - path: entries[1].vibrationFrequency
+      value: 18
+    - path: entries[2].itemId
+      value: item.tool.excavation_shovel
+    - path: entries[2].mkFrom
+      value: 1
+    - path: entries[2].mkThrough
+      value: 1
+    - path: entries[2].gripStyle
+      value: 1
+    - path: entries[2].slotPosition
+      value: 0.025,0.008,0.035
+    - path: entries[2].slotEuler
+      value: 0,90,90
+    - path: entries[2].slotScale
+      value: 1,1,1
+    - path: entries[2].manualGrip
+      value: 0
+    - path: entries[2].separateFineGrip
+      value: 1
+    - path: entries[2].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[2].fineEuler
+      value: 0,90,90
+    - path: entries[2].fineScale
+      value: 1,1,1
+    - path: entries[2].vibrationAmplitude
+      value: 0.0015
+    - path: entries[2].vibrationFrequency
+      value: 18
+    - path: entries[3].itemId
+      value: item.tool.excavation_shovel
+    - path: entries[3].mkFrom
+      value: 2
+    - path: entries[3].mkThrough
+      value: 0
+    - path: entries[3].gripStyle
+      value: 1
+    - path: entries[3].slotPosition
+      value: 0.025,0.008,0.035
+    - path: entries[3].slotEuler
+      value: 0,90,90
+    - path: entries[3].slotScale
+      value: 1,1,1
+    - path: entries[3].manualGrip
+      value: 0
+    - path: entries[3].separateFineGrip
+      value: 1
+    - path: entries[3].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[3].fineEuler
+      value: 0,90,90
+    - path: entries[3].fineScale
+      value: 1,1,1
+    - path: entries[3].vibrationAmplitude
+      value: 0.0015
+    - path: entries[3].vibrationFrequency
+      value: 18
+    - path: entries[4].itemId
+      value: item.tool.powered_drill
+    - path: entries[4].mkFrom
+      value: 1
+    - path: entries[4].mkThrough
+      value: 0
+    - path: entries[4].gripStyle
+      value: 1
+    - path: entries[4].slotPosition
+      value: 0.025,0.008,0.035
+    - path: entries[4].slotEuler
+      value: 0,90,90
+    - path: entries[4].slotScale
+      value: 1,1,1
+    - path: entries[4].manualGrip
+      value: 0
+    - path: entries[4].separateFineGrip
+      value: 1
+    - path: entries[4].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[4].fineEuler
+      value: 0,90,90
+    - path: entries[4].fineScale
+      value: 1,1,1
+    - path: entries[4].vibrationAmplitude
+      value: 0.0015
+    - path: entries[4].vibrationFrequency
+      value: 18
+    - path: entries[5].itemId
+      value: item.tool.brush
+    - path: entries[5].mkFrom
+      value: 1
+    - path: entries[5].mkThrough
+      value: 0
+    - path: entries[5].gripStyle
+      value: 1
+    - path: entries[5].slotPosition
+      value: 0.025,0.008,0.035
+    - path: entries[5].slotEuler
+      value: 0,90,90
+    - path: entries[5].slotScale
+      value: 1,1,1
+    - path: entries[5].manualGrip
+      value: 0
+    - path: entries[5].separateFineGrip
+      value: 1
+    - path: entries[5].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[5].fineEuler
+      value: 0,90,90
+    - path: entries[5].fineScale
+      value: 1,1,1
+    - path: entries[5].vibrationAmplitude
+      value: 0.0015
+    - path: entries[5].vibrationFrequency
+      value: 18
+    - path: entries[6].itemId
+      value: item.tool.precision_tool
+    - path: entries[6].mkFrom
+      value: 1
+    - path: entries[6].mkThrough
+      value: 0
+    - path: entries[6].gripStyle
+      value: 1
+    - path: entries[6].slotPosition
+      value: 0.025,0.008,0.035
+    - path: entries[6].slotEuler
+      value: 0,90,90
+    - path: entries[6].slotScale
+      value: 1,1,1
+    - path: entries[6].manualGrip
+      value: 0
+    - path: entries[6].separateFineGrip
+      value: 1
+    - path: entries[6].finePosition
+      value: 0.025,0.008,0.035
+    - path: entries[6].fineEuler
+      value: 0,90,90
+    - path: entries[6].fineScale
+      value: 1,1,1
+    - path: entries[6].vibrationAmplitude
+      value: 0.0015
+    - path: entries[6].vibrationFrequency
+      value: 18
+  - key: Player/FootstepSurfaces|FootstepSurfaceMap/XA_FootstepSurfaceMap
+    preset: Default
+    savedAt: 2026-12-13 23:02
+    values:
+    - path: surfaces[0].id
+      value: MoonRegolith
+    - path: surfaces[0].volume
+      value: 0.48
+    - path: surfaces[0].pitch
+      value: 0.82,1.02
+    - path: surfaces[0].leavePrints
+      value: 1
+    - path: surfaces[0].printSize
+      value: 0.56
+    - path: surfaces[0].printOpacity
+      value: 0.88
+    - path: surfaces[0].printNormalStrength
+      value: 2.4
+    - path: surfaces[0].printLifetime
+      value: 60
+    - path: surfaces[0].softVolumeBoost
+      value: 0.45
+    - path: surfaces[0].softPitchDrop
+      value: 0.12
+    - path: surfaces[1].id
+      value: Dust
+    - path: surfaces[1].volume
+      value: 0.52
+    - path: surfaces[1].pitch
+      value: 0.88,1.08
+    - path: surfaces[1].leavePrints
+      value: 1
+    - path: surfaces[1].printSize
+      value: 0.44
+    - path: surfaces[1].printOpacity
+      value: 0.72
+    - path: surfaces[1].printNormalStrength
+      value: 1.7
+    - path: surfaces[1].printLifetime
+      value: 40
+    - path: surfaces[1].softVolumeBoost
+      value: 0.25
+    - path: surfaces[1].softPitchDrop
+      value: 0.06
+    - path: surfaces[2].id
+      value: Sand
+    - path: surfaces[2].volume
+      value: 0.55
+    - path: surfaces[2].pitch
+      value: 0.9,1.1
+    - path: surfaces[2].leavePrints
+      value: 1
+    - path: surfaces[2].printSize
+      value: 0.42
+    - path: surfaces[2].printOpacity
+      value: 0.68
+    - path: surfaces[2].printNormalStrength
+      value: 1.5
+    - path: surfaces[2].printLifetime
+      value: 35
+    - path: surfaces[2].softVolumeBoost
+      value: 0.2
+    - path: surfaces[2].softPitchDrop
+      value: 0.05
+    - path: surfaces[3].id
+      value: Snow
+    - path: surfaces[3].volume
+      value: 0.5
+    - path: surfaces[3].pitch
+      value: 0.9,1.12
+    - path: surfaces[3].leavePrints
+      value: 1
+    - path: surfaces[3].printSize
+      value: 0.38
+    - path: surfaces[3].printOpacity
+      value: 0.55
+    - path: surfaces[3].printNormalStrength
+      value: 1.15
+    - path: surfaces[3].printLifetime
+      value: 30
+    - path: surfaces[3].softVolumeBoost
+      value: 0.3
+    - path: surfaces[3].softPitchDrop
+      value: 0.08
+    - path: surfaces[4].id
+      value: Mud
+    - path: surfaces[4].volume
+      value: 0.62
+    - path: surfaces[4].pitch
+      value: 0.8,1
+    - path: surfaces[4].leavePrints
+      value: 1
+    - path: surfaces[4].printSize
+      value: 0.4
+    - path: surfaces[4].printOpacity
+      value: 0.8
+    - path: surfaces[4].printNormalStrength
+      value: 1.35
+    - path: surfaces[4].printLifetime
+      value: 45
+    - path: surfaces[4].softVolumeBoost
+      value: 0.2
+    - path: surfaces[4].softPitchDrop
+      value: 0.1
+    - path: surfaces[5].id
+      value: Dirt
+    - path: surfaces[5].volume
+      value: 0.55
+    - path: surfaces[5].pitch
+      value: 0.9,1.1
+    - path: surfaces[5].leavePrints
+      value: 1
+    - path: surfaces[5].printSize
+      value: 0.3
+    - path: surfaces[5].printOpacity
+      value: 0.4
+    - path: surfaces[5].printNormalStrength
+      value: 0.7
+    - path: surfaces[5].printLifetime
+      value: 18
+    - path: surfaces[5].softVolumeBoost
+      value: 0
+    - path: surfaces[5].softPitchDrop
+      value: 0
+    - path: surfaces[6].id
+      value: Rock
+    - path: surfaces[6].volume
+      value: 0.68
+    - path: surfaces[6].pitch
+      value: 0.94,1.14
+    - path: surfaces[6].leavePrints
+      value: 0
+    - path: surfaces[6].printSize
+      value: 0.35
+    - path: surfaces[6].printOpacity
+      value: 0.6
+    - path: surfaces[6].printNormalStrength
+      value: 1
+    - path: surfaces[6].printLifetime
+      value: 20
+    - path: surfaces[6].softVolumeBoost
+      value: 0
+    - path: surfaces[6].softPitchDrop
+      value: 0
+    - path: surfaces[7].id
+      value: Ice
+    - path: surfaces[7].volume
+      value: 0.52
+    - path: surfaces[7].pitch
+      value: 1.04,1.22
+    - path: surfaces[7].leavePrints
+      value: 0
+    - path: surfaces[7].printSize
+      value: 0.35
+    - path: surfaces[7].printOpacity
+      value: 0.6
+    - path: surfaces[7].printNormalStrength
+      value: 1
+    - path: surfaces[7].printLifetime
+      value: 20
+    - path: surfaces[7].softVolumeBoost
+      value: 0
+    - path: surfaces[7].softPitchDrop
+      value: 0
+    - path: surfaces[8].id
+      value: Basalt
+    - path: surfaces[8].volume
+      value: 0.7
+    - path: surfaces[8].pitch
+      value: 0.88,1.06
+    - path: surfaces[8].leavePrints
+      value: 0
+    - path: surfaces[8].printSize
+      value: 0.35
+    - path: surfaces[8].printOpacity
+      value: 0.6
+    - path: surfaces[8].printNormalStrength
+      value: 1
+    - path: surfaces[8].printLifetime
+      value: 20
+    - path: surfaces[8].softVolumeBoost
+      value: 0
+    - path: surfaces[8].softPitchDrop
+      value: 0
+    - path: surfaces[9].id
+      value: Metal
+    - path: surfaces[9].volume
+      value: 0.58
+    - path: surfaces[9].pitch
+      value: 0.96,1.18
+    - path: surfaces[9].leavePrints
+      value: 0
+    - path: surfaces[9].printSize
+      value: 0.35
+    - path: surfaces[9].printOpacity
+      value: 0.6
+    - path: surfaces[9].printNormalStrength
+      value: 1
+    - path: surfaces[9].printLifetime
+      value: 20
+    - path: surfaces[9].softVolumeBoost
+      value: 0
+    - path: surfaces[9].softPitchDrop
+      value: 0
+    - path: surfaces[10].id
+      value: Wood
+    - path: surfaces[10].volume
+      value: 0.65
+    - path: surfaces[10].pitch
+      value: 0.92,1.1
+    - path: surfaces[10].leavePrints
+      value: 0
+    - path: surfaces[10].printSize
+      value: 0.35
+    - path: surfaces[10].printOpacity
+      value: 0.6
+    - path: surfaces[10].printNormalStrength
+      value: 1
+    - path: surfaces[10].printLifetime
+      value: 20
+    - path: surfaces[10].softVolumeBoost
+      value: 0
+    - path: surfaces[10].softPitchDrop
+      value: 0
+    - path: surfaces[11].id
+      value: Water
+    - path: surfaces[11].volume
+      value: 0.7
+    - path: surfaces[11].pitch
+      value: 0.9,1.1
+    - path: surfaces[11].leavePrints
+      value: 0
+    - path: surfaces[11].printSize
+      value: 0.35
+    - path: surfaces[11].printOpacity
+      value: 0.6
+    - path: surfaces[11].printNormalStrength
+      value: 1
+    - path: surfaces[11].printLifetime
+      value: 20
+    - path: surfaces[11].softVolumeBoost
+      value: 0
+    - path: surfaces[11].softPitchDrop
+      value: 0
+    - path: surfaces[12].id
+      value: Gravel
+    - path: surfaces[12].volume
+      value: 0.62
+    - path: surfaces[12].pitch
+      value: 0.92,1.12
+    - path: surfaces[12].leavePrints
+      value: 1
+    - path: surfaces[12].printSize
+      value: 0.32
+    - path: surfaces[12].printOpacity
+      value: 0.45
+    - path: surfaces[12].printNormalStrength
+      value: 0.85
+    - path: surfaces[12].printLifetime
+      value: 20
+    - path: surfaces[12].softVolumeBoost
+      value: 0
+    - path: surfaces[12].softPitchDrop
+      value: 0
+    - path: surfaces[13].id
+      value: Grating
+    - path: surfaces[13].volume
+      value: 0.6
+    - path: surfaces[13].pitch
+      value: 0.98,1.2
+    - path: surfaces[13].leavePrints
+      value: 0
+    - path: surfaces[13].printSize
+      value: 0.35
+    - path: surfaces[13].printOpacity
+      value: 0.6
+    - path: surfaces[13].printNormalStrength
+      value: 1
+    - path: surfaces[13].printLifetime
+      value: 20
+    - path: surfaces[13].softVolumeBoost
+      value: 0
+    - path: surfaces[13].softPitchDrop
+      value: 0
+    - path: terrainDefault
+      value: Dust
+    - path: terrainLayerRules[0].surface
+      value: Gravel
+    - path: 'terrainLayerRules[0].keywords[0]'
+      value: gravel
+    - path: 'terrainLayerRules[0].keywords[1]'
+      value: pebble
+    - path: 'terrainLayerRules[0].keywords[2]'
+      value: scree
+    - path: 'terrainLayerRules[0].keywords[3]'
+      value: shingle
+    - path: terrainLayerRules[1].surface
+      value: MoonRegolith
+    - path: 'terrainLayerRules[1].keywords[0]'
+      value: moon_regolith
+    - path: 'terrainLayerRules[1].keywords[1]'
+      value: moon_soil
+    - path: 'terrainLayerRules[1].keywords[2]'
+      value: tl_moon_regolith
+    - path: 'terrainLayerRules[1].keywords[3]'
+      value: moon soil
+    - path: terrainLayerRules[2].surface
+      value: Dust
+    - path: 'terrainLayerRules[2].keywords[0]'
+      value: mars_regolith
+    - path: 'terrainLayerRules[2].keywords[1]'
+      value: mars_soil
+    - path: 'terrainLayerRules[2].keywords[2]'
+      value: tl_mars_regolith
+    - path: 'terrainLayerRules[2].keywords[3]'
+      value: regolith
+    - path: 'terrainLayerRules[2].keywords[4]'
+      value: dust
+    - path: 'terrainLayerRules[2].keywords[5]'
+      value: ash
+    - path: 'terrainLayerRules[2].keywords[6]'
+      value: fines
+    - path: terrainLayerRules[3].surface
+      value: Sand
+    - path: 'terrainLayerRules[3].keywords[0]'
+      value: sand
+    - path: 'terrainLayerRules[3].keywords[1]'
+      value: dune
+    - path: 'terrainLayerRules[3].keywords[2]'
+      value: desert
+    - path: terrainLayerRules[4].surface
+      value: Snow
+    - path: 'terrainLayerRules[4].keywords[0]'
+      value: snow
+    - path: 'terrainLayerRules[4].keywords[1]'
+      value: powder
+    - path: terrainLayerRules[5].surface
+      value: Ice
+    - path: 'terrainLayerRules[5].keywords[0]'
+      value: ice
+    - path: 'terrainLayerRules[5].keywords[1]'
+      value: tl_ice
+    - path: 'terrainLayerRules[5].keywords[2]'
+      value: ice_sheet
+    - path: 'terrainLayerRules[5].keywords[3]'
+      value: glacier
+    - path: 'terrainLayerRules[5].keywords[4]'
+      value: frozen
+    - path: 'terrainLayerRules[5].keywords[5]'
+      value: permafrost
+    - path: terrainLayerRules[6].surface
+      value: Mud
+    - path: 'terrainLayerRules[6].keywords[0]'
+      value: mud
+    - path: 'terrainLayerRules[6].keywords[1]'
+      value: wet
+    - path: 'terrainLayerRules[6].keywords[2]'
+      value: silt
+    - path: 'terrainLayerRules[6].keywords[3]'
+      value: clay
+    - path: terrainLayerRules[7].surface
+      value: Basalt
+    - path: 'terrainLayerRules[7].keywords[0]'
+      value: lava
+    - path: 'terrainLayerRules[7].keywords[1]'
+      value: basalt
+    - path: 'terrainLayerRules[7].keywords[2]'
+      value: volcanic
+    - path: 'terrainLayerRules[7].keywords[3]'
+      value: igneous
+    - path: 'terrainLayerRules[7].keywords[4]'
+      value: crackedcrust
+    - path: 'terrainLayerRules[7].keywords[5]'
+      value: cracked_crust
+    - path: 'terrainLayerRules[7].keywords[6]'
+      value: obsidian
+    - path: terrainLayerRules[8].surface
+      value: Rock
+    - path: 'terrainLayerRules[8].keywords[0]'
+      value: rock
+    - path: 'terrainLayerRules[8].keywords[1]'
+      value: cliff
+    - path: 'terrainLayerRules[8].keywords[2]'
+      value: stone
+    - path: 'terrainLayerRules[8].keywords[3]'
+      value: bedrock
+    - path: 'terrainLayerRules[8].keywords[4]'
+      value: slab
+    - path: 'terrainLayerRules[8].keywords[5]'
+      value: boulder
+    - path: 'terrainLayerRules[8].keywords[6]'
+      value: crust
+    - path: terrainLayerRules[9].surface
+      value: Dirt
+    - path: 'terrainLayerRules[9].keywords[0]'
+      value: dirt
+    - path: 'terrainLayerRules[9].keywords[1]'
+      value: soil
+    - path: 'terrainLayerRules[9].keywords[2]'
+      value: loam
+    - path: 'terrainLayerRules[9].keywords[3]'
+      value: path
+    - path: 'terrainLayerRules[9].keywords[4]'
+      value: trail
+    - path: 'terrainLayerRules[9].keywords[5]'
+      value: strata
+    - path: terrainLayerRules[10].surface
+      value: Water
+    - path: 'terrainLayerRules[10].keywords[0]'
+      value: water
+    - path: 'terrainLayerRules[10].keywords[1]'
+      value: puddle
+    - path: 'terrainLayerRules[10].keywords[2]'
+      value: shore
+    - path: physicMaterialRules[0].surface
+      value: Grating
+    - path: 'physicMaterialRules[0].keywords[0]'
+      value: grating
+    - path: 'physicMaterialRules[0].keywords[1]'
+      value: grate
+    - path: physicMaterialRules[1].surface
+      value: Gravel
+    - path: 'physicMaterialRules[1].keywords[0]'
+      value: gravel
+    - path: physicMaterialRules[2].surface
+      value: Metal
+    - path: 'physicMaterialRules[2].keywords[0]'
+      value: metal
+    - path: 'physicMaterialRules[2].keywords[1]'
+      value: steel
+    - path: 'physicMaterialRules[2].keywords[2]'
+      value: aluminium
+    - path: 'physicMaterialRules[2].keywords[3]'
+      value: aluminum
+    - path: physicMaterialRules[3].surface
+      value: Wood
+    - path: 'physicMaterialRules[3].keywords[0]'
+      value: wood
+    - path: physicMaterialRules[4].surface
+      value: Ice
+    - path: 'physicMaterialRules[4].keywords[0]'
+      value: ice
+    - path: physicMaterialRules[5].surface
+      value: Rock
+    - path: 'physicMaterialRules[5].keywords[0]'
+      value: stone
+    - path: 'physicMaterialRules[5].keywords[1]'
+      value: rock
+    - path: 'physicMaterialRules[5].keywords[2]'
+      value: concrete
+    - path: physicMaterialRules[6].surface
+      value: Sand
+    - path: 'physicMaterialRules[6].keywords[0]'
+      value: sand
+    - path: physicMaterialRules[7].surface
+      value: Mud
+    - path: 'physicMaterialRules[7].keywords[0]'
+      value: mud
+    - path: physicMaterialRules[8].surface
+      value: Dirt
+    - path: 'physicMaterialRules[8].keywords[0]'
+      value: dirt
+    - path: 'physicMaterialRules[8].keywords[1]'
+      value: soil
+    - path: physicMaterialRules[9].surface
+      value: Snow
+    - path: 'physicMaterialRules[9].keywords[0]'
+      value: snow
+    - path: physicMaterialRules[10].surface
+      value: Water
+    - path: 'physicMaterialRules[10].keywords[0]'
+      value: water
+    - path: objectNameRules[0].surface
+      value: Grating
+    - path: 'objectNameRules[0].keywords[0]'
+      value: grating
+    - path: 'objectNameRules[0].keywords[1]'
+      value: grate
+    - path: 'objectNameRules[0].keywords[2]'
+      value: catwalk
+    - path: objectNameRules[1].surface
+      value: Metal
+    - path: 'objectNameRules[1].keywords[0]'
+      value: ship
+    - path: 'objectNameRules[1].keywords[1]'
+      value: shuttle
+    - path: 'objectNameRules[1].keywords[2]'
+      value: cockpit
+    - path: 'objectNameRules[1].keywords[3]'
+      value: hangar
+    - path: 'objectNameRules[1].keywords[4]'
+      value: airlock
+    - path: 'objectNameRules[1].keywords[5]'
+      value: deck
+    - path: 'objectNameRules[1].keywords[6]'
+      value: hull
+    - path: 'objectNameRules[1].keywords[7]'
+      value: bulkhead
+    - path: 'objectNameRules[1].keywords[8]'
+      value: rover
+    - path: 'objectNameRules[1].keywords[9]'
+      value: vehicle
+    - path: 'objectNameRules[1].keywords[10]'
+      value: chassis
+    - path: 'objectNameRules[1].keywords[11]'
+      value: mark_1
+    - path: 'objectNameRules[1].keywords[12]'
+      value: mark1
+    - path: 'objectNameRules[1].keywords[13]'
+      value: grasshop
+    - path: 'objectNameRules[1].keywords[14]'
+      value: metal
+    - path: 'objectNameRules[1].keywords[15]'
+      value: floor
+    - path: 'objectNameRules[1].keywords[16]'
+      value: walkway
+    - path: 'objectNameRules[1].keywords[17]'
+      value: ramp
+    - path: 'objectNameRules[1].keywords[18]'
+      value: pad
+    - path: 'objectNameRules[1].keywords[19]'
+      value: landing
+    - path: objectNameRules[2].surface
+      value: Wood
+    - path: 'objectNameRules[2].keywords[0]'
+      value: wood
+    - path: 'objectNameRules[2].keywords[1]'
+      value: plank
+    - path: 'objectNameRules[2].keywords[2]'
+      value: crate
+    - path: 'objectNameRules[2].keywords[3]'
+      value: pallet
+    - path: objectNameRules[3].surface
+      value: Rock
+    - path: 'objectNameRules[3].keywords[0]'
+      value: rock
+    - path: 'objectNameRules[3].keywords[1]'
+      value: stone
+    - path: 'objectNameRules[3].keywords[2]'
+      value: cliff
+    - path: 'objectNameRules[3].keywords[3]'
+      value: boulder
+    - path: 'objectNameRules[3].keywords[4]'
+      value: concrete
+    - path: objectNameRules[4].surface
+      value: Sand
+    - path: 'objectNameRules[4].keywords[0]'
+      value: sand
+    - path: 'objectNameRules[4].keywords[1]'
+      value: dune
+    - path: objectNameRules[5].surface
+      value: Mud
+    - path: 'objectNameRules[5].keywords[0]'
+      value: mud
+    - path: objectNameRules[6].surface
+      value: Ice
+    - path: 'objectNameRules[6].keywords[0]'
+      value: ice
+    - path: objectNameRules[7].surface
+      value: Water
+    - path: 'objectNameRules[7].keywords[0]'
+      value: water
+    - path: meshDefault
+      value: Dirt
+    - path: maxPrints
+      value: 64
+    - path: printSurfaceOffset
+      value: 0.02
+    - path: printProjectDepth
+      value: 0.5
+    - path: printTintDarken
+      value: 0.18
+    - path: printTintFallback
+      value: 0.45,0.4,0.35,1
+    - path: printNormalMul
+      value: 1.6
+    - path: printNormalBlendScale
+      value: 2.2
+    - path: softNormalBoost
+      value: 0.45
+    - path: softSizeBoost
+      value: 0.12
+    - path: softLifeBoost
+      value: 0.2
+    - path: defaultSoftness
+      value: 0.35
+    - path: 'softnessRules[0].keywords[0]'
+      value: MoonRegolith
+    - path: 'softnessRules[0].keywords[1]'
+      value: moon_regolith
+    - path: 'softnessRules[0].keywords[2]'
+      value: moon_soil
+    - path: 'softnessRules[0].keywords[3]'
+      value: moon soil
+    - path: softnessRules[0].softness
+      value: 2.2
+    - path: 'softnessRules[1].keywords[0]'
+      value: Dust
+    - path: 'softnessRules[1].keywords[1]'
+      value: dust
+    - path: 'softnessRules[1].keywords[2]'
+      value: ash
+    - path: 'softnessRules[1].keywords[3]'
+      value: fines
+    - path: 'softnessRules[1].keywords[4]'
+      value: mars_regolith
+    - path: 'softnessRules[1].keywords[5]'
+      value: mars_soil
+    - path: softnessRules[1].softness
+      value: 1.8
+    - path: 'softnessRules[2].keywords[0]'
+      value: Sand
+    - path: 'softnessRules[2].keywords[1]'
+      value: sand
+    - path: 'softnessRules[2].keywords[2]'
+      value: dune
+    - path: 'softnessRules[2].keywords[3]'
+      value: desert
+    - path: softnessRules[2].softness
+      value: 1.6
+    - path: 'softnessRules[3].keywords[0]'
+      value: Snow
+    - path: 'softnessRules[3].keywords[1]'
+      value: snow
+    - path: 'softnessRules[3].keywords[2]'
+      value: powder
+    - path: softnessRules[3].softness
+      value: 1.4
+    - path: 'softnessRules[4].keywords[0]'
+      value: Mud
+    - path: 'softnessRules[4].keywords[1]'
+      value: mud
+    - path: 'softnessRules[4].keywords[2]'
+      value: silt
+    - path: 'softnessRules[4].keywords[3]'
+      value: clay
+    - path: softnessRules[4].softness
+      value: 1.2
+    - path: 'softnessRules[5].keywords[0]'
+      value: Dirt
+    - path: 'softnessRules[5].keywords[1]'
+      value: dirt
+    - path: 'softnessRules[5].keywords[2]'
+      value: loam
+    - path: 'softnessRules[5].keywords[3]'
+      value: soil
+    - path: 'softnessRules[5].keywords[4]'
+      value: gravel
+    - path: 'softnessRules[5].keywords[5]'
+      value: path
+    - path: 'softnessRules[5].keywords[6]'
+      value: trail
+    - path: 'softnessRules[5].keywords[7]'
+      value: strata
+    - path: softnessRules[5].softness
+      value: 0.5
+    - path: 'softnessRules[6].keywords[0]'
+      value: Rock
+    - path: 'softnessRules[6].keywords[1]'
+      value: Ice
+    - path: 'softnessRules[6].keywords[2]'
+      value: Basalt
+    - path: 'softnessRules[6].keywords[3]'
+      value: Metal
+    - path: 'softnessRules[6].keywords[4]'
+      value: Wood
+    - path: 'softnessRules[6].keywords[5]'
+      value: Water
+    - path: 'softnessRules[6].keywords[6]'
+      value: rock
+    - path: 'softnessRules[6].keywords[7]'
+      value: ice
+    - path: 'softnessRules[6].keywords[8]'
+      value: basalt
+    - path: 'softnessRules[6].keywords[9]'
+      value: metal
+    - path: 'softnessRules[6].keywords[10]'
+      value: wood
+    - path: 'softnessRules[6].keywords[11]'
+      value: water
+    - path: 'softnessRules[6].keywords[12]'
+      value: stone
+    - path: 'softnessRules[6].keywords[13]'
+      value: bedrock
+    - path: softnessRules[6].softness
+      value: 0
+  - key: Excavation&Scanning/DigTools|DigToolDefinition/DigTool_brush
+    preset: Default
+    savedAt: 2026-12-13 23:02
+    values:
+    - path: id
+      value: digtool.brush
+    - path: slotOrder
+      value: 2
+    - path: enabledInGame
+      value: 1
+    - path: spec.itemId
+      value: item.tool.brush
+    - path: spec.name
+      value: Ultrasonic Brush
+    - path: spec.shortName
+      value: brush
+    - path: spec.radius
+      value: 0.6
+    - path: spec.removal
+      value: 0.035
+    - path: spec.maxHardness
+      value: 1
+    - path: spec.damage
+      value: 0
+    - path: spec.crude
+      value: 0
+    - path: spec.rate
+      value: 7
+    - path: spec.cells
+      value: 1
+    - path: spec.minBite
+      value: 0.005
+    - path: spec.brush
+      value: 0
+  - key: Excavation&Scanning/ArchaeologicalSites|ArchaeologicalSiteDefinition/Site_mars_buried_spire
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: site.mars.buried_spire
+    - path: displayName
+      value: Buried Spire
+    - path: bodyId
+      value: body.sol.mars
+    - path: sceneName
+      value: Mars_Excavation_01
+    - path: position
+      value: -394,0,438
+    - path: radius
+      value: 6
+    - path: depth
+      value: 3.8
+    - path: difficulty
+      value: 3
+    - path: orbitalPassesNeeded
+      value: 3
+    - path: signalStrength
+      value: 0.5
+    - path: seed
+      value: 203
+    - path: artifactTableId
+      value: loot.mars.buried_spire
+    - path: description
+      value: Tall, narrow structure, mostly buried. Needs a better scanner.
+    - path: cellSize
+      value: 0.25
+    - path: artifacts[0].artifactId
+      value: artifact.mars_spire_cap
+    - path: artifacts[0].cell
+      value: 24,12,24
+    - path: artifacts[0].footprint
+      value: 2
+    - path: artifacts[1].artifactId
+      value: artifact.mars_star_disc
+    - path: artifacts[1].cell
+      value: 18,9,30
+    - path: artifacts[1].footprint
+      value: 1
+    - path: artifacts[2].artifactId
+      value: artifact.mars_cell_core
+    - path: artifacts[2].cell
+      value: 30,14,18
+    - path: artifacts[2].footprint
+      value: 1
+    - path: gateFact
+      value: 
+    - path: isSurveyCache
+      value: 0
+    - path: landingHint
+      value: -370.072144,-13.48,456.9454
+    - path: hasLandingHint
+      value: 1
+    - path: hasSurfaceCoord
+      value: 0
+    - path: surfaceLatitude
+      value: 0
+    - path: surfaceLongitude
+      value: 0
+  - key: Excavation&Scanning/SurfaceScanners|SurfaceScannerDefinition/Scanner_HandheldMk1
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: scanner.handheld_mk1
+    - path: itemId
+      value: item.tool.handheld_scanner
+    - path: range
+      value: 30
+    - path: 'rangeByLevel[0]'
+      value: 30
+    - path: 'rangeByLevel[1]'
+      value: 45
+    - path: 'rangeByLevel[2]'
+      value: 60
+    - path: 'rangeByLevel[3]'
+      value: 80
+    - path: maxDepth
+      value: 3
+    - path: accuracy
+      value: 0.7
+    - path: pinpointRadius
+      value: 3
+    - path: cooldown
+      value: 2
+  - key: Excavation&Scanning/LootTables|LootTableDefinition/CacheLoot
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: loot.valuable_cache
+    - path: tiers[0].tier
+      value: 0
+    - path: tiers[0].weight
+      value: 50
+    - path: tiers[0].items[0].itemId
+      value: item.valuable.copper_nugget
+    - path: tiers[0].items[0].min
+      value: 1
+    - path: tiers[0].items[0].max
+      value: 3
+    - path: tiers[0].items[1].itemId
+      value: item.valuable.meteoric_iron
+    - path: tiers[0].items[1].min
+      value: 1
+    - path: tiers[0].items[1].max
+      value: 3
+    - path: tiers[0].items[2].itemId
+      value: material.iron_ore
+    - path: tiers[0].items[2].min
+      value: 1
+    - path: tiers[0].items[2].max
+      value: 3
+    - path: tiers[0].items[3].itemId
+      value: material.regolith
+    - path: tiers[0].items[3].min
+      value: 2
+    - path: tiers[0].items[3].max
+      value: 4
+    - path: tiers[0].items[4].itemId
+      value: material.mineral_salts
+    - path: tiers[0].items[4].min
+      value: 1
+    - path: tiers[0].items[4].max
+      value: 3
+    - path: tiers[0].items[5].itemId
+      value: material.water_ice
+    - path: tiers[0].items[5].min
+      value: 1
+    - path: tiers[0].items[5].max
+      value: 3
+    - path: tiers[0].extraRolls
+      value: 1
+    - path: tiers[1].tier
+      value: 1
+    - path: tiers[1].weight
+      value: 30
+    - path: tiers[1].items[0].itemId
+      value: item.valuable.silver_nugget
+    - path: tiers[1].items[0].min
+      value: 1
+    - path: tiers[1].items[0].max
+      value: 2
+    - path: tiers[1].items[1].itemId
+      value: item.valuable.quartz_geode
+    - path: tiers[1].items[1].min
+      value: 1
+    - path: tiers[1].items[1].max
+      value: 2
+    - path: tiers[1].items[2].itemId
+      value: material.copper_sulfide
+    - path: tiers[1].items[2].min
+      value: 1
+    - path: tiers[1].items[2].max
+      value: 3
+    - path: tiers[1].items[3].itemId
+      value: material.nickel_iron_ore
+    - path: tiers[1].items[3].min
+      value: 1
+    - path: tiers[1].items[3].max
+      value: 3
+    - path: tiers[1].extraRolls
+      value: 0
+    - path: tiers[2].tier
+      value: 2
+    - path: tiers[2].weight
+      value: 15
+    - path: tiers[2].items[0].itemId
+      value: item.valuable.gold_nugget
+    - path: tiers[2].items[0].min
+      value: 1
+    - path: tiers[2].items[0].max
+      value: 2
+    - path: tiers[2].items[1].itemId
+      value: item.valuable.platinum_nugget
+    - path: tiers[2].items[1].min
+      value: 1
+    - path: tiers[2].items[1].max
+      value: 1
+    - path: tiers[2].items[2].itemId
+      value: item.valuable.vael_coin
+    - path: tiers[2].items[2].min
+      value: 1
+    - path: tiers[2].items[2].max
+      value: 1
+    - path: tiers[2].items[3].itemId
+      value: material.platinoid_ore
+    - path: tiers[2].items[3].min
+      value: 1
+    - path: tiers[2].items[3].max
+      value: 2
+    - path: tiers[2].items[4].itemId
+      value: material.helium3
+    - path: tiers[2].items[4].min
+      value: 1
+    - path: tiers[2].items[4].max
+      value: 2
+    - path: tiers[2].items[5].itemId
+      value: material.methane_frost
+    - path: tiers[2].items[5].min
+      value: 1
+    - path: tiers[2].items[5].max
+      value: 2
+    - path: tiers[2].items[6].itemId
+      value: item.blueprint.excavator_mk4
+    - path: tiers[2].items[6].min
+      value: 1
+    - path: tiers[2].items[6].max
+      value: 1
+    - path: tiers[2].items[7].itemId
+      value: item.blueprint.brush_mk4
+    - path: tiers[2].items[7].min
+      value: 1
+    - path: tiers[2].items[7].max
+      value: 1
+    - path: tiers[2].items[8].itemId
+      value: item.blueprint.burster_mk4
+    - path: tiers[2].items[8].min
+      value: 1
+    - path: tiers[2].items[8].max
+      value: 1
+    - path: tiers[2].extraRolls
+      value: 0
+    - path: tiers[3].tier
+      value: 3
+    - path: tiers[3].weight
+      value: 5
+    - path: tiers[3].items[0].itemId
+      value: item.valuable.iridium_core
+    - path: tiers[3].items[0].min
+      value: 1
+    - path: tiers[3].items[0].max
+      value: 1
+    - path: tiers[3].items[1].itemId
+      value: item.valuable.starstone
+    - path: tiers[3].items[1].min
+      value: 1
+    - path: tiers[3].items[1].max
+      value: 1
+    - path: tiers[3].items[2].itemId
+      value: material.auriferous_quartz
+    - path: tiers[3].items[2].min
+      value: 1
+    - path: tiers[3].items[2].max
+      value: 2
+    - path: tiers[3].items[3].itemId
+      value: item.blueprint.excavator_mk4
+    - path: tiers[3].items[3].min
+      value: 1
+    - path: tiers[3].items[3].max
+      value: 1
+    - path: tiers[3].items[4].itemId
+      value: item.blueprint.brush_mk4
+    - path: tiers[3].items[4].min
+      value: 1
+    - path: tiers[3].items[4].max
+      value: 1
+    - path: tiers[3].items[5].itemId
+      value: item.blueprint.burster_mk4
+    - path: tiers[3].items[5].min
+      value: 1
+    - path: tiers[3].items[5].max
+      value: 1
+    - path: tiers[3].extraRolls
+      value: 0
+  - key: Artifacts&Research/Artifacts|ArtifactDefinition/Artifact_artifact_sol_alloy_seal_ceres
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: artifact.sol.alloy_seal_ceres
+    - path: displayName
+      value: Salt-Crust Seal
+    - path: description
+      value: 
+    - path: category
+      value: 2
+    - path: maxStack
+      value: 1
+    - path: uniqueInstance
+      value: 1
+    - path: mass
+      value: 1
+    - path: baseValue
+      value: 0
+    - path: unidentifiedName
+      value: Unidentified fragment
+    - path: researchedDescription
+      value: A seal buried in a Ceres salt deposit.
+    - path: civilizationId
+      value: 
+    - path: artifactCategory
+      value: 12
+    - path: rarity
+      value: 1
+    - path: material
+      value: Unknown alloy
+    - path: ageEstimate
+      value: Unknown
+    - path: fragility
+      value: 0.5
+    - path: historicalSignificance
+      value: 0.55
+    - path: technologicalSignificance
+      value: 0.4
+    - path: buriedCondition
+      value: 0.85
+    - path: 'researchOps[0]'
+      value: 0
+    - path: 'researchOps[1]'
+      value: 1
+    - path: 'researchOps[2]'
+      value: 2
+    - path: 'researchOps[3]'
+      value: 3
+    - path: 'researchOps[4]'
+      value: 4
+    - path: 'researchOps[5]'
+      value: 5
+    - path: setId
+      value: 
+    - path: fragmentOf
+      value: sol_alloy_seal
+    - path: installTarget
+      value: 0
+    - path: installBonus
+      value: 1
+    - path: shape
+      value: 1
+    - path: tint
+      value: 0.6,0.62,0.66,1
+    - path: size
+      value: 0.2
+    - path: progression
+      value: 0
+    - path: progressionNote
+      value: 
+  - key: Artifacts&Research/DiscoveryChains|DiscoveryChainDefinition/Chain_MoonMars
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: chain.moon_mars
+    - path: title
+      value: The Waystations
+    - path: nodes[0].id
+      value: tablet
+    - path: nodes[0].title
+      value: Recover the metallic tablet
+    - path: nodes[0].factKey
+      value: artifact.recovered:artifact.moon_metallic_tablet
+    - path: nodes[0].threshold
+      value: 1
+    - path: nodes[0].mode
+      value: 0
+    - path: nodes[0].count
+      value: 1
+    - path: nodes[0].optional
+      value: 0
+    - path: nodes[0].reward.journal
+      value: Recovered an engraved metal plate from the Tranquility Cache. Nothing
+        like it exists in any human record.
+    - path: nodes[0].reward.setFact
+      value: 
+    - path: nodes[0].reward.revealSiteId
+      value: 
+    - path: nodes[0].reward.revealLevel
+      value: 1
+    - path: nodes[0].reward.discoverBodyId
+      value: 
+    - path: nodes[0].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[0].reward.unlockSystemId
+      value: 
+    - path: nodes[1].id
+      value: origin
+    - path: nodes[1].title
+      value: Identify its origin
+    - path: nodes[1].factKey
+      value: civ.identified:civ.vael
+    - path: nodes[1].threshold
+      value: 1
+    - path: 'nodes[1].prerequisites[0]'
+      value: tablet
+    - path: nodes[1].mode
+      value: 0
+    - path: nodes[1].count
+      value: 1
+    - path: nodes[1].optional
+      value: 0
+    - path: nodes[1].reward.journal
+      value: 'Lab result: the tablet is not of human make. Its makers: the Vael (working
+        name).'
+    - path: nodes[1].reward.setFact
+      value: 
+    - path: nodes[1].reward.revealSiteId
+      value: 
+    - path: nodes[1].reward.revealLevel
+      value: 1
+    - path: nodes[1].reward.discoverBodyId
+      value: 
+    - path: nodes[1].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[1].reward.unlockSystemId
+      value: 
+    - path: nodes[2].id
+      value: mars_coords
+    - path: nodes[2].title
+      value: Translate the tablet (35%)
+    - path: nodes[2].factKey
+      value: translation:artifact.moon_metallic_tablet
+    - path: nodes[2].threshold
+      value: 0.35
+    - path: 'nodes[2].prerequisites[0]'
+      value: origin
+    - path: nodes[2].mode
+      value: 0
+    - path: nodes[2].count
+      value: 1
+    - path: nodes[2].optional
+      value: 0
+    - path: nodes[2].reward.journal
+      value: 'Partial translation: a second waystation on Mars, in a long canyon.
+        Scan Mars from orbit to find it.'
+    - path: nodes[2].reward.setFact
+      value: chain.moon_mars.mars_coords
+    - path: nodes[2].reward.revealSiteId
+      value: site.mars.canyon_relay
+    - path: nodes[2].reward.revealLevel
+      value: 1
+    - path: nodes[2].reward.discoverBodyId
+      value: body.sol.mars
+    - path: nodes[2].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[2].reward.unlockSystemId
+      value: 
+    - path: nodes[3].id
+      value: mars_scan
+    - path: nodes[3].title
+      value: Locate the Mars waystation from orbit
+    - path: nodes[3].factKey
+      value: site.revealed:site.mars.canyon_relay
+    - path: nodes[3].threshold
+      value: 2
+    - path: 'nodes[3].prerequisites[0]'
+      value: mars_coords
+    - path: nodes[3].mode
+      value: 0
+    - path: nodes[3].count
+      value: 1
+    - path: nodes[3].optional
+      value: 0
+    - path: nodes[3].reward.journal
+      value: 'Orbital scan: metallic anomaly confirmed in the canyon. Land and pinpoint
+        it with the handheld scanner.'
+    - path: nodes[3].reward.setFact
+      value: 
+    - path: nodes[3].reward.revealSiteId
+      value: 
+    - path: nodes[3].reward.revealLevel
+      value: 1
+    - path: nodes[3].reward.discoverBodyId
+      value: 
+    - path: nodes[3].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[3].reward.unlockSystemId
+      value: 
+    - path: nodes[4].id
+      value: nav_core
+    - path: nodes[4].title
+      value: Recover the navigation device
+    - path: nodes[4].factKey
+      value: artifact.recovered:artifact.mars_navigation_core
+    - path: nodes[4].threshold
+      value: 1
+    - path: 'nodes[4].prerequisites[0]'
+      value: mars_scan
+    - path: nodes[4].mode
+      value: 0
+    - path: nodes[4].count
+      value: 1
+    - path: nodes[4].optional
+      value: 0
+    - path: nodes[4].reward.journal
+      value: Recovered a damaged mechanism from the Canyon Relay.
+    - path: nodes[4].reward.setFact
+      value: 
+    - path: nodes[4].reward.revealSiteId
+      value: 
+    - path: nodes[4].reward.revealLevel
+      value: 1
+    - path: nodes[4].reward.discoverBodyId
+      value: 
+    - path: nodes[4].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[4].reward.unlockSystemId
+      value: 
+    - path: nodes[5].id
+      value: sensor
+    - path: nodes[5].title
+      value: Recover the sensor module
+    - path: nodes[5].factKey
+      value: artifact.recovered:artifact.mars_sensor_lattice
+    - path: nodes[5].threshold
+      value: 1
+    - path: 'nodes[5].prerequisites[0]'
+      value: mars_scan
+    - path: nodes[5].mode
+      value: 0
+    - path: nodes[5].count
+      value: 1
+    - path: nodes[5].optional
+      value: 1
+    - path: nodes[5].reward.journal
+      value: Recovered a glass-threaded module beside the mechanism.
+    - path: nodes[5].reward.setFact
+      value: 
+    - path: nodes[5].reward.revealSiteId
+      value: 
+    - path: nodes[5].reward.revealLevel
+      value: 1
+    - path: nodes[5].reward.discoverBodyId
+      value: 
+    - path: nodes[5].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[5].reward.unlockSystemId
+      value: 
+    - path: nodes[6].id
+      value: beyond_sol
+    - path: nodes[6].title
+      value: Decode the navigation core
+    - path: nodes[6].factKey
+      value: research:artifact.mars_navigation_core:TechnologyAnalysis
+    - path: nodes[6].threshold
+      value: 1
+    - path: 'nodes[6].prerequisites[0]'
+      value: nav_core
+    - path: nodes[6].mode
+      value: 0
+    - path: nodes[6].count
+      value: 1
+    - path: nodes[6].optional
+      value: 0
+    - path: nodes[6].reward.journal
+      value: 'Navigation core decoded: coordinates of a star system beyond Sol. Future
+        expedition (needs a long-range drive).'
+    - path: nodes[6].reward.setFact
+      value: chain.moon_mars.extrasolar_coords
+    - path: nodes[6].reward.revealSiteId
+      value: 
+    - path: nodes[6].reward.revealLevel
+      value: 1
+    - path: nodes[6].reward.discoverBodyId
+      value: 
+    - path: nodes[6].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[6].reward.unlockSystemId
+      value: 
+    - path: nodes[7].id
+      value: sensor_tech
+    - path: nodes[7].title
+      value: Analyse the sensor module
+    - path: nodes[7].factKey
+      value: research:artifact.mars_sensor_lattice:TechnologyAnalysis
+    - path: nodes[7].threshold
+      value: 1
+    - path: 'nodes[7].prerequisites[0]'
+      value: sensor
+    - path: nodes[7].mode
+      value: 0
+    - path: nodes[7].count
+      value: 1
+    - path: nodes[7].optional
+      value: 1
+    - path: nodes[7].reward.journal
+      value: 'Sensor lattice analysed: it can be fitted to the handheld scanner at
+        the research lab.'
+    - path: nodes[7].reward.setFact
+      value: 
+    - path: nodes[7].reward.revealSiteId
+      value: 
+    - path: nodes[7].reward.revealLevel
+      value: 1
+    - path: nodes[7].reward.discoverBodyId
+      value: 
+    - path: nodes[7].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[7].reward.unlockSystemId
+      value: 
+    - path: nodes[8].id
+      value: sensor_install
+    - path: nodes[8].title
+      value: Install the sensor module
+    - path: nodes[8].factKey
+      value: tech.installed:artifact.mars_sensor_lattice
+    - path: nodes[8].threshold
+      value: 1
+    - path: 'nodes[8].prerequisites[0]'
+      value: sensor_tech
+    - path: nodes[8].mode
+      value: 0
+    - path: nodes[8].count
+      value: 1
+    - path: nodes[8].optional
+      value: 1
+    - path: nodes[8].reward.journal
+      value: 'Sensor lattice installed: handheld scanner tier +1.'
+    - path: nodes[8].reward.setFact
+      value: 
+    - path: nodes[8].reward.revealSiteId
+      value: 
+    - path: nodes[8].reward.revealLevel
+      value: 1
+    - path: nodes[8].reward.discoverBodyId
+      value: 
+    - path: nodes[8].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[8].reward.unlockSystemId
+      value: 
+    - path: nodes[9].id
+      value: chamber
+    - path: nodes[9].title
+      value: Open the buried chamber under the Canyon Relay
+    - path: nodes[9].factKey
+      value: chamber.opened:chamber.mars.canyon_relay
+    - path: nodes[9].threshold
+      value: 1
+    - path: 'nodes[9].prerequisites[0]'
+      value: mars_scan
+    - path: nodes[9].mode
+      value: 0
+    - path: nodes[9].count
+      value: 1
+    - path: nodes[9].optional
+      value: 1
+    - path: nodes[9].reward.journal
+      value: 'A sealed Vael door lay under the Canyon Relay floor. Beyond it: a tunnel
+        and a buried room.'
+    - path: nodes[9].reward.setFact
+      value: 
+    - path: nodes[9].reward.revealSiteId
+      value: 
+    - path: nodes[9].reward.revealLevel
+      value: 1
+    - path: nodes[9].reward.discoverBodyId
+      value: 
+    - path: nodes[9].reward.scannerLevelBonus
+      value: 0
+    - path: nodes[9].reward.unlockSystemId
+      value: 
+  - key: Crafting/Refining|RefineRecipe/Recipe_alloy
+    preset: Default
+    savedAt: 2026-12-13 23:03
+    values:
+    - path: id
+      value: recipe.alloy
+    - path: displayName
+      value: Smelt alloy
+    - path: inputs[0].itemId
+      value: material.iron_ore
+    - path: inputs[0].count
+      value: 3
+    - path: outputs[0].itemId
+      value: material.alloy_ingot
+    - path: outputs[0].count
+      value: 1
+    - path: seconds
+      value: 15
+  - key: Audio/Music|BackgroundMusicCatalog/BackgroundMusicCatalog
+    preset: Default
+    savedAt: 2026-12-13 23:04
+    values:
+    - path: playlists[0].context
+      value: 0
+    - path: playlists[0].silenceGap
+      value: 0
+    - path: playlists[1].context
+      value: 1
+    - path: playlists[1].silenceGap
+      value: 8
+    - path: playlists[2].context
+      value: 2
+    - path: playlists[2].silenceGap
+      value: 6
+    - path: playlists[3].context
+      value: 3
+    - path: playlists[3].silenceGap
+      value: 3
+    - path: playlists[4].context
+      value: 4
+    - path: playlists[4].silenceGap
+      value: 5
+    - path: playlists[5].context
+      value: 5
+    - path: playlists[5].silenceGap
+      value: 8
+    - path: playlists[6].context
+      value: 6
+    - path: playlists[6].silenceGap
+      value: 8
+    - path: playlists[7].context
+      value: 7
+    - path: playlists[7].silenceGap
+      value: 8
+    - path: playlists[8].context
+      value: 8
+    - path: playlists[8].silenceGap
+      value: 8
+    - path: playlists[9].context
+      value: 9
+    - path: playlists[9].silenceGap
+      value: 8
+    - path: playlists[10].context
+      value: 10
+    - path: playlists[10].silenceGap
+      value: 6
+    - path: playlists[11].context
+      value: 11
+    - path: playlists[11].silenceGap
+      value: 0.652
+    - path: bodyOverrides[0].bodyId
+      value: body.sol.moon
+    - path: bodyOverrides[0].sceneName
+      value: Moon_Excavation_01
+    - path: bodyOverrides[0].context
+      value: 9
+    - path: bodyOverrides[1].bodyId
+      value: body.sol.mars
+    - path: bodyOverrides[1].sceneName
+      value: Mars_Excavation_01
+    - path: bodyOverrides[1].context
+      value: 5
+    - path: bodyOverrides[2].bodyId
+      value: body.sol.tonys_moon
+    - path: bodyOverrides[2].sceneName
+      value: TonysMoon_Surface
+    - path: bodyOverrides[2].context
+      value: 9
+    - path: bodyOverrides[3].bodyId
+      value: body.sol.mercury
+    - path: bodyOverrides[3].sceneName
+      value: Mercury_Excavation_01
+    - path: bodyOverrides[3].context
+      value: 9
+    - path: bodyOverrides[4].bodyId
+      value: body.sol.venus
+    - path: bodyOverrides[4].sceneName
+      value: Venus_Excavation_01
+    - path: bodyOverrides[4].context
+      value: 7
+    - path: bodyOverrides[5].bodyId
+      value: body.sol.ceres
+    - path: bodyOverrides[5].sceneName
+      value: Ceres_Excavation_01
+    - path: bodyOverrides[5].context
+      value: 6
+    - path: bodyOverrides[6].bodyId
+      value: body.sol.vesta
+    - path: bodyOverrides[6].sceneName
+      value: Vesta_Excavation_01
+    - path: bodyOverrides[6].context
+      value: 8
+    - path: bodyOverrides[7].bodyId
+      value: body.sol.psyche
+    - path: bodyOverrides[7].sceneName
+      value: Psyche_Excavation_01
+    - path: bodyOverrides[7].context
+      value: 9
+    - path: bodyOverrides[8].bodyId
+      value: body.sol.io
+    - path: bodyOverrides[8].sceneName
+      value: Io_Excavation_01
+    - path: bodyOverrides[8].context
+      value: 7
+    - path: bodyOverrides[9].bodyId
+      value: body.sol.europa
+    - path: bodyOverrides[9].sceneName
+      value: Europa_Excavation_01
+    - path: bodyOverrides[9].context
+      value: 6
+    - path: bodyOverrides[10].bodyId
+      value: body.sol.ganymede
+    - path: bodyOverrides[10].sceneName
+      value: Ganymede_Excavation_01
+    - path: bodyOverrides[10].context
+      value: 6
+    - path: bodyOverrides[11].bodyId
+      value: body.sol.callisto
+    - path: bodyOverrides[11].sceneName
+      value: Callisto_Excavation_01
+    - path: bodyOverrides[11].context
+      value: 6
+    - path: bodyOverrides[12].bodyId
+      value: body.sol.titan
+    - path: bodyOverrides[12].sceneName
+      value: Titan_Excavation_01
+    - path: bodyOverrides[12].context
+      value: 5
+    - path: bodyOverrides[13].bodyId
+      value: body.sol.enceladus
+    - path: bodyOverrides[13].sceneName
+      value: Enceladus_Excavation_01
+    - path: bodyOverrides[13].context
+      value: 6
+    - path: bodyOverrides[14].bodyId
+      value: body.sol.miranda
+    - path: bodyOverrides[14].sceneName
+      value: Miranda_Excavation_01
+    - path: bodyOverrides[14].context
+      value: 6
+    - path: bodyOverrides[15].bodyId
+      value: body.sol.triton
+    - path: bodyOverrides[15].sceneName
+      value: Triton_Excavation_01
+    - path: bodyOverrides[15].context
+      value: 6
+    - path: bodyOverrides[16].bodyId
+      value: body.sol.pluto
+    - path: bodyOverrides[16].sceneName
+      value: Pluto_Excavation_01
+    - path: bodyOverrides[16].context
+      value: 6
+    - path: baseVolume
+      value: 0.55
+    - path: crossfadeDuration
+      value: 3
+    - path: trackEndFade
+      value: 2.5
+    - path: defaultSilenceGap
+      value: 7
+    - path: mainMenuSilenceGap
+      value: 0
+    - path: shuffleWithoutImmediateRepeat
+      value: 1
+    - path: ruinsRadius
+      value: 90
+  - key: Audio/UISounds|UISoundCatalog/
+    preset: Default
+    savedAt: 2026-12-13 23:04
+    values:
+    - path: entries[0].evt
+      value: 0
+    - path: entries[0].volume
+      value: 0.7
+    - path: entries[0].pitch
+      value: 0.97,1.03
+    - path: entries[0].cooldown
+      value: 0.04
+    - path: entries[1].evt
+      value: 1
+    - path: entries[1].volume
+      value: 0.28
+    - path: entries[1].pitch
+      value: 0.98,1.02
+    - path: entries[1].cooldown
+      value: 0.1
+    - path: entries[2].evt
+      value: 2
+    - path: entries[2].volume
+      value: 0.55
+    - path: entries[2].pitch
+      value: 0.97,1.03
+    - path: entries[2].cooldown
+      value: 0.05
+    - path: entries[3].evt
+      value: 3
+    - path: entries[3].volume
+      value: 0.7
+    - path: entries[3].pitch
+      value: 0.98,1.02
+    - path: entries[3].cooldown
+      value: 0
+    - path: entries[4].evt
+      value: 4
+    - path: entries[4].volume
+      value: 0.65
+    - path: entries[4].pitch
+      value: 0.98,1.02
+    - path: entries[4].cooldown
+      value: 0
+    - path: entries[5].evt
+      value: 5
+    - path: entries[5].volume
+      value: 0.75
+    - path: entries[5].pitch
+      value: 0.98,1.02
+    - path: entries[5].cooldown
+      value: 0
+    - path: entries[6].evt
+      value: 6
+    - path: entries[6].volume
+      value: 0.65
+    - path: entries[6].pitch
+      value: 0.97,1.03
+    - path: entries[6].cooldown
+      value: 0
+    - path: entries[7].evt
+      value: 7
+    - path: entries[7].volume
+      value: 0.8
+    - path: entries[7].pitch
+      value: 0.97,1.03
+    - path: entries[7].cooldown
+      value: 0
+    - path: entries[8].evt
+      value: 8
+    - path: entries[8].volume
+      value: 0.6
+    - path: entries[8].pitch
+      value: 0.98,1.02
+    - path: entries[8].cooldown
+      value: 0.15
+    - path: entries[9].evt
+      value: 9
+    - path: entries[9].volume
+      value: 0.7
+    - path: entries[9].pitch
+      value: 0.97,1.05
+    - path: entries[9].cooldown
+      value: 0.05
+    - path: entries[10].evt
+      value: 10
+    - path: entries[10].volume
+      value: 0.7
+    - path: entries[10].pitch
+      value: 0.96,1.04
+    - path: entries[10].cooldown
+      value: 0.05
+    - path: entries[11].evt
+      value: 11
+    - path: entries[11].volume
+      value: 0.55
+    - path: entries[11].pitch
+      value: 0.97,1.03
+    - path: entries[11].cooldown
+      value: 0.05
+    - path: entries[12].evt
+      value: 12
+    - path: entries[12].volume
+      value: 0.35
+    - path: entries[12].pitch
+      value: 0.98,1.02
+    - path: entries[12].cooldown
+      value: 0.05
+    - path: entries[13].evt
+      value: 13
+    - path: entries[13].volume
+      value: 0.3
+    - path: entries[13].pitch
+      value: 0.96,1.06
+    - path: entries[13].cooldown
+      value: 0.045
+    - path: entries[14].evt
+      value: 14
+    - path: entries[14].volume
+      value: 0.65
+    - path: entries[14].pitch
+      value: 0.97,1.03
+    - path: entries[14].cooldown
+      value: 0.1
+    - path: entries[15].evt
+      value: 15
+    - path: entries[15].volume
+      value: 0.7
+    - path: entries[15].pitch
+      value: 0.98,1.02
+    - path: entries[15].cooldown
+      value: 0
+    - path: volume
+      value: 1
+    - path: muteWhileLoading
+      value: 1
+  - key: Space/Sun&Flare|Material/Star Glow (runtime)
+    preset: Default
+    savedAt: 2026-12-14 19:48
+    values:
+    - path: mat:_Color
+      value: 1,0.93,0.8,1
+    - path: mat:_Glow
+      value: 3.2
+    - path: mat:_Prominence
+      value: 1
+    - path: mat:_QuadScale
+      value: 7
+  - key: Planets&Terrain/StarSystems|StarSystemDefinition/System_barnards_star
+    preset: Default
+    savedAt: 2026-12-14 19:49
+    values:
+    - path: id
+      value: sys.barnards_star
+    - path: displayName
+      value: Barnard's Star
+    - path: galacticPosition
+      value: -0.06,-5.94,0.49
+    - path: stellarClass
+      value: M4V
+    - path: seed
+      value: -1531753297
+    - path: knownByDefault
+      value: 1
+    - path: revealFact
+      value: 
+    - path: revealNote
+      value: 
+    - path: minFtlRangeLy
+      value: 5.96047831
+    - path: archaeologicalPotential
+      value: 0.1
+    - path: navDestination
+      value: 0
+    - path: starRadiusSolar
+      value: 0
+    - path: starLuminositySolar
+      value: 0
+  - key: Planets&Terrain/CelestialBodies|CelestialBodyDefinition/Body_sun
+    preset: Default
+    savedAt: 2026-12-14 20:57
+    values:
+    - path: id
+      value: body.sol.sun
+    - path: displayName
+      value: Sun
+    - path: kind
+      value: 0
+    - path: parentId
+      value: 
+    - path: orbitAU
+      value: 0
+    - path: orbitPeriodDays
+      value: 0
+    - path: radiusKm
+      value: 696340
+    - path: rotationPeriodHours
+      value: 0
+    - path: gravityG
+      value: 28
+    - path: sceneName
+      value: 
+    - path: arrivalSpawnId
+      value: default
+    - path: discoveredByDefault
+      value: 1
+    - path: archaeologicalPotential
+      value: 0
+    - path: seed
+      value: 9235
+    - path: mapColor
+      value: 1,0.85,0.4,1
+    - path: description
+      value: G2V main-sequence star.
+  - key: Planets&Terrain/CelestialBodies|CelestialBodyDefinition/Body_earth
+    preset: Default
+    savedAt: 2026-12-14 20:57
+    values:
+    - path: id
+      value: body.sol.earth
+    - path: displayName
+      value: Earth
+    - path: kind
+      value: 1
+    - path: parentId
+      value: 
+    - path: orbitAU
+      value: 1
+    - path: orbitPeriodDays
+      value: 365.25
+    - path: radiusKm
+      value: 6371
+    - path: rotationPeriodHours
+      value: 23.93
+    - path: gravityG
+      value: 1
+    - path: sceneName
+      value: 
+    - path: arrivalSpawnId
+      value: default
+    - path: discoveredByDefault
+      value: 1
+    - path: archaeologicalPotential
+      value: 0
+    - path: seed
+      value: 17
+    - path: mapColor
+      value: 0.3,0.55,0.95,1
+    - path: description
+      value: Home. Surface excavation is restricted by the Heritage Authority.

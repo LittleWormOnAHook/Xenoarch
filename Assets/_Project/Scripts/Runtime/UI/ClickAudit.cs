@@ -30,7 +30,7 @@ namespace DMI.Xenoarch.UI
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (!File.Exists(RunFlag) || FindAnyObjectByType<ClickAudit>() != null) return;
             var go = new GameObject("[ClickAudit]");
             DontDestroyOnLoad(go);

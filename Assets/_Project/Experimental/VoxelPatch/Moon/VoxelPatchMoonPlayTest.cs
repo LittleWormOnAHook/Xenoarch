@@ -34,7 +34,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (!File.Exists(FlagPath)) return;
             File.Delete(FlagPath);
             var go = new GameObject("VoxelPatch Moon PlayTest (harness)") { hideFlags = HideFlags.DontSave };

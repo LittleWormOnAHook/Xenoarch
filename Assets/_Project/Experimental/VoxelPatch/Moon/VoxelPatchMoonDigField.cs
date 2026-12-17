@@ -230,6 +230,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             public int gen, genMark;                 // aim warm-up: generation id; BatchesCompleted when the current build started
             public bool committed, autoCommit, rematched, cutBlocked, verifyRetried;
             public float readyAt = -1f, liveAt = -1f;
+            public float height = SiteHeight;   // 14 Dec 2026: vertical size of this site's patch (grows with the relief so steep ground is not clamped flat)
             public float[] seedHeights; public int seedRes; public float seedLo, seedHi;   // the clamped seed grid (re-match under the player)
         }
 
@@ -364,7 +365,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             _atlas.Apply(false, false);
             Shader.SetGlobalTexture(IdAtlas, _atlas);
             Shader.SetGlobalVector(IdParams, new Vector4(Cells / SiteSize, Cells, 1f / AtlasSize, 0f));
-            Shader.SetGlobalVector(IdHeight, new Vector4(-2f, SiteHeight + 2f, 0f, 0f));
+            Shader.SetGlobalVector(IdHeight, new Vector4(-2f, 400f, 0f, 0f));   // 14 Dec 2026: tall enough for sites whose patch grew with the relief (was SiteHeight + 2)
             for (int i = 0; i < MaxSlots; i++) _matrices[i] = Matrix4x4.identity;
             Shader.SetGlobalMatrixArray(IdMatrices, _matrices);
             Shader.SetGlobalVector(IdSlotOn, Vector4.zero);
@@ -635,6 +636,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 var e = new VoxelEdit { center = p.InverseTransformPoint(cw), radius = _r, intensity = digK, action = ActionType.Dig, brush = BrushType.Sphere };
                 var g = target.patch.Guard(ref e);
                 ok = digK > 0f && target.patch.Dig(p.InverseTransformPoint(cw), _r, digK, BrushType.Sphere, _tool.rating, _tool.hardMin, _tool.hardMax);
+                if (ok && _tool.rating > 0f && _tool.rating < VoxelPatchGeology.HardnessOf(VoxelPatchGeology.Basalt)) HintHardRock(target);
+                DigDiag(target, g, _r, e.radius, cw, ok);
                 if (ok && toolEffects && _fxBound) _fx.OnStroke(_tool, target.patch, p, at, an, _r, strokesPerSecond, useEnergyHeat);
                 float now = Time.unscaledTime, rate = _lastStrokeAt > 0f && now - _lastStrokeAt < 1f ? 1f / Mathf.Max(1e-3f, now - _lastStrokeAt) : 0f;
                 _lastStrokeAt = now;
@@ -785,6 +788,52 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
         static float HeadScale(VoxelToolKind k) => k == VoxelToolKind.Excavator ? SonicTools.SizeMaxNow / SonicTools.SizeMax : k == VoxelToolKind.Brush ? SonicTools.SpreadMaxNow / SonicTools.SpreadMax : 1f;
 
         void Say(string m, float seconds = 3f) { _msg = m; _msgUntil = Time.unscaledTime + seconds; }
+
+        // 14 Dec 2026 (shallow-dig report): basalt is hardness 3 and the Sonic Excavator / Fine Focus / Brush are rated below it, so a stroke removes only a sliver there
+        // (VoxelPatchHardness.Resist). Say so once the dig reaches it, instead of leaving the hole looking stuck. Read-only: same geology column the LiDAR reads; no digging rule changes.
+        readonly DMI.Xenoarch.Excavation.Lidar.LidarColumn _hardHintCol = new DMI.Xenoarch.Excavation.Lidar.LidarColumn();
+        float _nextHardHint;
+        // 14 Dec 2026 diagnostic (shallow dig near the landed ship): one Editor.log line per 0.75 s of digging saying what the stroke met - guard result, depth under the seeded surface,
+        // height above the solid floor, distance to the patch edge and to the ship contact, what the aim ray hit, the ground class and basalt top. Read-only; changes nothing.
+        float _nextDigDiag;
+        void DigDiag(DigSite s, EditResult g, float requestedR, float guardedR, Vector3 centreWorld, bool ok)
+        {
+            if (Time.unscaledTime < _nextDigDiag || s == null || s.root == null) return;
+            _nextDigDiag = Time.unscaledTime + 0.75f;
+            var l = s.root.InverseTransformPoint(centreWorld);
+            float seedY = float.NaN;
+            if (s.seedHeights != null && s.seedRes > 1)
+            {
+                int ix = Mathf.Clamp(Mathf.RoundToInt(l.x / 0.25f), 0, s.seedRes - 1), iz = Mathf.Clamp(Mathf.RoundToInt(l.z / 0.25f), 0, s.seedRes - 1);
+                seedY = s.seedHeights[iz * s.seedRes + ix];
+            }
+            float edge = Mathf.Min(Mathf.Min(l.x, SiteSize - l.x), Mathf.Min(l.z, SiteSize - l.z));
+            string ship = DMI.Xenoarch.SpaceFlight.TonysMoonLandedFrame.IsAttached ? (centreWorld - DMI.Xenoarch.SpaceFlight.TonysMoonLandedFrame.ShipContactWorld).magnitude.ToString("0.0") + " m" : "n/a";
+            string ground = "?", basalt = "none within 6 m";
+            if (site != null && s.frame != null && VoxelPatchMoonLidarSubsurface.SampleSiteColumn(site, _aim.point, s.frame.transform.up, 6f, _hardHintCol))
+            {
+                if (_hardHintCol.count > 0) ground = _hardHintCol.bands[0].material.ToString();
+                for (int i = 0; i < _hardHintCol.count; i++) if (_hardHintCol.bands[i].material == DMI.Xenoarch.Excavation.Lidar.LidarMaterial.Basalt) { basalt = _hardHintCol.bands[i].top.ToString("0.0") + " m below the current ground"; break; }
+            }
+            string hit = _aimed && _aim.collider != null ? _aim.collider.name + (s.patch.Owns(_aim.collider) ? " (this pit)" : " (NOT this pit)") + " at " + _aim.distance.ToString("0.0") + " m" : "nothing";
+            Debug.Log($"[DigDiag] pit #{s.id} {_tool.label} rating {_tool.rating:0.#} window {_tool.hardMin:0.#}-{_tool.hardMax:0.#}: guard {g}, r {requestedR:0.00} -> {guardedR:0.00}, dug {(ok ? "yes" : "NO")}; stroke {(float.IsNaN(seedY) ? 0f : seedY - l.y):0.00} m under the seeded surface, " +
+                      $"{l.y - solidFloorMeters:0.00} m above the solid floor, {edge:0.0} m from the patch edge, {ship} from the ship contact; aim hit {hit}; ground here {ground}, basalt top {basalt}");
+        }
+
+        void HintHardRock(DigSite s)
+        {
+            if (Time.unscaledTime < _nextHardHint || site == null || s == null || s.frame == null) return;
+            _nextHardHint = Time.unscaledTime + 1f;
+            if (!VoxelPatchMoonLidarSubsurface.SampleSiteColumn(site, _aim.point, s.frame.transform.up, 3f, _hardHintCol)) return;
+            for (int i = 0; i < _hardHintCol.count; i++)
+            {
+                var band = _hardHintCol.bands[i];
+                if (band.material != DMI.Xenoarch.Excavation.Lidar.LidarMaterial.Basalt || band.top > 0.4f) continue;
+                Say($"Basalt (hardness 3) at this depth: the {_tool.label} only chips it. Equip the Sonic Burster [5] to break through.", 4f);
+                _nextHardHint = Time.unscaledTime + 6f;
+                return;
+            }
+        }
 
         // ------------------------------------------------------------------ sites
 
@@ -1165,7 +1214,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             int empty = p.EmptyColliderMeshes, stale = p.StaleColliderMeshes;
             if (empty > 0 || stale > 0) { why = $"{empty} enabled colliders with an empty mesh, {stale} on a stale mesh"; return false; }
             var root = s.root; var up = root.up;
-            if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(SiteSize * 0.5f, SiteHeight + 4f, SiteSize * 0.5f)), -up), SiteHeight + 8f, out _))
+            if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(SiteSize * 0.5f, s.height + 4f, SiteSize * 0.5f)), -up), s.height + 8f, out _))
             { why = "no patch ground under the pit centre"; return false; }
             if (_cc == null || !_cc.enabled) return true;
             var feet = Feet(); var fl = root.InverseTransformPoint(feet);
@@ -1180,7 +1229,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 Vector3 pt = k == 0 ? feet : k == 1 ? feet + right * rad : k == 2 ? feet - right * rad : k == 3 ? feet + fwd * rad : feet - fwd * rad;
                 var pl = root.InverseTransformPoint(pt);
                 pl.x = Mathf.Clamp(pl.x, 0.01f, SiteSize - 0.01f); pl.z = Mathf.Clamp(pl.z, 0.01f, SiteSize - 0.01f);
-                if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(pl.x, SiteHeight + 4f, pl.z)), -up), SiteHeight + 8f, out _))
+                if (!p.Raycast(new Ray(root.TransformPoint(new Vector3(pl.x, s.height + 4f, pl.z)), -up), s.height + 8f, out _))
                 { why = $"no patch ground under the player (point {k})"; return false; }
             }
             return true;
@@ -1196,7 +1245,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (_fpc == null || _fpc.VerticalVelocity > -fallSpeedMetersPerSecond) return false;
             var up = s.root.up; var feet = Feet();
             if (Physics.Raycast(feet + up * 0.05f, -up, 2.05f, ~0, QueryTriggerInteraction.Ignore)) return false;
-            if (s.patch.Raycast(new Ray(feet + up * 0.5f, -up), SiteHeight + 6f, out _)) return false;
+            if (s.patch.Raycast(new Ray(feet + up * 0.5f, -up), s.height + 6f, out _)) return false;
             FallRescues++;
             string state = $"pit #{s.id} {PatchState(s)}; player patch-local ({l.x:0.00}, {l.y:0.00}, {l.z:0.00}), vertical speed {_fpc.VerticalVelocity:0.00} m/s, " +
                            $"moon ground below {(site.LocalCollider != null && site.LocalCollider.Ready && site.LocalCollider.RaycastPatches(new Ray(feet + up * 0.5f, -up), 40f, out _) ? "yes" : "no")}";
@@ -1288,8 +1337,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 float x = ix * sp, z = iz * sp;
                 float d = Mathf.Sqrt((x - fl.x) * (x - fl.x) + (z - fl.z) * (z - fl.z));
                 if (d > rout) continue;
-                var o = root.TransformPoint(new Vector3(x, SiteHeight + 4f, z));
-                if (!local.RaycastPatches(new Ray(o, -up), SiteHeight + 12f, out var hit)) continue;
+                var o = root.TransformPoint(new Vector3(x, s.height + 4f, z));
+                if (!local.RaycastPatches(new Ray(o, -up), s.height + 12f, out var hit)) continue;
                 float y = Mathf.Clamp(root.InverseTransformPoint(hit.point).y, lo, hi);
                 float w = d <= rin ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (d - rin) / (rout - rin));
                 int i = iz * res + ix;
@@ -1517,8 +1566,22 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             float mn = float.MaxValue, mx = float.MinValue;
             for (int i = 0; i < h.Length; i++) { if (h[i] < mn) mn = h[i]; if (h[i] > mx) mx = h[i]; }
             s2.relief = mx - mn;
-            float bottom = (mn + mx) * 0.5f - surfaceAboveBottomMeters;
-            float lo = solidFloorMeters + 1f, hi = SiteHeight - 1f;
+            // 14 Dec 2026 (pit edge flaps): the patch is 16 m tall, so ground with more than ~12.5 m of relief across the 40 m site was clamped flat at the top and
+            // bottom of the volume (log: relief 31.62 m, 13724 samples clamped) and the clamped voxel ground stood out as flat pale flaps around the pit.
+            // Grow this site's patch vertically (8 m steps) and sink its bottom so the whole relief fits with the same margins. Unchanged when nothing would clamp.
+            float siteH = SiteHeight, above = surfaceAboveBottomMeters;
+            {
+                float loN = solidFloorMeters + 1f;
+                float top = (mx - mn) * 0.5f + above, bot = above - (mx - mn) * 0.5f;
+                if (top > SiteHeight - 1f || bot < loN)
+                {
+                    above = Mathf.Max(above, (mx - mn) * 0.5f + surfaceAboveBottomMeters);   // lowest ground keeps the flat-site dig depth (surfaceAboveBottom - solid floor)
+                    siteH = Mathf.Max(SiteHeight, Mathf.Ceil(((mx - mn) * 0.5f + above + 1.5f) / 8f) * 8f);
+                }
+            }
+            s2.height = siteH;
+            float bottom = (mn + mx) * 0.5f - above;
+            float lo = solidFloorMeters + 1f, hi = siteH - 1f;
             for (int i = 0; i < h.Length; i++)
             {
                 float v = h[i] - bottom;
@@ -1535,8 +1598,8 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             if (matched > 0) s2.seedNote += $"; {matched} grid points within {heightMatchOuterMeters:0.0} m of the player matched to the moon collider (max change {matchMax * 100f:0.0} cm)";
             var cfg = new VoxelPatchConfig
             {
-                voxelSize = sp, sizeMeters = new Vector3(SiteSize, SiteHeight, SiteSize), chunkCells = 32,
-                meshBuffers = meshBuffersPerSite, maxChunksPerBatch = 8, baseHeight = surfaceAboveBottomMeters,
+                voxelSize = sp, sizeMeters = new Vector3(SiteSize, siteH, SiteSize), chunkCells = 32,
+                meshBuffers = meshBuffersPerSite, maxChunksPerBatch = 8, baseHeight = above,
                 solidFloorMeters = solidFloorMeters, edgeWallMeters = RingMeters
             };
             cfg.geology = geology;
@@ -1858,7 +1921,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
                 Recoveries++;
                 var up = s.root.up;
                 Vector3 dest = _haveSafe ? _lastSafe : pos;
-                if (site.GroundBelow(s.root.TransformPoint(new Vector3(l.x, SiteHeight + 4f, l.z)), -up, SiteHeight + 10f, out var g)) dest = g + up * 0.08f;
+                if (site.GroundBelow(s.root.TransformPoint(new Vector3(l.x, s.height + 4f, l.z)), -up, s.height + 10f, out var g)) dest = g + up * 0.08f;
                 _rig.Teleport(dest, _rig.Root.rotation);
                 Debug.LogWarning($"[VoxelPatch DigField] MISSING GROUND #{Recoveries}: player under pit #{s.id}'s floor (patch-local y {l.y:0.00} m); put back at {dest}.");
                 Say($"Missing ground detected (#{Recoveries}): you were put back on the surface.", 5f);
@@ -2031,12 +2094,40 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         // ------------------------------------------------------------------ pit shading: the moon's close-up detail
 
+        // 14 Dec 2026 (pit edge fix): publish the moon material's geological-material uniforms and layer textures as globals for the pit shader (VX_GeoSurface.hlsl).
+        // _VXG_On.x = 0 (pit keeps its old look) unless the moon material has the geology enabled and all 8 layer textures.
+        static readonly int IdVxgOn = Shader.PropertyToID("_VXG_On");
+        static readonly string[] GeoVecNames = { "_XA_GeoPlanet", "_XA_GeoParams", "_XA_GeoSlope2", "_XA_GeoCap", "_XA_GeoMix", "_XA_GeoStrata", "_XA_GeoTiles", "_XA_GeoLayer", "_XA_GeoTexFade", "_XA_GeoTexMean" };
+        static readonly string[] GeoColNames = { "_XA_GeoCapColor", "_XA_GeoSediment", "_XA_GeoScree", "_XA_GeoBedrock" };
+        static readonly string[] GeoTexNames = { "_XA_SedAlbedo", "_XA_SedNormal", "_XA_ScrAlbedo", "_XA_ScrNormal", "_XA_BedAlbedo", "_XA_BedNormal", "_XA_CapAlbedo", "_XA_CapNormal" };
+        static readonly int[] GeoVecIds = System.Array.ConvertAll(GeoVecNames, Shader.PropertyToID);
+        static readonly int[] GeoColIds = System.Array.ConvertAll(GeoColNames, Shader.PropertyToID);
+        static readonly int[] GeoTexIds = System.Array.ConvertAll(GeoTexNames, Shader.PropertyToID);
+        void PushGeoGlobals(Material m)
+        {
+            bool on = m != null && m.HasProperty(GeoVecIds[1]) && m.GetVector(GeoVecIds[1]).x > 0.5f;
+            if (on)
+                for (int i = 0; i < GeoTexIds.Length; i++)
+                {
+                    var tex = m.HasProperty(GeoTexIds[i]) ? m.GetTexture(GeoTexIds[i]) : null;
+                    if (tex == null) { on = false; break; }
+                    Shader.SetGlobalTexture(GeoTexIds[i], tex);
+                }
+            if (on)
+            {
+                for (int i = 0; i < GeoVecIds.Length; i++) if (m.HasProperty(GeoVecIds[i])) Shader.SetGlobalVector(GeoVecIds[i], m.GetVector(GeoVecIds[i]));
+                for (int i = 0; i < GeoColIds.Length; i++) if (m.HasProperty(GeoColIds[i])) Shader.SetGlobalColor(GeoColIds[i], m.GetColor(GeoColIds[i]));
+            }
+            Shader.SetGlobalVector(IdVxgOn, new Vector4(on ? 1f : 0f, 0f, 0f, 0f));
+        }
+
         void CopyMoonDetail()
         {
             var m = pitMoonDetail && site != null && site.Landscape != null ? site.Landscape.Material : null;
             if (m == null || !m.HasProperty(IdXaFade) || !m.HasProperty(IdXa[0]))
             {
                 Shader.SetGlobalVector(IdVxmFade, Vector4.zero);
+                Shader.SetGlobalVector(IdVxgOn, Vector4.zero);
                 VoxelPatchSeamMatch.Push(null, Vector3.zero, null, 0f);
                 return;
             }
@@ -2053,6 +2144,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
             Shader.SetGlobalVector(IdVxmStrength, m.GetVector(IdXaStrength));
             // Seam material match (11 Dec 2026): the same anchor / frame the pit shader uses for the moon detail, plus the moon's colour map; only touches globals when something changed.
             VoxelPatchSeamMatch.Push(site.Landscape.transform, m.GetVector(IdXaAnchor), site.Landscape.AlbedoTex, (float)Cells / SiteSize);
+            PushGeoGlobals(m);
         }
 
         // ------------------------------------------------------------------ preview + readout

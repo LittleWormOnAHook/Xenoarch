@@ -163,7 +163,49 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch
         public double LastTickMs { get; private set; }
         public bool LastTickDidWork { get; private set; }
         public int BatchesCompleted { get; private set; }
+        /// <summary>Phase 3 C30 diagnosis (read-only): voxel values down one column (patch-local x, z) in every chunk layer, plus each chunk's mesh state.</summary>
+        public string DiagColumn(float x, float z)
+        {
+            var cc = Config.ChunkCount; int sv = SizeVox, n = Config.chunkCells; float vs = Config.voxelSize; var sb = new System.Text.StringBuilder("ground " + GroundHeightAt(x, z).ToString("0.000"));
+            int cx = math.clamp((int)(x / (n * vs)), 0, cc.x - 1), cz = math.clamp((int)(z / (n * vs)), 0, cc.z - 1);
+            for (int y = 0; y < cc.y; y++)
+            {
+                var c = _chunks[(cx * cc.z + cz) * cc.y + y]; c.modHandle.Complete();
+                int px = math.clamp((int)math.round(x / vs) - c.voxelOrigin.x, 0, sv - 1), pz = math.clamp((int)math.round(z / vs) - c.voxelOrigin.z, 0, sv - 1);
+                sb.Append(" | L" + y + " dirty=" + c.dirty + " front=" + c.frontVertices + " back=" + c.backVertices + " ovf=" + c.overflow + " v:");
+                for (int py = 0; py < sv; py++) { var vx = c.voxels[px * sv * sv + py * sv + pz]; float v = vx.Value; if (math.abs(v) < 0.6f || vx.Alteration != 0) sb.Append(" y" + ((c.voxelOrigin.y + py) * vs).ToString("0.00") + "=" + v.ToString("0.00") + (vx.Alteration != 0 ? "a" + vx.Alteration : "")); }
+            }
+            return sb.ToString();
+        }
         public int OverflowChunks { get; private set; }
+        /// <summary>Phase 3 C30 diagnosis (read-only): compares the voxel values two neighbouring chunks hold for their shared face
+        /// (chunk A index n and n+1 against chunk B index 0 and 1 along each axis). Marching cubes stays crack-free only if they are equal.</summary>
+        public string DiagSharedFaces()
+        {
+            var cc = Config.ChunkCount; int sv = SizeVox, n = Config.chunkCells, pairs = 0, mism = 0; float maxd = 0f; var where = new System.Text.StringBuilder();
+            for (int i = 0; i < _chunks.Length; i++) _chunks[i].modHandle.Complete();
+            for (int i = 0; i < _chunks.Length; i++)
+            {
+                var a = _chunks[i];
+                for (int ax = 0; ax < 3; ax++)
+                {
+                    var bc = a.coord; bc[ax] += 1; if (bc.x >= cc.x || bc.y >= cc.y || bc.z >= cc.z) continue;
+                    var b = _chunks[(bc.x * cc.z + bc.z) * cc.y + bc.y]; pairs++; int pm = 0;
+                    for (int k = 0; k < 2; k++)
+                    for (int u = 0; u < sv; u++)
+                    for (int v = 0; v < sv; v++)
+                    {
+                        int3 pa = ax == 0 ? new int3(n + k, u, v) : ax == 1 ? new int3(u, n + k, v) : new int3(u, v, n + k);
+                        int3 pb = pa; pb[ax] = k;
+                        float va = a.voxels[pa.x * sv * sv + pa.y * sv + pa.z].Value, vb = b.voxels[pb.x * sv * sv + pb.y * sv + pb.z].Value;
+                        float d = math.abs(va - vb); if (d > 1e-4f) { pm++; if (d > maxd) maxd = d; }
+                    }
+                    mism += pm; if (pm > 0 && where.Length < 300) where.Append(" " + a.coord + "->" + "xyz"[ax] + ":" + pm);
+                }
+            }
+            int ov = 0; for (int i = 0; i < _chunks.Length; i++) if (_chunks[i].overflow) ov++;
+            return "shared faces: chunk pairs " + pairs + ", differing voxels " + mism + " (max diff " + maxd.ToString("0.000") + ")" + where + " | overflow chunks " + ov + " (MaxVertexCount " + PolyOut.MaxVertexCount + ")";
+        }
         public double LastBatchUploadMs, LastBatchSwapMs, LastBatchBakeWorkerMaxMs, LastBatchBakeWorkerSumMs, LastBatchScheduleToSwapMs;
         public int LastBatchChunks, LastBatchEdits, LastBatchWaves;
         /// <summary>Generation (heights + voxels + first meshes + colliders) wall-clock from <see cref="BeginGenerate"/> to the last swap.</summary>

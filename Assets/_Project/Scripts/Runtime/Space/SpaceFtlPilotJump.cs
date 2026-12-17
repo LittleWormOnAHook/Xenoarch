@@ -19,12 +19,15 @@ namespace DMI.Xenoarch.SpaceFlight
         public float Windup01 { get; private set; }
 
         float _held;
+        FtlEngageHud _hud;
         bool _started;
         AudioSource _windupWhoosh, _windupHum;
         GameObject _windupAudio;
 
         static SpaceFlightSettings S => SpaceFlightSettings.Active;
         static SpaceFlightDirector D => SpaceFlightDirector.Instance;
+
+        void Awake() { _hud = FtlEngageHud.Ensure(transform); }
 
         void Update()
         {
@@ -71,12 +74,15 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.SetMode(SpaceFlightMode.FtlSpool);
                 d.SetDrive(SpaceDrive.Ftl);
                 var dest = NameOf(out var to) ? to.displayName : "destination";
-                Toast.Show($"FTL winding up: {dest}. Hold {s.ftl.holdSeconds:0.#} s (release to cancel).", 2.5f);
+                if (_hud != null && s.ftl.engageHud) _hud.Begin(dest.ToUpperInvariant(), key.ToString());   // text-only readout under the objective tracker
+                else Toast.Show($"FTL winding up: {dest}. Hold {s.ftl.holdSeconds:0.#} s (release to cancel).", 2.5f);
+                if (s.ftl.engageBoom) FtlEngageBoom.Warm();   // build the clip now so nothing hitches when it plays
             }
 
             _held += Time.unscaledDeltaTime;
             float need = Mathf.Max(0.5f, s.ftl.holdSeconds);
             Windup01 = Mathf.Clamp01(_held / need);
+            if (_hud != null) _hud.Progress(Windup01);
             Winding = true;
             _windupWhoosh.volume = 0.15f + Windup01 * 0.7f;
             _windupWhoosh.pitch = 0.7f + Windup01 * 0.7f;
@@ -139,7 +145,13 @@ namespace DMI.Xenoarch.SpaceFlight
                 d.SetMode(SpaceFlightMode.Flying);
                 d.SetDrive(SpaceDrive.Ion);
             }
-            if (toast) Toast.Show("FTL cancelled.", 2f);
+            var sc = S;
+            if (toast)
+            {
+                if (_hud != null && sc != null && sc.ftl.engageHud) _hud.Cancelled();
+                else Toast.Show("FTL cancelled.", 2f);
+            }
+            else if (_hud != null) _hud.Hide();
         }
 
         void Commit()
@@ -167,8 +179,16 @@ namespace DMI.Xenoarch.SpaceFlight
                 var dir = rig != null ? rig.ViewCamera.transform.forward : Vector3.forward;
                 ok = seq.Play(rig, to, dir, skipSpool: true, playBoom: true);
             }
+            if (ok)
+            {
+                // The 3 s hold completed: flash the meter and play the deep reverberating boom exactly once.
+                if (_hud != null) _hud.Engaged();
+                var sc = S;
+                if (sc != null && sc.ftl.engageBoom) FtlEngageBoom.Play(sc.ftl.engageBoomVolume);
+            }
             if (!ok)
             {
+                if (_hud != null) _hud.Hide();
                 if (d != null) { d.SetMode(SpaceFlightMode.Flying); d.SetDrive(SpaceDrive.Ion); }
                 Toast.Show("The helm couldn't engage. Use the ship console or map JUMP.", 4f);
             }

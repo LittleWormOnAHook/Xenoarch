@@ -16,7 +16,7 @@ namespace DMI.Xenoarch.Interaction
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<InteractableColliderBootstrap>() != null) return;
             var go = new GameObject("[Xenoarch] Interactable colliders");
             DontDestroyOnLoad(go);

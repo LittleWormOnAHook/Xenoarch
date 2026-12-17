@@ -57,7 +57,7 @@ namespace DMI.Xenoarch.Experimental.VoxelPatch.Moon
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (Instance != null) return;
             var go = new GameObject("[Ceti Beta Voxel Dig Host]") { hideFlags = HideFlags.HideAndDontSave };
             go.AddComponent<PlanetaryExcavationTransient>();

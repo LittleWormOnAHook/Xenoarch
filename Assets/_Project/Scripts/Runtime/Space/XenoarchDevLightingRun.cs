@@ -24,7 +24,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (UnityEditor.SessionState.GetString(Key, "") != "1") return;
             UnityEditor.SessionState.SetString(Key, "");   // one shot
             var go = new GameObject("[XenoarchDevLightingRun]");

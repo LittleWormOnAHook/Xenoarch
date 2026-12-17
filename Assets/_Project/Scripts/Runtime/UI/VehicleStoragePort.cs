@@ -52,7 +52,7 @@ namespace DMI.Xenoarch.UI
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (_i != null) return;
             var go = new GameObject("Xenoarch Vehicle Cargo Ports");
             DontDestroyOnLoad(go);

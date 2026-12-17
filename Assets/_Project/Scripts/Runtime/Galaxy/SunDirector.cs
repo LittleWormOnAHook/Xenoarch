@@ -59,7 +59,9 @@ namespace DMI.Xenoarch.Galaxy
         static readonly int SunColorId = Shader.PropertyToID("_XenoSunColor");
         static readonly int SunSizeId = Shader.PropertyToID("_XenoSunAngularRadius");
 
+        int _lightVer; // LightingProfiles.Version this sun was built with (Phase 3: edits in the Studio rebuild the sun live)
         void Awake() { Instance = this; }
+        void Update() { if (_lightVer != LightingProfiles.Version) Build(); }
         void OnEnable() { SceneManager.sceneLoaded += OnSceneLoaded; }
         void OnDisable() { SceneManager.sceneLoaded -= OnSceneLoaded; }
         void Start() { Refresh(); }
@@ -71,6 +73,7 @@ namespace DMI.Xenoarch.Galaxy
 
         void Build()
         {
+            _lightVer = LightingProfiles.Version;
             var scene = SceneManager.GetActiveScene();
             if (_sun != null) Destroy(_sun);
             if (_ownsLight && _light != null) Destroy(_light.gameObject);
@@ -99,7 +102,7 @@ namespace DMI.Xenoarch.Galaxy
                 _light.type = LightType.Directional;
                 _light.shadows = LightShadows.Soft;
                 _light.color = v.color;
-                _light.intensity = shipLightAtEarthFlux * k;
+                _light.intensity = LightingProfiles.ShipSun(sys != null ? sys.Id : null, body != null ? body.Id : null, LightingProfiles.ShipAtEarthFlux(shipLightAtEarthFlux) * k);
                 lgo.transform.rotation = Quaternion.LookRotation(-ShipSunDirection(), Vector3.up);
                 _ownsLight = true;
                 int spaceLayer = DMI.Xenoarch.SpaceFlight.SpaceFlightSettings.Active != null
@@ -110,7 +113,7 @@ namespace DMI.Xenoarch.Galaxy
             }
             else if (scaleSceneLight && body != null && (body.kind == CelestialKind.Planet || body.kind == CelestialKind.Moon || body.kind == CelestialKind.DwarfPlanet))
             {
-                _light.intensity = surfaceLightAtEarthFlux * k;
+                _light.intensity = LightingProfiles.SurfaceSun(sys != null ? sys.Id : null, body.Id, LightingProfiles.SurfaceAtEarthFlux(surfaceLightAtEarthFlux) * k);
                 if (sys != null && sys.Id != "sys.sol") _light.color *= v.color;
             }
 

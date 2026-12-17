@@ -28,6 +28,7 @@ float4 _VX_DigMaskHeight;                       // x, y = site-local height rang
 float4 _VX_DigRim;                              // x = erode (cells), y = dither band (cells), z = show dilate (cells), w = field range (cells)
 float4 _VX_DigRim2;                             // x = tuck (m), y = extra skirt drop at the show edge (m), z = dither cell (screen pixels), w = unused
 
+static int g_VX_DigSlot = 0;                     // PFF C42: slot index of the nearest site, set by VX_DigNearest (read by the ground-match blend)
 float4 _VX_DigRim3;                              // x = hide depth (m): how far the voxel ground sinks under the moon outside the cut, y = ramp length (cells),
                                                  // z = margin (cells) past the moon's always-drawn edge before the sink starts (no slot at the join)
 
@@ -73,7 +74,7 @@ void VX_DigNearest(float3 positionWS, out float2 sd, out float3 upWS)
         {
             float2 q = float2(s & 1, s >> 1);
             float2 d = VX_DigSlotSd(_VX_DigMaskWorldToSite[s], q, positionWS);
-            if (d.y < sd.y) { sd = d; upWS = normalize(_VX_DigMaskWorldToSite[s][1].xyz); }
+            if (d.y < sd.y) { sd = d; upWS = normalize(_VX_DigMaskWorldToSite[s][1].xyz); g_VX_DigSlot = s; }
         }
     }
 }
@@ -154,3 +155,4 @@ float3 VX_DigLipDipWS(float3 positionWS)
     return positionWS - up * (0.06 * t);
 }
 #endif
+

@@ -14,7 +14,7 @@ namespace DMI.Xenoarch.Footsteps
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<FootstepBootstrap>() != null) return;
             var go = new GameObject("[Xenoarch] Footsteps");
             DontDestroyOnLoad(go);

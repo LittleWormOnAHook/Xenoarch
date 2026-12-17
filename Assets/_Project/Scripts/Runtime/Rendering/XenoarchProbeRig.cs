@@ -43,7 +43,7 @@ namespace DMI.Xenoarch.Rendering
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             QualitySettings.realtimeReflectionProbes = true;
             if (Instance != null) return;
             var go = new GameObject(HostName);
@@ -317,10 +317,11 @@ namespace DMI.Xenoarch.Rendering
         /// Realtime ambient for URP 17.4 (no Enlighten). Trilight + a guaranteed SH fill so a dark space skybox
         /// cannot crush surfaces after DynamicGI.UpdateEnvironment.
         /// </summary>
-        public static void ApplyRealtimeAmbient(EnvironmentProfile env, bool shipInterior)
+        public static void ApplyRealtimeAmbient(EnvironmentProfile env, bool shipInterior, float ambientScale = 1f)
         {
             if (env == null) return;
             Color c = env.ambientColor;
+            if (ambientScale != 1f) c = new Color(c.r * ambientScale, c.g * ambientScale, c.b * ambientScale, c.a); // Phase 3 per-body ambient scale (1 = unchanged)
             if (shipInterior)
             {
                 RenderSettings.ambientMode = AmbientMode.Flat;

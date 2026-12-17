@@ -1,4 +1,4 @@
-﻿using DMI.Xenoarch.Planetary;
+using DMI.Xenoarch.Planetary;
 using DMI.Xenoarch.SpaceFlight;
 using DMI.Xenoarch.Galaxy;
 using SpaceGraphicsToolkit;
@@ -236,6 +236,8 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                     geography.seed = ProtoB2130.Settings.seed;
                     geography.mountainRelief = ProtoB2130.Settings.mountainReliefMeters;
                     geography.altitudeCeiling = Mathf.Max(ProtoB2130.Settings.maxReliefMeters * 0.5f, ProtoB2130.Settings.cloudLayerAltitudeMeters - 60f);
+                    ConfigureProtoTerrainTypes(geography, radius);
+                    PlanetTerrainTypeSettings.RebuildActiveTerrain = RebuildProtoTerrainTypes;
                     Debug.Log($"[Planetary] Proto geography v{ProtoGeographyV1.Version} attached as SGT child; center lat {Mathf.Asin(geography.center.y) * Mathf.Rad2Deg:0.000}, lon {Mathf.Atan2(geography.center.z, geography.center.x) * Mathf.Rad2Deg:0.000}, added relief limit {geography.mountainRelief:0} m, altitude ceiling {geography.altitudeCeiling:0} m.");
                 }
 
@@ -548,6 +550,51 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             CacheWrite(cacheKey + "_colour.rgba", _protoAlbedo.GetRawTextureData<byte>().ToArray());
             ApplyProtoGeographyColour(cacheKey);
             return height ? _protoHeight : _protoAlbedo;
+        }
+
+        // ---------------------------------------------------------------- Phase A terrain types (Zeno3, 2026-12-14)
+
+        /// <summary>Copies Proto's terrain-type settings into the geography feature (mountain → terrain types in one job).
+        /// Off (default): the feature runs its original job, so heights are bit-identical to the pre-Phase A pipeline.</summary>
+        public static void ConfigureProtoTerrainTypes(ProtoGeographyFeature geography, float radius)
+        {
+            if (geography == null) return;
+            var t = ProtoB2130.Settings.terrainTypes;
+            geography.terrainTypesEnabled = t != null && t.enabled;
+            if (!geography.terrainTypesEnabled) { geography.terrainTypes = default; return; }
+            var sites = ProtoProtectedDirections();
+            geography.terrainTypes = ProtoTerrainTypesV1.Build(t, ProtoB2130.Settings.seed, radius, ProtoB2130.Settings.maxReliefMeters, geography.altitudeCeiling, sites);
+            Debug.Log($"[Planetary] Proto terrain types v{ProtoTerrainTypesV1.Version} ON: region {t.regionSizeMeters:0} m, weights plains {t.plainsWeight:0.##} hills {t.hillsWeight:0.##} valleys {t.valleysWeight:0.##} plateaus {t.plateausWeight:0.##} badlands {t.badlandsWeight:0.##}; {geography.terrainTypes.sites.Length} protected site(s), zero change within {t.protectRadiusMeters:0} m (+{t.protectFalloffMeters:0} m falloff).");
+        }
+
+        /// <summary>Directions (landscape frame) of every Proto dig/archaeology site, resolved exactly as the HUD and landing
+        /// do (authored lat/lon, else the deterministic dry direction). Read-only: no site is moved or regenerated.</summary>
+        static System.Collections.Generic.List<Vector3> ProtoProtectedDirections()
+        {
+            var list = new System.Collections.Generic.List<Vector3>();
+            var x = DMI.Xenoarch.Core.XenoarchRuntime.Session?.Exploration;
+            if (x == null) return list;
+            foreach (var site in x.SitesOnBody(ProtoB2130.BodyId))
+            {
+                if (site == null) continue;
+                if (site.hasSurfaceCoord) list.Add(TonysMoonWorld.Dir(site.surfaceLatitude, site.surfaceLongitude));
+                else if (TonysMoonWorld.TryProtoDryDirection(site.Id, out var d)) list.Add(d);
+            }
+            return list;
+        }
+
+        /// <summary>Studio "rebuild now": re-applies the settings to the live Proto feature and rebuilds SGT + collision.</summary>
+        static bool RebuildProtoTerrainTypes()
+        {
+            var f = ProtoGeographyFeature.Active;
+            if (f == null) return false;
+            var land = f.GetComponentInParent<SgtSphereLandscape>();
+            if (land == null) return false;
+            ConfigureProtoTerrainTypes(f, (float)land.Radius);
+            land.MarkForRebuild();
+            if (TonysMoonPlanetForgeHook.LocalCollider != null) TonysMoonPlanetForgeHook.LocalCollider.InvalidateAll();
+            Debug.Log($"[Planetary] Proto terrain types rebuilt live (enabled={f.terrainTypesEnabled}); collision patches invalidated.");
+            return true;
         }
 
         static void ApplyProtoGeographyColour(string cacheKey)
@@ -1489,7 +1536,69 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
             static readonly int GeoSedimentId = Shader.PropertyToID("_XA_GeoSediment");
             static readonly int GeoScreeId = Shader.PropertyToID("_XA_GeoScree");
             static readonly int GeoBedrockId = Shader.PropertyToID("_XA_GeoBedrock");
+            static readonly int GeoStrataId = Shader.PropertyToID("_XA_GeoStrata");
+            static readonly int GeoSlope2Id = Shader.PropertyToID("_XA_GeoSlope2");
+            static readonly int GeoCapId = Shader.PropertyToID("_XA_GeoCap");
+            static readonly int GeoCapColorId = Shader.PropertyToID("_XA_GeoCapColor");
+            static readonly int GeoTilesId = Shader.PropertyToID("_XA_GeoTiles");
+            static readonly int GeoLayerId = Shader.PropertyToID("_XA_GeoLayer");
+            static readonly int GeoTexFadeId = Shader.PropertyToID("_XA_GeoTexFade");
+            static readonly int GeoTexMeanId = Shader.PropertyToID("_XA_GeoTexMean");
+            static readonly int GeoDebugId = Shader.PropertyToID("_XA_GeoDebug");
+            /// <summary>Genesis terrain-layer textures copied to Resources/XenoGeo (NatureManufacture samples from Gaia's
+            /// Asset Samples, ANGRY MESH Nature Pack - PBR Rocks): sediment = Genesis sand layer, scree = Genesis gravel
+            /// (Gaia 'Gravel'), bedrock = Genesis cliff layer, cap = Genesis snow layer.</summary>
+            static readonly string[] GeoTexNames = { "T_Ground_Sand_02_A_Sm", "T_Ground_Sand_02_N", "T_ground_rock_02_A_SM", "T_ground_rock_02_N", "Cliffs_01_Albedo", "Cliffs_01_NM", "Snow_02_Albedo", "Snow_02_NM" };
+            static readonly int[] GeoTexIds = { Shader.PropertyToID("_XA_SedAlbedo"), Shader.PropertyToID("_XA_SedNormal"), Shader.PropertyToID("_XA_ScrAlbedo"), Shader.PropertyToID("_XA_ScrNormal"), Shader.PropertyToID("_XA_BedAlbedo"), Shader.PropertyToID("_XA_BedNormal"), Shader.PropertyToID("_XA_CapAlbedo"), Shader.PropertyToID("_XA_CapNormal") };
+            static Texture2D[] s_geoTex;
+            static Vector4 s_geoMean = new Vector4(0.3f, 0.3f, 0.3f, 0.7f);
+            static bool s_geoTexOk, s_geoTexTried;
             static Camera[] s_cams = new Camera[8];
+
+            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+            static void ResetGeoStatics() { s_geoTexTried = false; s_geoTexOk = false; s_geoTex = null; }
+
+            /// <summary>Loads the shared geological layer textures once (Resources) and measures each albedo's mean linear
+            /// luminance with one small GPU downsample + readback (used to tint textures toward the palette without changing
+            /// brightness). Returns false (palette-only shading) when any texture is missing.</summary>
+            static bool EnsureGeoTextures()
+            {
+                if (s_geoTexTried) return s_geoTexOk;
+                s_geoTexTried = true;
+                s_geoTex = new Texture2D[GeoTexNames.Length];
+                for (int i = 0; i < GeoTexNames.Length; i++)
+                {
+                    s_geoTex[i] = Resources.Load<Texture2D>("XenoGeo/" + GeoTexNames[i]);
+                    if (s_geoTex[i] == null)
+                    {
+                        Debug.LogWarning($"[Xenoarch] Geological material: Resources/XenoGeo/{GeoTexNames[i]} missing; Proto terrain uses palette-only shading.");
+                        return s_geoTexOk = false;
+                    }
+                }
+                s_geoMean = new Vector4(MeanLuminance(s_geoTex[0]), MeanLuminance(s_geoTex[2]), MeanLuminance(s_geoTex[4]), MeanLuminance(s_geoTex[6]));
+                Debug.Log($"[Xenoarch] Geological material: 8 Genesis layer textures bound (mean lum sed {s_geoMean.x:0.###} scree {s_geoMean.y:0.###} bedrock {s_geoMean.z:0.###} cap {s_geoMean.w:0.###}).");
+                return s_geoTexOk = true;
+            }
+
+            static float MeanLuminance(Texture2D tex)
+            {
+                const int N = 32;
+                var rt = RenderTexture.GetTemporary(N, N, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                var prev = RenderTexture.active;
+                Graphics.Blit(tex, rt);
+                RenderTexture.active = rt;
+                var read = new Texture2D(N, N, TextureFormat.RGBA32, false, true);
+                read.ReadPixels(new Rect(0, 0, N, N), 0, 0, false);
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+                var px = read.GetPixels();
+                Destroy(read);
+                double sum = 0;
+                for (int i = 0; i < px.Length; i++) sum += px[i].r * 0.299 + px[i].g * 0.587 + px[i].b * 0.114;
+                return Mathf.Clamp((float)(sum / px.Length), 0.03f, 1f);
+            }
+
+            static float SnapTile(float m) => Mathf.Clamp(Mathf.ClosestPowerOfTwo(Mathf.Max(1, Mathf.RoundToInt(m))), 1, 256);
 
             bool _ready;
             bool _logged;
@@ -1514,33 +1623,63 @@ namespace DMI.Xenoarch.Integrations.PlanetForge
                 _geoProto = proto;
                 material.SetVector(TilesId, new Vector4(proto ? 8f : DetailFineTileM, DetailMediumTileM, _regMean, _rockAlbedo != null ? _rockMean : _regMean));
                 material.SetVector(StrengthId, proto ? new Vector4(0.32f, 0.38f, 0.26f, 0.32f) : new Vector4(0.85f, 1f, 0.6f, 0.7f));
+                bool geoTex = proto && EnsureGeoTextures();
+                if (geoTex)
+                    for (int i = 0; i < GeoTexIds.Length; i++) material.SetTexture(GeoTexIds[i], s_geoTex[i]);
+                material.SetVector(GeoTexMeanId, s_geoMean);
+                _geoTex = geoTex;
                 ApplyGeologySettings();
-                material.SetVector(FadeId, new Vector4(DetailFullM, DetailGoneM, 1f, 0f));
+                // With the textured geological layers bound, the older luminance-only detail pass is redundant (and was
+                // part of the smeared look): switch it off so its 12 samples are not paid either.
+                material.SetVector(FadeId, new Vector4(DetailFullM, DetailGoneM, geoTex ? 0f : 1f, 0f));
             }
+
+            bool _geoTex;
 
             void ApplyGeologySettings()
             {
+                // 14 Dec 2026: the DigClip shader swap (done on every landing) rebuilds the material property sheet and drops properties the shader does not declare in Properties.
+                // Re-assert the once-set geo texture mean + the 8 layer textures on this 0.1 s tick; a lost mean makes the luminance normaliser divide by its 0.02 floor (ground blows out).
+                material.SetVector(GeoTexMeanId, s_geoMean);
+                if (_geoTex && s_geoTex != null) for (int gi = 0; gi < GeoTexIds.Length; gi++) material.SetTexture(GeoTexIds[gi], s_geoTex[gi]);
                 var geo = _geoProto ? ProtoB2130.Settings.geologicalMaterial : null;
                 if (geo != null)
                 {
-                    float start = 1f - Mathf.Cos(Mathf.Clamp(geo.screeSlopeDegrees, 0f, 80f) * Mathf.Deg2Rad);
-                    float rock = 1f - Mathf.Cos(Mathf.Clamp(geo.bedrockSlopeDegrees, geo.screeSlopeDegrees + 1f, 89f) * Mathf.Deg2Rad);
-                    float width = Mathf.Max(0.005f, 1f - Mathf.Cos(Mathf.Clamp(geo.transitionDegrees, 1f, 30f) * Mathf.Deg2Rad));
-                    material.SetVector(GeoParamsId, new Vector4(1f, start, rock, width));
+                    // Gaia slope metric: 1 - cos(angle from up), smoothstep(min, max).
+                    float sMin = OneMinusCos(geo.screeSlopeMinDegrees, 0f, 85f);
+                    float sMax = Mathf.Max(sMin + 1e-4f, OneMinusCos(geo.screeSlopeMaxDegrees, 0f, 85f));
+                    float rMin = OneMinusCos(geo.bedrockSlopeMinDegrees, 0f, 88f);
+                    float rMax = Mathf.Max(rMin + 1e-4f, OneMinusCos(geo.bedrockSlopeMaxDegrees, 1f, 89f));
+                    material.SetVector(GeoParamsId, new Vector4(1f, sMin, sMax, rMin));
+                    material.SetVector(GeoSlope2Id, new Vector4(rMax, Mathf.Clamp01(geo.bedrockPatchiness), Mathf.Max(4f, geo.bedrockNoiseMeters), OneMinusCos(geo.cliffForceDegrees, 30f, 89f)));
+                    float relief = Mathf.Max(1f, ProtoB2130.Settings.maxReliefMeters);
+                    float capStart = Mathf.Clamp01(geo.capStartFraction) * relief;
+                    float capFull = Mathf.Max(capStart + 1f, Mathf.Clamp01(geo.capFullFraction) * relief);
+                    material.SetVector(GeoCapId, new Vector4(Mathf.Clamp01(geo.capStrength), capStart, capFull, OneMinusCos(geo.capSlopeFadeDegrees, 1f, 60f)));
+                    material.SetColor(GeoCapColorId, geo.cap);
                     material.SetVector(GeoMixId, new Vector4(geo.strength, geo.regionalVariation, 30f, 300f));
+                    material.SetVector(GeoTilesId, new Vector4(SnapTile(geo.sedimentTileMeters), SnapTile(geo.screeTileMeters), SnapTile(geo.bedrockTileMeters), SnapTile(geo.macroTileMeters)));
+                    material.SetVector(GeoLayerId, new Vector4(_geoTex ? Mathf.Clamp01(geo.textureStrength) : 0f, Mathf.Clamp(geo.textureNormalStrength, 0f, 2f), Mathf.Clamp(geo.heightBlend, 0.02f, 1f), Mathf.Clamp01(geo.regionalMaskStrength)));
+                    float fs = Mathf.Max(1f, geo.textureFadeStartMeters);
+                    material.SetVector(GeoTexFadeId, new Vector4(fs, Mathf.Max(fs + 1f, geo.textureFadeEndMeters), _geoTex ? 1f : 0f, Mathf.Clamp01(geo.macroVariation)));
+                    material.SetVector(GeoDebugId, new Vector4(GeologicalMaterialSettings.DebugView, 0f, 0f, 0f));
                     material.SetColor(GeoSedimentId, geo.sediment);
                     material.SetColor(GeoScreeId, geo.scree);
                     material.SetColor(GeoBedrockId, geo.bedrock);
+                    material.SetVector(GeoStrataId, new Vector4(Mathf.Clamp01(geo.strataStrength), Mathf.Max(0.5f, geo.strataSpacingMeters),
+                        Mathf.Clamp(geo.strataContrast, 0f, 0.6f), Mathf.Max(0f, geo.strataWarpMeters)));
                 }
-                else material.SetVector(GeoParamsId, Vector4.zero);
+                else { material.SetVector(GeoParamsId, Vector4.zero); material.SetVector(GeoStrataId, Vector4.zero); }
             }
+
+            static float OneMinusCos(float degrees, float min, float max) => 1f - Mathf.Cos(Mathf.Clamp(degrees, min, max) * Mathf.Deg2Rad);
 
             void LateUpdate()
             {
                 if (!_ready || landscape == null || material == null) return;
                 if (_geoProto && Time.unscaledTime >= _nextGeoUpdate)
                 {
-                    _nextGeoUpdate = Time.unscaledTime + 0.5f;
+                    _nextGeoUpdate = Time.unscaledTime + 0.1f;
                     ApplyGeologySettings();
                     ProtoCloudShell.RefreshProtoOpacity();
                 }

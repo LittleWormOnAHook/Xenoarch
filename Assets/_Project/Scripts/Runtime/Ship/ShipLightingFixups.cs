@@ -24,7 +24,7 @@ namespace DMI.Xenoarch.Ship
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             SceneManager.sceneLoaded -= OnLoaded;
             SceneManager.sceneLoaded += OnLoaded;
             for (int i = 0; i < SceneManager.sceneCount; i++) Run(SceneManager.GetSceneAt(i));

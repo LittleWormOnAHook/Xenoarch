@@ -20,7 +20,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<SpaceGForceFx>() != null) return;
             var go = new GameObject("[G-Force Vision]");
             Object.DontDestroyOnLoad(go);

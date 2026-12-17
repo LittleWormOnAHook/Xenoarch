@@ -36,7 +36,7 @@ namespace DMI.Xenoarch.World
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (_instance != null) return;
             var go = new GameObject("PlacedWorldDirector");
             DontDestroyOnLoad(go);

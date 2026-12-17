@@ -146,7 +146,7 @@ namespace DMI.Xenoarch.Core
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (s_instance != null) return;
             if (!Application.isEditor && !Debug.isDebugBuild) return;   // release players never carry the harness
             var go = new GameObject("[Xenoarch Benchmark Harness]") { hideFlags = HideFlags.HideAndDontSave };

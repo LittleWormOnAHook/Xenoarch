@@ -342,6 +342,7 @@ namespace DMI.Xenoarch.SpaceFlight
                 return;
             }
             _dockBannerLabel.text = text;
+            // shown centred on screen, below the reticle (never over the objective panel)
             if (dim != _dockBannerDim || _dockBanner.style.display == DisplayStyle.None)
             {
                 _dockBannerDim = dim;
@@ -367,8 +368,10 @@ namespace DMI.Xenoarch.SpaceFlight
             _dockBanner.style.display = DisplayStyle.Flex;
             float bh = _dockBanner.resolvedStyle.height;
             if (!(bh > 8f)) bh = 52f;
-            _dockBanner.style.left = HudLayout.Margin;
-            _dockBanner.style.top = Mathf.Clamp(ObjectiveHud.Bottom + HudLayout.Gap, HudLayout.Margin, Mathf.Max(HudLayout.Margin, H - bh - HudLayout.Margin));
+            float bw = _dockBanner.resolvedStyle.width;
+            if (!(bw > 8f)) bw = 360f;
+            _dockBanner.style.left = Mathf.Max(HudLayout.Margin, (W - bw) * 0.5f);
+            _dockBanner.style.top = Mathf.Clamp(H * 0.64f, HudLayout.Margin, Mathf.Max(HudLayout.Margin, H - bh - HudLayout.Margin));
         }
 
         string TagLabel(SpaceTargeting tg, SpaceTarget c, SpaceFlightSettings s)

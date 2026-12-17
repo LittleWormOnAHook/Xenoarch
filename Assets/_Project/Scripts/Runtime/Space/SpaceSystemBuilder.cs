@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using DMI.Xenoarch.Galaxy;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -27,6 +27,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public readonly List<SpaceDockPoints> LandableDocks = new List<SpaceDockPoints>();
         public SpaceAnchor Star { get; private set; }
         public Light StarLight { get; private set; }
+        // Phase 3 (2026-12-14): per-system lighting profile (LightingProfiles). Live edits re-apply colour and intensity.
+        string _lightSystemId, _lightStellarClass;
+        int _lightVer;
 
         readonly Dictionary<string, SpaceVector3d> _pos = new Dictionary<string, SpaceVector3d>();
         readonly Dictionary<string, (CelestialBodyDefinition parent, double radius, double angle0, double periodSec)> _orbits =
@@ -55,6 +58,7 @@ namespace DMI.Xenoarch.SpaceFlight
             _layer = s.general.spaceLayer;
             gameObject.layer = _layer;
             if (sys == null) return;
+            _lightSystemId = sys.Id; _lightStellarClass = sys.stellarClass; _lightVer = DMI.Xenoarch.Galaxy.LightingProfiles.Version;
             var sc = s.scale;
             int sysSeed = sys.seed != 0 ? sys.seed : SpaceFlightMath.StableHash(sys.Id);
 
@@ -63,7 +67,7 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var b in sys.AllBodies) if (b.kind == CelestialKind.Star) { starBody = b; break; }
             double starR = starBody != null && starBody.radiusKm > 0f ? starBody.radiusKm * 1000.0 : (sys.starRadiusSolar > 0f ? sys.starRadiusSolar : 1f) * 696000.0 * 1000.0;
             starR = System.Math.Max(sc.minBodyRadius, starR * sc.starScale);
-            var starColor = StarColor(sys.stellarClass);
+            var starColor = DMI.Xenoarch.Galaxy.LightingProfiles.StarColor(sys.Id, StarColor(sys.stellarClass));
             Star = MakeSphereAnchor(starBody != null ? starBody.Id : sys.Id + ".star", starBody != null ? starBody.displayName : sys.displayName,
                 SpaceAnchor.Kind.Star, SpaceVector3d.Zero, (float)starR, StarMaterial(sys.stellarClass), null, 1f);
             SpaceStarVisual.Attach(Star, starColor);
@@ -73,8 +77,8 @@ namespace DMI.Xenoarch.SpaceFlight
             lightGo.layer = _layer;
             StarLight = lightGo.AddComponent<Light>();
             StarLight.type = LightType.Directional;
-            StarLight.color = StarColor(sys.stellarClass);
-            StarLight.intensity = 1.6f;
+            StarLight.color = starColor;
+            StarLight.intensity = DMI.Xenoarch.Galaxy.LightingProfiles.SpaceStarLight(sys.Id); // 1.6 unless the lighting profile says otherwise
             // t1188u/t1208u: the 3P copy is on the SpaceLit layer and is lit by this star (N.L shading changes as the ship turns).
             // In 3P LateUpdate makes this the main light. Exterior star shadows are not wanted (cost), so none here; the cabin
             // gets the star's direction and real shadows through the cabin [Sun Light] (SyncCabinSun).
@@ -208,9 +212,21 @@ namespace DMI.Xenoarch.SpaceFlight
             foreach (var kv in Bodies) if (kv.Value != null && kv.Value != Star && _pos.TryGetValue(kv.Key, out var p)) kv.Value.position = p;
         }
 
+        /// <summary>Phase 3: re-applies the star colour and in-system light when the lighting profile changed (Studio edits, live in Play).</summary>
+        void ApplyLightingProfile()
+        {
+            if (_lightVer == DMI.Xenoarch.Galaxy.LightingProfiles.Version || StarLight == null || string.IsNullOrEmpty(_lightSystemId)) return;
+            _lightVer = DMI.Xenoarch.Galaxy.LightingProfiles.Version;
+            var c = DMI.Xenoarch.Galaxy.LightingProfiles.StarColor(_lightSystemId, StarColor(_lightStellarClass));
+            StarLight.color = c;
+            StarLight.intensity = DMI.Xenoarch.Galaxy.LightingProfiles.SpaceStarLight(_lightSystemId);
+            if (Star != null) SpaceStarVisual.Attach(Star, c);
+        }
+
         void LateUpdate()
         {
             var s = SpaceFlightSettings.Active;
+            ApplyLightingProfile();
             RefreshOrbitPositions();
             var o = SpaceFloatingOrigin.Instance;
             if (StarLight != null && o != null && Star != null)
@@ -548,6 +564,9 @@ namespace DMI.Xenoarch.SpaceFlight
         public float ShipModelHalfWidth { get; private set; } = 10f;
         /// <summary>Measured exterior model bounds in the ship root's local frame.</summary>
         public Bounds ShipModelBounds { get; private set; }
+        /// <summary>Visible exterior-hull bounds in the ship root's local frame (measured after the cabin strip, see ApplyVisibleHullBounds).
+        /// The low-altitude hull guard uses these: ShipModelBounds is the full pre-strip prefab and is ~860 m in radius for Mark_1.</summary>
+        public Bounds ShipViewBounds { get; private set; }
         Transform _shipVisual, _shipInst;
         Light _fillLight;
         Light _sunBefore;
@@ -984,7 +1003,7 @@ namespace DMI.Xenoarch.SpaceFlight
             ExteriorSunHeld = false;
             RestoreExteriorMainLight();
             ShipModelCenter = Vector3.zero; ShipModelRadius = 10f; ShipModelBottom = 5f; ShipModelHalfWidth = 10f;
-            ShipModelBounds = default;
+            ShipModelBounds = default; ShipViewBounds = default;
             ShipViewCenter = Vector3.zero; ShipViewRadius = 10f;
         }
 
@@ -1166,6 +1185,7 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 ShipViewCenter = ShipModelCenter;
                 ShipViewRadius = ShipModelRadius;
+                ShipViewBounds = default; // unmeasured: leave the hull footprint guard off rather than use the inflated prefab bounds
                 return;
             }
             var b = MeasureBounds(inst, meshOnly: true, activeOnly: true);
@@ -1173,10 +1193,12 @@ namespace DMI.Xenoarch.SpaceFlight
             {
                 ShipViewCenter = ShipModelCenter;
                 ShipViewRadius = ShipModelRadius;
+                ShipViewBounds = default; // unmeasured: leave the hull footprint guard off rather than use the inflated prefab bounds
                 return;
             }
             ShipViewCenter = root.InverseTransformPoint(b.center);
             ShipViewRadius = Mathf.Max(1f, b.extents.magnitude);
+            ShipViewBounds = new Bounds(ShipViewCenter, b.size);
         }
 
         static Material BodyMaterial(Color c)

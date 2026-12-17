@@ -38,7 +38,7 @@ namespace DMI.Xenoarch.Core
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void AutoCreate()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (Instance != null) return;
             var go = new GameObject("[XenoarchRuntime]");
             DontDestroyOnLoad(go);

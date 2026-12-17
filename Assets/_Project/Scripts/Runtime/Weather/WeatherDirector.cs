@@ -61,7 +61,7 @@ namespace DMI.Xenoarch.Weather
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (Instance != null || FindAnyObjectByType<WeatherDirector>() != null) return;
             var go = new GameObject("[Xenoarch] Weather");
             DontDestroyOnLoad(go);

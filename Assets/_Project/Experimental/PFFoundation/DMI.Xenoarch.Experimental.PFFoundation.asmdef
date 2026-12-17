@@ -1,0 +1,7 @@
+{
+    "name": "DMI.Xenoarch.Experimental.PFFoundation",
+    "rootNamespace": "DMI.Xenoarch.Experimental.PFFoundation",
+    "references": [ "SpaceGraphicsToolkit", "CW.Common", "CW.SimpleOriginSystem", "Unity.InputSystem", "Unity.Mathematics", "Unity.Collections", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime", "DMI.Xenoarch.Runtime", "DMI.Xenoarch.Experimental.VoxelPatch", "DMI.Xenoarch.Experimental.VoxelPatch.Moon", "DMI.Xenoarch.Integrations.PlanetForge", "Digger.Core" ],
+    "includePlatforms": [], "excludePlatforms": [], "allowUnsafeCode": false, "overrideReferences": false,
+    "autoReferenced": false, "defineConstraints": [], "versionDefines": [], "noEngineReferences": false
+}

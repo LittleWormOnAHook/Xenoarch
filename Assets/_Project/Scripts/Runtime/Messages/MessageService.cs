@@ -77,7 +77,7 @@ namespace DMI.Xenoarch.Messages
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoCreate()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             var rt = XenoarchRuntime.Instance;
             if (rt == null || rt.GetComponent<MessageService>() != null) return;
             rt.gameObject.AddComponent<MessageService>();

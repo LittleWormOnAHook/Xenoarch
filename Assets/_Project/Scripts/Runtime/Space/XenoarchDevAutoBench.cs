@@ -35,7 +35,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (s_started) return;
             string mode = "";
 #if UNITY_EDITOR

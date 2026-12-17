@@ -17,7 +17,7 @@ namespace DMI.Xenoarch.UI
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<PointerProbe>() != null) return;
             var go = new GameObject("[PointerProbe]") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(go);

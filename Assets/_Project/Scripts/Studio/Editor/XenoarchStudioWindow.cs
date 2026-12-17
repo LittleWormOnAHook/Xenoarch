@@ -41,6 +41,16 @@ namespace DMI.Xenoarch.Studio.EditorTools
             w.Focus();
         }
 
+        /// <summary>Opens the window on a specific tab (used by the deprecated Planet and Moon Studio window and cross-tab links).</summary>
+        public static void OpenTab(string tabId)
+        {
+            Open();
+            var w = GetWindow<XenoarchStudioWindow>();
+            if (!string.IsNullOrEmpty(tabId) && StudioRegistry.Find(tabId) != null) { w._tabId = tabId; w._targetIndex = 0; }
+            w.BuildNav();
+            w.BuildContent();
+        }
+
         /// <summary>
         /// F12 (default, changeable in Studio Settings): open and focus the window, or close it if it already has focus.
         /// The Shortcut covers edit mode and editor-focused Play; <see cref="PollHotkey"/> covers Play with the Game view focused.

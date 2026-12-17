@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using UnityEngine;
 
 namespace DMI.Xenoarch.Galaxy
@@ -13,7 +15,7 @@ namespace DMI.Xenoarch.Galaxy
         public const string StarDisplayName = "Praxus";
         public const int Seed = 2130;
 
-        public static PlanetCreatorSettings Settings { get; } = new PlanetCreatorSettings
+        public static PlanetCreatorSettings Settings { get; } = ApplySavedLive(new PlanetCreatorSettings
         {
             seed = Seed,
             radiusMeters = 10000f,
@@ -21,6 +23,10 @@ namespace DMI.Xenoarch.Galaxy
             continentalness = 0.56f,
             maxReliefMeters = 620f,
             hillReliefMeters = 130f,
+            cloudOpacity = 0.32f,
+            surfaceFogStrength = 0.5f,
+            surfaceFogBaseDensity = 0.0008f,
+            surfaceFogHeightMeters = 220f,
             polarIceCoverage = 0.12f,
             desertCoverage = 0.18f,
             forestCoverage = 0.46f,
@@ -31,7 +37,80 @@ namespace DMI.Xenoarch.Galaxy
             treeLod1Distance = 140f,
             foliageDrawDistance = 240f,
             maxDetailBuildsPerFrame = 1,
+        });
+
+        /// <summary>The Proto values tuned live in Planet and Moon Studio. Saved automatically (editor only) and loaded
+        /// over the code defaults whenever the Proto settings are first read (edit mode and Play Mode).</summary>
+        [Serializable]
+        public sealed class LiveValues
+        {
+            public GeologicalMaterialSettings geo = new GeologicalMaterialSettings();
+            /// <summary>Phase A terrain types. Missing from older saved files: JsonUtility keeps these code defaults (off).</summary>
+            public PlanetTerrainTypeSettings terrain = new PlanetTerrainTypeSettings();
+            public float cloudOpacity = 0.32f, surfaceFogStrength = 0.5f, surfaceFogBaseDensity = 0.0008f, surfaceFogHeightMeters = 220f;
+        }
+
+        public const string LiveSettingsPath = "ProjectSettings/XenoarchProtoLiveSettings.json";
+        static LiveValues _codeDefaults;
+
+        static LiveValues Capture(PlanetCreatorSettings s) => new LiveValues
+        {
+            geo = (s.geologicalMaterial ?? new GeologicalMaterialSettings()).Clone(),
+            terrain = (s.terrainTypes ?? new PlanetTerrainTypeSettings()).Clone(),
+            cloudOpacity = s.cloudOpacity, surfaceFogStrength = s.surfaceFogStrength,
+            surfaceFogBaseDensity = s.surfaceFogBaseDensity, surfaceFogHeightMeters = s.surfaceFogHeightMeters,
         };
+
+        static void Apply(PlanetCreatorSettings s, LiveValues v)
+        {
+            if (v == null) return;
+            if (v.geo != null) s.geologicalMaterial = v.geo.Clone();
+            if (v.terrain != null) s.terrainTypes = v.terrain.Clone();
+            s.cloudOpacity = Mathf.Clamp01(v.cloudOpacity);
+            s.surfaceFogStrength = Mathf.Clamp01(v.surfaceFogStrength);
+            s.surfaceFogBaseDensity = Mathf.Clamp(v.surfaceFogBaseDensity, 0f, 0.004f);
+            s.surfaceFogHeightMeters = Mathf.Clamp(v.surfaceFogHeightMeters, 20f, 1000f);
+        }
+
+        static PlanetCreatorSettings ApplySavedLive(PlanetCreatorSettings s)
+        {
+            _codeDefaults = Capture(s);
+#if UNITY_EDITOR
+            try
+            {
+                if (File.Exists(LiveSettingsPath)) Apply(s, JsonUtility.FromJson<LiveValues>(File.ReadAllText(LiveSettingsPath)));
+            }
+            catch (Exception e) { Debug.LogWarning("[Proto] Saved live values could not be loaded; using code defaults: " + e.Message); }
+#endif
+            return s;
+        }
+
+        /// <summary>Editor only: writes the current live values so they persist past Play Mode and become the next session's defaults.</summary>
+        public static bool SaveLive()
+        {
+#if UNITY_EDITOR
+            try
+            {
+                string tmp = LiveSettingsPath + ".tmp";
+                File.WriteAllText(tmp, JsonUtility.ToJson(Capture(Settings), true));
+                if (File.Exists(LiveSettingsPath)) File.Delete(LiveSettingsPath);
+                File.Move(tmp, LiveSettingsPath);
+                return true;
+            }
+            catch (Exception e) { Debug.LogWarning("[Proto] Could not save live values: " + e.Message); return false; }
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>Editor only: restores the code defaults live and removes the saved file.</summary>
+        public static void ResetLive()
+        {
+            Apply(Settings, _codeDefaults);
+#if UNITY_EDITOR
+            try { if (File.Exists(LiveSettingsPath)) File.Delete(LiveSettingsPath); } catch (Exception) { }
+#endif
+        }
 
         public static StarSystemDefinition CreateSystem()
         {

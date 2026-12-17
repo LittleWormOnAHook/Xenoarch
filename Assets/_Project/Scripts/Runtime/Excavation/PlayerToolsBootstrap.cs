@@ -18,7 +18,7 @@ namespace DMI.Xenoarch.Excavation
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<PlayerToolsBootstrap>() != null) return;
             var go = new GameObject("[Xenoarch] Player tools");
             DontDestroyOnLoad(go);

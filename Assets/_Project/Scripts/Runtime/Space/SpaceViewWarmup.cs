@@ -107,7 +107,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (_inst != null) return;
             var go = new GameObject("[Xenoarch Space View Warmup]");
             DontDestroyOnLoad(go);

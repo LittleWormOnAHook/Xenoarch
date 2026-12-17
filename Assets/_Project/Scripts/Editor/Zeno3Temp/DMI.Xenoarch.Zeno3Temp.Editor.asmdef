@@ -1,0 +1,1 @@
+﻿{ "name": "DMI.Xenoarch.Zeno3Temp.Editor", "references": [ "DMI.Xenoarch.Integrations.PlanetForge", "Unity.Mathematics", "Unity.RenderPipelines.Core.Runtime" ], "includePlatforms": [ "Editor" ], "autoReferenced": false }

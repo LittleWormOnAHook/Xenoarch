@@ -121,7 +121,7 @@ namespace DMI.Xenoarch.SpaceFlight
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void RegisterSelf()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (s_instance == null) s_instance = new TonysMoonSurfaceProvider();
             SeamlessSurface.Register(s_instance);
         }

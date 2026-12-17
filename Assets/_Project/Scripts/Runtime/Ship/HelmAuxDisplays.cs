@@ -59,7 +59,7 @@ namespace DMI.Xenoarch.Ship
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void HookScene()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             if (LooksLikeShip(SceneManager.GetActiveScene().name)) Ensure();
@@ -100,6 +100,7 @@ namespace DMI.Xenoarch.Ship
             public MeshFilter filter;
             public Material original, instance;
             public RenderTexture rt;
+            public ScreenMipMirror mirror;   // mipmapped copy the material samples (sparkle-free when the view sways)
             public ScreenMatte.State matte = new ScreenMatte.State();
             public PanelSettings panelSettings;
             public UIDocument doc;
@@ -161,6 +162,8 @@ namespace DMI.Xenoarch.Ship
             if (vs && (t >= _nextSpeed || !_speedSeen)) { _nextSpeed = t + Mathf.Max(0.05f, speedRefreshSeconds); UpdateSpeed(false); }
             if (vg && (t >= _nextGal || !_galSeen)) { _nextGal = t + Mathf.Max(0.05f, galaxyRefreshSeconds); UpdateGalaxy(false); }
             _speedSeen = vs; _galSeen = vg;
+            if (_speed != null && _speed.mirror != null) _speed.mirror.Tick(Visible(_speed));
+            if (_gal != null && _gal.mirror != null) _gal.mirror.Tick(Visible(_gal));
         }
 
         static bool Visible(Face f) => f != null && f.renderer != null && f.renderer.enabled && f.renderer.isVisible;
@@ -181,6 +184,7 @@ namespace DMI.Xenoarch.Ship
 
             f.rt = new RenderTexture(TexWidth, TexHeight, 0, RenderTextureFormat.ARGB32) { name = rtName, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false };
             f.rt.Create();
+            f.mirror = ScreenMipMirror.Create(f.rt, rtName + "_Mip");
 
             var src = XenoarchUI.LoadPanelSettings();
             f.panelSettings = src != null ? Instantiate(src) : ScriptableObject.CreateInstance<PanelSettings>();
@@ -201,12 +205,12 @@ namespace DMI.Xenoarch.Ship
             var screenShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
             f.instance = screenShader != null ? new Material(screenShader) { name = "Helm live screen (runtime)" }
                 : new Material(f.original) { name = f.original.name + " (Helm RT)" };
-            AssignTex(f.instance, f.rt);
+            AssignTex(f.instance, f.mirror != null ? (Texture)f.mirror.Shown : f.rt);
             if (f.instance.HasProperty(EmissionColorId))
             {
                 f.instance.EnableKeyword("_EMISSION");
                 f.instance.SetColor(EmissionColorId, new Color(1.4f, 1.6f, 1.8f));
-                if (f.instance.HasProperty(EmissionMapId)) f.instance.SetTexture(EmissionMapId, f.rt);
+                if (f.instance.HasProperty(EmissionMapId)) f.instance.SetTexture(EmissionMapId, f.mirror != null ? (Texture)f.mirror.Shown : f.rt);
             }
             DeriveUvOrientation(f.filter.sharedMesh, r.transform, ViewerHint(r.transform), out f.flipU, out f.flipV);
             ApplySt(f.instance, BaseMapId, f.flipU, f.flipV);
@@ -311,6 +315,7 @@ namespace DMI.Xenoarch.Ship
             if (f.renderer != null && f.original != null) f.renderer.sharedMaterial = f.original;
             if (f.renderer != null) AtlasScreenRegion.RestoreFromLive(f.renderer);
             if (f.instance != null) Destroy(f.instance);
+            if (f.mirror != null) { f.mirror.Release(); f.mirror = null; }
             if (f.rt != null) { f.rt.Release(); Destroy(f.rt); }
             if (f.panelSettings != null) Destroy(f.panelSettings);
         }

@@ -1,0 +1,7 @@
+{
+    "name": "DMI.Xenoarch.Experimental.PFFoundation.Editor",
+    "rootNamespace": "DMI.Xenoarch.Experimental.PFFoundation.Editor",
+    "references": [ "DMI.Xenoarch.Experimental.PFFoundation", "SpaceGraphicsToolkit", "CW.Common", "CW.SimpleOriginSystem" ],
+    "includePlatforms": [ "Editor" ], "excludePlatforms": [], "allowUnsafeCode": false, "overrideReferences": false,
+    "autoReferenced": false, "defineConstraints": [], "versionDefines": [], "noEngineReferences": false
+}

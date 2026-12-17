@@ -119,12 +119,15 @@ namespace DMI.Xenoarch.UI
             }
             else if (!targeted && !UIState.BlocksGameplay && !UIState.ConsoleCursor && !RoverVehicle.AnySeated) prompt = IdlePrompt; // hidden while Alt is held / a screen is focused / a menu is open
             bool hasPrompt = !string.IsNullOrEmpty(prompt);
-            XenoarchUI.Show(_prompt, hasPrompt);
             if (_prompt != null)
             {
                 var seat = DMI.Xenoarch.Ship.CockpitSeat.Occupied;
                 _prompt.style.opacity = seat != null && !targeted && prompt != null && prompt.StartsWith(seat.SeatHint) ? seat.SeatHintOpacity : 1f;
             }
+            // Idle / control hints (flight keys, seat hints, take controls, autopilot) go to the bulleted list under the objective tracker;
+            // the centre box stays for targeted "E: interact" prompts and their hold ring.
+            bool toHints = hasPrompt && !targeted && ControlHintsHud.Publish(prompt, _prompt != null ? _prompt.style.opacity.value : 1f);
+            XenoarchUI.Show(_prompt, hasPrompt && !toHints);
             _crosshair?.EnableInClassList("xa-crosshair--target", targeted);
             // Hide the on-foot white circle+dot crosshair while at the helm so it does not sit on the flight reticle.
             XenoarchUI.Show(_crosshair, !Piloting);
@@ -194,7 +197,9 @@ namespace DMI.Xenoarch.UI
                 // pt1586u: helmet off now uses the same 4+4 corner clusters, so the old single-row strip is hidden.
                 // The bottom bar stays only for the control hints with the helmet off (hidden on the visor, t169u,
                 // and while piloting so nothing overlaps INTEGRITY / RESERVES, t647u).
-                XenoarchUI.Show(_bottom, !helmet && !piloting);
+                // On-foot key line goes to the bulleted hint list under the objective tracker (bottom-centre line hidden).
+                bool footInList = !helmet && !piloting && !UIState.BlocksGameplay && ControlHintsHud.PublishFootHints(HintText);
+                XenoarchUI.Show(_bottom, !helmet && !piloting && !footInList);
                 var oldStrip = _bottom.Q("inventory-strip");
                 if (oldStrip != null) XenoarchUI.Show(oldStrip, false);
                 _bottom.style.bottom = 0;
@@ -225,7 +230,8 @@ namespace DMI.Xenoarch.UI
             if (_helmetHints != null)
             {
                 // The helmet hints sit in the visor crescent; keep them hidden when the visor is off.
-                XenoarchUI.Show(_helmetHints, helmet);
+                bool helmetInList = helmet && ControlHintsHud.PublishFootHints(HintText);
+                XenoarchUI.Show(_helmetHints, helmet && !helmetInList);
                 _helmetHints.style.position = Position.Absolute;
                 _helmetHints.style.left = g.width + 10f;
                 _helmetHints.style.bottom = 0;

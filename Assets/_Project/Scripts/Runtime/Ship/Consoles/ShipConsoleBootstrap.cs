@@ -15,7 +15,7 @@ namespace DMI.Xenoarch.Ship
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             if (FindAnyObjectByType<ShipConsoleBootstrap>() != null) return;
             var go = new GameObject("[Xenoarch] Ship consoles");
             DontDestroyOnLoad(go);

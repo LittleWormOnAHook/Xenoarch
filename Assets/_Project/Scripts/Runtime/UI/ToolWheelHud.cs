@@ -59,7 +59,7 @@ namespace DMI.Xenoarch.UI
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoCreate()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             var rt = XenoarchRuntime.Instance;
             if (rt == null || rt.GetComponent<ToolWheelHud>() != null) return;
             rt.gameObject.AddComponent<ToolWheelHud>();

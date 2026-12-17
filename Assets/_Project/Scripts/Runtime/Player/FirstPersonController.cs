@@ -52,6 +52,9 @@ namespace DMI.Xenoarch.Player
         float _seatFlightBank;
         /// <summary>Space flight: resting seat pitch (deg, + = down) and the rate (1/s) the view eases to it while pitch-locked. 0 rate = hold.</summary>
         public static float SeatRestPitch, SeatLevelRate;
+        /// <summary>Seat-look mouse smoothing time (s), set by SpaceShipPilot while flying from the cockpit. 0 = raw (normal seated look).</summary>
+        public static float SeatLookSmoothing;
+        Vector2 _seatLookSm;
         public Vector3 SeatExitPosition { get; private set; }
         public float Pitch => _pitch;
         /// <summary>Yaw from the seat facing, degrees (negative = left). 0 when not seated.</summary>
@@ -331,6 +334,13 @@ namespace DMI.Xenoarch.Player
         void SeatedLook(float dt)
         {
             var delta = LookDelta(dt);
+            if (SeatLookSmoothing > 0.001f && dt > 0f)
+            {
+                // exponential low-pass on the look rate: same total travel, spread over ~SeatLookSmoothing seconds (frame-rate independent)
+                _seatLookSm = Vector2.Lerp(_seatLookSm, delta / dt, 1f - Mathf.Exp(-dt / SeatLookSmoothing));
+                delta = _seatLookSm * dt;
+            }
+            else _seatLookSm = dt > 0f ? delta / dt : Vector2.zero;
             if (!SeatYawLocked) _yawOffset = Mathf.Clamp(_yawOffset + delta.x, -_seatYawRange, _seatYawRange);
             else
             {

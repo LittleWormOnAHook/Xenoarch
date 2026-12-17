@@ -141,5 +141,5 @@ MonoBehaviour:
     volume: 0.7
     pitch: {x: 0.98, y: 1.02}
     cooldown: 0
-  volume: 1
+  volume: 0.756
   muteWhileLoading: 1

@@ -139,7 +139,7 @@ namespace DMI.Xenoarch.Core
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
-        {
+        { if (!DMI.Xenoarch.Core.XenoarchBootGate.Allow()) return;
             string cfg = UnityEditor.SessionState.GetString(Key, "");
             if (string.IsNullOrEmpty(cfg)) return;
             UnityEditor.SessionState.SetString(Key, "");   // one shot
